@@ -84,7 +84,7 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
           onError={() => setError(IMAGE_LOAD_FAILED)}
           className="block h-attachment w-auto max-w-attachment-max shrink-0 rounded-md bg-well object-contain" />
         {showName ? <span className="max-w-attachment-name-max truncate text-muted-foreground">{name}</span> : null}
-        {showName && mark ? <span data-image-mark className="shrink-0 text-warning-foreground">{mark}</span> : null}
+        {showName && mark ? <span data-image-mark className="shrink-0 text-warning-foreground">· {mark}</span> : null}
       </button>
       {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
       <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims ? { description: `${dims.w} × ${dims.h} px` } : {})} className="w-auto max-w-lightbox-w">
