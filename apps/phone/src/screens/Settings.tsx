@@ -51,14 +51,17 @@ export function SettingsScreen() {
       <Section title={S.thisPhone}>
         <ul className="list">
           <li><a className="row" href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><span className="row-main"><span className="row-title">{S.alerts}</span></span><span className="row-value">{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</span><Icon name="chevron" className="chev" /></a></li>
+        </ul>
+        <p className="notice">{S.alertsFootnote}</p>
+      </Section>
+      <Section title={S.appearance}>
+        <ul className="list">
           <li className="row row-column">
-            <span className="row-title">{S.appearance}</span>
             <div className="segmented" role="radiogroup" aria-label={S.appearance}>
               {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{PHONE_WEB.copy.themes[t]}</button>)}
             </div>
           </li>
         </ul>
-        <p className="notice">{S.alertsFootnote}</p>
       </Section>
     </main>
   );
