@@ -215,7 +215,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* ticket 755: one mark per blocked row, its dot (no rail, no cause word: the Needs you list says what it needs). The tag is only your come-back flag. */}
           {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
-          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
             {mode && showMode ? <ModeBadge info={mode} neutral /> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
@@ -229,10 +229,10 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
             {simpler && line.purpose && line.facts ? (
               <>
                 <Truncate text={line.purpose} className="min-w-0 flex-1 text-xs text-sidebar-muted-foreground" />
-                <span data-row-facts className="ml-1.5 hidden max-w-[45%] shrink-0 truncate text-2xs tabular-nums text-sidebar-subtle-foreground @3xs:inline">{line.facts}</span>
+                <span data-row-facts className="ml-1.5 hidden max-w-[45%] shrink-0 truncate text-xs tabular-nums text-sidebar-muted-foreground @3xs:inline">{line.facts}</span>
               </>
             ) : (
-              <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && attn.state === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
+              <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && attn.state === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-muted-foreground')} />
             )}
           </span>
         ) : null}
