@@ -49,13 +49,18 @@ export function FilesView({ projectId }: { projectId: string }) {
       note(await client.call('files.watch', { root, on: true, owner }));
       if (openDirsRef.current.length > 0) note(await client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }));
     })().catch(() => {});
+    let refreshTimer = 0;
     const off = client.on('files.changed', (e) => {
       if (e.root !== root) return;
       if (e.fallback) setFallback(e.fallback);
-      if (e.changes.length > 0) setVersion((v) => v + 1);
+      if (e.changes.length === 0) return;
+      // A save that touches many files is one listing, not one refetch per path.
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => setVersion((v) => v + 1), FILES_PANEL.watchDirsDebounceMs);
     });
     return () => {
       live = false;
+      window.clearTimeout(refreshTimer);
       off();
       void client.call('files.watch', { root, on: false, owner }).catch(() => {});
     };

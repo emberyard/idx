@@ -3760,6 +3760,11 @@ export const LONG_CHAT = {
   railMinPrompts: 2,
   /** Finished sub-agents share a row once there are at least this many in a row. */
   foldAt: 2,
+  /** Rows mounted from the bottom. Older rows stay out of React until you ask. */
+  tailRows: 48,
+  /** How many older rows one "Show earlier" or a scroll to the top mounts. */
+  tailPage: 32,
+  showEarlier: 'Show earlier',
 } as const;
 
 /**

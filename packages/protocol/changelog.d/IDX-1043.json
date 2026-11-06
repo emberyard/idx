@@ -1,4 +1,4 @@
 {
   "headline": "Typing stays steady while a reply streams",
-  "improved": ["A long chat skips laying out rows that are far up the page.", "The message box does not redraw on every token of a reply."]
+  "improved": ["A long chat mounts only the latest rows until you show earlier ones.", "The message box does not redraw on every token of a reply.", "A burst of terminal output is drawn once, and a burst of file saves reloads the file list once."]
 }

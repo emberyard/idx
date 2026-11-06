@@ -1,6 +1,6 @@
 import { MessageSquareDashed, Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, SEARCH, resolveEndOfTurnLimits } from '#config';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
@@ -32,6 +32,8 @@ import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { FinishedAgentsRow } from './FinishedAgents';
 import { foldFinishedAgents, itemOwnsMessage, leaveMemory } from './longChat';
+import { tailForIndex, tailStart } from './transcriptWindow';
+import { scrollParent } from './useHistoryPaging';
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -113,21 +115,52 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     for (let k = 0; k < firstKnown; k++) seen.add(items[k]!.id);
   }
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
+  // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
+  const [tail, setTail] = useState(LONG_CHAT.tailRows);
+  useEffect(() => { setTail(LONG_CHAT.tailRows); }, [sessionId]);
+  const start = tailStart(shown.length, tail);
+  const windowed = start === 0 ? shown : shown.slice(start);
+  const shownLen = useRef(shown.length);
+  shownLen.current = shown.length;
+  const prevStart = useRef(start);
+  const heightBefore = useRef(0);
+  useLayoutEffect(() => {
+    const scroller = scrollParent(logRef.current);
+    const before = prevStart.current;
+    prevStart.current = start;
+    if (scroller && start < before && heightBefore.current > 0) {
+      scroller.scrollTop += scroller.scrollHeight - heightBefore.current;
+    }
+    if (scroller) heightBefore.current = scroller.scrollHeight;
+  }, [start]);
+  const ready = load?.status === 'ready';
+  useEffect(() => {
+    const scroller = scrollParent(logRef.current);
+    if (!scroller) return;
+    const onScroll = (): void => {
+      if (scroller.scrollTop > 160) return;
+      setTail((t) => (t >= shownLen.current ? t : Math.min(shownLen.current, t + LONG_CHAT.tailPage)));
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, [sessionId, ready]);
 
   useEffect(() => {
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   }, [sessionId, client, store]);
   // ticket 67: a chat switch ends when the chosen chat's loaded transcript paints (PERF.budgets.chatSwitchMs).
-  const loaded = load?.status === 'ready';
-  useEffect(() => { if (sessionId && loaded) chatSwitchPainted(sessionId); }, [sessionId, loaded]);
+  useEffect(() => { if (sessionId && ready) chatSwitchPainted(sessionId); }, [sessionId, ready]);
 
   // ⌘K message hit: bring the message's first row into view and highlight it (⌘F tokens) for a moment.
   const target = useIdx((s) => (s.transcriptTarget?.sessionId === sessionId ? s.transcriptTarget : null));
   useEffect(() => {
     if (!target) return;
     const at = items.findIndex((i) => i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
-    const rows = logRef.current ? [...logRef.current.children].filter((c) => !c.classList.contains('sr-only')) : [];
-    const row = at >= 0 ? rows[at] : undefined;
+    if (at >= 0 && at < tailStart(items.length, tail)) {
+      setTail(tailForIndex(items.length, at, LONG_CHAT.tailPage));
+      return;
+    }
+    const row = at >= 0 ? logRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(items[at]!.id)}"]`) : undefined;
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
@@ -137,7 +170,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
     return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };
     // Re-run per request (nonce), not on every streamed delta.
-  }, [target?.nonce, target?.messageId]);
+  }, [target?.nonce, target?.messageId, tail, items]);
 
   if (!sessionId) {
     return <EmptyState icon={Sparkles} title={`Start a chat in ${project?.name ?? 'this project'}`} description="Type below. ⌘T starts a fresh one." />;
@@ -163,12 +196,17 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <FoldScopeContext.Provider value={sessionId}>
       <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
-          {shown.map((item, i) => (
-            <div key={item.id} className={i < shown.length - 24 ? 'cv-row' : undefined}>
+          {start > 0 ? (
+            <button type="button" className="self-center rounded-full px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))}>
+              {LONG_CHAT.showEarlier}
+            </button>
+          ) : null}
+          {windowed.map((item, i) => (
+            <div key={item.id} data-row-id={item.id} className={i < windowed.length - 8 ? 'cv-row' : undefined}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
               {item.kind === 'finished-agents'
                 ? <FinishedAgentsRow group={item} sessionId={sessionId} />
