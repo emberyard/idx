@@ -223,7 +223,7 @@ export function ChatScreen({ id }: { id: string }) {
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {restPending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
-        {resultFailed && !result && !working && openPending.length === 0 ? (
+        {resultFailed && !working && openPending.length === 0 ? (
           <p className="error-text" role="alert" data-testid="result-failed">{PHONE_REMOTE.v2.result.detailsFailed} <button type="button" className="btn btn-small btn-quiet" data-testid="result-retry" onClick={() => setResultTry((n) => n + 1)}>{W.mac.retry}</button></p>
         ) : null}
         {result && !working && openPending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail && !resultFailed} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
