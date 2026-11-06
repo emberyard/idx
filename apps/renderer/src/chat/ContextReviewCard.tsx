@@ -39,7 +39,7 @@ export function ContextReviewCard({
   const otherFlags = flags.filter((f) => f.kind !== 'missing-path');
   return (
     <section role="region" aria-label={kind === 'compaction' ? C.titleCompaction : C.titleFork} data-testid="context-review" data-review-kind={kind}
-      className="mb-1 flex flex-col gap-1 rounded-lg border border-border bg-muted/60 px-2.5 py-1.5 text-xs text-foreground">
+      className="transcript-card mb-1 flex flex-col gap-1 border-border bg-card px-2.5 py-1.5 text-xs text-foreground">
       <p className="text-xs font-medium">{kind === 'compaction' ? C.titleCompaction : C.titleFork}</p>
       {kind === 'compaction' ? <p className="text-xs text-muted-foreground">{C.applied}</p> : null}
       <p data-testid="context-review-summary" className="max-h-20 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">{shownText(text)}</p>
