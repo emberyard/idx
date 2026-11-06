@@ -59,7 +59,7 @@ it('danger severity: shield, heavy bar, square corners, Cancel focused first, ba
 it.each(['normal', 'important'] as const)('%s severity keeps the usual look', (severity) => {
   render(<Dialog open onOpenChange={() => {}} severity={severity} title="Rename"><Button>OK</Button></Dialog>);
   const dialog = screen.getByRole('dialog', { name: 'Rename' });
-  expect(dialog).toHaveClass('rounded-2xl');
+  expect(dialog).toHaveClass('rounded-lg');
   expect(dialog.querySelector('[data-dialog-bar]')).toBeNull();
   expect(dialog.querySelector('[data-dialog-icon]')).toBeNull();
 });

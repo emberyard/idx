@@ -168,7 +168,7 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
 
 /**
  * ticket 790 / ticket 925: nothing listed and no project open. A first run gets the one next step (open a folder, or a chat with no project),
- * centred on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
+ * left on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
  */
 function EmptyNext() {
   const actions = useActions();
@@ -180,7 +180,7 @@ function EmptyNext() {
       <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-lg flex-col items-start gap-2 text-left">
         <h2 className="text-sm font-medium text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
-        <div className="flex flex-wrap justify-center gap-2 pt-1">
+        <div className="flex flex-wrap justify-start gap-2 pt-1">
           {hasProjects
             ? <button type="button" data-testid="home-projects" onClick={() => actions.openProjects()} className={primary}>{C.openProjects}</button>
             : <button type="button" data-testid="home-open-folder" onClick={() => void actions.addFolder()} className={primary}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></button>}

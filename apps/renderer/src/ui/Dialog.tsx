@@ -26,7 +26,7 @@ export interface DialogProps {
 
 /** Tailwind needs whole class names, so the colour token and shape of DIALOG_SEVERITY are looked up here. */
 const BAR: Record<string, string> = { error: 'bg-error' };
-const SHAPE: Record<string, string> = { rounded: 'rounded-2xl', square: 'rounded-none' };
+const SHAPE: Record<string, string> = { rounded: 'rounded-lg', square: 'rounded-none' };
 /** A danger dialog without its own initial focus starts on the button marked `data-dialog-cancel`. */
 export const DIALOG_CANCEL_ATTR = 'data-dialog-cancel';
 

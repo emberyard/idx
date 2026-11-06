@@ -194,7 +194,7 @@ export function ChatView() {
       // The composer slab handles its own drops (and stops them); capture still clears this zone.
       onDropCapture={() => setDragDepth(0)} onDragEndCapture={() => setDragDepth(0)}>
       {dragDepth > 0 && !windowFolderish ? (
-        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
+        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
           Drop files or images to attach
         </div>
       ) : null}

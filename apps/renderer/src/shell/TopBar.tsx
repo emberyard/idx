@@ -67,7 +67,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {sidebarShown ? null : <UpdatePill compact={compact} />}
       <button type="button" aria-label="Search projects, chats and commands" onClick={() => actions.setPaletteOpen(true)}
         title={compact ? `Search (${formatShortcut(keysFor('palette'))})` : undefined}
-        className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control border border-border px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover">
+        className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover">
         <Search aria-hidden className="size-icon-sm" />
         {compact ? null : <><span>Search</span><Kbd keys={keysFor('palette')} /></>}
       </button>

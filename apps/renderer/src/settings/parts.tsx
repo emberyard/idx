@@ -44,7 +44,7 @@ export function Row({ label, description, compact = false, children }: { label: 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="flex flex-col gap-2"><h2 className="section-title">{title}</h2>{children}</section>;
 }
-export const Card = ({ children }: { children: ReactNode }) => <div className="rounded-xl border border-border bg-card">{children}</div>;
+export const Card = ({ children }: { children: ReactNode }) => <div className="rounded-lg border border-border bg-card">{children}</div>;
 
 /**
  * ticket 737 (Simpler layout): the rows whose default suits most days, folded at the end of a card. Closed by default; the rows inside keep
