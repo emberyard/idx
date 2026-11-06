@@ -186,7 +186,7 @@ try {
   const archivedId = ids['charlie-old'];
   await C.eval(`document.querySelector('[data-project-suggest-archive="${archivedId}"]')?.click()`);
   await until('archived in IDX', () => C.eval(`window.__idxTest.getState().projects[${JSON.stringify(archivedId)}]?.archived === true`), 10000)
-    .then(() => check('clicking Suggest archive hides the project in IDX (archived flag), nothing else', true))
+    .then(async () => check('clicking Suggest archive hides the project in IDX (archived flag), nothing else', await C.eval(`window.__idxTest.getState().projects[${JSON.stringify(archivedId)}]?.archived === true`)))
     .catch((e) => check('clicking Suggest archive hides the project in IDX (archived flag), nothing else', false, String(e)));
   await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
 
