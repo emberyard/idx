@@ -202,7 +202,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                 <Pressable accessibilityRole="button" accessibilityLabel={offline ? CN.offline : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
                   style={({ pressed }) => [st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
-                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.xl} />
+                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['muted-foreground']} size={SPACE.xl} />
                 </Pressable>
               ) : null}
             </View>
