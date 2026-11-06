@@ -7,9 +7,7 @@ import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
 import { back, useApp } from '../store';
-import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme';
-import { HAIRLINE, HIT, SPACE, TYPE, useTheme } from '../theme';
-import { PALETTES } from '../theme';
+import { HAIRLINE, HIT, PALETTES, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle, Segmented, SwitchRow, T } from '../ui';
 
 const S = PHONE_REMOTE.v2.settings;
@@ -83,16 +81,18 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
           {theme === 'system' ? NS.followsPhone(NS.themes[look]) : NS.stays(NS.themes[look])}
         </T>
-        <Group>
-          {alerts?.subscribed ? (
-            <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
-          ) : (
-            <Fact label={S.alerts} value={alerts === null ? (state === 'online' ? NS.loading : S.unknownValue) : NS.alertsNotHere} testID="settings-alerts" first />
-          )}
-          {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
-            <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
-          )) : null}
-        </Group>
+        <View style={{ marginTop: SPACE.lg }}>
+          <Group>
+            {alerts?.subscribed ? (
+              <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
+            ) : (
+              <Fact label={S.alerts} value={alerts === null ? (state === 'online' ? NS.loading : S.unknownValue) : NS.alertsNotHere} testID="settings-alerts" first />
+            )}
+            {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
+              <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
+            )) : null}
+          </Group>
+        </View>
         {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['error-foreground'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
         <SectionTitle plain title={NS.about} />
         <Group>

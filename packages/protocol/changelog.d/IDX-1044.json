@@ -1,3 +1,3 @@
 {
-  "changed": ["iPhone Settings names System, Light and Dark only, shows a small preview of each look, and says which one System is using. Alert kinds appear only while alerts are on. A phone with no Apple notifications says so. Pasting a pairing link fills the address and the code. Remove this Mac is a quiet red row. The scan frame stays visible on the camera in dark. If the Mac cannot be reached, pairing stops after one try."]
+  "changed": ["iPhone Settings names System, Light and Dark only, shows a small preview of each look, and says which one System is using. Alert kinds appear only while alerts are on. A phone with no Apple notifications says so. Pasting a pairing link fills the address and the code. Remove this Mac is a quiet red row. The scan frame stays visible on the camera in dark. If the Mac cannot be reached, pairing stops after one try. Alerts say Loading while the Mac is still answering."]
 }
