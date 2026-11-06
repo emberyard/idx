@@ -92,7 +92,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const hover = `${sentence ? `${sentence}\n` : ''}${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}${tokens ? `\n${tokens}` : ''}`;
   const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
   return (
-    <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
+    <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="group/bg flex min-w-0 items-start gap-2 px-2 py-1.5">
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
@@ -123,7 +123,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         ) : null}
         {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
         {(agent && task.toolUseId) || file ? (
-          <div className="flex min-w-0 items-center gap-1 pt-0.5">
+          <div className="flex min-w-0 items-center gap-1 pt-0.5 opacity-0 transition-quick group-hover/bg:opacity-100 group-focus-within/bg:opacity-100">
             {agent && task.toolUseId ? <Button size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
             {file ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
           </div>
