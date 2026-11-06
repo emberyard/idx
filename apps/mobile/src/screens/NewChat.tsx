@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { back, go, upsertSession, useApp } from '../store';
 import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
@@ -33,6 +34,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
+  const [showRun, setShowRun] = useState(false);
   const pid = projectId ?? choices[0]?.id ?? null;
   const agent = kind ?? agents[0] ?? null;
   const startMode = mode ?? (pid ? phoneStartMode(safety, pid, NATIVE_START_MODES) : PHONE_REMOTE.defaultMode);
@@ -75,7 +77,8 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               <Chip key={k} on={agent === k} mark={k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
             ))}
           </View>
-          {models.length > 0 ? (
+          <Chip on={showRun} label={PHONE_WEB.copy.howItRuns} onPress={() => setShowRun((v) => !v)} testID="how-it-runs" />
+          {showRun && models.length > 0 ? (
             <>
               <SectionTitle title={V.model} inset={false} />
               <View style={st.chips}>
@@ -86,12 +89,16 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               </View>
             </>
           ) : null}
+          {showRun ? (
+            <>
           <SectionTitle title={A.mode} inset={false} />
           <View style={st.chips}>
             {NATIVE_START_MODES.map((m) => (
               <Chip key={m} on={startMode === m} label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} />
             ))}
           </View>
+            </>
+          ) : null}
           <SectionTitle title={V.templates} inset={false} />
           <View style={st.starters}>
             {V.templatesList.map((t) => (
