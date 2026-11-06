@@ -310,7 +310,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
             <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
           </>
         )}
-        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} className="underline decoration-border underline-offset-4" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       {serious && review ? <p data-hold-hint className="mt-2 text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
       {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}

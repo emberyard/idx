@@ -152,7 +152,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
       {open ? (
         <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-1">
           <p data-hook-source>{HOOK_BLOCK.copy.source(block.event, block.tool, block.file)}. {HOOK_BLOCK.copy.sourceNote}</p>
-          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{text}</pre> : null}
+          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{text}</pre> : null}
         </div>
       ) : null}
     </div>
@@ -214,7 +214,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
           <ReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
         </div>
       ) : open && detail ? (
-        <pre {...fold.panelProps} className="mb-1 ml-6 max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
+        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
       ) : null}
     </div>
   );

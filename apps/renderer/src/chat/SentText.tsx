@@ -1,5 +1,5 @@
 import { PASTE_CHIP } from '#config';
-import { Check, ChevronDown, ChevronRight, ClipboardList, Copy, FileText } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, FileText } from 'lucide-react';
 import { useId, useState } from 'react';
 import { foldedLongText, splitSentText, type SentBlock } from '../composer/paste';
 import { cn } from '../lib/cn';
@@ -33,13 +33,12 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
           onClick={() => setOpen(!open)}
           className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-lg pl-2 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
-          <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-          <span className="shrink-0 font-medium">{PASTE_CHIP.label(block.lines)}</span>
+          <span className="shrink-0 font-normal">{PASTE_CHIP.label(block.lines)}</span>
           {open ? null : <span className="min-w-0 truncate font-mono text-subtle-foreground">{block.preview}</span>}
         </button>
         <span className="opacity-0 transition-quick group-hover/paste:opacity-100 group-focus-within/paste:opacity-100"><CopyButton text={block.text} /></span>
       </div>
-      {open ? <pre id={panel} aria-label={`${name} text`} className="max-h-composer-max overflow-auto whitespace-pre border-t border-border p-2 font-mono text-code-inline text-foreground">{block.text}</pre> : null}
+      {open ? <pre id={panel} aria-label={`${name} text`} className="whitespace-pre-wrap wrap-anywhere border-t border-border p-2 font-mono text-code-inline text-foreground">{block.text}</pre> : null}
     </div>
   );
 }
