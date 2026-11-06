@@ -452,7 +452,7 @@ export function CommandPalette() {
       </div>
       <div data-testid="palette-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (
-          <div key={nudge} role="status" data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="flex flex-col items-center gap-1 px-4 py-6 text-center motion-safe:data-nudge:animate-fade-in">
+          <div key={nudge} role="status" data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="flex flex-col items-start gap-1 px-4 py-6 text-left motion-safe:data-nudge:animate-fade-in">
             <p className="max-w-full text-sm break-words">{SETTINGS_SEARCH.copy.paletteEmpty(query.trim())}</p>
             <p className="text-xs text-muted-foreground">{SETTINGS_SEARCH.copy.paletteEmptyHint}</p>
           </div>

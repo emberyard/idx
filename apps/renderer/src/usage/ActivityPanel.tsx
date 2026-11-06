@@ -39,15 +39,15 @@ function Toggle({ label, tip, checked, onChange }: { label: string; tip?: string
 }
 
 /** One big number with its words. `onClick` makes the number a way into the chats behind it. */
-function Tile({ id, label, value, sub, onClick }: { id: string; label: string; value: string; sub?: string | undefined; onClick?: (() => void) | undefined }) {
+function Tile({ id, label, value, sub, onClick, lead = false }: { id: string; label: string; value: string; sub?: string | undefined; onClick?: (() => void) | undefined; lead?: boolean }) {
   const body = (
     <>
       <span className="text-xs text-muted-foreground">{label}</span>
-      <b className={cn('text-xl tabular-nums', value === C.notReported && 'text-base font-normal text-muted-foreground')}>{value}</b>
+      <b className={cn(lead ? 'text-3xl font-medium' : 'text-xl', 'tabular-nums', value === C.notReported && 'text-base font-normal text-muted-foreground')}>{value}</b>
       {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
     </>
   );
-  const cls = 'flex min-w-0 flex-col gap-0.5 rounded-xl border border-border bg-card p-3 text-left';
+  const cls = cn('flex min-w-0 flex-col gap-0.5 text-left', lead ? 'px-0 py-1' : 'rounded-xl border border-border bg-card p-3');
   return onClick
     ? <button type="button" data-activity-tile={id} onClick={onClick} className={cn(cls, 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
     : <div data-activity-tile={id} className={cls}>{body}</div>;
@@ -302,14 +302,14 @@ export function ActivityPanel() {
       {data.status === 'error' ? (
         <p className="flex flex-wrap items-center gap-2 text-sm text-attn-needs" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
       ) : !res ? <p className="text-sm text-muted-foreground">{C.loading}</p> : nothingEver ? (
-        <div className="rounded-xl border border-dashed border-border p-4 text-sm" data-testid="activity-empty"><b>{C.emptyTitle}</b><p className="text-muted-foreground">{C.empty}</p></div>
+        <div className="py-2 text-sm" data-testid="activity-empty"><p>{C.emptyTitle}</p><p className="text-muted-foreground">{C.empty}</p></div>
       ) : (
         <div className={cn('flex flex-col gap-3', data.status === 'loading' && 'opacity-70')} data-activity-body aria-busy={data.status === 'loading'}>
+          <Tile id="cost" lead label={C.tileCost} value={costText(t!)}
+            sub={t!.turns === 0 ? undefined : t!.costCliUsd === null ? C.costNoneAny : t!.unpricedTurns > 0 ? C.costNote(t!.unpricedTurns) : undefined} />
           <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(13rem, 1fr))' }}>
             <Tile id="out" label={C.tileOut} value={tokenText(t!.out)} sub={changeText(t!.out, res.previous?.out ?? null, hasPrev)} />
             <Tile id="in" label={C.tileIn} value={tokenText(t!.inTotal)} sub={C.tileInSub} />
-            <Tile id="cost" label={C.tileCost} value={costText(t!)}
-              sub={t!.turns === 0 ? undefined : t!.costCliUsd === null ? C.costNoneAny : t!.unpricedTurns > 0 ? C.costNote(t!.unpricedTurns) : undefined} />
             <Tile id="turns" label={C.tileTurns} value={nf(t!.turns)} sub={hasPrev ? changeText(t!.turns, res.previous?.turns ?? null, hasPrev) : undefined} />
             <Tile id="chats" label={C.tileChats} value={nf(t!.chats)} sub={t!.errorChats > 0 ? C.chatsWithErrors(t!.errorChats) : filters.view === 'chat' ? undefined : C.seeChats} onClick={filters.view === 'chat' ? undefined : () => goChats()} />
             <Tile id="time" label={C.tileTime} value={timeText(t!)}  />
