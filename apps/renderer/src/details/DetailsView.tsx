@@ -83,7 +83,7 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
         const pinned = details.pinned.some((p) => sameItem(p, ref));
         const { label, Icon } = tabInfo(items, ref, root);
         return (
-          <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-control', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+          <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-control', selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
             <button type="button" role="tab" id={`details-tab-${itemKey(ref)}`} aria-selected={selected} title={pinned ? label : `${label}\n${DETAILS.copy.previewHint}`} tabIndex={selected ? 0 : -1}
               onClick={() => detailsMemory.activate(chat, ref)} onDoubleClick={() => detailsMemory.pin(chat, ref)}
               className="idx-tab flex h-control-xs min-w-0 items-center gap-1.5 rounded-control pl-2 pr-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
