@@ -479,7 +479,8 @@ export function CommandPalette() {
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
-        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
+        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="tabular-nums">{`Type to search ${searchable} more`}</span> : null}
+        <span data-testid="palette-count" className="ml-auto shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
       </footer>
     </Dialog>
     {handoff.dialog}

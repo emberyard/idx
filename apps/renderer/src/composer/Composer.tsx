@@ -913,7 +913,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>
-              <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => { if (sessionId) askStop(sessionId); }}><Square /></IconButton>
+              <IconButton label="Stop" shape="round" size="sm" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}><Square /></IconButton>
             </Tooltip>
           ) : null}
           {canCorrect && correctPlan.ok ? (

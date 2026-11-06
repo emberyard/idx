@@ -7609,6 +7609,8 @@ export const SEARCH = {
     building: (done: number, total: number) => `Indexing\u2026 ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} messages`,
     paletteBuilding: (done: number, total: number) => `Search index is still being built (${total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0}%). Older chats may not show yet.`,
     searching: 'Searching messages\u2026',
+    /** ⌘K footer: how many rows are on screen. */
+    resultCount: (n: number) => (n === 1 ? '1 result' : `${n.toLocaleString('en-US')} results`),
     filterHint: 'Tip: in:project and cli:grok narrow the search.',
     noTerm: 'Add a word to search for.',
   },

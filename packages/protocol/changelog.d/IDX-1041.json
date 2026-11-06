@@ -1,0 +1,4 @@
+{
+  "headline": "The message box and command palette are quieter",
+  "improved": ["Stop beside Send is an ink button. The confirm still asks before a turn ends.", "Command palette shows how many results are on screen. A selected row has a hairline."]
+}
