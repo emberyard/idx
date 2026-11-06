@@ -90,6 +90,10 @@ describe('release gate (IDX-543)', () => {
   it('smoke and post-publish lists name real suites', () => {
     for (const n of [...map.RELEASE_SMOKE, ...map.RELEASE_POST_PUBLISH]) expect(liveNames, n).toContain(n);
   });
+  it('release smoke starts with lifecycle, then whatsnew, layout, and switch', () => {
+    expect(map.RELEASE_SMOKE).toEqual(['lifecycle', 'whatsnew', 'layout', 'switch']);
+    expect(map.releaseSmokeFirst(['switch', 'archive', 'termmem'], liveNames)).toEqual(['lifecycle', 'whatsnew', 'layout', 'switch', 'archive']);
+  });
   it('a shared-core file selects only the smoke set in the gate, but still the full set in a PR', () => {
     expect(gate(['packages/protocol/src/wire.ts']).full).toBe(false);
     expect(gate(['packages/protocol/src/wire.ts']).suites).toEqual([]);

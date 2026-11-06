@@ -17,6 +17,14 @@ export const SMOKE = ['layout'];
 // switch stays in the gate. It used to fail under load; the harness now waits for the row.
 export const RELEASE_SMOKE = ['lifecycle', 'whatsnew', 'layout', 'switch'];
 
+/** Smoke leads, in this order. Other selected suites follow. Names the package does not have are dropped. */
+export function releaseSmokeFirst(suites, known) {
+  const allow = new Set(known);
+  const smoke = RELEASE_SMOKE.filter((n) => allow.has(n));
+  const rest = suites.filter((n) => allow.has(n) && !MEASUREMENT.includes(n) && !smoke.includes(n));
+  return [...smoke, ...rest];
+}
+
 /**
  * IDX-543: left out of the release GATE and run right after publish instead: the slowest single suite. `display` is the biggest item in a full run
  * (24 min alone, about 6.5 min sharded as display4, IDX-536). Measured on the last 9 releases: a release-sized diff selects 39 to 54 of the 58 suites
