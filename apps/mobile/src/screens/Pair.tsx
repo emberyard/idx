@@ -21,8 +21,7 @@ const problem = (k: keyof typeof N.pairErrorTitle, text: string, update?: PairTa
 
 /**
  * Pairing: scan the QR from Settings ▸ Phone on the Mac (or type the address and code). The token goes to the Keychain.
- * IDX-743: the first thing Rahul sees, so it explains itself: a title and one line of why, three numbered steps, the actions
- * at the bottom in thumb reach, and a problem as a calm card that says the fix.
+ * The first screen is a title, why, and Scan. Typing is a form. A problem is words on a tint, with the fix beside them.
  */
 export function PairScreen() {
   const { c } = useTheme();
@@ -92,11 +91,11 @@ export function PairScreen() {
   return (
     <Screen testID="screen-pair">
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[st.page, typing ? st.pageTyping : null]} keyboardShouldPersistTaps="handled">
           <View style={[st.hero, typing ? st.heroTyping : null]}>
             <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
-            {typing || scanning ? null : <T style={[TYPE.footnote, s.center, { color: c['subtle-foreground'] }]}>{NS.pairHow}</T>}
+            {typing || scanning ? null : <T style={[TYPE.footnote, s.center, { color: c['muted-foreground'] }]}>{NS.pairHow}</T>}
           </View>
 
           {denied ? (
@@ -159,7 +158,6 @@ export function PairScreen() {
 
           {error ? (
             <View style={[st.problem, { backgroundColor: error.update ? c['error-surface'] : c['warning-surface'] }]} accessibilityRole="alert" testID="pair-error">
-              {error.update ? <View style={[st.bang, { backgroundColor: c.error }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c['error-contrast'] }]} maxFontSizeMultiplier={1}>!</T></View> : null}
               <View style={s.grow}>
                 <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{error.title}</T>
                 <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{error.text}</T>
@@ -183,7 +181,7 @@ export function PairScreen() {
               ) : (
                 <>
                   <Btn big kind="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                  <Btn kind="plain" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
+                  <Btn kind="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
                 </>
               )}
           </View>
@@ -196,6 +194,7 @@ export function PairScreen() {
 const STROKE = HAIRLINE * 2;
 const st = StyleSheet.create({
   page: { flexGrow: 1, justifyContent: 'center', padding: SPACE.lg, gap: SPACE.lg },
+  pageTyping: { justifyContent: 'flex-start', paddingTop: SPACE.xl },
   hero: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.lg, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm },
   heroTyping: { paddingTop: SPACE.lg },
 

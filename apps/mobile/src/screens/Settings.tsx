@@ -71,7 +71,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{NS.oneMac}</T>
         <SectionTitle plain title={S.appearance} />
         <Group>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.lg, padding: SPACE.lg }} testID="settings-appearance">
+          <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', paddingVertical: SPACE.lg, paddingHorizontal: SPACE.md }} testID="settings-appearance">
             {THEMES.map((name) => (
               <LookSwatch key={name} name={name} look={look} pinned={theme === name} onPress={() => setThemeChoice(name)} />
             ))}
@@ -96,7 +96,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <SectionTitle plain title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
-          <Fact label={NS.address} value={host?.origin ?? S.unknownValue} testID="mac-address" small />
+          <Fact label={NS.address} value={hostAddress(host?.origin)} testID="mac-address" small />
         </Group>
         <View style={{ marginTop: SPACE.xl }}>
           <Group>
@@ -127,18 +127,32 @@ function Fact({ label, value, testID, first, small, tone }: { label: string; val
   );
 }
 
-/** One control for appearance: System, Dark, Light. The window is the choice. System shows the look this iPhone is using. */
+/** The host is the address. The scheme is noise on a phone row. */
+function hostAddress(origin: string | undefined): string {
+  if (!origin) return S.unknownValue;
+  try { return new URL(origin).host; } catch { return origin; }
+}
+
+/**
+ * One control for appearance. The bezel stays in this screen's surface so a Light preview
+ * is a small page, not a white slab. Selection is a dot under the name: the accent is near-white
+ * in dark, and a ring painted in it reads as a glowing outline.
+ */
 function LookSwatch({ name, look, pinned, onPress }: { name: ThemeChoice; look: 'light' | 'dark'; pinned: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const p = PALETTES[name === 'system' ? look : name];
   return (
-    <Pressable accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: pinned }} onPress={onPress} testID={`theme-${name}`} style={{ alignItems: 'center', gap: SPACE.xs, minWidth: 72 }}>
-      <View style={{ width: 72, height: 96, borderRadius: 14, backgroundColor: p.background, borderWidth: pinned ? 2 : HAIRLINE, borderColor: pinned ? c.accent : c.separator, padding: 8, gap: 6 }}>
-        <View style={{ height: 10, borderRadius: 3, backgroundColor: p.card, borderWidth: HAIRLINE, borderColor: p['muted-foreground'] }} />
-        <View style={{ height: 4, width: '78%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
-        <View style={{ height: 4, width: '50%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
+    <Pressable accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: pinned }} onPress={onPress} testID={`theme-${name}`} style={{ alignItems: 'center', gap: SPACE.xs, minWidth: 84, minHeight: HIT }}>
+      <View style={{ width: 64, height: 92, borderRadius: 16, backgroundColor: c.card, borderWidth: HAIRLINE, borderColor: c.separator, padding: 5 }}>
+        <View style={{ flex: 1, borderRadius: 12, backgroundColor: p.background, paddingHorizontal: 7, paddingTop: 8, gap: 5, overflow: 'hidden' }}>
+          <View style={{ height: 3, width: 16, borderRadius: 2, alignSelf: 'center', backgroundColor: p['subtle-foreground'] }} />
+          <View style={{ height: 8, borderRadius: 3, backgroundColor: p.card }} />
+          <View style={{ height: 3, width: '72%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
+          <View style={{ height: 3, width: '48%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
+        </View>
       </View>
-      <T style={[TYPE.caption, { color: pinned ? c['foreground-strong'] : c['muted-foreground'] }]}>{NS.themes[name]}</T>
+      <T style={[TYPE.caption, { color: pinned ? c['foreground-strong'] : c['muted-foreground'], fontWeight: pinned ? '600' : '400' }]}>{NS.themes[name]}</T>
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: pinned ? c.accent : 'transparent' }} />
     </Pressable>
   );
 }

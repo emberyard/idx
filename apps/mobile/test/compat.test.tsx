@@ -40,7 +40,8 @@ describe('IDX-746 update screens', () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as never);
     await render(wrap(<UpdateNeededScreen kind="appOld" hostVersion="0.1.71" minVersion="0.1.58" origin="https://mac.ts.net" onTryAgain={() => undefined} />));
     expect(screen.queryByTestId('update-needs')).toBeNull();
-    expect(screen.getByTestId('update-mac')).toHaveTextContent('On the Mac: 0.1.71');
+    expect(screen.queryByTestId('update-mac')).toBeNull();
+    expect(screen.getByTestId('update-app-version')).toBeTruthy();
     expect(screen.queryByTestId('update-retry')).toBeNull();
     await fireEvent.press(screen.getByTestId('update-testflight'));
     expect(open).toHaveBeenCalledWith(PHONE_COMPAT.testflightUrl);

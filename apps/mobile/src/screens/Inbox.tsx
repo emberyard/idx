@@ -3,6 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { GLOSSARY, PHONE_REMOTE, SNOOZE } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { unpairMac } from '../cache';
 import { loadHome } from '../net';
 import { go, useApp } from '../store';
@@ -66,7 +67,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   } else {
     body = (
       <>
-        <SectionTitle title={A.needsYou} count={inbox.needsYou.length} tone={inbox.needsYou.length > 0 ? 'needs' : undefined} />
+        <SectionTitle plain title={inbox.needsYou.length > 0 ? PHONE_NATIVE.inbox.needYou(inbox.needsYou.length) : A.needsYou} />
         {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.calm, { color: c['muted-foreground'] }]} testID="needs-you-empty">{A.nothingNeedsYou}</T>
           : (

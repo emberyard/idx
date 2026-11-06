@@ -31,6 +31,8 @@ export const PHONE_NATIVE = {
     offlineTitle: 'Your Mac is not reachable',
     offlineHint: 'Nothing is saved on this phone yet, so there is nothing to show. Your chats appear when the Mac is back.',
     loading: 'Loading what needs you',
+    /** One sentence, same ink as every other section. Not a tracked label. */
+    needYou: (n: number): string => (n === 1 ? '1 needs you' : `${n} need you`),
   },
   /** A needs-you card in the Inbox. */
   needs: {

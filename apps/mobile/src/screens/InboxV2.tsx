@@ -83,9 +83,9 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const what = error ? (r.item.summary ?? ND.stopped) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
-  const pill = risk && risk !== 'unknown' ? <Tag text={V.risk[risk]} tone={risk === 'high' ? 'danger' : risk === 'medium' ? 'needs' : 'quiet'} testID={`risk-${id}`} /> : null;
+  const pill = risk === 'low' || risk === 'medium' ? <Tag text={V.risk[risk]} tone="quiet" testID={`risk-${id}`} /> : null;
   return (
-    <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.error : c['warning-border'] }]} testID={`needs-${id}`}>
+    <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
@@ -109,11 +109,11 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
         <View style={s.grow} />
         {action.kind === 'allow' ? (
           <>
-            <Btn kind="secondary" label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
-            <Btn kind="primary" label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
+            <Btn kind={risk === 'medium' ? 'primary' : 'secondary'} label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
+            <Btn kind={risk === 'medium' ? 'quiet' : 'primary'} label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
           </>
         ) : action.kind === 'review' ? (
-          <Btn kind="danger" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
+          <Btn kind="primary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
         ) : action.kind === 'answer' ? (
           <Btn kind="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.hit} />
         ) : action.kind === 'open' ? (
@@ -188,14 +188,14 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     body = state === 'offline'
       ? <EmptyState title={I.offlineTitle} hint={I.offlineHint} actionLabel={PHONE_NATIVE.mac.retry} onAction={() => void refresh()} testID="inbox-offline" />
       : state === 'unpaired' ? null
-        : <><SectionTitle title={A.needsYou} /><SkeletonRows testID="inbox-loading" rows={3} /></>;
+        : <><SectionTitle plain title={A.needsYou} /><SkeletonRows testID="inbox-loading" rows={3} /></>;
   } else if (total === 0 && online) {
     body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} actionLabel={N.newChat} onAction={() => go({ name: 'new-chat' })} testID="inbox-empty" />;
   } else {
     body = (
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
-        <SectionTitle title={A.needsYou} count={inbox.needsYou.length} tone={inbox.needsYou.length > 0 ? 'needs' : undefined} />
+        <SectionTitle plain title={inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou} />
         {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
@@ -281,8 +281,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
         {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
-        <Btn big kind="primary" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
-        <Btn big label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
+        <Btn big kind="primary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
+        <Btn big kind="quiet" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
       </Sheet>
     </Screen>
   );

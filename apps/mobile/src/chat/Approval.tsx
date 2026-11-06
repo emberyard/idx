@@ -203,8 +203,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
           <CommandWell text={command} full testID="allow-confirm-command" />
           {reason ? <T style={muted}>{reason}</T> : null}
-          <Btn big kind="primary" label={C.allow} disabled={off} onPress={sendAllow} testID="allow-confirm-send" />
-          <Btn big label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-confirm-cancel" />
+          <Btn big kind="primary" label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-confirm-cancel" />
+          <Btn big kind="quiet" label={C.allow} disabled={off} onPress={sendAllow} testID="allow-confirm-send" />
         </Sheet>
         <Sheet visible={confirm === 'serious'} tall onClose={() => setConfirm(null)} testID="allow-serious">
           <View style={st.headRow}>
@@ -227,7 +227,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
       <>
         <View style={st.actions}>
           {serious
-            ? <Btn big kind="danger" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={st.answer} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
+            ? <Btn big kind="primary" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={st.answer} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
             : <Btn big kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" style={st.answer} />}
           <Btn big label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={st.answer} />
         </View>

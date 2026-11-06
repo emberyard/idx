@@ -8,10 +8,11 @@ import { Icon, T, type IconName } from './ui';
 
 const ICON: Readonly<Record<Tab, IconName>> = { inbox: 'inbox', projects: 'folder', search: 'search', activity: 'pulse' };
 
+/** DECISION-one-triage: the phone shows Inbox and Projects, same as the phone web. Search and Activity stay in the app, not in the bar. */
+const BAR: ReadonlyArray<(typeof PHONE_V2.tabs)[number]> = PHONE_V2.tabs.filter((t) => t.id === 'inbox' || t.id === 'projects');
+
 /**
- * The v2 bottom tab bar: the four tabs side by side (a row: commit c5fad2ef dropped `flexDirection` and stacked them on one spot;
- * a test now checks the row), each an icon over its name, 49 pt tall, then the home-indicator inset. The Inbox icon carries the
- * count of what needs you as an amber badge with dark ink on it.
+ * Bottom tabs: Inbox and Projects, side by side. The count on Inbox uses the same accent as the primary button.
  */
 export function TabBar() {
   const { c } = useTheme();
@@ -24,7 +25,7 @@ export function TabBar() {
   const count = badgeCount({ sessions, attention, projects, snoozes });
   return (
     <View style={[st.bar, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: insets.bottom }]} accessibilityRole="tablist" testID="tab-bar">
-      {PHONE_V2.tabs.map((t) => {
+      {BAR.map((t) => {
         const on = tab === t.id;
         const color = on ? c['foreground-strong'] : c['subtle-foreground'];
         const label = t.id === 'inbox' && count > 0 ? `${t.label}, ${count}` : t.label;
@@ -34,8 +35,8 @@ export function TabBar() {
             <View>
               <Icon name={ICON[t.id as Tab]} color={color} size={PHONE_V2.tabIconPt} />
               {t.id === 'inbox' && count > 0 ? (
-                <View style={[st.badge, { backgroundColor: c['attn-fill'], borderColor: c.background }]} testID="tab-inbox-count">
-                  <T style={[TYPE.caption, SEMIBOLD, st.badgeText, { color: c['on-attn'] }]} maxFontSizeMultiplier={1}>{count > 99 ? '99+' : count}</T>
+                <View style={[st.badge, { backgroundColor: c.accent, borderColor: c.background }]} testID="tab-inbox-count">
+                  <T style={[TYPE.caption, SEMIBOLD, st.badgeText, { color: c['on-accent'] }]} maxFontSizeMultiplier={1}>{count > 99 ? '99+' : count}</T>
                 </View>
               ) : null}
             </View>

@@ -30,7 +30,7 @@ import { useTheme } from './theme';
  * draws it, waits for it to settle, then says so; only then is the screenshot taken. No clock walk, no "one screen off".
  * Without the server (a plain launch) the app shows the Inbox.
  */
-const SCENE_URL = 'http://127.0.0.1:8765';
+const SCENE_URL = `http://127.0.0.1:${process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765'}`;
 const SETTLE_MS = 1100;
 
 const now = Date.now();
@@ -221,7 +221,7 @@ const conn = {
     if (method === 'account.models') return { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' };
     if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
     if (method === 'labs.get') return { features: [] };
-    if (method === 'phone.alerts.get') return { subscribed: true, enabled: true };
+    if (method === 'phone.alerts.get') return { subscribed: false, enabled: false };
     if (method === 'session.search') return [{ messageId: 'a', sessionId: 'd1', projectId: 'p', cli: 'claude', ts: now, snippet: 'keep the face inside the frame on a phone' }];
     if (method === 'search.status') return { state: 'ready' };
     return {};
