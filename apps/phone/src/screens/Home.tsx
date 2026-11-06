@@ -173,7 +173,7 @@ export function Home() {
                 {needsRest > 0 ? <button type="button" className="btn btn-quiet btn-wide" data-testid="needs-more" onClick={() => setAllNeeds(true)}>{W.showMoreWaiting(needsRest)}</button> : null}</div>
             </Section>
           ) : known || fromCache || state === 'offline' ? (
-            <p className="empty empty-pad" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+            <p className="empty empty-lead empty-pad" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
           ) : null}
 
           {inbox.running.length > 0 ? (

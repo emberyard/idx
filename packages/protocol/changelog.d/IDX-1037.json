@@ -21,6 +21,6 @@
     "The current phone tab is heavier than the other one.",
     "A chat that is still running shows its last line under the title, on the phone web app and on iPhone.",
     "While the Mac is connected, Inbox and Projects do not also show a connected-Mac card. The card stays when the phone is offline or unpaired.",
-    "When nothing needs you, Inbox says that in one line. It does not also title an empty Needs you section, on the phone web app or on iPhone."
+    "When nothing needs you, Inbox says that in one line, in the body colour. It does not also title an empty Needs you section, on the phone web app or on iPhone."
   ]
 }
