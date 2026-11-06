@@ -71,7 +71,8 @@ export interface GeminiCliServiceDeps {
 export const geminiRun: Run = (file, args, timeoutMs) => loginEnvReady().then(() => geminiRunNow(file, args, timeoutMs));
 const geminiRunNow: Run = (file, args, timeoutMs) =>
   new Promise((resolve) => {
-    const env = { ...process.env, NO_COLOR: '1', PATH: [dirname(file), process.env.PATH].filter(Boolean).join(':') };
+    const pathSep = process.platform === 'win32' ? ';' : ':';
+    const env = { ...process.env, NO_COLOR: '1', PATH: [dirname(file), process.env.PATH].filter(Boolean).join(pathSep) };
     execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env }, (err, stdout) => {
       const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
       resolve({

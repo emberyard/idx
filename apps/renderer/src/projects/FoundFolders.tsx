@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FoundFolder, FoundListResult } from '../host/rpc';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
-import { formatAge } from '../lib/format';
+import { formatAge, uiPlatform } from '../lib/format';
+import { showHereLabel } from '@idx/protocol/config';
 import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
 import { Button, DropdownMenu, IconButton, Loader, Tooltip, toast, Truncate } from '../ui';
@@ -89,7 +90,7 @@ function Worktrees({ f, now }: { f: FoundFolder; now: number }) {
           <Truncate text={w.branch ?? shortPath(w.path)} className="w-40 shrink-0 text-foreground" />
           <Truncate text={w.path} className="min-w-0 flex-1" />
           <span className="shrink-0 tabular-nums text-subtle-foreground">{w.lastAt === null ? '' : formatAge(now - w.lastAt)}</span>
-          <IconButton label={`${C.reveal}: ${w.path}`} size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(w.path)}><FolderOpen /></IconButton>
+          <IconButton label={`${showHereLabel(uiPlatform())}: ${w.path}`} size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(w.path)}><FolderOpen /></IconButton>
         </li>
       ))}
     </ul>

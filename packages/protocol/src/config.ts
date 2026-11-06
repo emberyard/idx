@@ -4555,9 +4555,13 @@ export const FILE_OPEN = {
   labels: { idx: PRODUCT_NAME, editor: 'My editor' } as Readonly<Record<'idx' | 'editor', string>>,
   copy: {
     setting: 'Open files with',
-    settingHelp: (editor: string, primary: 'idx' | 'editor') => primary === 'idx'
-      ? `A click opens a file in Details, at the line when there is one (web pages and files outside the project open in the Browser tab). ⌘-click opens it in ${editor}. Right-click for Reveal in Finder and Copy path.`
-      : `A click opens a file in ${editor}. ⌘-click opens it in Details. Right-click for Reveal in Finder and Copy path.`,
+    settingHelp: (editor: string, primary: 'idx' | 'editor', platform = 'darwin') => {
+      const click = otherClickHint(platform);
+      const reveal = revealInFolderLabel(platform);
+      return primary === 'idx'
+        ? `A click opens a file in Details, at the line when there is one (web pages and files outside the project open in the Browser tab). ${click} opens it in ${editor}. Right-click for ${reveal} and Copy path.`
+        : `A click opens a file in ${editor}. ${click} opens it in Details. Right-click for ${reveal} and Copy path.`;
+    },
     openIn: `Open in ${PRODUCT_NAME}`,
     openInEditor: (editor: string) => `Open in ${editor}`,
     reveal: 'Reveal in Finder',
@@ -12836,6 +12840,35 @@ export const ROLLBACK = {
     fallbackNoRestore: 'Quit',
   },
 } as const;
+
+/**
+ * File-manager words. Omitted or `darwin` stays the Mac phrase so existing copy and tests do not move.
+ * Windows says File Explorer. Linux says "folder" (there is no one file manager).
+ */
+export function revealInFolderLabel(platform = 'darwin'): string {
+  if (platform === 'win32') return 'Show in File Explorer';
+  if (platform === 'linux') return 'Show in folder';
+  return 'Reveal in Finder';
+}
+
+/** A button that only says where the file will open, with no noun. */
+export function showHereLabel(platform = 'darwin'): string {
+  if (platform === 'win32') return 'Show in File Explorer';
+  if (platform === 'linux') return 'Show in folder';
+  return 'Show in Finder';
+}
+
+/** "Show X in Finder" / File Explorer / folder. Same default as `revealInFolderLabel`. */
+export function showInFolderLabel(noun: string, platform = 'darwin'): string {
+  if (platform === 'win32') return `Show ${noun} in File Explorer`;
+  if (platform === 'linux') return `Show ${noun} in folder`;
+  return `Show ${noun} in Finder`;
+}
+
+/** The other-way click, spelled the way that OS draws shortcuts. */
+export function otherClickHint(platform = 'darwin'): string {
+  return platform === 'darwin' ? '⌘-click' : 'Ctrl-click';
+}
 
 /** The shell when `$SHELL` is unset: zsh on macOS, PowerShell on Windows, POSIX sh elsewhere. */
 export function fallbackShellFor(platform: string): string {

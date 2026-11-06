@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cliBinaryNames, cliSearchDirs, desktopDataRoot, fallbackShellFor, hostDataPaths, idxPaths,
-  isCliPathDir, loginShellInvocation, shortcutAccelerator, CLAUDE_CLI,
+  isCliPathDir, loginShellInvocation, otherClickHint, revealInFolderLabel, shortcutAccelerator, showHereLabel, CLAUDE_CLI,
 } from '../src/config.js';
 
 describe('desktop data folder', () => {
@@ -32,6 +32,14 @@ describe('shell and CLI search', () => {
     expect(loginShellInvocation('darwin', '/bin/zsh', 'echo hi')).toEqual({ file: '/bin/zsh', args: ['-ilc', 'echo hi'] });
     expect(loginShellInvocation('linux', '/bin/bash', 'echo hi')).toEqual({ file: '/bin/bash', args: ['-ilc', 'echo hi'] });
     expect(loginShellInvocation('win32', '', 'echo hi').file).toBe('powershell.exe');
+  });
+
+  it('names the file manager for the OS and keeps Finder when the platform is omitted', () => {
+    expect(revealInFolderLabel()).toBe('Reveal in Finder');
+    expect(revealInFolderLabel('linux')).toBe('Show in folder');
+    expect(showHereLabel('win32')).toBe('Show in File Explorer');
+    expect(otherClickHint()).toBe('⌘-click');
+    expect(otherClickHint('linux')).toBe('Ctrl-click');
   });
 
   it('keeps the Mac candidate list and adds Linux folders after it', () => {

@@ -64,7 +64,7 @@ export const realLoginShellEnv: LoginEnvProbe = (shell, timeoutMs, env = process
     let child: ReturnType<typeof spawn>;
     try {
       const command = process.platform === 'win32'
-        ? `Write-Output '${mark}'; Get-ChildItem Env: | ForEach-Object { \"$($_.Name)=$($_.Value)\" }; Write-Output '${mark}'`
+        ? `Write-Output '${mark}'; Get-ChildItem Env: | ForEach-Object { $_.Name + '=' + $_.Value }; Write-Output '${mark}'`
         : loginEnvCommand(mark);
       const inv = loginShellInvocation(process.platform, shell, command);
       child = spawn(inv.file, [...inv.args], {
@@ -75,7 +75,10 @@ export const realLoginShellEnv: LoginEnvProbe = (shell, timeoutMs, env = process
       return;
     }
     const kill = (): void => {
-      try { if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+      // A negative pid is a process group. Windows has no POSIX group kill; killing the child is enough.
+      if (process.platform !== 'win32') {
+        try { if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+      }
       try { child.kill('SIGKILL'); } catch { /* already gone */ }
     };
     timer = setTimeout(() => {

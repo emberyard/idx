@@ -74,12 +74,10 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         sc('settings.open'),
         sep,
-        { role: 'services' },
-        sep,
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
-        sep,
+        // Services, Hide, and Hide Others exist only in the macOS app menu. Electron rejects those roles elsewhere.
+        ...(platform === 'darwin'
+          ? [{ role: 'services' as const }, sep, { role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, sep]
+          : []),
         { role: 'quit' },
       ],
     },

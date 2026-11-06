@@ -1,5 +1,5 @@
 import { isAbsolute, join } from 'node:path';
-import { EDITORS, type EditorChoice, type EditorId } from '@idx/protocol/config';
+import { EDITORS, cliBinaryNames, type EditorChoice, type EditorId } from '@idx/protocol/config';
 
 export type Editor = EditorChoice;
 export type EditorAttempt = { kind: 'exec'; command: string; args: string[] } | { kind: 'openPath' };
@@ -12,7 +12,13 @@ export interface DetectDeps {
 
 /** Installed editors, in EDITORS order. Spotlight by bundle id first (any folder), else /Applications/<app>.app. */
 export async function detectEditors(d: DetectDeps, platform = 'darwin'): Promise<EditorId[]> {
-  if (platform !== 'darwin') return [];
+  if (platform !== 'darwin') {
+    // No Spotlight off macOS. Xcode is a Mac app. A known CLI on a usual path counts as installed.
+    const roots = platform === 'win32'
+      ? ['C:/Program Files', 'C:/Program Files (x86)']
+      : ['/usr/bin', '/usr/local/bin', '/snap/bin', `${process.env.HOME ?? ''}/.local/bin`];
+    return EDITORS.filter((e) => e.id !== 'xcode' && roots.some((root) => root && d.exists(`${root}/${e.cli}`))).map((e) => e.id);
+  }
   const hits = await Promise.all(EDITORS.map(async (e) => {
     const spotlight = await d.mdfind(e.bundleId).catch(() => [] as string[]);
     return spotlight.length > 0 || d.exists(`/Applications/${e.app}.app`);
@@ -25,10 +31,13 @@ const EXTRA_BINS = ['/usr/local/bin', '/opt/homebrew/bin'];
 
 export function findOnPath(name: string, pathEnv: string, home: string, isExecutable: (p: string) => boolean, platform = 'darwin'): string | null {
   const sep = platform === 'win32' ? ';' : ':';
-  const dirs = [...pathEnv.split(sep).filter(Boolean), ...EXTRA_BINS, join(home, '.local/bin')];
+  const dirs = [...pathEnv.split(sep).filter(Boolean), ...(platform === 'win32' ? [] : EXTRA_BINS), join(home, '.local/bin')];
+  const names = platform === 'win32' ? [...cliBinaryNames(name, 'win32'), `${name}.cmd`] : [name];
   for (const dir of new Set(dirs)) {
-    const candidate = join(dir, name);
-    if (isExecutable(candidate)) return candidate;
+    for (const bin of names) {
+      const candidate = join(dir, bin);
+      if (isExecutable(candidate)) return candidate;
+    }
   }
   return null;
 }

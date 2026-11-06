@@ -1,5 +1,6 @@
 import { Copy, MousePointer2, Rows3, Save, TextSelect } from 'lucide-react'
-import { keysFor, TERMINAL_COPY } from '@idx/protocol/config'
+import { keysFor, showHereLabel, TERMINAL_COPY } from '@idx/protocol/config'
+import { uiPlatform } from '../lib/format'
 import { toast } from '../ui/Toast'
 import { preload, type SaveTextResult } from '../host/preload'
 import type { MenuEntry } from '../ui'
@@ -82,7 +83,7 @@ export async function saveTerminalOutput(src: CopySource, id: string | null): Pr
   const res: SaveTextResult = await preload().saveTextFile(saveFileName(), r.text).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }))
   if (res.ok) {
     const t = copyToastLines(r, { kind: 'scrollback' })
-    toast({ title: 'Saved terminal output', description: `${res.path}\n${t.description}`, tone: t.tone, action: { label: 'Show in Finder', onClick: () => { void preload().revealInFinder(res.path) } } })
+    toast({ title: 'Saved terminal output', description: `${res.path}\n${t.description}`, tone: t.tone, action: { label: showHereLabel(uiPlatform()), onClick: () => { void preload().revealInFinder(res.path) } } })
     return true
   }
   if (!res.ok && res.canceled !== true) toast({ title: "Couldn't save the terminal output", description: res.message, tone: 'error' })
