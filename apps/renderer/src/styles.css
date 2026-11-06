@@ -392,7 +392,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
    from LIVE_REORDER.liftOpacity + the composer shadow), and one thin insertion line (--idx-ring, the focus-ring width) marks the drop place. */
 [data-live-reorder='glide'][data-live-dragged] { opacity: 0.5; border-radius: var(--idx-radius-md); outline: var(--idx-size-focus-ring) dashed var(--idx-ring); outline-offset: calc(var(--idx-size-focus-ring) * -1); position: relative; z-index: 1; }
 [data-live-reorder='glide'] { will-change: transform; }
-[data-live-reorder='line'][data-live-dragged] { border-radius: var(--idx-radius-md); background-color: var(--idx-hover); box-shadow: var(--idx-shadow-composer); position: relative; z-index: 1; }
+[data-live-reorder='line'][data-live-dragged] { border-radius: var(--idx-radius-md); background-color: var(--idx-hover); box-shadow: none; position: relative; z-index: 1; }
 [data-live-line] { position: fixed; top: 0; left: 0; z-index: 40; pointer-events: none; border-radius: var(--idx-radius-sm); background-color: var(--idx-ring); }
 [data-live-line='y'] { height: var(--idx-size-focus-ring); margin-top: calc(var(--idx-size-focus-ring) / -2); }
 [data-live-line='x'] { width: var(--idx-size-focus-ring); margin-left: calc(var(--idx-size-focus-ring) / -2); }
