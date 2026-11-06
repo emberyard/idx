@@ -256,7 +256,7 @@ export function ActivityPanel() {
       </div>
 
       <details className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-filters>
-        <summary className="cursor-pointer text-sm text-foreground">{C.filters}</summary>
+        <summary className="cursor-pointer text-sm text-foreground">{C.filters}{hasFilters(filters) ? <span className="ml-2 text-xs text-muted-foreground">On</span> : null}</summary>
         <div className="mt-2 flex flex-col gap-2">
         {clis.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={C.cli}>

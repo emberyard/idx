@@ -65,7 +65,7 @@ export function NewProject() {
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {failed ? <p className="error-text" role="alert" data-testid="folders-failed">{F.failed}</p>
           : folders === null ? (online ? <Skeleton label={F.loading} /> : <p className="empty">{F.offline}</p>) : null}
-        {folders && shown.length === 0 ? <p className="empty">{A.noFolders}</p> : null}
+        {folders && shown.length === 0 ? <div className="empty-block"><p>{A.noFolders}</p></div> : null}
         {shown.length === 0 ? null : <ul className="list" data-testid="folders">
           {shown.map((f) => (
             <li key={f.path}>
