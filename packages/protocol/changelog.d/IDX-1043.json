@@ -1,0 +1,4 @@
+{
+  "headline": "Typing stays steady while a reply streams",
+  "improved": ["A long chat skips laying out rows that are far up the page.", "The message box does not redraw on every token of a reply."]
+}

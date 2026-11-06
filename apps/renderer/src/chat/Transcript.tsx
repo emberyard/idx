@@ -1,6 +1,6 @@
 import { MessageSquareDashed, Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, SEARCH, resolveEndOfTurnLimits } from '#config';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
@@ -67,7 +67,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     document.addEventListener('visibilitychange', onVis);
     return () => { window.removeEventListener('blur', onBlur); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVis); };
   }, []);
-  const idKey = messages.map((m) => m.id).join('\n');
+  const idKey = useMemo(() => messages.map((m) => m.id).join('\n'), [messages]);
   const present = focused && winFocus;
   const [mark, setMark] = useState<{ dividerId: string | null; scrolled: boolean } | null>(null);
   useEffect(() => {
@@ -167,13 +167,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
-          {shown.map((item) => (
-            <Fragment key={item.id}>
+          {shown.map((item, i) => (
+            <div key={item.id} className={i < shown.length - 24 ? 'cv-row' : undefined}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
               {item.kind === 'finished-agents'
                 ? <FinishedAgentsRow group={item} sessionId={sessionId} />
                 : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
-            </Fragment>
+            </div>
           ))}
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
