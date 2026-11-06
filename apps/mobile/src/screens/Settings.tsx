@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -29,8 +29,8 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const theme = useThemeChoice();
   const look = useTheme().name;
   const [alerts, setAlerts] = useState<PhoneAlerts | null>(null);
-  const [alertBusy, setAlertBusy] = useState(false);
   const [alertError, setAlertError] = useState(false);
+  const alertGen = useRef(0);
   useEffect(() => {
     if (state !== 'online') return;
     let live = true;
@@ -41,12 +41,14 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
     return () => { live = false; };
   }, [conn, state]);
   const setAlert = (patch: { enabled?: boolean; kinds?: Partial<Record<PhoneAlertKind, boolean>> }) => {
-    setAlertBusy(true);
+    const id = ++alertGen.current;
+    const previous = alerts;
     setAlertError(false);
+    if (previous) setAlerts({ ...previous, enabled: patch.enabled ?? previous.enabled, kinds: { ...previous.kinds, ...patch.kinds } });
     void conn.call('phone.alerts.set', { deviceId: 'self', ...patch }).then(
-      (a) => setAlerts(a),
-      () => setAlertError(true),
-    ).finally(() => setAlertBusy(false));
+      (a) => { if (id === alertGen.current) setAlerts(a); },
+      () => { if (id === alertGen.current) { setAlerts(previous); setAlertError(true); } },
+    );
   };
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
@@ -82,12 +84,12 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         </T>
         <Group>
           {alerts?.subscribed ? (
-            <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} disabled={alertBusy} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
+            <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
           ) : (
             <Fact label={S.alerts} value={alerts === null ? S.unknownValue : NS.alertsNotHere} testID="settings-alerts" first />
           )}
           {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
-            <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} disabled={alertBusy} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
+            <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
           )) : null}
         </Group>
         <T style={[TYPE.footnote, foot, { color: alertError ? c['error-foreground'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>
