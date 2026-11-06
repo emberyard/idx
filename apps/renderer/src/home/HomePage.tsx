@@ -249,7 +249,7 @@ export function HomePage() {
   useProjectCardsSync();
   return (
     <SidebarHold.Provider value={hold}>
-      <section ref={root} aria-label={C.title} data-home-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pt-3">
+      <section ref={root} aria-label={C.title} data-home-page className="@container mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col gap-3 px-page-gutter pt-3">
         <h1 className="text-base font-semibold text-foreground">{C.title}</h1>
         <Body width={width} />
       </section>

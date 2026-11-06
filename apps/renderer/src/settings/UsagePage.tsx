@@ -97,7 +97,7 @@ function Header({ a, p, kind, busy, onCheck }: { a?: StripAccount | undefined; p
       <b className="min-w-0 truncate text-sm" title={p.label}>{p.label}</b>
       {showSub ? <span data-usage-cli className="shrink-0 text-xs text-muted-foreground">{sub}</span> : null}
       <span className="flex-1" />
-      {onCheck ? <Button size="xs" variant="outline" disabled={busy} onClick={onCheck} aria-label={`${C.recheck} ${p.label}`}><RefreshCw aria-hidden className="size-icon-sm" />{busy ? C.rechecking : C.recheck}</Button> : null}
+      {onCheck ? <Button size="xs" variant="ghost" disabled={busy} onClick={onCheck} aria-label={`${C.recheck} ${p.label}`} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><RefreshCw aria-hidden className="size-icon-sm" />{busy ? C.rechecking : C.recheck}</Button> : null}
     </header>
   );
 }
@@ -172,9 +172,12 @@ export function UsagePage() {
   return (
     <div className="flex flex-col gap-5" data-usage-page>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p>
-        <p className="w-full text-xs text-muted-foreground" data-testid="usage-readers-note">{C.readersNote}</p>
-        <ReaderSwitches />
+        <details className="min-w-0 flex-1 text-sm">
+          <summary className="cursor-pointer text-xs text-muted-foreground">How these numbers are counted</summary>
+          <p className="mt-2 text-sm text-muted-foreground">{C.lead}</p>
+          <p className="mt-1 text-xs text-muted-foreground" data-testid="usage-readers-note">{C.readersNote}</p>
+          <div className="mt-2"><ReaderSwitches /></div>
+        </details>
         {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
       </div>
       {profiles.length === 0 ? <p className="text-sm text-muted-foreground">{C.nothing}</p> : (
@@ -189,7 +192,7 @@ export function UsagePage() {
             const stampAt = check?.at ?? u?.updatedAt;
             if (caps.usageStyle === 'plan-windows') {
               return (
-                <section key={p.id} data-usage-card={p.id} data-kind="plan" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+                <section key={p.id} data-usage-card={p.id} data-kind="plan" className="group flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                   <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={() => void recheck(p.id)} />
                   {hasFigures ? (
                     <ul className="flex flex-col gap-3">
@@ -233,7 +236,10 @@ export function UsagePage() {
           <h2 className="section-title flex-1">{C.eatTitle}</h2>
           <Segmented label={C.eatTitle} value={range} onValueChange={(v) => { setRange(v); setAll(false); }} options={USAGE_PAGE.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         </div>
-        <p className="text-xs text-muted-foreground">{C.eatLead}</p>
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">How a chat's share is worked out</summary>
+          <p className="mt-1">{C.eatLead}</p>
+        </details>
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-attn-needs">{eaters.error}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="usage-eaters-empty">{C.eatEmpty}</p> : (
             <div className="overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm">

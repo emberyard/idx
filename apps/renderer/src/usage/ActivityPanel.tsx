@@ -237,13 +237,13 @@ export function ActivityPanel() {
         <h2 id="usage-activity-title" className="section-title">{C.title}</h2>
         <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground" title={C.scopeTip} data-testid="activity-scope">{scope}</span>
         <span className="flex-1" />
-        <Button size="xs" variant="ghost-muted" onClick={() => setNonce((n) => n + 1)} aria-label={C.refresh} title={C.refresh}><RefreshCw aria-hidden className="size-icon-sm" /></Button>
-        <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('csv')}><Download aria-hidden className="size-icon-sm" />{C.exportCsv}</Button>
-        <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('json')}>{C.exportJson}</Button>
+        {nothingEver ? null : <Button size="xs" variant="ghost-muted" onClick={() => setNonce((n) => n + 1)} aria-label={C.refresh} title={C.refresh}><RefreshCw aria-hidden className="size-icon-sm" /></Button>}
+        {nothingEver ? null : <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('csv')}><Download aria-hidden className="size-icon-sm" />{C.exportCsv}</Button>}
+        {nothingEver ? null : <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('json')}>{C.exportJson}</Button>}
       </div>
-      <p className="text-xs text-muted-foreground">{C.lead}</p>
+      <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">What this counts</summary><p className="mt-1">{C.lead}</p></details>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {nothingEver ? null : <div className="flex flex-wrap items-center gap-2">
         <Segmented label={C.viewsLabel} value={filters.view} onValueChange={(v) => set({ view: v })} options={A.views.map((v) => ({ value: v.id, label: v.label }))} />
         {rangeEditable ? <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{C.rangeLabel}</span> : null}
         {rangeEditable ? <Segmented label={C.rangeLabel} value={filters.range} onValueChange={(v) => set({ range: v })} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} /> : null}
@@ -253,9 +253,9 @@ export function ActivityPanel() {
             <label className="flex items-center gap-1 text-xs text-muted-foreground">{C.to}<input type="date" value={filters.to} max={dayString(now)} onChange={(e) => set({ to: e.target.value })} className={SELECT} aria-label={C.to} /></label>
           </span>
         ) : null}
-      </div>
+      </div>}
 
-      <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-filters role="group" aria-label={C.filters}>
+      {nothingEver ? null : <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-filters role="group" aria-label={C.filters}>
         {clis.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={C.cli}>
             <span className="text-xs text-muted-foreground">{C.cli}</span>
@@ -295,14 +295,14 @@ export function ActivityPanel() {
           <span className="flex-1" />
           {hasFilters(filters) ? <Button size="xs" variant="ghost" onClick={reset}><X aria-hidden className="size-icon-sm" />{C.clear}</Button> : null}
         </div>
-      </div>
+      </div>}
 
       {ledgerOff ? <p className="text-xs text-muted-foreground" data-testid="activity-ledger-off">{C.ledgerOffTitle}. {C.ledgerOff}</p> : null}
 
       {data.status === 'error' ? (
         <p className="flex flex-wrap items-center gap-2 text-sm text-attn-needs" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
       ) : !res ? <p className="text-sm text-muted-foreground">{C.loading}</p> : nothingEver ? (
-        <div className="rounded-xl border border-dashed border-border p-4 text-sm" data-testid="activity-empty"><b>{C.emptyTitle}</b><p className="text-muted-foreground">{C.empty}</p></div>
+        <p className="text-sm text-muted-foreground" data-testid="activity-empty">{C.emptyTitle}. {C.empty}</p>
       ) : (
         <div className={cn('flex flex-col gap-3', data.status === 'loading' && 'opacity-70')} data-activity-body aria-busy={data.status === 'loading'}>
           <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(13rem, 1fr))' }}>

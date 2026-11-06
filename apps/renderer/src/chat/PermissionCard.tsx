@@ -124,9 +124,15 @@ export function StoppedNote({ sessionId }: { sessionId: string }) {
   const { stopped, resuming } = useStoppedChat(sessionId);
   if (!stopped) return null;
   return (
-    <p role="status" data-stopped-note className="mt-2 text-xs text-warning-foreground">
-      <span className="font-medium">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
-      <span className="text-muted-foreground"> · {STOPPED_ASK.copy.note}</span>
+    <p role="status" data-stopped-note className="mt-2 text-xs text-muted-foreground">
+      <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
+      <span> · {STOPPED_ASK.copy.noteShort}</span>
+      {resuming ? null : (
+        <details className="mt-1">
+          <summary className="cursor-pointer">What resume does</summary>
+          <span className="mt-1 block">{STOPPED_ASK.copy.note}</span>
+        </details>
+      )}
     </p>
   );
 }
@@ -270,7 +276,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   return (
     <section role="group" aria-label="Permission request" data-permission-card={permission.sessionId} {...(risk ? { 'data-risk': risk } : {})}
       data-accent={danger ? 'danger' : 'needs'} tabIndex={-1}
-      className={cn('transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
+      className={cn('group transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
       <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
       <header className="flex items-start gap-2">
         <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', danger ? 'text-attn-error-foreground' : 'text-attn-needs-foreground')} />
@@ -310,7 +316,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
             <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
           </>
         )}
-        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} className="underline decoration-border underline-offset-4" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       {serious && review ? <p data-hold-hint className="mt-2 text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
       {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}

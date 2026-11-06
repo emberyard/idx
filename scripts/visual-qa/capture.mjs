@@ -141,6 +141,9 @@ async function main() {
   await C.eval(`window.__idxTest.actions.openSettings('appearance')`);
   await sleep(250);
   await shot(C, 'settings-appearance-dark-1440');
+  await C.eval(`window.__idxTest.actions.openSettings('usage')`);
+  await sleep(250);
+  await shot(C, 'settings-usage-dark-1440');
   await theme('light');
   await C.eval(`window.__idxTest.actions.closeSettings()`);
   await C.eval(`window.__idxTest.actions.selectSession(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.short)})`);
@@ -154,6 +157,11 @@ async function main() {
     await sleep(500);
     await shot(C, `panel-${panel}-light-1440`);
   }
+  await theme('dark');
+  await C.eval(`window.__idxTest.actions.openPanel('terminal')`).catch(() => null);
+  await sleep(400);
+  await shot(C, 'panel-terminal-dark-1440');
+  await theme('light');
   await setSize(900, 700);
   await C.eval(`window.__idxTest.actions.closeSettings(); window.__idxTest.actions.openHome()`);
   await sleep(400);

@@ -1,4 +1,4 @@
-import { Bot, Plus, RefreshCw, SquareTerminal, X } from 'lucide-react';
+import { Bot, Plus, RefreshCw, X } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';
@@ -16,7 +16,7 @@ import { Dialog } from '../ui/Dialog';
 import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
-import { Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, menuModel, Tooltip } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, menuModel, Tooltip } from '../ui';
 import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
 
@@ -129,11 +129,10 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   if (tabs.length === 0 || !current) {
     return (
       <>
-        <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder."
-          action={<div className="flex items-center gap-2">
-            <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
-            <Button size="sm" variant="outline" onClick={() => void actions.startClaudeTerminal()}>New Claude terminal</Button>
-          </div>} />
+        <div className="flex h-full flex-col items-start justify-start gap-2 px-4 pt-4">
+          <p role="status" className="text-sm text-muted-foreground">No terminal yet</p>
+          <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
+        </div>
         {confirmDialog}
       </>
     );

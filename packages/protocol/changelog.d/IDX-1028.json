@@ -9,6 +9,11 @@
     "Home sections are lists, and a count of zero is not shown.",
     "With no project open, the sidebar says one short line.",
     "Appearance offers System, Light and Dark. A saved Balanced choice becomes Dark.",
-    "Chat options on the message box is an icon. The name stays on the button for assistive tech."
+    "Chat options on the message box is an icon. The name stays on the button for assistive tech.",
+    "Usage explains itself only when you open How these numbers are counted.",
+    "An empty terminal is a new-terminal button at the top of the panel, not a poster.",
+    "A stopped approval says Session stopped in one line. The longer resume explanation opens on demand.",
+    "Usage share math opens on demand.",
+    "Home stays a reading column on a wide window."
   ]
 }
