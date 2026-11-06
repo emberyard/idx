@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
+import { normalizeTypedCode, pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
@@ -140,7 +140,7 @@ export function PairScreen() {
                   autoCapitalize="none" autoCorrect={false} autoComplete="url" textContentType="URL" keyboardType="url" testID="pair-address" accessibilityLabel={N.addressLabel}
                   returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => codeField.current?.focus()} />
                 <T style={[label, st.gapTop]}>{P.codeLabel}</T>
-                <TextInput ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxFontSizeMultiplier={MAX_SCALE}
+                <TextInput ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxFontSizeMultiplier={MAX_SCALE}
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && pairTargetFromTyped(address, code)) submitTyped(); }} />
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{NS.pasteLink}</T>
               </View>

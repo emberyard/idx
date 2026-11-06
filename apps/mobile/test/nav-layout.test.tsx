@@ -141,7 +141,7 @@ describe('pairing camera', () => {
     await act(async () => { fireEvent.changeText(await view.findByTestId('pair-address'), 'studio.tail1.ts.net'); });
     await act(async () => { fireEvent.changeText(view.getByTestId('pair-code'), 'A'); });
     expect(view.getByTestId('pair-submit').props.accessibilityState).toMatchObject({ disabled: true });
-    await act(async () => { fireEvent.changeText(view.getByTestId('pair-code'), 'ABCD2346'); });
+    await act(async () => { fireEvent.changeText(view.getByTestId('pair-code'), 'abcd-2346'); });
     expect(view.getByTestId('pair-address').props.value).toBe('studio.tail1.ts.net');
     expect(view.getByTestId('pair-code').props.value).toBe('ABCD2346');
     expect(view.getByTestId('pair-submit').props.accessibilityState).toMatchObject({ disabled: false });
