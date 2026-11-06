@@ -21,7 +21,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
+import { clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folderdrop-'));
 mkdirSync(OUT, { recursive: true });
@@ -170,8 +170,8 @@ try {
   }
 
   // ---- 5. a missed drop never navigates (a corner, the very edge) ----
-  for (const p of [{ x: 2, y: 2 }, { x: 1438, y: 898 }, { x: 720, y: 3 }]) { await dropOn(p, [FILE]); await sleep(300); }
-  check('drops on the edges and corners never navigate the window', await alive(), await M.eval('location.href'));
+  for (const p of [{ x: 2, y: 2 }, { x: 1438, y: 898 }, { x: 720, y: 3 }]) await dropOn(p, [FILE]);
+  check('drops on the edges and corners never navigate the window', await hold('window stays', () => alive(), 900), await M.eval('location.href'));
 
   // ---- 6. terminal keeps typing the path ----
   const termOpen = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Terminal|New terminal)$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!b; })()`);

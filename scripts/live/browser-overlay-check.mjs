@@ -143,7 +143,7 @@ try {
   await until('live again', async () => (await attached()) === 1, 2000, 20).catch(() => {});
   const back = Date.now() - t0;
   check('2 Escape: the live page is attached again within 500 ms', (await attached()) === 1 && back <= 500, { ms: back });
-  await sleep(500);
+  await until('still gone', async () => (await stills()).length === 0 && ((await hostBox())?.state ?? 'live') === 'live', 4000);
   check('2 after close: the still is gone, the panel is live', (await stills()).length === 0 && ((await hostBox())?.state ?? 'live') === 'live', await hostBox());
 
   step('palette');

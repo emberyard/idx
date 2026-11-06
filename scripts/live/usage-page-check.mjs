@@ -79,7 +79,7 @@ try {
   const usageEntry = `(() => { const hit = (el) => /^Usage$/.test((el.innerText || el.getAttribute('aria-label') || '').trim()); return [...document.querySelectorAll('nav[aria-label=Settings] button, [role=tablist] button')].some(hit); })()`;
   await host.call('labs.set', { id: 'usage.page', state: 'off' });
   await C.eval(`window.__idxTest.actions.openSettings('profiles')`);
-  await sleep(700);
+  await until('usage entry', () => C.eval(usageEntry), 4000);
   check('finished: labs.set off leaves the Usage entry', await C.eval(usageEntry));
 } finally {
   host?.close();

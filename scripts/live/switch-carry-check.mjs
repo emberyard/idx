@@ -145,7 +145,10 @@ try {
 
   // 5. New chats start with
   const setPrefs = (o) => M.eval(`window.__idxTest.prefs.getState().update(${JSON.stringify(o)})`);
-  const startsOn = async () => { await newChatIn(M, alpha.id); await sleep(700); return chip(M, 'profile'); };
+  const startsOn = async () => {
+    await newChatIn(M, alpha.id);
+    return until('profile chip', () => chip(M, 'profile'), 4000);
+  };
   check('5. default is Last used (follows the last CLI picked: Claude, picked in step 4)', lc(await startsOn()).includes(L.claude), await chip(M, 'profile'));
   await setPrefs({ newChatCli: 'cursor' });
   check('5. Settings "Cursor": a new chat opens on Cursor', lc(await startsOn()).includes(L.cursor), await chip(M, 'profile'));

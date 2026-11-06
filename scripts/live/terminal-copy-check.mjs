@@ -205,7 +205,8 @@ try {
   check('the session toast says what was copied', (await toasts()).some((t) => /Copied session as Markdown/.test(t)));
   await W.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await until('chat menu again', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
-  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim() === 'Copy')?.click()`); await sleep(250);
+  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim() === 'Copy')?.click()`);
+  await until('copy terminal output', () => W.eval(`[...document.querySelectorAll('[role=menuitem]')].some((m) => m.textContent.startsWith('Copy terminal output'))`), 4000);
   check('Chat menu ▸ Copy in Terminal view also offers Copy terminal output', await W.eval(`[...document.querySelectorAll('[role=menuitem]')].some((m) => m.textContent.startsWith('Copy terminal output'))`));
   await W.shot(join(OUT, 'chat-menu.png'));
   await key(W, 'Escape', 'Escape', 27);

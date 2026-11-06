@@ -263,8 +263,7 @@ async function terminalPhase() {
   check('4 Continue: the finished chat B\'s CLI got nothing', typed(tB).every((s) => !s.includes('IDX restarted')), typed(tB));
   check('4 Continue: the mark is cleared', (await sess(A.id)).restartInterrupt === undefined);
   const again = await host.call('session.continueAfterRestart', { id: A.id });
-  await sleep(1500);
-  check('4 Continue again: nothing more is typed', again.sent === false && typed(tA).filter((s) => s.includes(NOTE)).length === 1, again);
+  check('4 Continue again: nothing more is typed', await hold('note stays once', async () => again.sent === false && typed(tA).filter((s) => s.includes(NOTE)).length === 1, 1500), again);
   await shot('restart-6-terminal-after-continue');
   host.close();
   await run.close().catch(() => undefined);

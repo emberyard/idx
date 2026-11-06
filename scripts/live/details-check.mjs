@@ -286,8 +286,8 @@ try {
   await openChat();
   await M.eval(`__idxTest.actions.openPanel('details')`);
   await until('restored tab', () => M.eval(`!!document.querySelector('[data-details-tab]')`), 6000).catch(() => {});
-  const restored = await sleep(300).then(() => M.eval(`({ pinned: !!document.querySelector('[data-details-tab][data-pinned]'), head: document.querySelector('[data-testid=agent-title]')?.innerText ?? null })`));
-  check('5 after a relaunch the pinned tab and the open item are back', restored.pinned && restored.head === 'Explore', restored);
+  const restored = await until('pinned tab back', () => M.eval(`(() => { const v = { pinned: !!document.querySelector('[data-details-tab][data-pinned]'), head: document.querySelector('[data-testid=agent-title]')?.innerText ?? null }; return v.pinned && v.head === 'Explore' ? v : null; })()`), 4000).catch(() => null);
+  check('5 after a relaunch the pinned tab and the open item are back', !!restored?.pinned && restored?.head === 'Explore', restored);
   await M.eval(`__idxTest.actions.closePanel()`);
 
   // 8. Phase 2 (IDX-261/262): outputs, changes, plan and to-do in Details

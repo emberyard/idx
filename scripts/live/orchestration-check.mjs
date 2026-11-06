@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ORCHESTRATION } from '../../packages/protocol/src/config-orchestration.ts';
-import { hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-orchestration-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -82,8 +82,8 @@ try {
     const b = await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'Waiting one', cli: 'claude' });
     check('E: the child past the default cap is queued', b.status === 'queued', b.status);
     await M.eval(`(window.__idxTest.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(mainChat.id)}), 0)`); await sleep(600);
-    await M.eval('(window.__idxTest.actions.openPanel("details"), 0)'); await sleep(400);
-    check('E: Details has no Sub-agents tab', (await M.eval(`!document.querySelector('[data-testid=subagent-board-toggle]')`)) === true);
+    await M.eval('(window.__idxTest.actions.openPanel("details"), 0)');
+    check('E: Details has no Sub-agents tab', await hold('no sub-agents tab', () => M.eval(`!document.querySelector('[data-testid=subagent-board-toggle]')`), 400));
     await M.eval('window.__idxTest.actions.setPaletteOpen(true)');
     const INPUT = 'input[aria-label="Search projects, chats and commands"]';
     await until('palette', () => M.eval(`!!document.querySelector(${JSON.stringify(INPUT)})`), 5000);

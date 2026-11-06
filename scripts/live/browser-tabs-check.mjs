@@ -86,7 +86,7 @@ try {
   await clickLink();
   await until('site tab', async () => (await tabs()).length === 1, WAIT);
   await clickLink();
-  await sleep(800);
+  await until('one tab', async () => (await tabs()).length === 1, 4000);
   check('1 the same chat link twice: one tab', (await tabs()).length === 1, (await tabs()).map((t) => t.url));
   for (const f of files) { await open(fileUrl(f)); await sleep(150); }
   await until('11 tabs', async () => (await tabs()).length === 11, WAIT);

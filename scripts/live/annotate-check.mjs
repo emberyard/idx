@@ -20,7 +20,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
 import { writeFileSync } from 'node:fs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-annotate-'));
@@ -162,8 +162,7 @@ try {
   await until('overlay gone', async () => !(await overlay()), WAIT);
   check('8 Esc in the page leaves the mode and removes the overlay', true);
   await host.call('labs.set', { id: 'browser.annotate', state: 'off' });
-  await sleep(500);
-  check('9 finished: the Annotate button stays after labs.set off', await el('button[aria-label="Annotate"]'));
+  check('9 finished: the Annotate button stays after labs.set off', await hold('annotate stays', () => el('button[aria-label="Annotate"]'), 500));
 
   step('relaunch');
   host.close();

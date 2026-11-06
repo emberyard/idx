@@ -182,7 +182,7 @@ try {
       await screenUp(M).catch(() => undefined);
       if (await M.eval(`!!document.querySelector('[data-testid=start-failure-remove]')`)) {
         await M.eval(`document.querySelector('[data-testid=start-failure-remove]').click()`);
-        await sleep(600);
+        await until('row gone', () => M.eval(`!document.querySelector('[data-chat-row="${bad.id}"]')`), 4000);
         check('6. Remove this chat archives the failed chat (its row leaves the sidebar)', await M.eval(`!document.querySelector('[data-chat-row="${bad.id}"]')`));
       }
     }

@@ -14,7 +14,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-acctui-'));
 mkdirSync(OUT, { recursive: true });
@@ -89,8 +89,7 @@ try {
   check('a warning comes first, naming the move, and nothing moved yet', !!warn && (await sessOf(chat.id)).profileId === accA.id && /Continue this chat with Switch B instead of Switch A/.test(await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`)), warn);
   const dlgBtn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); if (b) b.click(); return !!b; })()`);
   await dlgBtn('^Stay$');
-  await sleep(500);
-  check('Stay closes it and the chat is still on Switch A', !(await M.eval(`!!document.querySelector('[role=dialog]')`)) && (await sessOf(chat.id)).profileId === accA.id);
+  check('Stay closes it and the chat is still on Switch A', await hold('dialog stays closed', async () => !(await M.eval(`!!document.querySelector('[role=dialog]')`)) && (await sessOf(chat.id)).profileId === accA.id, 500));
   await M.eval(`document.querySelector('${btn}').click()`);
   await until('switch menu again', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
   await pickItem('Switch B');

@@ -25,7 +25,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-cursor-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -324,8 +324,7 @@ try {
   const bs = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'cursor', permissionMode: 'ask' });
   await statusIs(bs.id, 'idle');
   const refused = await host.call('session.send', { id: bs.id, input: { text: 'hi' } }).then(() => false, () => true);
-  await sleep(500);
-  check('billed models only: the chat starts but refuses to send, and nothing was prompted', refused && !events().some((e) => e.event === 'prompt' && e.text === 'hi' && e.model === 'gpt-5.2'), events().slice(-3));
+  check('billed models only: the chat starts but refuses to send, and nothing was prompted', await hold('no billed prompt', () => refused && !events().some((e) => e.event === 'prompt' && e.text === 'hi' && e.model === 'gpt-5.2'), 500), events().slice(-3));
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {

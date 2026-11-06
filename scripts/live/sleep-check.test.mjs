@@ -18,7 +18,7 @@ test('a sleep on the line before check is a hit; until and hold are not', () => 
 });
 
 // Ceiling after IDX-1030 round 4. Lower it when you convert a site. Do not raise it.
-const CEILING = 26;
+const CEILING = 0;
 
 test('live scripts do not add sleep-then-check pairs', () => {
   const dir = dirname(fileURLToPath(import.meta.url));

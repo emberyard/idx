@@ -120,7 +120,6 @@ try {
     const settled = async (want, label, wantLine = '') => {
       await recheck();
       check(`${label} (the page is showing)`, await until('hero', () => has('[data-new-chat-page] h1'), 8000).then(() => true, () => false));
-      await sleep(1500); // let the five checks answer
       check(label, await until(label, async () => (await notices()) === want && (await line()) === wantLine, 15000).then(() => true, () => false), { cards: await notices(), line: await line() });
     };
     await sleep(2000);

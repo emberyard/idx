@@ -13,7 +13,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-accounts-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -260,8 +260,7 @@ try {
   check('switch: nothing moved by those refusals', (await sessOf(chat.id)).profileId === sa.id);
   await host.call('session.setAccount', { id: chat.id, profileId: sb.id }).catch(() => null); // the fake CLI cannot resume a chat; the account still moves
   check('switch: by hand to another subscription account, the chat now belongs to it', (await sessOf(chat.id)).profileId === sb.id);
-  await sleep(500);
-  check('switch: and it stays there (no automatic rotation back or on)', (await sessOf(chat.id)).profileId === sb.id);
+  check('switch: and it stays there (no automatic rotation back or on)', await hold('profile stays', async () => (await sessOf(chat.id)).profileId === sb.id, 500));
   // ---- IDX-290: names are unique through the guard, so no account carries the old-duplicate prompt on screen
   check('migration: no account shows the duplicate-name prompt when every name is unique', (await M.eval(`document.querySelectorAll('[data-testid=account-duplicate-name]').length`)) === 0);
   host.close();

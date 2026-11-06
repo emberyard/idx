@@ -94,7 +94,11 @@ try {
     // Calm: the lines change every second at the source; the tree must not redraw for them (only for a change of state).
     const ats = new Set();
     const t0 = Date.now();
-    while (Date.now() - t0 < 6000) { const x = await tree(a.id); if (x) ats.add(x.at); await sleep(500); }
+    while (Date.now() - t0 < 6000) {
+      const x = await tree(a.id);
+      if (x) ats.add(x.at);
+      await sleep(500);
+    }
     check('B: over 6 s of per-second progress the tree redrew at most once (once-a-minute rule)', ats.size <= 2, [...ats]);
     const done = await until('states', async () => { const x = await tree(a.id); const e = x?.rows.find((r) => r.name === 'explorer'); const r = x?.rows.find((q) => q.name === 'reviewer'); return e?.state === 'done' && r?.state === 'failed' ? x : null; }, 60000).catch(() => null);
     check('B: the finish and the failure show promptly (state change is not held to a minute)', !!done, await tree(a.id));

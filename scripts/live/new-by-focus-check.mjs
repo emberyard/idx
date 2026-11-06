@@ -207,7 +207,14 @@ try {
     const one = { chat: await chatShown(), area: await area(), panel: await panelOpen(), strip: await stripCount() };
     check('chat area: ⌘W closes the chat view only (focus stays in the chat area, the panel stays open)', !one.chat && one.area === 'main' && one.panel && one.strip === strip0, one);
     const more = [];
-    for (let i = 0; i < 2; i++) { await cmdW(); await sleep(500); more.push({ panel: await panelOpen(), strip: await stripCount(), win: await winOpen(), note: await noteShown(), area: await area() }); }
+    for (let i = 0; i < 2; i++) {
+      await cmdW();
+      const snap = await until('nothing to close', async () => {
+        const x = { panel: await panelOpen(), strip: await stripCount(), win: await winOpen(), note: await noteShown(), area: await area() };
+        return x.note ? x : null;
+      }, 4000).catch(async () => ({ panel: await panelOpen(), strip: await stripCount(), win: await winOpen(), note: await noteShown(), area: await area() }));
+      more.push(snap);
+    }
     check('chat area: two more ⌘W say "Nothing to close"; panel, project tabs and window untouched', more.every((x) => x.panel && x.strip === strip0 && x.win && x.note && x.area === 'main'), more);
   }
 

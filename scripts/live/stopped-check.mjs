@@ -100,7 +100,7 @@ try {
   const resumeBtn = await btn('Resume and send answer');
   check('371: the Submit button is now "Resume and send answer" (disabled until you choose)', !!resumeBtn && resumeBtn.disabled, resumeBtn);
   await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.click()`);
-  await sleep(400);
+  await until('resume enabled', async () => ((await btn('Resume and send answer'))?.disabled === false ? true : null), 4000);
   check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
   const rail = await q('[data-sidebar-section=needs-you]');
   check('371: Needs you says "Stopped · question waiting" and does not add a second name for the approval', /Stopped · question waiting/.test(rail ?? '') && !/Needs your OK/.test(rail ?? ''), rail);

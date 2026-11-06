@@ -14,7 +14,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, livePorts, log, openProject, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, livePorts, log, openProject, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-bgagents-'));
 mkdirSync(OUT, { recursive: true });
@@ -76,8 +76,7 @@ try {
   await until('confirm', () => M.eval(`!!document.querySelector('[data-stop-confirm]')`), WAIT);
   check('3 Stop asks first with Cancel focused', await M.eval(`/Cancel/.test(document.activeElement?.innerText ?? '')`));
   await click('[data-stop-confirm] button', 'Cancel');
-  await sleep(400);
-  check('3 Cancel runs no stop', !calls().some((a) => a[0] === 'stop'), calls());
+  check('3 Cancel runs no stop', await hold('no stop call', () => !calls().some((a) => a[0] === 'stop'), 400), calls());
   await click('[data-bg-agent=bg-1] button', '^Stop');
   await until('confirm 2', () => M.eval(`!!document.querySelector('[data-stop-confirm]')`), WAIT);
   await click('[data-stop-confirm] button', '^Stop$');

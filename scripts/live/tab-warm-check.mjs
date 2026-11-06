@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-tabwarm-'));
@@ -103,8 +103,7 @@ try {
   await move(C, deltaBox);
   await sleep(40);
   await move(C, away);
-  await sleep(400);
-  check('a pass-over does not load the chat', await pageReady(C, coldSid) === false);
+  check('a pass-over does not load the chat', await hold('cold stays unloaded', async () => (await pageReady(C, coldSid)) === false, 400));
 
   const paint = (name) => `[...document.querySelectorAll('[data-transcript-scroller]')].some((n) => n.innerText.includes(${JSON.stringify(mark(name))}))`;
   await arm(C, paint('delta'));

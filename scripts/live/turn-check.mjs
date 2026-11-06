@@ -168,7 +168,7 @@ try {
   const wakeAt = await C.eval(`(() => { const z = window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]; if (!z) return 'missing'; return z.wakeAt === null ? 'null' : String(z.wakeAt); })()`);
   check('Put away until it replies keeps the chat with no wake time', away && wakeAt === 'null', { wakeAt });
   await C.eval(`document.querySelector('[data-put-away-chats]')?.click()`);
-  await sleep(300);
+  await until('bring back', () => C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`), 4000);
   check('the put-away fold offers Bring back', await C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`));
 
   // 6. widths: no spill, clipped text or missing hover text with the tags and flag in the rows
