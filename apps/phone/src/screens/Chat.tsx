@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { friendlyRpc } from '@idx/phone-core';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
 import { loadChat, loadResult, loadSafety, useConn } from '../app';
@@ -214,7 +215,7 @@ export function ChatScreen({ id }: { id: string }) {
       </div>
       {working ? <p className="working working-pin" role="status" data-testid="working"><span className="status-mark" aria-hidden />{workingLine(messages, now)}</p> : null}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {error ? <p className="error-text" role="alert" data-testid="chat-error">{friendlyRpc(error).text}{friendlyRpc(error).detail !== friendlyRpc(error).text ? <details><summary>{PHONE_CHAT_V2.copy.details}</summary><span data-testid="chat-error-raw">{error}</span></details> : null}</p> : null}
         {headPending ? <div className="composer-decision" data-testid="composer-decision"><PermissionCard p={headPending} sessionId={id} dock /></div> : null}
         {restPending.length > 0 ? <p className="composer-note" data-testid="more-below">{W.composer.moreBelow(restPending.length)}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
