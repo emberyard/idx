@@ -25,7 +25,7 @@
     "A needs-you card shows the Mac's reason for the risk when that reason is not already the headline. The serious warning sits above the buttons.",
     "Alert kinds use a switch. The control is a pill, not a checkbox.",
     "Copy on a code block returns to Copy after a moment.",
-    "The small line under a row (project, time, running) is muted. The title stays in the body colour.",
+    "The small line under a row (project, time, running) is muted. The title stays in the body colour. A status word on that line stays one step larger.",
     "Field labels and result headings are sentence case. They are no longer set in small capitals. iPhone section labels are not tracked out.",
     "The chat name under a needs-you card is a full-height tap target."
   ]
