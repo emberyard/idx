@@ -820,7 +820,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         ) : null}
         {sizing.edge}
         {vimOn && !shell ? (
-          <div data-vim-mode={vimMode} className="flex items-center px-4 pt-2 text-2xs font-medium tracking-wide text-muted-foreground">
+          <div data-vim-mode={vimMode} className="flex items-center px-4 pt-2 text-xs text-muted-foreground">
             <span aria-live="polite">{vimMode === 'normal' ? VIM_COMPOSER.copy.normal : VIM_COMPOSER.copy.insert}</span>
           </div>
         ) : null}
@@ -898,8 +898,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><EffortPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>
           {/* ticket 368: the shell hint obeys the same measured rule as the queue hint: it shows only while the toolbar can hold it beside the chips and buttons.
               ticket 926: the queue hint obeys it too (at 1440 while working it ran into "Setti…"). */}
-          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
-          {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{hint}</span> : null}
+          {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1 border-l border-border pl-1.5">
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
