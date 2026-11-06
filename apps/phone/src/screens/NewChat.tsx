@@ -81,7 +81,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
     <main className="screen screen-form">
       <Header back title={GLOSSARY.newChat} subtitle={project?.name} />
       <form id="new-chat" className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
-        <textarea className="field field-tall field-prompt" aria-label={A.firstMessagePlaceholder} placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
+        <textarea className="field field-tall field-prompt" aria-label={A.firstMessagePlaceholder} aria-keyshortcuts="Control+Enter Meta+Enter" placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
           onChange={(e) => setText(e.target.value)} autoFocus
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && online && !busy && agent && text.trim()) { e.preventDefault(); void start(); } }} />
         {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : <p className="empty">{PHONE_WEB.copy.newChatEmpty.unknownYet}</p>) : (

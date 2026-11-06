@@ -94,7 +94,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
       </header>
       <form id="new-chat-sheet" className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
-        <textarea className="field field-tall field-prompt" aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} autoFocus
+        <textarea className="field field-tall field-prompt" aria-label={N.prompt} aria-keyshortcuts="Control+Enter Meta+Enter" placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} autoFocus
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready) { e.preventDefault(); void start(); } }} />
         <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
           {N.templatesList.map((t) => <button key={t.id} type="button" className="chip" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</button>)}
