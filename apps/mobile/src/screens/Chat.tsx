@@ -99,7 +99,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
+      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[session ? statusWord(session.status) : null, session?.model, project?.name].filter(Boolean).join(' · ')}
         onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
