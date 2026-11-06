@@ -83,7 +83,8 @@ export function ChangesScreen({ id, summaryId }: { id: string; summaryId: string
           : problem === 'failed' ? (
             <div className="empty-block" role="alert" data-testid="changes-failed">
               <p>{W.failed}</p>
-              <button type="button" className="btn" onClick={load} disabled={!online}>{W.retry}</button>
+              {!online ? <p className="notice">{W.offline}</p> : null}
+              <button type="button" className="btn" data-testid="changes-retry" onClick={load} disabled={!online}>{W.retry}</button>
             </div>
           )
             : files === null ? (online ? <Skeleton label={W.loading} /> : <p className="empty" data-testid="changes-offline">{W.offline}</p>)
