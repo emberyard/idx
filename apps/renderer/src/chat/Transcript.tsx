@@ -106,6 +106,14 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     return () => { for (const r of roots) { r.removeEventListener('wheel', pause); r.removeEventListener('touchmove', pause); r.removeEventListener('pointerdown', pause); } window.removeEventListener('keydown', key); };
   }, [following, sessionId]);
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
+  // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
+  const [tail, setTail] = useState(LONG_CHAT.tailRows);
+  const start = tailStart(shown.length, tail);
+  const windowed = start === 0 ? shown : shown.slice(start);
+  const shownLen = useRef(shown.length);
+  shownLen.current = shown.length;
+  const prevStart = useRef(start);
+  const heightBefore = useRef(0);
   useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder && start === 0, loadOlder });
   const slowFirstPage = useDelayedFlag(load?.status === 'loading' || load === undefined, HISTORY.skeletonDelayMs);
   // ticket 61: rows present when the transcript first loads (and older pages prepended later) are already there; only
@@ -119,14 +127,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     for (let k = 0; k < firstKnown; k++) seen.add(items[k]!.id);
   }
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
-  // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
-  const [tail, setTail] = useState(LONG_CHAT.tailRows);
-  const start = tailStart(shown.length, tail);
-  const windowed = start === 0 ? shown : shown.slice(start);
-  const shownLen = useRef(shown.length);
-  shownLen.current = shown.length;
-  const prevStart = useRef(start);
-  const heightBefore = useRef(0);
   useEffect(() => { setTail(LONG_CHAT.tailRows); heightBefore.current = 0; prevStart.current = 0; }, [sessionId]);
   useLayoutEffect(() => {
     const scroller = scrollParent(logRef.current);
@@ -143,6 +143,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     if (!scroller) return;
     const onScroll = (): void => {
       if (scroller.scrollTop > 160) return;
+      if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
       setTail((t) => (t >= shownLen.current ? t : Math.min(shownLen.current, t + LONG_CHAT.tailPage)));
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });

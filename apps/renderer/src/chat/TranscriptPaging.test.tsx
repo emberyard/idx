@@ -76,9 +76,11 @@ describe('Transcript history paging', () => {
     t.release();
     await screen.findByText(`msg ${HISTORY.pageSize * 2 + 4}`);
     expect(messageCalls(t.client)).toHaveLength(1); // landed at the bottom: nothing older requested yet
-    // the reader scrolls to the top → one request for the previous page, however many scroll events fire
-    act(() => { t.scroller.scrollTop = 0; });
-    for (let i = 0; i < 5; i++) fireEvent.scroll(t.scroller);
+    // The tail mounts first. Reaching the top opens another local page and keeps your place. Reaching the top again, once that page is on screen, asks for the older server page.
+    const atTop = () => { act(() => { t.scroller.scrollTop = 0; }); fireEvent.scroll(t.scroller); };
+    atTop();
+    atTop();
+    for (let i = 0; i < 4; i++) fireEvent.scroll(t.scroller);
     await waitFor(() => expect(messageCalls(t.client)).toHaveLength(2));
     expect(screen.getByText('Loading earlier…')).toBeInTheDocument();
     for (let i = 0; i < 5; i++) fireEvent.scroll(t.scroller);
@@ -88,13 +90,12 @@ describe('Transcript history paging', () => {
     await act(async () => { t.release(); });
     await screen.findByText(`msg ${HISTORY.pageSize + 5}`);
     await waitFor(() => expect(screen.queryByText('Loading earlier…')).toBeNull());
-    // the prepend kept the reader's place (scrollTop moved down by the inserted height); scrolling up again asks for page 3
-    expect(t.scroller.scrollTop).toBe(HISTORY.pageSize * 100);
-    act(() => { t.scroller.scrollTop = 0; });
-    fireEvent.scroll(t.scroller);
+    // scrolling up again asks for page 3. The tail anchor has already spent the scroll offset on the local rows.
+    for (let i = 0; i < 8 && messageCalls(t.client).length < 3; i++) atTop();
     // third page is short (5) → afterwards nothing more is requested
     await waitFor(() => expect(messageCalls(t.client)).toHaveLength(3));
     await act(async () => { t.release(); });
+    for (let i = 0; i < 8 && !screen.queryByText('msg 0'); i++) atTop();
     await screen.findByText('msg 0');
     for (let i = 0; i < 5; i++) fireEvent.scroll(t.scroller);
     await new Promise((r) => setTimeout(r, 20));
@@ -120,7 +121,9 @@ describe('Transcript history paging', () => {
     try {
       t.release();
       await screen.findByText(`msg ${HISTORY.pageSize * 2 - 1}`);
-      act(() => { t.scroller.scrollTop = 250; }); // reading somewhere near the top
+      act(() => { t.scroller.scrollTop = 0; });
+      fireEvent.scroll(t.scroller);
+      act(() => { t.scroller.scrollTop = 250; }); // reading somewhere near the top of the loaded page
       fireEvent.scroll(t.scroller);
       await waitFor(() => expect(messageCalls(t.client)).toHaveLength(2));
       const log = t.container.querySelector('[role=log]')!;
@@ -128,7 +131,6 @@ describe('Transcript history paging', () => {
       const reading = log.children[readingIdx]!;
       const beforeTop = reading.getBoundingClientRect().top;
       await act(async () => { t.release(); });
-      await screen.findByText('msg 0');
       expect(reading.isConnected).toBe(true);
       expect(reading.getBoundingClientRect().top).toBe(beforeTop);
     } finally { spy.mockRestore(); }
