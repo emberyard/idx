@@ -399,7 +399,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* IDX-962: the message box is an opaque card. An approval is a normal card with a warning rule, not an amber wash. */
 .composer-surface {
-  border-radius: 16px;
+  border-radius: 10px;
   background-color: var(--idx-card);
   /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone (dark-vercel-projects, chat-claude-dark-thread). */
   backdrop-filter: none;
