@@ -76,7 +76,7 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
 
 export type ThreadItem =
-  | { key: string; kind: 'user'; text: string }
+  | { key: string; kind: 'user'; text: string; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true }
   | { key: string; kind: 'agent'; pieces: RowPiece[] }
   | { key: string; kind: 'stream'; text: string }
   | { key: string; kind: 'working' };
@@ -88,14 +88,15 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
     if (m.role === 'tool') continue;
     if (m.role === 'user') {
       // A picture the phone cannot show yet still says it is there (it used to vanish from the thread).
-      const held = m.parts.some((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
+      const warning = m.parts.find((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
+      const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
+      const held = warning !== undefined && m.parts.some((p) => p.type === 'image');
       const text = m.parts.map((p) => {
         if (p.type === 'text') return p.text;
         if (p.type === 'image') return `${PHONE_NATIVE.chat.pictureOnMac(baseName(p.path))}${held ? ` · ${ACP_TURN.pictureMark}` : ''}`;
-        if (p.type === 'notice' && p.kind === 'info') return p.title;
         return '';
       }).join('\n').trim();
-      if (text) items.push({ key: m.id, kind: 'user', text });
+      if (text || (note?.type === 'notice')) items.push({ key: m.id, kind: 'user', text, ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}) });
       continue;
     }
     const pieces = piecesOf(m.id, m.parts, cards);

@@ -218,7 +218,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
 function ThreadRow({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
-  if (item.kind === 'user') return <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={item.text} color={c['foreground-strong']} /></View>;
+  if (item.kind === 'user') {
+    const noteColor = item.noteTone === 'error' ? c['error-foreground'] : item.noteTone === 'warning' && !item.held ? c['warning-foreground'] : c['muted-foreground'];
+    return (
+      <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
+        {item.text ? <Prose text={item.text} color={c['foreground-strong']} /> : null}
+        {item.note ? <T style={[TYPE.footnote, { color: noteColor }]}>{item.note}</T> : null}
+      </View>
+    );
+  }
   if (item.kind === 'stream') return <View style={st.agent}><Prose text={item.text} /></View>;
   if (item.kind === 'working') {
     return (

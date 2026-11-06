@@ -84,7 +84,7 @@ describe('IDX-807 phone chat behaviour', () => {
     const user = { id: 'u', sessionId: 's', role: 'user', parts: [{ type: 'text', text: 'Look' }, { type: 'image', path: '/tmp/pic.png' }, { type: 'notice', kind: 'info', tone: 'warning', title: 'left out' }], ts: 1 } as Message;
     const stop = msg('a', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }]);
     const items = threadItems([user, stop], toolCardsOf([user, stop]), [], false);
-    expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('pic.png')} · ${ACP_TURN.pictureMark}\nleft out` });
+    expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('pic.png')} · ${ACP_TURN.pictureMark}`, note: 'left out', noteTone: 'warning', held: true });
     expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: `${INTERRUPT.copy.stoppedRow} · ${INTERRUPT.copy.stoppedDetail}`, tone: 'muted' }] });
   });
 });
