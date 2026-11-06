@@ -96,7 +96,7 @@ export function PairScreen() {
           <View style={[st.hero, typing ? st.heroTyping : null]}>
             <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
-            {typing ? null : <T style={[TYPE.footnote, s.center, { color: c['subtle-foreground'] }]}>{NS.pairHow}</T>}
+            {typing || scanning ? null : <T style={[TYPE.footnote, s.center, { color: c['subtle-foreground'] }]}>{NS.pairHow}</T>}
           </View>
 
           {denied ? (
