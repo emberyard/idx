@@ -234,7 +234,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
 }
 
 /** `toolbar` is the composer chip (measured by toolbarFit.ts); otherwise a quiet header chip (a chat with no composer, e.g. Antigravity). */
-export function ChatSettingsChip({ compact = false, toolbar = true }: { compact?: boolean; toolbar?: boolean }) {
+export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?: boolean; toolbar?: boolean }) {
   const view = useChatSettingsRows();
   const [open, setOpen] = useState(false);
   const [row, setRow] = useState<string | null>(null);

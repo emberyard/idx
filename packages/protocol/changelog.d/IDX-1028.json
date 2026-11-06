@@ -8,6 +8,7 @@
     "A chat that already exists no longer repeats that it has no messages.",
     "Home sections are lists, and a count of zero is not shown.",
     "With no project open, the sidebar says one short line.",
-    "Appearance offers System, Light and Dark. A saved Balanced choice becomes Dark."
+    "Appearance offers System, Light and Dark. A saved Balanced choice becomes Dark.",
+    "Chat options on the message box is an icon. The name stays on the button for assistive tech."
   ]
 }
