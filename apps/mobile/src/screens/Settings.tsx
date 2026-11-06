@@ -68,11 +68,11 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Fact label={S.status} value={status} testID="mac-status" tone={tone} />
           <Fact label={S.version} value={compat?.hostVersion ?? S.unknownValue} testID="mac-version" />
         </Group>
-        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.pairAnotherNote}</T>
+        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{NS.oneMac}</T>
         <SectionTitle plain title={S.appearance} />
         <Group>
           <View style={{ padding: SPACE.lg, gap: SPACE.md }} testID="settings-appearance">
-            <View style={{ flexDirection: 'row', gap: SPACE.md }}>
+            <View style={{ flexDirection: 'row', gap: SPACE.lg }}>
               <LookSwatch name="dark" on={look === 'dark'} />
               <LookSwatch name="light" on={look === 'light'} />
             </View>
@@ -134,10 +134,13 @@ function LookSwatch({ name, on }: { name: 'light' | 'dark'; on: boolean }) {
   const { c } = useTheme();
   const p = PALETTES[name];
   return (
-    <View accessibilityLabel={name} style={{ width: 44, height: 64, borderRadius: 10, backgroundColor: p.background, borderWidth: on ? 2 : HAIRLINE, borderColor: on ? c.accent : c.separator, padding: 6, gap: 5 }}>
-      <View style={{ height: 8, borderRadius: 2, backgroundColor: p.card, borderWidth: HAIRLINE, borderColor: p['muted-foreground'] }} />
-      <View style={{ height: 3, width: '78%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
-      <View style={{ height: 3, width: '50%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
+    <View accessibilityLabel={NS.themes[name]} style={{ alignItems: 'center', gap: SPACE.xs }}>
+      <View style={{ width: 44, height: 64, borderRadius: 10, backgroundColor: p.background, borderWidth: on ? 2 : HAIRLINE, borderColor: on ? c.accent : c.separator, padding: 6, gap: 5 }}>
+        <View style={{ height: 8, borderRadius: 2, backgroundColor: p.card, borderWidth: HAIRLINE, borderColor: p['muted-foreground'] }} />
+        <View style={{ height: 3, width: '78%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
+        <View style={{ height: 3, width: '50%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
+      </View>
+      <T style={[TYPE.caption, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]}>{NS.themes[name]}</T>
     </View>
   );
 }

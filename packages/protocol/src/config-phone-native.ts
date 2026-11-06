@@ -94,6 +94,7 @@ export const PHONE_NATIVE = {
     alertsOffline: 'Alerts load when your Mac is reachable.',
     removeRow: 'Remove this Mac',
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
+    oneMac: 'This iPhone keeps one Mac. Scanning a new code replaces it.',
     statusHint: { online: 'Connected', connecting: 'Connecting', unpaired: 'Not paired', offline: 'Not reachable' },
     kindShort: {
       approval: 'Needs you',
