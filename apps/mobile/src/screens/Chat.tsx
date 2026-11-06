@@ -221,7 +221,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       case 'notice':
         if (p.kind === 'stopped') {
           return [(
-            <View key={i} style={st.stop}>
+            <View key={i} style={st.stop} accessibilityRole="text">
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
                 {followUp ? (
