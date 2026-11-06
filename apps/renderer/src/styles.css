@@ -418,8 +418,12 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 @media (min-width: 1600px) {
   :root { --idx-text-prose: 17px; --idx-leading-prose: 28px; }
 }
-/* IDX-962: an empty chat leads with the composer (Cursor agents home), then the quiet line. A live chat keeps the composer at the bottom. */
-[data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
+/* IDX-962: an empty chat is one block: the composer, then the quiet line under it, centred together.
+   The transcript column must not keep growing, or justify-end parks the title at the bottom of the window. */
+[data-placement='center'] { justify-content: center; }
+[data-placement='center'] > .relative { flex: 0 1 auto; }
+[data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; justify-content: flex-start; }
+[data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 0; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */
 [data-theme='dark'] .shadow-md,
