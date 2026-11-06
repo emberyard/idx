@@ -255,7 +255,9 @@ export function ActivityPanel() {
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-filters role="group" aria-label={C.filters}>
+      <details className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-filters>
+        <summary className="cursor-pointer text-sm text-foreground">{C.filters}</summary>
+        <div className="mt-2 flex flex-col gap-2">
         {clis.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={C.cli}>
             <span className="text-xs text-muted-foreground">{C.cli}</span>
@@ -295,7 +297,8 @@ export function ActivityPanel() {
           <span className="flex-1" />
           {hasFilters(filters) ? <Button size="xs" variant="ghost" onClick={reset}><X aria-hidden className="size-icon-sm" />{C.clear}</Button> : null}
         </div>
-      </div>
+        </div>
+      </details>
 
       {ledgerOff ? <p className="text-xs text-muted-foreground" data-testid="activity-ledger-off">{C.ledgerOffTitle}. {C.ledgerOff}</p> : null}
 
