@@ -105,11 +105,24 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
       setTimeout(() => document.addEventListener('pointerdown', close), 0);
     }}>{body}</div>
   );
+}, (prev, next) => {
+  if (prev.m !== next.m) return false;
+  for (const p of prev.m.parts) {
+    if (p.type !== 'tool_use' && p.type !== 'tool_result') continue;
+    if (prev.results.get(p.id) !== next.results.get(p.id)) return false;
+  }
+  return true;
 });
+
+const stepResult = new WeakMap<object, StepResult>();
 
 /** Every tool result in the chat, by its tool call's id (a step shows "failed" and its last lines when its result was an error). */
 export function resultsOf(messages: readonly Msg[]): Map<string, StepResult> {
   const out = new Map<string, StepResult>();
-  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') out.set(p.id, { isError: p.isError, output: p.output });
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') {
+    let row = stepResult.get(p);
+    if (!row) { row = { isError: p.isError, output: p.output }; stepResult.set(p, row); }
+    out.set(p.id, row);
+  }
   return out;
 }
