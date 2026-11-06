@@ -80,6 +80,18 @@ export type ThreadItem =
 
 /** The rows a virtualised thread paints. Tool-result messages are skipped (they live on the step). */
 const userRow = new WeakMap<Message, ThreadItem>();
+const agentRow = new WeakMap<Message, { sig: string; item: ThreadItem }>();
+
+/** Tool cards live on a later message, so an unchanged assistant row is keyed by those cards' state, not by the cards map. */
+function cardSig(parts: Message['parts'], cards: ReadonlyMap<string, ToolCardData>): string {
+  let sig = '';
+  for (const p of parts) {
+    if (p.type !== 'tool_use') continue;
+    const c = cards.get(p.id);
+    sig += c ? `${c.state}\0${c.output.length}\0` : '?\0';
+  }
+  return sig;
+}
 
 export function threadItems(messages: readonly Message[], cards: ReadonlyMap<string, ToolCardData>, streaming: readonly string[], working: boolean): ThreadItem[] {
   const items: ThreadItem[] = [];
@@ -96,8 +108,15 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
       if (row.kind === 'user' && row.text) items.push(row);
       continue;
     }
+    const sig = cardSig(m.parts, cards);
+    const hit = agentRow.get(m);
+    if (hit && hit.sig === sig) { items.push(hit.item); continue; }
     const pieces = piecesOf(m.id, m.parts, cards);
-    if (pieces.length > 0) items.push({ key: m.id, kind: 'agent', pieces });
+    if (pieces.length > 0) {
+      const item: ThreadItem = { key: m.id, kind: 'agent', pieces };
+      agentRow.set(m, { sig, item });
+      items.push(item);
+    }
   }
   streaming.forEach((text, i) => { if (text.trim()) items.push({ key: `stream:${i}`, kind: 'stream', text }); });
   if (working && streaming.every((t) => !t.trim())) items.push({ key: 'working', kind: 'working' });

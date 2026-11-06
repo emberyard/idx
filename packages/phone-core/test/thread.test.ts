@@ -79,5 +79,6 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('shot-1.png')}` });
     expect(threadItems([user, reply], toolCardsOf([user, reply]), [], false)[0]).toBe(items[0]);
     expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: PHONE_NATIVE.chat.pictureOnMac('chart.png') }] });
+    expect(threadItems([user, reply], toolCardsOf([user, reply]), [], false)[1]).toBe(items[1]);
   });
 });
