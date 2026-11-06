@@ -71,6 +71,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (barOn || where !== place || accounts.length === 0) return null;
   const shown = accounts.filter((a) => a.reported).slice(0, USAGE_STRIP.stripAccounts);
+  if (shown.length === 0) return null;
   const more = accounts.length - shown.length;
   const top = shown[0] ? headlineWindow(shown[0]) : undefined;
   const topbar = place === 'topbar';

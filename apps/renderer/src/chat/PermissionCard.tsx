@@ -22,6 +22,7 @@ import { heldShellSteps } from '@idx/protocol/bypass-policy';
 import { alwaysLabel, alwaysScope, commandHeadline, describeCommand } from '@idx/protocol/command-steps';
 import { CommandSteps } from './CommandSteps';
 import { HoldAllow } from './HoldAllow';
+import { assessRisk, DEFAULT_RISK } from './shellRun';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 
 /*
@@ -183,10 +184,10 @@ function AutoAllowNote({ at }: { at: number | undefined }) {
 }
 
 /** ticket 585: why the judge graded the request this way, in the level's own colour; nothing without a verdict. */
-export function RiskLine({ permission, className }: { permission: Pick<Permission, 'risk'>; className?: string }) {
+export function RiskLine({ permission, plain, className }: { permission: Pick<Permission, 'risk'>; /** The card already has the danger rail, so the line is the consequence only. */ plain?: boolean; className?: string }) {
   const r = permission.risk;
   if (!r) return null;
-  return <p data-risk-reason={r.level} title={APPROVAL_RISK[r.level].hint} className={cn('mt-1 text-sm', riskStyle(r.level).reason, className)}>{approvalRiskLine(r.level, r.reason)}</p>;
+  return <p data-risk-reason={r.level} title={APPROVAL_RISK[r.level].hint} className={cn('mt-1 text-sm', plain ? 'text-foreground' : riskStyle(r.level).reason, className)}>{plain ? r.reason : approvalRiskLine(r.level, r.reason)}</p>;
 }
 
 /** ticket 739: "Held in Bypass: <reason>" under the headline of a request the Bypass held list stopped. */
@@ -215,8 +216,17 @@ function useAgent(sessionId: string): string {
  * ticket 916: serious = the judge says so, Bypass held the line, or there is no verdict and the command deletes or spends. Safe and
  * caution requests keep the everyday Allow once (a delete the judge graded caution, such as one file in the project, is not slowed).
  */
-export function isSeriousRequest(permission: Pick<Permission, 'risk' | 'held'>, danger: boolean): boolean {
-  return permission.risk?.level === 'serious' || !!permission.held || (!permission.risk && danger);
+const IRREVERSIBLE = new Set(['reset-hard', 'push-force', 'mkfs', 'dd']);
+
+/** A shell the person cannot undo (hard reset, force push, format). Allow is never the filled button, even if a judge said caution. */
+export function commandIrreversible(command: string | null): boolean {
+  if (!command) return false;
+  return assessRisk(command, '/', DEFAULT_RISK).ids.some((id) => IRREVERSIBLE.has(id));
+}
+
+export function isSeriousRequest(permission: Pick<Permission, 'risk' | 'held' | 'tool' | 'input'>, danger: boolean): boolean {
+  const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
+  return permission.risk?.level === 'serious' || !!permission.held || commandIrreversible(command) || (!permission.risk && danger);
 }
 
 function ToolPermissionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
@@ -277,7 +287,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
         <h3 data-headline className="min-w-0 text-base font-medium text-foreground">{title}</h3>
       </header>
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
-      {(!steps || risk === 'serious') && !permission.held ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
+      {(!steps || risk === 'serious') && !permission.held ? <RiskLine permission={permission} plain={danger} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
       {steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={serious && review} /> : <PermissionBody permission={permission} />}
       {permission.held ? <HeldLine held={permission.held} />
         : bypass ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}

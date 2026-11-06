@@ -123,6 +123,7 @@ export function UsageBar() {
   const more = accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
   const checked = checkedText(newestCheck(accounts), now);
+  if (shown.length === 0) return null;
   const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
   const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => {

@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defaultClientConditions } from 'vite';
 import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import { RENDERER_DEV_PORT } from '../../packages/protocol/src/config.ts';
 
@@ -20,7 +21,12 @@ export default defineConfig({
   // Workspace packages resolve to their TS sources via the `@idx/source` condition.
   resolve: { conditions: ['@idx/source', ...defaultClientConditions] },
   server: { port, strictPort: true },
-  build: { outDir: 'dist', target: 'chrome140', sourcemap: true }, // IDX-774: CDP coverage maps the built renderer back to source
+  build: {
+    outDir: process.env.CAPTURE_OUT ?? 'dist',
+    target: 'chrome140',
+    sourcemap: true, // IDX-774: CDP coverage maps the built renderer back to source
+    ...(process.env.CAPTURE_BUILD ? { rollupOptions: { input: resolve(import.meta.dirname, 'capture.html') }, emptyOutDir: true } : {}),
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

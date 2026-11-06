@@ -49,6 +49,11 @@
     "Sidebar counts use the muted sidebar colour.",
     "The rest of the sidebar's quiet lines use that same muted colour.",
     "Clearing the settings search shows a focus ring.",
-    "A fold header shows a focus ring."
+    "A fold header shows a focus ring.",
+    "A hard reset, a force push, or a format never offers Allow as the filled button.",
+    "A dangerous approval states the consequence once. The red edge is the alarm.",
+    "An empty chat is one sentence over the composer.",
+    "The usage line stays hidden until a figure exists.",
+    "A long chat title wraps to two lines, and the full title is on the row."
   ]
 }

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>IDX capture</title>
+  </head>
+  <body>
+    <p id="capture-wait" style="position:fixed;left:8px;top:8px;z-index:9;color:#f5f5f5;font:14px sans-serif">capture waiting</p>
+    <div id="root"></div>
+    <script>
+      window.addEventListener('error', (e) => {
+        const p = document.getElementById('capture-wait');
+        if (p) p.textContent = 'error ' + (e.message || 'unknown');
+      });
+    </script>
+    <script type="module" src="/src/capture/boot.ts"></script>
+  </body>
+</html>

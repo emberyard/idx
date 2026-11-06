@@ -346,7 +346,8 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     expect(card).toHaveAttribute('data-risk', 'serious');
     expect(card).toHaveAttribute('data-accent', 'danger');
     expect(rail(card)).toMatch(/bg-attn-error/);
-    expect(within(card).getByText('High risk: Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
+    expect(within(card).getByText('Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
+    expect(card).not.toHaveTextContent('High risk');
   });
   it('a serious request that neither deletes nor spends is amber, with its reason (sudo)', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
@@ -452,6 +453,7 @@ describe('serious request: Deny leads, Review, then hold to allow', () => {
     expect(isSeriousRequest({ risk: undefined, held: { key: 'k', reason: 'r', label: 'L' } }, false)).toBe(true);
     expect(isSeriousRequest({ risk: undefined }, true)).toBe(true);
     expect(isSeriousRequest({ risk: { level: 'caution', reason: 'x' } }, true)).toBe(false);
+    expect(isSeriousRequest({ risk: { level: 'caution', reason: 'x' }, tool: 'Bash', input: { command: 'git reset --hard HEAD' } }, false)).toBe(true);
     expect(isSeriousRequest({ risk: undefined }, false)).toBe(false);
   });
 });
