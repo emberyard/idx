@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path'
 import { CURSOR_CLI, type PermissionModeId } from '@idx/protocol/config'
 import { stripAnsi } from './cursor-cli.js'
 import type { FileChange, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
@@ -172,7 +173,13 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
   const input: Record<string, unknown> = { title }
   let name: string
   switch (t.kind) {
-    case 'execute': name = 'Bash'; input.command = title.replace(/^`|`$/g, ''); break
+    case 'execute': {
+      name = 'Bash'
+      const raw = t.rawInput !== null && typeof t.rawInput === 'object' ? t.rawInput as Record<string, unknown> : undefined
+      const fromRaw = typeof raw?.command === 'string' ? raw.command : ''
+      input.command = fromRaw !== '' ? fromRaw : title.replace(/^`|`$/g, '')
+      break
+    }
     case 'read': name = 'Read'; break
     case 'edit': name = diff && diff.oldText == null ? 'Write' : 'Edit'; break
     case 'delete': case 'move': name = 'Edit'; break
@@ -213,11 +220,16 @@ export function lineDelta(oldText: string, newText: string): { add: number; del:
   return { add, del }
 }
 
+/** Same path the snapshot event uses, so Undo can find a relative diff. */
+export function resolvedChangePath(cwd: string, file: string): string {
+  return isAbsolute(file) ? file : resolve(cwd, file)
+}
+
 export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
   const out: FileChange[] = []
   for (const c of t.content ?? []) {
     if (c.type !== 'diff') continue
-    out.push({ path: c.path.startsWith('/') ? c.path : `${cwd}/${c.path}`, ...lineDelta(c.oldText ?? '', c.newText) })
+    out.push({ path: resolvedChangePath(cwd, c.path), ...lineDelta(c.oldText ?? '', c.newText) })
   }
   return out
 }
@@ -240,7 +252,10 @@ export function permissionOutcome(options: AcpPermissionOption[], answer: Permis
     for (const k of kinds) { const o = options.find((x) => x.kind === k); if (o) return o }
     return undefined
   }
-  const chosen = answer.decision === 'deny' ? pick('reject_once', 'reject_always') : pick('allow_once')
+  const anyKind = (prefix: 'allow' | 'reject') => options.find((o) => typeof o.kind === 'string' && o.kind.startsWith(prefix))
+  const namedReject = () => options.find((o) => /\breject\b|\bdeny\b/i.test(`${o.optionId} ${o.name}`))
+  let chosen = answer.decision === 'deny' ? pick('reject_once', 'reject_always') : pick('allow_once')
+  if (!chosen) chosen = answer.decision === 'deny' ? (anyKind('reject') ?? namedReject()) : anyKind('allow')
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }
 

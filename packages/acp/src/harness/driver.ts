@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute } from 'node:path'
+import { basename, dirname, extname } from 'node:path'
+import { ACP_TURN } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -13,7 +14,7 @@ import type {
 } from '../types.js'
 import type { AcpHarnessConfig, HarnessUsage } from './config.js'
 import {
-  aggregateChanges, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, toModelOptions, toolOutput,
+  aggregateChanges, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
   type HarnessSetup,
 } from './map.js'
 
@@ -27,6 +28,8 @@ export interface AcpHarnessDeps {
   now?: (() => number) | undefined
   handshakeTimeoutMs?: number | undefined
   quietHintMs?: number | undefined
+  /** Overrides `timing.cancelGraceMs` in tests. Stop ends the turn locally after this if `session/cancel` is ignored. */
+  cancelGraceMs?: number | undefined
   /** The installed CLI's version (host: from `--version`), named in the hint on an unexplained failure. */
   cliVersion?: (() => string | undefined) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -46,6 +49,7 @@ interface Turn {
   usage: HarnessUsage | undefined
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
+  endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
 }
 interface PendingPermission { options: AcpRequestPermission['options']; key: string; resolve(o: AcpPermissionOutcome): void }
@@ -125,16 +129,21 @@ export class AcpHarnessDriver implements SessionDriver {
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
-    const images = this.#cfg.capabilities.images ? input.imagePaths ?? [] : []
+    const attached = input.imagePaths ?? []
+    const images = this.#cfg.capabilities.images ? attached : []
     this.events.emit('message', {
       id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
-      parts: [{ type: 'text', text: input.text }, ...(input.imagePaths ?? []).map((path) => ({ type: 'image' as const, path }))],
+      parts: [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))],
     })
+    if (attached.length > 0 && !this.#cfg.capabilities.images) {
+      const sentence = this.#cfg.copy.imagesLeftOut ?? ACP_TURN.imagesLeftOut.replaceAll('{cli}', this.#cfg.label)
+      this.events.emit('status', { status: this.#status, detail: sentence })
+    }
     const prompt = await this.#promptBlocks(input.text, images)
     if (input.context && this.acceptsContext) prompt.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', usage: undefined, interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', usage: undefined, interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
@@ -153,6 +162,8 @@ export class AcpHarnessDriver implements SessionDriver {
     turn.interrupted = true
     this.#cancelPending()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+    // A CLI that ignores cancel would leave the chat on Working. End the turn here if the prompt never answers.
+    this.#armEnd(turn, this.#d.cancelGraceMs ?? this.#cfg.timing.cancelGraceMs ?? ACP_TURN.cancelGraceMs, 'cancelled')
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
@@ -457,7 +468,7 @@ export class AcpHarnessDriver implements SessionDriver {
     if (isEditKind(t.kind)) {
       const diff = t.content?.find((c) => c.type === 'diff')
       const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
-      if (file !== undefined && isAbsolute(file)) this.events.emit('fileWillChange', { path: file, toolUseId: t.toolCallId })
+      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
     }
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
@@ -487,8 +498,19 @@ export class AcpHarnessDriver implements SessionDriver {
     turn.quiet.unref?.()
   }
 
+  /** End `turn` locally after `ms` if `session/prompt` has not answered (a real answer ends it first and clears this). */
+  #armEnd(turn: Turn, ms: number, stopReason: AcpPromptResult['stopReason']): void {
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    turn.endTimer = setTimeout(() => {
+      turn.endTimer = undefined
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason }, undefined)
+    }, ms)
+    turn.endTimer.unref?.()
+  }
+
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) { clearTimeout(turn.endTimer); turn.endTimer = undefined }
     if (this.#turn !== turn) return
     this.#closeOpen(turn)
     this.#turn = null

@@ -38,7 +38,14 @@ export interface AcpHarnessConfig {
   /** Extra environment for the child on top of the host's base env and the account's profile env. Never put a secret here that the user did not set. */
   env?(ctx: { mode: IdxPermissionMode }): Record<string, string>
 
-  timing: { handshakeTimeoutMs: number; killGraceMs: number; stopWaitExtraMs: number; quietHintMs: number }
+  timing: {
+    handshakeTimeoutMs: number
+    killGraceMs: number
+    stopWaitExtraMs: number
+    quietHintMs: number
+    /** Stop sends `session/cancel`, then ends the turn locally after this if the CLI never answers. Absent = `ACP_TURN.cancelGraceMs`. */
+    cancelGraceMs?: number
+  }
 
   /**
    * The honest capability flags. Each is what the real CLI was seen to do; the host reads them to decide whether to hold a message,
@@ -120,6 +127,8 @@ export interface AcpHarnessConfig {
     updateHint(version: string | undefined): string
     /** A turn that ended `end_turn` with no text and no tool: say so instead of showing an empty reply. */
     emptyTurn?: string
+    /** Pictures stayed on the message but were not sent. Absent = `ACP_TURN.imagesLeftOut` with `{cli}` filled in. */
+    imagesLeftOut?: string
   }
 
   /** Classify an error message into a short cause (`not_signed_in`, `network`, ...) and the text to show. Absent = show the message. */

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, extname, isAbsolute } from 'node:path'
+import { basename, dirname, extname, isAbsolute } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
@@ -392,14 +393,18 @@ export class GeminiAcpDriver implements SessionDriver {
   async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
     const isFile = this.#d.isFile ?? defaultIsFile
     // The composer appends file attachments as `@/abs/path`; send existing ones as ACP resource links.
-    const links: AcpContentBlock[] = []
-    let body = text
-    for (const m of [...text.matchAll(/(^|\s)@(\/\S+)/g)]) {
+    const hits: Array<{ at: number; path: string }> = []
+    for (const m of text.matchAll(/(^|\s)@(\/\S+)/g)) {
       const path = m[2]!
-      if (isAbsolute(path) && await isFile(path)) {
-        links.push({ type: 'resource_link', uri: `file://${path}`, name: path.split('/').pop() ?? path })
-        body = body.replace(`@${path}`, '')
-      }
+      if (isAbsolute(path) && await isFile(path)) hits.push({ at: (m.index ?? 0) + (m[1]?.length ?? 0), path })
+    }
+    // Drop from the end so each match index still points at the original text.
+    let body = text
+    const links: AcpContentBlock[] = []
+    for (const h of [...hits].reverse()) {
+      links.unshift({ type: 'resource_link', uri: pathToFileURL(h.path).href, name: basename(h.path) })
+      const token = `@${h.path}`
+      body = body.slice(0, h.at) + body.slice(h.at + token.length)
     }
     const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
     const read = this.#d.readImage ?? defaultReadImage

@@ -1,0 +1,10 @@
+{
+  "headline": "Stop finishes the turn even when a chat tool ignores it, and Undo can see a relative file change.",
+  "fixed": [
+    "Stop ends the turn if the chat tool never answers the cancel.",
+    "A file change written as a relative path is the same path Undo uses.",
+    "A shell step shows the command the tool actually ran.",
+    "A picture a chat tool cannot take stays on the message, and IDX says it was not sent.",
+    "A file you attach is sent with its name encoded, including spaces."
+  ]
+}

@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path'
 import type { FileChange, IdxPermissionMode, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from '../types.js'
 import type { AcpHarnessConfig, HarnessModelMethod } from './config.js'
@@ -127,11 +128,16 @@ export function toolOutput(content: AcpToolCallContent[] | undefined): string {
   return out.join('\n')
 }
 
+/** One path for the snapshot and the change list. Relative diff paths resolve against the chat folder. */
+export function resolvedChangePath(cwd: string, file: string): string {
+  return isAbsolute(file) ? file : resolve(cwd, file)
+}
+
 export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
   const out: FileChange[] = []
   for (const c of t.content ?? []) {
     if (c.type !== 'diff') continue
-    out.push({ path: c.path.startsWith('/') ? c.path : `${cwd}/${c.path}`, ...lineDelta(c.oldText ?? '', c.newText) })
+    out.push({ path: resolvedChangePath(cwd, c.path), ...lineDelta(c.oldText ?? '', c.newText) })
   }
   return out
 }
@@ -160,8 +166,12 @@ export function permissionOutcome(cfg: AcpHarnessConfig, options: readonly AcpPe
     return undefined
   }
   const keep = cfg.approvals?.keepAlwaysInIdx !== false
-  const chosen = answer.decision === 'deny'
+  const anyKind = (prefix: 'allow' | 'reject') => options.find((o) => typeof o.kind === 'string' && o.kind.startsWith(prefix))
+  const namedReject = () => options.find((o) => /\breject\b|\bdeny\b/i.test(`${o.optionId} ${o.name}`))
+  let chosen = answer.decision === 'deny'
     ? (cfg.approvals?.deny?.(options) ?? byKind('reject_once', 'reject_always'))
     : (cfg.approvals?.allow?.(options) ?? (answer.decision === 'always' && !keep ? byKind('allow_always', 'allow_once') : byKind('allow_once')))
+  // A CLI that only offers allow_always, or a reject whose kind is not the ACP name, must still get an answer. An empty list stays cancelled.
+  if (!chosen) chosen = answer.decision === 'deny' ? (anyKind('reject') ?? namedReject()) : anyKind('allow')
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }

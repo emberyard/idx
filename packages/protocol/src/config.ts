@@ -5431,6 +5431,15 @@ export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
  * Source: docs.x.ai/build + github.com/xai-org/grok-build (read 23 Oct 2026); see docs/adapters/grok.md for what is
  * verified and what is not. A model id is never written here: the model list comes from the running CLI.
  */
+/**
+ * Shared ACP turn timing. Each CLI may set its own `cancelGraceMs` (Grok and Cursor do). A harness that sets none uses this.
+ * `{cli}` in `imagesLeftOut` is the CLI's name from its harness config.
+ */
+export const ACP_TURN = {
+  cancelGraceMs: 5000,
+  imagesLeftOut: '{cli} cannot take pictures, so they stay on the message and were not sent.',
+} as const
+
 export const GROK_CLI = {
   binaryName: 'grok',
   /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
@@ -5614,6 +5623,8 @@ export const CURSOR_CLI = {
   stopWaitExtraMs: 1000,
   quietHintMs: 30_000,
   quietHint: 'Cursor has not reported a step for a while; it may still be thinking.',
+  /** Stop sends `session/cancel` and ends the turn here if Cursor never answers (the chat goes back to idle). */
+  cancelGraceMs: 5000,
   apiKeyEnv: 'CURSOR_API_KEY',
   installDocsUrl: 'https://cursor.com/docs/cli/installation',
   installHint: 'Install the Cursor CLI from cursor.com/docs/cli/installation, or set its path in Settings.',

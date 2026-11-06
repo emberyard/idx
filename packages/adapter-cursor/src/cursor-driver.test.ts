@@ -23,8 +23,8 @@ function setup(env: Record<string, string> = {}, id = 's1') {
   const logFile = join(dir, 'log.jsonl')
   writeFileSync(logFile, '')
   const baseEnv = { ...process.env, FAKE_CURSOR_HOME: join(dir, 'home'), FAKE_CURSOR_LOG: logFile, ...env }
-  const make = (sid = id) => {
-    const d = new CursorAcpDriver(sid, { cursorPath: () => FAKE, baseEnv, quietHintMs: 60_000 })
+  const make = (sid = id, extra: { cancelGraceMs?: number } = {}) => {
+    const d = new CursorAcpDriver(sid, { cursorPath: () => FAKE, baseEnv, quietHintMs: 60_000, ...extra })
     drivers.push(d)
     const ev = { messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined }>, permissions: [] as DriverPermission[], failures: [] as Array<{ message: string; code?: string | undefined }>, inits: [] as Array<{ model: string; providerSessionId: string }>, willChange: [] as string[] }
     d.events.on('message', (m) => ev.messages.push(m))
@@ -165,10 +165,29 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     await until('done edit', () => ed.d.status === 'done')
     expect(ed.ev.permissions).toHaveLength(0)
     expect(ed.ev.willChange).toContain('/tmp/x.txt') // so the host snapshots the file before Cursor writes it
+    const rel = setup()
+    const rd = rel.make()
+    await rd.d.start({ cwd: '/proj', mode: 'accept-edits', profileEnv: {} })
+    await rd.d.send({ text: '!edit src/a.ts' })
+    await until('relative edit', () => rd.d.status === 'done')
+    expect(rd.ev.willChange).toContain('/proj/src/a.ts')
+    const changed = rd.ev.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed') as { files: Array<{ path: string }> }
+    expect(changed.files.map((f) => f.path)).toContain('/proj/src/a.ts')
     await ed.d.send({ text: '!permission ls' })
     await until('card', () => ed.ev.permissions.length === 1)
     ed.d.answerPermission(ed.ev.permissions[0]!.id, { decision: 'deny' })
     await until('done again', () => ed.d.status === 'done')
+  })
+
+  it('Stop ends the turn when Cursor ignores session/cancel', async () => {
+    const s = setup({ FAKE_CURSOR_IGNORE_CANCEL: '1' })
+    const { d } = s.make('s-cancel', { cancelGraceMs: 80 })
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    await d.interrupt()
+    await until('idle after ignored cancel', () => d.status === 'idle', 3000)
+    expect(s.log().some((l) => l.event === 'cancel_ignored')).toBe(true)
   })
 
   it('IDX-562: switching Ask to Bypass on a running chat applies to the next request, with no restart and no --force', async () => {

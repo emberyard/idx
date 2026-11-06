@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { basename, dirname, isAbsolute } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { CURSOR_CLI } from '@idx/protocol/config'
@@ -15,7 +15,7 @@ import {
   type AcpSessionUpdate, type AcpSpawn, type AcpToolCall,
 } from '@idx/acp'
 import {
-  aggregateChanges, autoApproves, blockedReply, classifySetup, cursorFailureText, fileChanges, isChatId, isEditKind, isIncludedModel, isRouterModel,
+  aggregateChanges, autoApproves, blockedReply, classifySetup, cursorFailureText, fileChanges, isChatId, isEditKind, isIncludedModel, isRouterModel, resolvedChangePath,
   launchArgs, permissionOutcome, pickIncludedModel, presentTool, toModelOptions, toolOutput, type CursorSetup, type ModelMethod,
 } from './cursor-map.js'
 
@@ -29,6 +29,8 @@ export interface CursorDeps {
   now?: (() => number) | undefined
   handshakeTimeoutMs?: number | undefined
   quietHintMs?: number | undefined
+  /** Overrides `CURSOR_CLI.cancelGraceMs` in tests. */
+  cancelGraceMs?: number | undefined
   /** The installed CLI's build id (host: from `--version`), shown in the hint on an unexplained failure. */
   cursorVersion?: (() => string | undefined) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -47,6 +49,7 @@ interface Turn {
   text: string
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
+  endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
 }
 interface PendingPermission { options: AcpRequestPermission['options']; key: string; resolve(o: AcpPermissionOutcome): void }
@@ -128,7 +131,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (input.context) prompt.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
@@ -147,6 +150,7 @@ export class CursorAcpDriver implements SessionDriver {
     turn.interrupted = true
     this.#cancelPending()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+    this.#armEnd(turn, this.#d.cancelGraceMs ?? CURSOR_CLI.cancelGraceMs, 'cancelled')
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
@@ -553,7 +557,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (isEditKind(t.kind)) {
       const path = t.content?.find((c) => c.type === 'diff')
       const file = path && path.type === 'diff' ? path.path : t.locations?.[0]?.path
-      if (file !== undefined && isAbsolute(file)) this.events.emit('fileWillChange', { path: file, toolUseId: t.toolCallId })
+      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
     }
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
@@ -583,8 +587,18 @@ export class CursorAcpDriver implements SessionDriver {
     turn.quiet.unref?.()
   }
 
+  #armEnd(turn: Turn, ms: number, stopReason: AcpPromptResult['stopReason']): void {
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    turn.endTimer = setTimeout(() => {
+      turn.endTimer = undefined
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason }, undefined)
+    }, ms)
+    turn.endTimer.unref?.()
+  }
+
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) { clearTimeout(turn.endTimer); turn.endTimer = undefined }
     if (this.#turn !== turn) return
     this.#closeOpen(turn)
     this.#turn = null
