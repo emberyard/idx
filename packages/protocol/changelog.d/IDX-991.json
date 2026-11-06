@@ -1,0 +1,4 @@
+{
+  "fixed": ["Checks that explain why a chat failed to start now run with the other shared checks."],
+  "behind": ["The shared package test run now includes the checks that sit next to the start-failure code."]
+}
