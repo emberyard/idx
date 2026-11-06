@@ -32,6 +32,7 @@
     "Terminal start, retry, and restore controls use the app's surfaces instead of colours this theme does not set.",
     "A file found by search uses the same raised row as the file tree.",
     "An open detail tab is marked with the rule, not the hover fill.",
-    "Browser and terminal tabs use that rule too. The browser side list uses a raised row, because a bottom rule is wrong on a vertical list."
+    "Browser and terminal tabs use that rule too. The browser side list uses a raised row, because a bottom rule is wrong on a vertical list.",
+    "A switch that is off-limits stays at full strength on the muted track, instead of fading."
   ]
 }
