@@ -690,7 +690,6 @@ function ColorScheme() {
   const set = useTheme((t) => t.setPreference);
   return (
     <section aria-label="Color scheme" className="flex flex-col gap-2">
-      <h2 className="section-title">Color scheme</h2>
       <Card>
         <Row label="Color scheme" description="System follows this Mac. Dark is tuned as its own palette, not an inverted Light.">
           <Segmented label="Color scheme" value={pref} onValueChange={(v) => set(v)} options={SCHEMES} />
