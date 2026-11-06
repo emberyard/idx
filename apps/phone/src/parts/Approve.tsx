@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { allowPath, riskOf, type Risk } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -36,6 +36,11 @@ export function RiskReason({ p, risk }: { p: Permission; risk: Risk }) {
 export function CommandWell({ text, fold = true, testId = 'command' }: { text: string; fold?: boolean; testId?: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), UNITS.secondMs * 2);
+    return () => clearTimeout(t);
+  }, [copied]);
   const folded = fold && !open && text.length > FOLD_CHARS;
   return (
     <div className="cmd">

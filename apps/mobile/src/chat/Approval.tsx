@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { allowPath, questionsOf, requestDetail, riskOf, type Connection, type Risk } from '@idx/phone-core';
-import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
+import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
@@ -40,6 +40,12 @@ export function RiskPill({ risk, question, plan }: { risk: Risk; question?: bool
 export function CommandWell({ text, full, testID = 'command' }: { text: string; full?: boolean; testID?: string }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), UNITS.secondMs * 2);
+    return () => clearTimeout(t);
+  }, [copied]);
   const lines = commandLines(text);
   const folds = !full && lines > COMMAND_FOLD_LINES;
   const shown = !folds || open;
@@ -47,8 +53,8 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
     <View style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={testID}>
       <View style={st.wellHead}>
         <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]}>{P.command}</T>
-        <Pressable accessibilityRole="button" accessibilityLabel={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} style={st.wellAction}>
-          <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{C.copyCode}</T>
+        <Pressable accessibilityRole="button" accessibilityLabel={C.copyCode} onPress={() => { void copyText(text).then(() => setCopied(true)); }} testID={`${testID}-copy`} style={st.wellAction}>
+          <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{copied ? C.copied : C.copyCode}</T>
         </Pressable>
       </View>
       <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>

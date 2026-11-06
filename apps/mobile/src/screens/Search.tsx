@@ -73,7 +73,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
           <View style={st.active}>
             {f.cli ? <Chip on label={(AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[f.cli] ?? f.cli} onPress={() => set('cli', f.cli)} testID="active-cli" mark={f.cli} /> : null}
             {f.state ? <Chip on label={S.stateLabel[f.state]} onPress={() => set('state', f.state)} testID="active-state" /> : null}
-            {f.days ? <Chip on label={String(f.days)} onPress={() => set('days', f.days)} testID="active-date" /> : null}
+            {f.days ? <Chip on label={S.dateLabel[CFG.dates.find((d) => d.days === f.days)?.id ?? 'week']} onPress={() => set('days', f.days)} testID="active-date" /> : null}
             {f.projectId ? <Chip on label={projectName(f.projectId)} onPress={() => set('projectId', f.projectId)} testID="active-project" /> : null}
             <Btn kind="plain" label={S.clear} onPress={() => setF({})} testID="filter-clear" />
           </View>
