@@ -1,6 +1,5 @@
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import type { NoticePart } from '@idx/protocol/schemas';
-import { Bot } from 'lucide-react';
 import { useIdxStore } from '../store/context';
 import { Button } from '../ui';
 
@@ -17,7 +16,6 @@ export function AwayChoiceRow({ part, sessionId }: { part: NoticePart & { awayCh
   };
   return (
     <div data-away-choice className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <Bot aria-hidden className="size-icon-sm shrink-0" />
       <span className="min-w-0" title={part.detail}>{part.title}</span>
       <Button size="xs" variant="ghost-muted" data-away-change onClick={change}>{C.change}</Button>
     </div>

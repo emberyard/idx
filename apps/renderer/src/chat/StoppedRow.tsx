@@ -1,5 +1,4 @@
 import { INTERRUPT } from '#config';
-import { CircleStop } from 'lucide-react';
 import { useState } from 'react';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
@@ -32,7 +31,6 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
   const run = (go: () => Promise<boolean>) => { setBusy(true); void go().finally(() => setBusy(false)); };
   return (
     <div data-notice="stopped" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <CircleStop aria-hidden className="size-icon-sm shrink-0" />
       <span>{INTERRUPT.copy.stoppedRow}</span>
       <span className="hidden sm:inline">· {INTERRUPT.copy.stoppedDetail}</span>
       {state !== null ? (

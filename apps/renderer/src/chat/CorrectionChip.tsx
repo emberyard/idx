@@ -23,7 +23,7 @@ export function CorrectionChip({ sessionId, messageId, text, queued, seen }: { s
   const title = state === 'queued' ? CORRECT_COURSE.stateTitle.queued(name, plan.ok ? plan.plan.when : '')
     : state === 'seen' ? CORRECT_COURSE.stateTitle.seen(name) : CORRECT_COURSE.stateTitle.applied(name);
   return (
-    <span data-correction-state={state} title={title} className="rounded-full border border-border px-2 text-xs text-muted-foreground">
+    <span data-correction-state={state} title={title} className="text-xs text-muted-foreground">
       {CORRECT_COURSE.state[state].label}
     </span>
   );
