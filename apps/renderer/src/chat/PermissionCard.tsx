@@ -152,8 +152,8 @@ function PermissionBody({ permission }: { permission: Permission }) {
   return (
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
-      {/* The whole command is what is being approved: it wraps (never truncates) at any width; very long input scrolls. */}
-      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
+      {/* The whole command is what is being approved: it wraps in the page. A max-height here was a second scrollbar inside the transcript. */}
+      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
         {toolSummary(tool, input)}
       </div>
     </>
