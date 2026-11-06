@@ -86,6 +86,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
     <Portal>
       <div
         data-closing={closing || undefined}
+        data-behind={!front || undefined}
         inert={!front || undefined}
         // ticket 82: the dialog never runs past the window. The backdrop pads it below the top bar (window buttons) and off
         // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside.

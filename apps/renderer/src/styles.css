@@ -163,6 +163,12 @@
   background-color: var(--idx-backdrop);
   backdrop-filter: blur(var(--idx-effect-backdrop-blur));
 }
+/* A dialog under another one must not add a second dim. One scrim, the front one. */
+.dialog-backdrop[data-behind] {
+  background-color: transparent;
+  backdrop-filter: none;
+  animation: none;
+}
 @utility composer-surface {
   background-color: color-mix(in srgb, var(--idx-card) var(--idx-glass-opacity), transparent);
   backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
