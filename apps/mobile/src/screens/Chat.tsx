@@ -119,7 +119,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
             const later = messages.slice(i + 1).some((x) => x.role === 'user' || x.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
             const prior = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user' && !x.queued);
             const priorText = prior?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
-            const followUp = !working && stopped && !later ? {
+            const followUp = !working && !sending && stopped && !later ? {
               onContinue: () => { void conn.call('session.send', { id, input: { text: INTERRUPT.continuePrompt } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); },
               ...(priorText ? { onRetry: () => { void conn.call('session.send', { id, input: { text: priorText } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); } } : {}),
             } : undefined;
