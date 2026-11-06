@@ -151,7 +151,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
+      <div data-bubble data-queued-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-border bg-muted/50 px-3.5 py-2.5 text-prose text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
       </div>
@@ -323,9 +323,11 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
-        <span data-origin={item.via ?? 'window'} className={cn('text-xs text-muted-foreground transition-quick', item.via ? undefined : 'opacity-0 group-hover/user:opacity-100')}>
-          {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
-        </span>
+        {item.via && item.via !== 'window' ? (
+          <span data-origin={item.via} className="text-xs text-muted-foreground">
+            {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
+          </span>
+        ) : null}
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
           : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
       </div>

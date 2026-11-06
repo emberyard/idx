@@ -23,7 +23,7 @@ export function BypassOfferRow({ part, sessionId, messageId }: { part: NoticePar
     );
   };
   return (
-    <div data-bypass-offer={offer.key} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+    <div data-bypass-offer={offer.key} className="transcript-card flex flex-wrap items-center gap-2 border-border bg-card px-3 py-2 text-xs text-muted-foreground">
       <ShieldCheck aria-hidden className="size-icon-sm shrink-0" />
       {offer.answer === undefined ? (
         <>

@@ -373,7 +373,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="min-w-0">
       <div className="flex min-w-0 items-center gap-1">
         <button {...fold.buttonProps}
-          className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 hover:text-foreground', SOFT)}>
+          className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 rounded-md px-1 py-1 hover:bg-hover hover:text-foreground', SOFT)}>
           <FoldChevron open={open} />
           <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun && !blocked ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
