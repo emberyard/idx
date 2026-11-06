@@ -22,6 +22,7 @@ function Toggle({ label, checked, disabled, onChange, testId }: { label: string;
     <label className="row toggle">
       <span className="row-main"><span className="row-label">{label}</span></span>
       <input type="checkbox" role="switch" checked={checked} disabled={disabled} data-testid={testId} onChange={(e) => onChange(e.target.checked)} />
+      <span className="switch" aria-hidden />
     </label>
   );
 }
