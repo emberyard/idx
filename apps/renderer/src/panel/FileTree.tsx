@@ -27,7 +27,7 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
     <>
       {list.slice(0, shown).map(render)}
       {left > 0 ? (
-        <li role="none"><button type="button" style={pad} className="h-control-xs w-full rounded-sm text-left text-2xs text-muted-foreground hover:bg-hover"
+        <li role="none"><button type="button" tabIndex={-1} data-show-more style={pad} className="h-control-xs w-full rounded-sm text-left text-xs text-muted-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setShown((n) => n + FILES_PANEL.rowChunk)}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</button></li>
       ) : null}
       {list.truncated && left <= 0 ? <li role="none"><p role="note" style={pad} className="py-1 pr-2 text-xs text-muted-foreground">{FILES_PANEL.copy.capped(list.length, list.truncated)}</p></li> : null}
@@ -114,6 +114,8 @@ export interface FileTreeProps { root: string; projectId: string; version: numbe
 export const filesFoldScope = (projectId: string): string => `files:${projectId}`;
 
 const items = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true])')];
+/** Tree rows plus a "Show more" control, in document order, so arrows can reach the control. */
+const rowsAndMore = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true]), [data-show-more]')];
 
 /**
  * The WAI-ARIA tree keys (design 3.1): Up / Down move, Right opens a closed folder then enters it, Left closes an open folder then
@@ -133,7 +135,7 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
     const el = tree.current;
     const cur = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]');
     if (!el || !cur) return;
-    const rows = items(el);
+    const rows = rowsAndMore(el);
     const i = rows.indexOf(cur);
     const go = (to: HTMLElement | undefined) => { if (to) { e.preventDefault(); to.focus(); } };
     const depth = Number(cur.dataset.depth);
@@ -145,9 +147,11 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
       case 'Home': go(rows[0]); break;
       case 'End': go(rows.at(-1)); break;
       case 'ArrowRight':
+        if (cur.hasAttribute('data-show-more')) break;
         if (isDir && !expanded) { e.preventDefault(); cur.click(); } else if (isDir && expanded) { const next = rows[i + 1]; if (next && Number(next.dataset.depth) > depth) go(next); }
         break;
       case 'ArrowLeft':
+        if (cur.hasAttribute('data-show-more')) { go(rows[i - 1]); break; }
         if (isDir && expanded) { e.preventDefault(); cur.click(); } else { for (let j = i - 1; j >= 0; j--) if (Number(rows[j]!.dataset.depth) < depth) { go(rows[j]); break; } }
         break;
       default:
