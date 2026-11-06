@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { CHAT_ACTIONS } from '../../packages/protocol/src/config.ts';
 
 const args = process.argv.slice(2);
@@ -105,8 +105,7 @@ try {
   await until('project chat', () => C.eval(`!document.querySelector('[data-new-chat-page]') && !document.querySelector('[data-projects-page]') && !document.querySelector('[data-home-page]')`), 8000);
   check('In: row is hidden inside a project (the project is implied)', await C.eval(`!document.querySelector('[data-in-row]')`));
   await C.eval(`window.__idxTest.actions.newSession()`);
-  await sleep(500);
-  check('In: row stays hidden on a blank chat of a project', await C.eval(`!document.querySelector('[data-in-row]')`));
+  check('In: row stays hidden on a blank chat of a project', await hold('in-row stays hidden', () => C.eval(`!document.querySelector('[data-in-row]')`), 500));
   const hereCmds = await palette('new chat in this');
   check('wording: "New chat in this project" in the palette shows no ⌘T (⌘T follows focus)', hereCmds.some((t) => /^New chat in this project/.test(t)) && !hereCmds.some((t) => /^New chat in this project.*⌘T/.test(t)), hereCmds);
   // IDX-790: a project that already has chats has no "No chats yet. New chat" line. The header + is the one control, and it does not promise ⌘T.
@@ -132,7 +131,7 @@ try {
   await projectsAt('390');
   // search + sort + empty search
   await C.eval(`window.__idxTest.actions.setNav({ homeFilter: 'zzzz-nothing' })`);
-  await sleep(300);
+  await until('empty project search', async () => /No projects match “zzzz-nothing”/.test(await text()) ? true : null, 4000);
   check('390: an empty search says what it searched', /No projects match “zzzz-nothing”/.test(await text()), (await text()).slice(0, 200));
   await shot('projects-390-empty-search');
   await C.eval(`window.__idxTest.actions.setNav({ homeFilter: '' })`);

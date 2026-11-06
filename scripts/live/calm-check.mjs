@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-calm-'));
@@ -160,14 +160,12 @@ try {
   const clicked = before.slice(1, 6);
   for (const id of clicked) {
     await C.eval(`document.querySelector('[data-this-project] [data-chat-row="${id}"] > button')?.click()`);
-    await sleep(700);
-    check(`2 after clicking ${id.slice(-3)} the order is unchanged`, JSON.stringify(await rowsOf(C)) === JSON.stringify(before), { before, after: await rowsOf(C) });
+    check(`2 after clicking ${id.slice(-3)} the order is unchanged`, await hold('sidebar order stays', async () => JSON.stringify(await rowsOf(C)) === JSON.stringify(before), 700), { before, after: await rowsOf(C) });
   }
   // A resumed CLI and a new message bump the chat's activity time: still no move, also after the idle re-sort window.
   await T(C, `const st = s.getState(); const ss = { ...st.sessions }; for (const id of ${JSON.stringify(clicked)}) ss[id] = { ...ss[id], lastEventAt: Date.now() + 1000 }; s.setState({ sessions: ss }); return 1`);
   await C.eval(`document.querySelector('nav[aria-label=Sidebar]')?.dispatchEvent(new PointerEvent('pointerleave'))`);
-  await sleep(5500);
-  check('2 activity on the 5 clicked chats (and the idle re-sort) moves no row', JSON.stringify(await rowsOf(C)) === JSON.stringify(before), { before, after: await rowsOf(C) });
+  check('2 activity on the 5 clicked chats (and the idle re-sort) moves no row', await hold('idle re-sort moves nothing', async () => JSON.stringify(await rowsOf(C)) === JSON.stringify(before), 5500), { before, after: await rowsOf(C) });
 
   // ---------- 3. the project in front shows once ----------
   const once = async (pid) => C.eval(`(() => ({ thisProject: document.querySelector('[data-this-project]')?.getAttribute('data-this-project'), inOpen: document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row="${pid}"]').length, rowsOfIt: document.querySelectorAll('[data-project-row="${pid}"]').length }))()`);

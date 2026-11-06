@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
@@ -154,7 +154,7 @@ try {
   check('Diagnostics: Running now lists each live chat CLI with its chat and memory', chatRows.length === liveChatGroups().length && chatRows.every((p) => p.title && p.rssBytes > FAKE_MB * 1048576 * 0.5 && p.processCount >= 2), running.processes.map((p) => ({ k: p.kind, t: p.title, mb: Math.round(p.rssBytes / 1048576), n: p.processCount })));
   const victim = chatRows[0];
   const stop = await host.call('processes.stop', { sessionId: victim.sessionId });
-  await sleep(500);
+  await until('stopped group gone', async () => stop.stopped && !ps().some((r) => r.pgid === victim.pid) ? true : null, 8000);
   check('Diagnostics: Stop frees that chat\'s CLI (its whole group)', stop.stopped && !ps().some((r) => r.pgid === victim.pid), { stop, pid: victim.pid });
 
   // ================= 3. idle stop =================
@@ -169,8 +169,8 @@ try {
     await host.call('settings.set', { chatIdleStopMinutes: -1 });
     check('auto: choosing Automatic again hands the idle time back to the budget', (await view()).budget.automatic, {});
     const liveNow = liveChatGroups().length;
-    await sleep(IDLE_MS / 2 + CHECK_MS * 2); // longer than a minimum idle time would allow if memory were tight
-    check('auto: while memory is plentiful, idle chats stay alive', liveChatGroups().length === liveNow && liveNow > 0, { liveNow, after: liveChatGroups().length });
+    // longer than a minimum idle time would allow if memory were tight
+    check('auto: while memory is plentiful, idle chats stay alive', await hold('idle chats stay', () => liveChatGroups().length === liveNow && liveNow > 0, IDLE_MS / 2 + CHECK_MS * 2), { liveNow, after: liveChatGroups().length });
     sim({ pressure: 'warn' }); // the host re-reads the file at each refresh
     const shed = await until('pressure warn sheds chats down to the halved limit', () => (liveChatGroups().length <= CAP / 2 ? liveChatGroups().length : null), 15_000).catch(() => liveChatGroups().length);
     numbers.afterPressureWarn = { live: liveChatGroups().length };

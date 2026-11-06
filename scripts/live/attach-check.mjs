@@ -216,7 +216,7 @@ try {
   const folded = await M.eval(`(() => { const l = document.querySelector('[data-long-text]'); return l ? { text: l.innerText, hasAll: /Show all ${TERM_LINES} lines/.test(l.innerText) } : null; })()`);
   check('7 a 60-line prompt read back from a terminal chat folds (first lines + "Show all 60 lines")', !!folded && folded.hasAll && !folded.text.includes('terminal log line 30'), folded);
   await M.eval(`[...document.querySelectorAll('[data-long-text] button')].find((b) => /Show all/.test(b.innerText))?.click()`);
-  await sleep(200);
+  await until('all lines open', () => M.eval(`document.querySelector('[data-long-text]')?.innerText.includes('terminal log line 59')`), 4000);
   check('7 Show all opens every line', await M.eval(`document.querySelector('[data-long-text]')?.innerText.includes('terminal log line 59')`));
 
   // ---------- 6: a long paste, files, keys, the sent bubble ----------
@@ -235,7 +235,7 @@ try {
   check('6 a long paste is a "Pasted text · 30 lines" chip, the box stays empty', /Pasted text · 30 lines/.test(chip.text) && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === '', chip);
   await M.eval(`document.querySelector('ul[aria-label=Attachments] button[aria-label^="Pasted text"]').focus()`);
   await pressKey('Enter', 13, '\r');
-  await sleep(200);
+  await until('paste preview open', async () => (await pasteChip()).expanded === 'true' ? true : null, 4000);
   check('6 Enter on the focused chip opens its preview', (await pasteChip()).expanded === 'true');
   await pressKey('Backspace', 8);
   await sleep(400);
