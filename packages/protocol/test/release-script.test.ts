@@ -334,3 +334,43 @@ describe('release.mjs merge step (IDX-921)', () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+describe('release.mjs merges the commit the checks passed on (IDX-992)', () => {
+  const sha = 'a'.repeat(40);
+  const shOf = (mergeError: string | null) => {
+    const calls: string[][] = [];
+    const sh = (_c: string, a: string[]) => {
+      calls.push(a);
+      if (a[1] === 'merge' && mergeError) throw new Error(mergeError);
+      return '';
+    };
+    return { calls, sh };
+  };
+
+  it('passes --match-head-commit with the SHA the checks were verified on', () => {
+    const { sh, calls } = shOf(null);
+    expect(lib.mergePr('734', sh, sha)).toBe('merged');
+    expect(calls[0]).toEqual(['pr', 'merge', '734', '--repo', 'emberyard/idx', '--squash', '--delete-branch', '--match-head-commit', sha]);
+  });
+
+  it('asks to re-poll when the head no longer matches, and does not read the PR as merged', () => {
+    const moved = shOf('GraphQL: Head branch was modified. Review and try the merge again. (HTTP 422)');
+    expect(lib.mergePr('734', moved.sh, sha)).toBe('mismatch');
+    expect(moved.calls.map((a) => a[1])).toEqual(['merge']);
+    const named = shOf('the head commit does not match --match-head-commit');
+    expect(lib.mergePr('734', named.sh, sha)).toBe('mismatch');
+  });
+
+  it('still stops when the merge fails for a reason other than a moved head', () => {
+    expect(() => lib.mergePr('734', shOf('GraphQL: Reference does not exist (HTTP 404) deleteBranch').sh, sha)).toThrow(/404/);
+  });
+
+  it('treats checks as verified only when they passed on one unchanged commit', () => {
+    const pass = { failed: [] as string[], waiting: [] as string[] };
+    expect(lib.pollDecision({ before: sha, after: sha, verdict: pass })).toEqual({ action: 'ready', sha });
+    expect(lib.pollDecision({ before: sha, after: 'b'.repeat(40), verdict: pass })).toEqual({ action: 'wait', reason: 'head-moved' });
+    expect(lib.pollDecision({ before: sha, after: sha, verdict: { failed: [], waiting: ['gate'] } })).toEqual({ action: 'wait' });
+    expect(lib.pollDecision({ before: sha, after: sha, verdict: { failed: ['gate'], waiting: [] } })).toEqual({ action: 'fail' });
+    expect(lib.pollDecision({ before: 'short', after: 'short', verdict: pass })).toEqual({ action: 'wait', reason: 'head-moved' });
+  });
+});

@@ -20,8 +20,14 @@ permissions:
   checks: read
   actions: write
 
+# Same tag must not upload twice at once. A second run waits; --clobber would mix the two builds' files.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-mac:
+    timeout-minutes: 90
     runs-on: [self-hosted, macOS, ARM64]
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
