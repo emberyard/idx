@@ -84,7 +84,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
   const current = useIdx((s) => s.activeProjectId === i.project.id && where === 'here');
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-hover">
+      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-tab-active">
       <span className="flex size-icon shrink-0 items-center justify-center">
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -208,12 +208,12 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
   };
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
-      className={cn('group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-hover', c.archived && 'opacity-(--idx-effect-disabled-opacity)')}>
+      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-tab-active">
       <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
       <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">
-          <Truncate text={c.title} className="text-sm font-medium text-foreground" />
-          {c.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-subtle-foreground" /> : null}
+          <Truncate text={c.title} className={cn('text-sm font-medium', c.archived ? 'text-muted-foreground' : 'text-foreground')} />
+          {c.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
         </span>
         {secondary ? <span className="min-w-0 truncate text-xs text-muted-foreground" data-chat-secondary>{secondary}</span> : null}
       </button>

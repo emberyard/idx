@@ -77,7 +77,7 @@ function Row({ i, now, where, active, card, onHover, showWindow }: { i: ProjectI
   const name = projectLabel(i.project);
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
   return (
-    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover data-[active]:bg-hover">
+    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover data-[active]:bg-tab-active">
       <span className={COL.status}>
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>

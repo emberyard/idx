@@ -34,6 +34,7 @@
     "An open detail tab is marked with the rule, not the hover fill.",
     "Browser and terminal tabs use that rule too. The browser side list uses a raised row, because a bottom rule is wrong on a vertical list.",
     "A switch that is off-limits stays at full strength on the muted track, instead of fading.",
-    "Keyboard hints use the main text colour on the muted key, so the shortcut reads."
+    "Keyboard hints use the main text colour on the muted key, so the shortcut reads.",
+    "The active project, chat, and tab-picker row is raised, and an archived chat stays readable without fading."
   ]
 }

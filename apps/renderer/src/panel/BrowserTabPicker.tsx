@@ -101,7 +101,7 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
                     return (
                       <div key={t.id} id={`${listId}-${t.id}`} role="option" aria-selected={t.id === active} data-picker-tab={t.id} data-current={t.active || undefined}
                         onMouseMove={() => t.id !== active && setActive(t.id)} onMouseDown={(e) => e.preventDefault()} onClick={() => go(t.id)}
-                        className="group flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 aria-selected:bg-hover">
+                        className="group flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 aria-selected:bg-tab-active">
                         <TabIcon tab={t} />
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className={cn('truncate', t.active && 'font-medium')}>{label}</span>
