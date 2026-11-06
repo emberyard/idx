@@ -21,7 +21,7 @@ describe('new-chat placement (IDX-15)', () => {
   it('an existing chat with nothing in it centres the composer and says so (ticket 375): it is not a draft', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'This chat has no messages yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'This chat has no messages yet' })).not.toBeInTheDocument();
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();

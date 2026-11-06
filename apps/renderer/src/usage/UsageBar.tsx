@@ -120,6 +120,8 @@ export function UsageBar() {
   // one never read, or not installed, stays off the bar (the panel still lists it).
   const onBar = (a: StripAccount): boolean => (a.planWindows ? a.reported || a.check?.ok === false : a.check !== undefined || a.asOf !== undefined);
   const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
+  // An empty bar that only says nothing has been read is a status line on every screen. The Usage page owns that.
+  if (shown.length === 0) return null;
   const more = accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
   const checked = checkedText(newestCheck(accounts), now);

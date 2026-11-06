@@ -2821,7 +2821,7 @@ export const PROJECT_CLOSE = {
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
     /** Home, when this window has no project in front. "Other" would name a project that is not there. */
-    noneOpen: 'No project is open. Open one from Projects, \u2318P, or drop a folder here.',
+    noneOpen: 'Open a project when you want its chats here.',
     openProject: GLOSSARY.goToProject,
     closedRunning: 'Running in closed projects',
   },
@@ -3565,8 +3565,8 @@ export const LIST_CAPS = {
  */
 export const COMPOSER = {
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
-  placeholder: 'Message · @ for files · / for commands',
-  placeholderNew: 'Start a chat · @ for files · / for commands',
+  placeholder: 'Message',
+  placeholderNew: 'Write a message',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted

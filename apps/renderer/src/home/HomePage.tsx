@@ -35,9 +35,9 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 
 function Section({ id, count, children, empty, foot }: { id: HomeSectionId; count: number; children: ReactNode; empty: boolean; foot?: ReactNode }) {
   return (
-    <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-2">
-      <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-sm font-medium text-foreground">
-        {C.sections[id]}<span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span>
+    <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-0.5 py-1">
+      <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-xs font-medium text-subtle-foreground">
+        {C.sections[id]}{count > 0 ? <span className="tabular-nums font-normal">{count}</span> : null}
       </h2>
       {empty ? <p data-home-empty={id} className="px-2 pb-1.5 text-xs text-muted-foreground">{C.empty[id]}</p> : <ul className="flex flex-col gap-px">{children}</ul>}
       {foot}
@@ -59,7 +59,7 @@ const stateOf = (r: HomeChat) => (r.kind === 'needsYou' ? { state: 'needs_you' a
 
 function RecapLine({ sessionId, at }: { sessionId: string; at: number }) {
   const line = useRecapLine(sessionId, at);
-  const raw = line === undefined ? C.recapLoading : line === null ? C.noRecap : `${C.asked}: ${line}`;
+  const raw = line === undefined ? C.recapLoading : line === null ? C.noRecap : line;
   const plain = stripInlineMarkdown(raw);
   return <Truncate text={plain} className="block text-xs text-muted-foreground">{plain === raw ? undefined : <InlineMarkdown text={raw} />}</Truncate>;
 }

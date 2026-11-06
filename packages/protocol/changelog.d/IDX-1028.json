@@ -1,0 +1,13 @@
+{
+  "improved": [
+    "The message box says Message. A new chat says Write a message.",
+    "Chat rows no longer say Ask first. The mode stays on the message box.",
+    "Home recap lines are the words you sent, without a You asked label.",
+    "The usage line stays hidden until a number exists.",
+    "An empty chat hides the extra menu until you point at the title.",
+    "A chat that already exists no longer repeats that it has no messages.",
+    "Home sections are lists, and a count of zero is not shown.",
+    "With no project open, the sidebar says one short line.",
+    "Appearance offers System, Light and Dark. A saved Balanced choice becomes Dark."
+  ]
+}

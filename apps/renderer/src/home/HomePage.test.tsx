@@ -112,7 +112,7 @@ describe('HomePage', () => {
     expect(document.querySelector('[data-home-section=working] [data-home-row=work]')).not.toBeNull();
     expect(document.querySelector('[data-home-section=unsaved] [data-home-unsaved=p2]')).not.toBeNull();
     expect(document.querySelector('[data-home-ticket=IDX-702]')).not.toBeNull();
-    await waitFor(() => expect(document.querySelector('[data-home-row=back]')).toHaveTextContent(`${HOME_PAGE.copy.asked}: now the tab strip`));
+    await waitFor(() => expect(document.querySelector('[data-home-row=back]')).toHaveTextContent('now the tab strip'));
     expect(document.querySelectorAll('.bg-attn-needs').length).toBe(0);
     expect(document.querySelector('[data-home-row=work] .bg-attn-needs')).toBeNull();
     await user.click(document.querySelector('[data-home-row=back]') as HTMLElement);

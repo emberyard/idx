@@ -11,7 +11,9 @@ export const resolveTheme = (pref: ThemePreference, systemDark: boolean): ThemeN
 
 function readPreference(): ThemePreference {
   const v = localStorage.getItem(RENDERER.storage.theme);
-  return v === 'light' || v === 'dark' || v === 'balanced' ? v : 'system';
+  // Balanced was a third paint. Stored values fold into Dark so only System, Light and Dark remain.
+  if (v === 'balanced') return 'dark';
+  return v === 'light' || v === 'dark' ? v : 'system';
 }
 
 export function applyTheme(theme: ThemeName, root: HTMLElement = document.documentElement): void {

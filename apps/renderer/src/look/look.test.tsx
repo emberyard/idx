@@ -101,12 +101,12 @@ describe('bundled fonts (ticket 670 P0): local files only, licences beside them'
   });
 });
 
-describe('Settings ▸ Appearance: Balanced (ticket 670 P0)', () => {
-  it('offers Balanced because the new look is on', async () => {
+describe('Settings ▸ Appearance: two themes', () => {
+  it('offers System, Light and Dark', async () => {
     const { SettingsView } = await import('../settings/SettingsView');
     renderWithIdx(<><LookRoot /><SettingsView /></>, { client: createFakeHost({}), state: { view: 'settings', settingsSection: 'appearance' } });
     const group = await screen.findByRole('radiogroup', { name: 'Color scheme' });
-    expect(group.querySelectorAll('input[type=radio]')).toHaveLength(4);
-    expect(screen.getByRole('radio', { name: NEW_LOOK.balancedLabel })).toBeTruthy();
+    expect(group.querySelectorAll('input[type=radio]')).toHaveLength(3);
+    expect(screen.queryByRole('radio', { name: NEW_LOOK.balancedLabel })).toBeNull();
   });
 });
