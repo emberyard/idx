@@ -24,6 +24,7 @@
     "When nothing needs you, Inbox says that in one line, in the body colour. It does not also title an empty Needs you section, on the phone web app or on iPhone.",
     "A needs-you card shows the Mac's reason for the risk when that reason is not already the headline. The serious warning sits above the buttons.",
     "Alert kinds use a switch. The control is a pill, not a checkbox.",
-    "Copy on a code block returns to Copy after a moment."
+    "Copy on a code block returns to Copy after a moment.",
+    "The small line under a row (project, time, running) is muted. The title stays in the body colour."
   ]
 }
