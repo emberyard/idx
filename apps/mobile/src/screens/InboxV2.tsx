@@ -4,6 +4,7 @@ import { inboxV2Of, requestDetail, riskKind, swipeApprovable, swipeDecision, typ
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { CommandWell } from '../chat/Approval';
@@ -147,6 +148,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const online = state === 'online';
   const inbox = useMemo(() => inboxV2Of({ sessions, attention, projects, snoozes }, Date.now()), [sessions, attention, projects, snoozes]);
   const [more, setMore] = useState(false);
+  const [allNeeds, setAllNeeds] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; command: string; title: string } | null>(null);
   const armed = useArmedAction(PHONE_V2.undoMs);
@@ -182,6 +184,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const pairAgain = () => { if (origin) void unpairMac(origin); };
 
   const total = inbox.needsYou.length + inbox.running.length + inbox.done.length + inbox.putAway.length;
+  const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
   const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   let body;
   if (!loaded) {
@@ -200,7 +203,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
             <View style={st.cards}>
-              {inbox.needsYou.map((r) => {
+              {needs.map((r) => {
                 const p = waiting[r.session.id];
                 const press = () => {
                   if (!p || !swipeApprovable(p)) return;
@@ -213,6 +216,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                   </Swipe>
                 );
               })}
+              {inbox.needsYou.length > needs.length ? <Btn kind="plain" label={PHONE_WEB.copy.showMoreWaiting(inbox.needsYou.length - needs.length)} onPress={() => setAllNeeds(true)} testID="needs-more" /> : null}
             </View>
           )}
 
@@ -228,8 +232,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           </>
         ) : null}
 
-        <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />
-        {done.length === 0 ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="done-empty">{V.doneEmpty}</T> : (
+        {inbox.needsYou.length > 0 && done.length === 0 ? null : <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />}
+        {inbox.needsYou.length > 0 && done.length === 0 ? null : done.length === 0 ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="done-empty">{V.doneEmpty}</T> : (
           <Group testID="inbox-done">
             {done.map((r, i) => {
               const word = statusWord(r.session.status);
@@ -274,7 +278,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       <ScrollView contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
-        <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />
+        {online && inbox.needsYou.length > 0 ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}
       </ScrollView>
       <Sheet visible={!!confirm} onClose={() => setConfirm(null)} testID="inbox-confirm">

@@ -7,6 +7,7 @@
     "Usage is in Settings. The phone tabs are Inbox and Projects.",
     "Tool steps in a chat fold into one row. A failed step stays open.",
     "When something needs you, Inbox shows that one request first. The rest stay behind one button. The connected-Mac card steps aside until the queue is clear.",
-    "A chat you have scrolled up offers Latest. Dictate stops if you tap the mic again."
+    "A chat you have scrolled up offers Latest. Dictate stops if you tap the mic again.",
+    "A request that needs you leads with what it asks, and the chat name sits under that. The iPhone inbox shows one request at a time, the same way as the phone web app. Section titles are sentence case."
   ]
 }
