@@ -73,7 +73,8 @@ type UserItem = Extract<TimelineItem, { kind: 'user' }>;
 const QUEUE_MIME = 'application/x-idx-queued';
 
 function PromptNote({ note, tone, held }: { note?: string | undefined; tone?: 'info' | 'warning' | 'error' | undefined; held?: boolean | undefined }) {
-  if (!note) return null;
+  // The chip already says "Not sent". A second sentence under the bubble is a banner.
+  if (!note || held) return null;
   const color = tone === 'error' ? 'text-error-foreground' : tone === 'warning' && !held ? 'text-warning-foreground' : 'text-muted-foreground';
   return <p data-prompt-note className={`text-xs ${color}`}>{note}</p>;
 }

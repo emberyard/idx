@@ -4,7 +4,7 @@
     "Stop ends the turn if the chat tool never answers the cancel.",
     "A file change written as a relative path is the same path Undo uses.",
     "A shell step shows the command the tool actually ran.",
-    "A picture a chat tool cannot take stays on the message, with a note under the bubble that it was not sent.",
+    "A picture a chat tool cannot take stays on the message, marked Not sent, with no second sentence under the bubble.",
     "Stop leaves one row, Stopped by you, including when the chat tool never answers.",
     "A picture that cannot be read names the file under the message.",
     "A picture that cannot be read stays on the message and is not pasted into the text.",

@@ -84,7 +84,7 @@ export const MessageView = memo(function MessageView({ m, results, followUp }: {
       <div className="msg msg-user" data-testid="msg-user">
         {text ? <RichText text={text} /> : null}
         {images.map((path) => <p key={path} className="msg-file" data-attachment data-held={held ? '' : undefined}>{path.split(/[/\\]/).pop() || path}{held ? <span className="msg-held"> · {ACP_TURN.pictureMark}</span> : null}</p>)}
-        {note?.type === 'notice' ? <p className={`msg-note${note.tone === 'error' ? ' msg-note-error' : note.tone === 'warning' && !held ? ' msg-note-warning' : ''}`} data-prompt-note>{note.title}</p> : null}
+        {note?.type === 'notice' && !held ? <p className={`msg-note${note.tone === 'error' ? ' msg-note-error' : note.tone === 'warning' ? ' msg-note-warning' : ''}`} data-prompt-note>{note.title}</p> : null}
         {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
       </div>
     );
