@@ -51,8 +51,8 @@ export function SettingsNav() {
       <div className={cn('flex flex-col pb-1.5', searching && 'min-h-0 flex-1')}><SettingsSearch query={query} onQuery={setQuery} /></div>
       {searching ? null : SIMPLER_SECTIONS.map((s) => (
         <button key={s.id} type="button" aria-current={s.id === current || undefined} onClick={() => actions.openSettings(s.id)}
-          className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick [&_svg]:size-icon [&_svg]:text-sidebar-muted-foreground',
-            s.id === current ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
+          className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick [&_svg]:size-icon',
+            s.id === current ? 'bg-sidebar-row-active font-medium text-sidebar-foreground [&_svg]:text-sidebar-foreground' : 'text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground [&_svg]:text-sidebar-muted-foreground')}>
           <s.icon aria-hidden />{s.label}
         </button>
       ))}

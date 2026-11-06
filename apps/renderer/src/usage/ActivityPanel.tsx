@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Download, RefreshCw, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowUp, Download, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { USAGE_ACTIVITY } from '#config';
 import { BRAND_COLOUR } from '@idx/protocol/brand-icons';
@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, formatUsd, relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient } from '../store/context';
-import { Button, Check, Segmented, toast } from '../ui';
+import { Button, Check, EmptyState, Segmented, toast } from '../ui';
 import {
   buildQuery, changePercent, cliLabel, dayString, describeFilters, effectiveRange, groupOf, hasFilters, loadFilters, parseDay, rowName, saveFilters, sortRows,
   statusLabel, type ActivityFilters, type SortKey, type SortState,
@@ -302,7 +302,7 @@ export function ActivityPanel() {
       {data.status === 'error' ? (
         <p className="flex flex-wrap items-center gap-2 text-sm text-attn-needs" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
       ) : !res ? <p className="text-sm text-muted-foreground">{C.loading}</p> : nothingEver ? (
-        <div className="rounded-xl border border-dashed border-border p-4 text-sm" data-testid="activity-empty"><b>{C.emptyTitle}</b><p className="text-muted-foreground">{C.empty}</p></div>
+        <div data-testid="activity-empty"><EmptyState icon={Activity} title={C.emptyTitle} description={C.empty} /></div>
       ) : (
         <div className={cn('flex flex-col gap-3', data.status === 'loading' && 'opacity-70')} data-activity-body aria-busy={data.status === 'loading'}>
           <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(13rem, 1fr))' }}>
@@ -318,8 +318,8 @@ export function ActivityPanel() {
           <DayBars days={res.days} />
 
           {t!.turns === 0 ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground" data-testid="activity-none">
-              {C.emptyFiltered}{hasFilters(filters) ? <Button size="xs" variant="outline" onClick={reset}>{C.clear}</Button> : null}
+            <div data-testid="activity-none">
+              <EmptyState icon={Activity} title={C.emptyFiltered} action={hasFilters(filters) ? <Button size="xs" variant="outline" onClick={reset}>{C.clear}</Button> : undefined} />
             </div>
           ) : (
             <>

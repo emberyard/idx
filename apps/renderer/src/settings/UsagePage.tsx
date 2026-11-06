@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { Gauge, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
 import type { UsageRangeId } from '@idx/protocol/config';
@@ -17,7 +17,7 @@ import { ActivityPanel } from '../usage/ActivityPanel';
 import { Bar } from '../usage/UsageStrip';
 import { runOutOf, sinceOf, spendOf, topEaters } from '../usage/usagePageModel';
 import { cliNameOf, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
-import { Button, Segmented } from '../ui';
+import { Button, EmptyState, Segmented, Switch } from '../ui';
 import type { Profile } from '../host/rpc';
 import type { UsageSample } from '@idx/protocol/schemas';
 
@@ -33,17 +33,20 @@ function ReaderSwitches() {
   };
   if (!s) return null;
   const row = (key: 'readGrokUsage' | 'readCursorUsage' | 'readAgyUsage', label: string) => (
-    <label className="flex items-center gap-2 text-xs text-muted-foreground" data-usage-switch={key}>
-      <input type="checkbox" checked={s[key] !== false} onChange={(e) => on(key, e.target.checked)} />
-      {label}
-    </label>
+    <div className="flex items-center justify-between gap-3 py-1" data-usage-switch={key}>
+      <span className="text-sm text-foreground">{label}</span>
+      <Switch aria-label={label} checked={s[key] !== false} onChange={(e) => on(key, e.target.checked)} />
+    </div>
   );
   return (
-    <div className="flex w-full flex-wrap gap-3">
-      {row('readGrokUsage', C.readSwitch.grok)}
-      {row('readCursorUsage', C.readSwitch.cursor)}
-      {row('readAgyUsage', C.readSwitch.antigravity)}
-    </div>
+    <details className="w-full rounded-lg border border-border bg-card px-3 py-2">
+      <summary className="cursor-pointer text-sm text-foreground" data-testid="usage-readers-note">{C.readersNote}</summary>
+      <div className="mt-2 flex max-w-md flex-col">
+        {row('readGrokUsage', C.readSwitch.grok)}
+        {row('readCursorUsage', C.readSwitch.cursor)}
+        {row('readAgyUsage', C.readSwitch.antigravity)}
+      </div>
+    </details>
   );
 }
 
@@ -125,7 +128,7 @@ function Credit({ p, daily, now }: { p: Profile; daily: ReturnType<typeof spendO
           <p className="text-xs text-muted-foreground">{C.creditHelp}</p>
           <div className="flex items-center gap-2">
             <input aria-label={C.creditInput} inputMode="decimal" placeholder={C.creditInput} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') set(); }}
-              className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm" />
+              className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             <Button size="xs" variant="outline" disabled={text.trim() === ''} onClick={set}>{C.creditSet}</Button>
           </div>
         </>
@@ -173,11 +176,10 @@ export function UsagePage() {
     <div className="flex flex-col gap-5" data-usage-page>
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p>
-        <p className="w-full text-xs text-muted-foreground" data-testid="usage-readers-note">{C.readersNote}</p>
         <ReaderSwitches />
         {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
       </div>
-      {profiles.length === 0 ? <p className="text-sm text-muted-foreground">{C.nothing}</p> : (
+      {profiles.length === 0 ? <EmptyState icon={Gauge} title={C.nothing} /> : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, var(--usage-card-min, 22rem)), 1fr))' }} data-usage-cards>
           {profiles.map((p) => {
             const a = accounts.find((x) => x.id === p.id);
@@ -234,7 +236,7 @@ export function UsagePage() {
           <Segmented label={C.eatTitle} value={range} onValueChange={(v) => { setRange(v); setAll(false); }} options={USAGE_PAGE.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         </div>
         <p className="text-xs text-muted-foreground">{C.eatLead}</p>
-        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-attn-needs">{eaters.error}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="usage-eaters-empty">{C.eatEmpty}</p> : (
+        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <EmptyState icon={Gauge} tone="error" title={eaters.error ?? C.loading} /> : rows.length === 0 ? <EmptyState icon={Gauge} title={C.eatEmpty} /> : (
             <div className="overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-xs text-muted-foreground">
@@ -242,16 +244,22 @@ export function UsagePage() {
                   <th className="px-3 py-2 text-right font-normal">{C.colShare} <Tag estimated /></th><th className="px-3 py-2 text-right font-normal">{C.colTokens}</th>
                   <th className="px-3 py-2 text-right font-normal">{C.colTime}</th><th className="px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
                 <tbody>
-                  {rows.map((r) => (
-                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="border-t border-border">
-                      <td className="max-w-72 truncate px-3 py-2" title={sessions[r.sessionId]?.title}>{sessions[r.sessionId]?.title ?? C.deletedChat}</td>
+                  {rows.map((r) => {
+                    const session = sessions[r.sessionId];
+                    const title = session?.title ?? C.deletedChat;
+                    return (
+                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="border-t border-border hover:bg-hover">
+                      <td className="max-w-72 truncate px-3 py-2" title={title}>
+                        {session ? <button type="button" className="max-w-full truncate text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
+                      </td>
                       <td className="px-3 py-2 text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.sharePercent === null ? C.notReported : `${r.sharePercent.toFixed(1)}%`}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.tokens === null ? C.notReported : formatTokens(r.tokens)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{agentMs.has(r.sessionId) ? formatDuration(agentMs.get(r.sessionId)!) : C.notReported}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.costUsd === null ? <span className="text-muted-foreground">{C.plan}</span> : formatUsd(r.costUsd)}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

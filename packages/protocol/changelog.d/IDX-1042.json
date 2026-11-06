@@ -1,4 +1,4 @@
 {
   "headline": "Appearance is System, Light, or Dark",
-  "improved": ["Settings no longer offers a fourth colour scheme. A saved Balanced choice becomes Dark. The first-run Home sits in the middle of the page with one filled action. The sidebar footer keeps shortcuts as an icon."]
+  "improved": ["Settings no longer offers a fourth colour scheme. A saved Balanced choice becomes Dark. The first-run Home sits in the middle of the page with one filled action. The sidebar footer keeps shortcuts as an icon.", "Usage limits stay inside the meter. Which CLIs to read is one closed row of switches. A chat in the usage table opens when you click its name. Activity with nothing recorded is a quiet empty state."]
 }
