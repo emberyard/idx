@@ -1,4 +1,4 @@
-import { CircleAlert, Copy, LifeBuoy, RotateCw } from 'lucide-react';
+import { Copy, LifeBuoy, RotateCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
@@ -43,9 +43,8 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   return (
     <div role="alert" data-testid="session-stopped" className="transcript-card border-border border-l-[3px] border-l-[var(--idx-error)] bg-card px-3 py-2.5 text-sm text-foreground">
       <div className="flex items-start gap-2">
-        <CircleAlert aria-hidden className="mt-0.5 size-icon shrink-0 text-error-foreground" />
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-error-foreground">{STOP_ERROR.title}</p>
+          <p className="font-medium">{STOP_ERROR.title}</p>
           <p data-testid="stop-reason" className="mt-0.5">{reason}</p>
           {detail !== null && (!long || open) ? (
             <pre data-testid="stop-detail" className="mt-1.5 whitespace-pre-wrap break-words rounded-md bg-well px-2 py-1.5 font-mono text-xs text-well-foreground">{detail}</pre>
