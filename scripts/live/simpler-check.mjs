@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SIMPLER, PUT_AWAY } from '../../packages/protocol/src/config.ts';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
@@ -128,12 +128,11 @@ try {
 
   // 6. No way back. labs.set off does not restore the old controls.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
-  await sleep(400);
+  await until('general settings', () => M.eval(`!!document.querySelector('[data-settings-layout], [role=tab]')`), 4000);
   check('6 "Use the old layout" is gone', await M.eval(`!document.querySelector('[data-simpler-way-back]')`));
   await host.call('labs.set', { id: SIMPLER.labId, state: 'off' });
   await M.eval(`window.__idxTest.actions.closeSettings()`);
-  await sleep(600);
-  check('6 labs.set off keeps the simpler layout (no clock, data-look stays v2)', await M.eval(`!document.querySelector('[data-testid="time-button"]') && document.documentElement.dataset.look === 'v2'`));
+  check('6 labs.set off keeps the simpler layout (no clock, data-look stays v2)', await hold('simpler layout stays', () => M.eval(`!document.querySelector('[data-testid="time-button"]') && document.documentElement.dataset.look === 'v2'`), 600));
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

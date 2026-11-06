@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, until } from './lib.mjs';
+import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-recap-'));
@@ -159,8 +159,7 @@ try {
   check('4 the sidebar folds them into the put-away row', /3 put away/.test(fold), fold);
   // Put away is until a reply. A later activity stamp does not list the chat again (that path only cleared the old parked prefs).
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(CHAT.old1)}: { ...st.sessions[${JSON.stringify(CHAT.old1)}], lastActivityAt: Date.now() + 1000 } } }); return 1`);
-  await sleep(800);
-  check('4 a later activity stamp leaves a put-away chat folded (it comes back when it replies)', (await parked(C)).includes(CHAT.old1), await parked(C));
+  check('4 a later activity stamp leaves a put-away chat folded (it comes back when it replies)', await hold('put-away stays folded', async () => (await parked(C)).includes(CHAT.old1), 800), await parked(C));
   // Undo (the toast) brings every one back, and they are not parked again.
   const undo = await C.eval(`(() => { const b = [...document.querySelectorAll('[data-toast-region] button')].find((x) => x.innerText.trim() === 'Undo'); if (b) { b.click(); return true; } return false; })()`);
   await sleep(2500);
@@ -170,8 +169,7 @@ try {
   check('4 nothing was archived or deleted', archived === 0 && (await T(C, `return Object.keys(s.getState().sessions).length`)) === 7, archived);
   // Off at once.
   await host.call('labs.set', { id: 'chats.auto-park', state: 'off' });
-  await sleep(500);
-  check('4 Off keeps what it made (nothing is unparked or deleted by the switch)', (await parked(C)).length === 0);
+  check('4 Off keeps what it made (nothing is unparked or deleted by the switch)', await hold('off keeps the fold', async () => (await parked(C)).length === 0, 500));
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

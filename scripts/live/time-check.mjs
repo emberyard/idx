@@ -24,7 +24,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-time-'));
 mkdirSync(OUT, { recursive: true });
@@ -85,8 +85,7 @@ try {
   const f1 = rows.find((r) => r.kind === 'focus');
   check('2 idle over 3 min: your time ends at the last input (not when it was noticed) and an idle gap opens', f1?.end_ts !== null && rows.some((r) => r.kind === 'gap' && r.cause === 'idle' && r.end_ts === null), rows.map((r) => [r.kind, r.cause, r.start_ts, r.end_ts]));
   const focusBefore = (await summary()).totals.focus;
-  await sleep(1500);
-  check('2 while idle your time does not grow', (await summary()).totals.focus === focusBefore);
+  check('2 while idle your time does not grow', await hold('focus time stays', async () => (await summary()).totals.focus === focusBefore, 1500));
   await presence({ appFocused: true, idleMs: 0, locked: false, asleep: false });
   await sleep(800);
   rows = await spans();
@@ -130,7 +129,7 @@ try {
   // ---------- 5. the view ----------
   // The sidebar clock is gone. Diagnostics is its own Settings section (not a tab under About). The time card there opens the view.
   await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
-  await sleep(400);
+  await until('about settings', () => M.eval(`!!document.querySelector('[role=tab]')`), 4000);
   check('5 About has no Diagnostics tab', await M.eval(`![...document.querySelectorAll('[role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
   await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
   await until('time card', () => M.eval(`!!document.querySelector('[data-testid=time-open]')`), 10000);

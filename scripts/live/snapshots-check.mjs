@@ -13,7 +13,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-snapshots-'));
 mkdirSync(OUT, { recursive: true });
@@ -98,7 +98,7 @@ try {
 
   // 2. Restore: a second press is needed; then the bytes are back and new.md is gone
   await C.eval(`document.querySelector('[data-testid=snapshot-restore]').click()`);
-  await sleep(200);
+  await until('snapshot confirm', () => C.eval(`!!document.querySelector('[data-testid=snapshot-confirm]')`), 4000);
   check('restore asks once more before touching files', readFileSync(notes, 'utf8') === 'v2\n' && await C.eval(`!!document.querySelector('[data-testid=snapshot-confirm]')`));
   await C.eval(`document.querySelector('[data-testid=snapshot-confirm]').click()`);
   const result = await until('restored', () => q('[data-testid=snapshot-result]'), 15000).catch(() => null);
@@ -121,8 +121,7 @@ try {
   const keptCount = jsonl(join(store, 'idx', 'snapshots.jsonl')).length;
   await openPanel();
   await until('panel body', () => C.eval(`!!document.querySelector('[data-testid=rewind-prompt]')`), 10000).catch(() => undefined);
-  await sleep(500);
-  check('Labs Off: the panel no longer offers the snapshot restore', !(await C.eval(`!!document.querySelector('[data-testid=snapshot-section]')`)));
+  check('Labs Off: the panel no longer offers the snapshot restore', await hold('no snapshot section', () => C.eval(`!document.querySelector('[data-testid=snapshot-section]')`), 500));
   check('Labs Off keeps the store and takes no new snapshots', existsSync(join(store, 'HEAD')) && jsonl(join(store, 'idx', 'snapshots.jsonl')).length === keptCount);
   writeFileSync(join(OUT, 'snapshots.json'), JSON.stringify({ entries: jsonl(join(store, 'idx', 'snapshots.jsonl')), turns: jsonl(join(store, 'idx', 'turns.jsonl')) }, null, 2));
   host.close();
