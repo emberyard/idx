@@ -8,7 +8,7 @@ import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
 import { back, useApp } from '../store';
 import { HAIRLINE, HIT, PALETTES, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
-import { Bar, Group, Screen, SectionTitle, Segmented, SwitchRow, T } from '../ui';
+import { Bar, Group, Screen, SectionTitle, SwitchRow, T } from '../ui';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -71,12 +71,10 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{NS.oneMac}</T>
         <SectionTitle plain title={S.appearance} />
         <Group>
-          <View style={{ padding: SPACE.lg, gap: SPACE.md }} testID="settings-appearance">
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.lg }}>
-              <LookSwatch name="dark" on={look === 'dark'} pinned={theme === 'dark'} onPress={() => setThemeChoice('dark')} />
-              <LookSwatch name="light" on={look === 'light'} pinned={theme === 'light'} onPress={() => setThemeChoice('light')} />
-            </View>
-            <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.lg, padding: SPACE.lg }} testID="settings-appearance">
+            {THEMES.map((name) => (
+              <LookSwatch key={name} name={name} look={look} pinned={theme === name} onPress={() => setThemeChoice(name)} />
+            ))}
           </View>
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
@@ -129,18 +127,18 @@ function Fact({ label, value, testID, first, small, tone }: { label: string; val
   );
 }
 
-/** Two tiny windows so Light and Dark are judged by eye, in the dark palette first. */
-function LookSwatch({ name, on, pinned, onPress }: { name: 'light' | 'dark'; on: boolean; pinned: boolean; onPress: () => void }) {
+/** One control for appearance: System, Dark, Light. The window is the choice. System shows the look this iPhone is using. */
+function LookSwatch({ name, look, pinned, onPress }: { name: ThemeChoice; look: 'light' | 'dark'; pinned: boolean; onPress: () => void }) {
   const { c } = useTheme();
-  const p = PALETTES[name];
+  const p = PALETTES[name === 'system' ? look : name];
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={NS.themes[name]} accessibilityHint="Pins this look on this iPhone." accessibilityState={{ selected: pinned }} onPress={onPress} style={{ alignItems: 'center', gap: SPACE.xs }}>
-      <View style={{ width: 44, height: 64, borderRadius: 10, backgroundColor: p.background, borderWidth: on ? 2 : HAIRLINE, borderColor: on ? c.accent : c.separator, padding: 6, gap: 5 }}>
-        <View style={{ height: 8, borderRadius: 2, backgroundColor: p.card, borderWidth: HAIRLINE, borderColor: p['muted-foreground'] }} />
-        <View style={{ height: 3, width: '78%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
-        <View style={{ height: 3, width: '50%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
+    <Pressable accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: pinned }} onPress={onPress} testID={`theme-${name}`} style={{ alignItems: 'center', gap: SPACE.xs, minWidth: 72 }}>
+      <View style={{ width: 72, height: 96, borderRadius: 14, backgroundColor: p.background, borderWidth: pinned ? 2 : HAIRLINE, borderColor: pinned ? c.accent : c.separator, padding: 8, gap: 6 }}>
+        <View style={{ height: 10, borderRadius: 3, backgroundColor: p.card, borderWidth: HAIRLINE, borderColor: p['muted-foreground'] }} />
+        <View style={{ height: 4, width: '78%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
+        <View style={{ height: 4, width: '50%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
       </View>
-      <T style={[TYPE.caption, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]}>{NS.themes[name]}</T>
+      <T style={[TYPE.caption, { color: pinned ? c['foreground-strong'] : c['muted-foreground'] }]}>{NS.themes[name]}</T>
     </Pressable>
   );
 }
@@ -149,7 +147,7 @@ function LookSwatch({ name, on, pinned, onPress }: { name: 'light' | 'dark'; on:
 function PressRemove({ label, onPress }: { label: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityHint="Asks you to confirm before this phone forgets the Mac." onPress={onPress} testID="unpair" style={({ pressed }) => ({ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.lg, opacity: pressed ? 0.6 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Asks you to confirm before this phone forgets the Mac." onPress={onPress} testID="unpair" style={({ pressed }) => ({ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.lg, opacity: pressed ? 0.6 : 1 })}>
       <T style={[TYPE.body, { color: c['error-foreground'] }]}>{label}</T>
     </Pressable>
   );

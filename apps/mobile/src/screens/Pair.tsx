@@ -133,15 +133,18 @@ export function PairScreen() {
               <View style={st.form}>
                 <T style={label}>{N.addressLabel}</T>
                 <TextInput ref={addressField} style={field} value={address} onChangeText={(v) => {
-                  const link = parsePairingUrl(v.trim());
-                  if (link) { setAddress(link.origin); setCode(link.code); return; }
                   setAddress(v);
+                  if (parsePairingUrl(v.trim())) setCode('');
                 }} placeholder={N.addressPlaceholder} placeholderTextColor={c['subtle-foreground']} maxFontSizeMultiplier={MAX_SCALE}
                   autoCapitalize="none" autoCorrect={false} autoComplete="url" textContentType="URL" keyboardType="url" testID="pair-address" accessibilityLabel={N.addressLabel}
-                  returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => codeField.current?.focus()} />
+                  returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => { if (parsePairingUrl(address.trim())) submitTyped(); else codeField.current?.focus(); }} />
+                {parsePairingUrl(address.trim()) ? null : (
+                <>
                 <T style={[label, st.gapTop]}>{P.codeLabel}</T>
-                <TextInput ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxFontSizeMultiplier={MAX_SCALE}
+                <TextInput ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxLength={PHONE_REMOTE.pairing.codeLength} maxFontSizeMultiplier={MAX_SCALE}
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && pairTargetFromTyped(address, code)) submitTyped(); }} />
+                </>
+                )}
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{NS.pasteLink}</T>
               </View>
             </Group>
@@ -170,7 +173,6 @@ export function PairScreen() {
             </View>
           ) : null}
 
-          <View style={s.grow} />
           <View style={st.actions}>
             {scanning || denied ? <Btn big label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
               : typing ? (
@@ -205,7 +207,7 @@ const st = StyleSheet.create({
   cornerTR: { top: SPACE.lg, right: SPACE.lg, borderLeftWidth: 0, borderBottomWidth: 0 },
   cornerBL: { bottom: SPACE.lg, left: SPACE.lg, borderRightWidth: 0, borderTopWidth: 0 },
   cornerBR: { bottom: SPACE.lg, right: SPACE.lg, borderLeftWidth: 0, borderTopWidth: 0 },
-  torch: { alignSelf: 'center', minHeight: SPACE.xxl + SPACE.md, justifyContent: 'center', paddingHorizontal: SPACE.lg },
+  torch: { alignSelf: 'center', minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.lg },
   form: { padding: SPACE.lg, gap: SPACE.xs },
   gapTop: { marginTop: SPACE.sm },
   field: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md },
