@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { allowPath, riskOf, type Risk } from '@idx/phone-core';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
@@ -80,7 +80,7 @@ export function HoldButton({ label, onDone, disabled, testId }: { label: string;
  * low risk sends after a 5 s Undo; medium opens a sheet with the whole command; high shows a red Review instead of Allow, which opens
  * "Read this before you allow it" with a press-and-hold Allow (in the Inbox, Review opens the chat). Deny is always one tap.
  */
-export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void }) {
+export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox' | 'dock'; onLater?: () => void; onReview?: () => void; note?: ReactNode }) {
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
   const [busy, setBusy] = useState(false);
@@ -130,13 +130,20 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
           <button type="button" className="btn btn-small btn-quiet" data-testid="allow-undo-btn" onClick={undo}>{PHONE_V2.copy.undo}</button>
         </div>
       ) : (
-        <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
+        <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}${variant === 'dock' ? ' actions-pair' : ''}`}>
           {variant === 'inbox' && onLater ? <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={busy || !online} onClick={onLater}>{N.later}</button> : null}
-          {high ? <button type="button" className="btn btn-danger" data-testid="review" disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{N.review}</button> : null}
+          {high ? <button type="button" className="btn btn-danger" data-testid="review" disabled={busy || (!online && variant !== 'inbox')} onClick={() => request('allow')}>{N.review}</button> : null}
           <button type="button" className="btn" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
           {high ? null : <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>}
           {variant === 'chat' && p.allowAlways && !high ? <button type="button" className="btn btn-quiet btn-wide" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
         </div>
+        {variant === 'dock' ? (
+          <details className="dock-why">
+            <summary>{W.why}</summary>
+            {note}
+            {p.allowAlways && !high ? <button type="button" className="btn btn-quiet" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
+          </details>
+        ) : null}
       )}
       {sheet ? (
         <div className="sheet-back" role="presentation" onClick={() => setSheet(null)}>

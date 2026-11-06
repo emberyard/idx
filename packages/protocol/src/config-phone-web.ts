@@ -127,7 +127,7 @@ export const PHONE_WEB = {
     },
     settings: { details: 'Connection details' },
     /** The Inbox search: chat titles and projects on this phone (message text is searched on the iPhone app's Search tab). */
-    search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}`, more: (shown: number, total: number): string => `Showing ${shown} of ${total}` },
+    search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', clear: 'Clear', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}`, more: (shown: number, total: number): string => `Showing ${shown} of ${total}` },
     /** A finished turn that stopped with an error: the next step is to say how to go on, never "answer its question". */
     result: { nextFailed: 'Next: it stopped with an error. Tell it how to go on, or open it on your Mac.', actionFailed: 'Reply' },
     newChatEmpty: { noProjectsYet: 'No projects yet. Add one, then start a chat in it.', unknownYet: 'Projects and agents show once your Mac answers.' },

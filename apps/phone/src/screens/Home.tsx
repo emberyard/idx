@@ -144,16 +144,17 @@ export function Home() {
       {nothingYet ? null : (
         <div className="search" role="search">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
+          {query ? <button type="button" className="btn btn-quiet search-clear" data-testid="search-clear" onClick={() => setQuery('')}>{W.search.clear}</button> : null}
         </div>
       )}
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
-          {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
+          {inbox.needsYou.length > 0 ? (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
-              {inbox.needsYou.length === 0
-                ? <p className="empty" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
-                : <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>}
+              <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
             </Section>
+          ) : (known || fromCache || state === 'offline') ? (
+            <p className="empty quiet-line" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
           ) : null}
 
           {inbox.running.length > 0 ? (

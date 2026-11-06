@@ -120,13 +120,7 @@ export function PermissionCard({ p, sessionId, dock = false }: { p: Permission; 
     return (
       <section className={`card card-risk card-${risk} card-dock`} data-risk={risk} data-testid="permission-dock">
         <p className="dock-line">{detail ?? title}</p>
-        <ToolActions p={p} sessionId={sessionId} variant="chat" />
-        <details className="dock-why">
-          <summary>{W.why}</summary>
-          <h3>{title}</h3>
-          <RiskReason p={p} risk={risk} />
-          {risk === 'high' ? <p className="notice">{C.highNote}</p> : null}
-        </details>
+        <ToolActions p={p} sessionId={sessionId} variant="dock" note={<><h3>{title}</h3><RiskReason p={p} risk={risk} />{risk === 'high' ? <p className="notice">{C.highNote}</p> : null}</>} />
       </section>
     );
   }
