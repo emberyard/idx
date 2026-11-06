@@ -3573,6 +3573,8 @@ export const COMPOSER = {
   placeholderNew: 'Start a chat · @ for files · / for commands',
   /** Shown while the first send is still creating the chat. */
   startingPlaceholder: 'Starting a new chat…',
+  dropToAttach: 'Drop to attach',
+  attachFiles: 'Attach files',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
@@ -7977,6 +7979,7 @@ export const SHELL_MODE = {
   copy: {
     label: (folder: string) => `Shell \u00b7 runs on this Mac in ${folder}`,
     labelShort: 'Shell',
+    leave: 'Esc leaves',
     placeholder: 'A command to run on this Mac. Esc leaves shell mode.',
     rowTitle: 'You ran',
     running: 'Running',

@@ -815,7 +815,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       >
         {dragging ? (
           <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-muted text-sm font-medium text-foreground">
-            Drop to attach
+            {COMPOSER.dropToAttach}
           </div>
         ) : null}
         {sizing.edge}
@@ -828,7 +828,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground/80">
             <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
             <span className="min-w-0 truncate" title={projectEntry?.path}>{folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort}</span>
-            <span className="ml-auto shrink-0 font-normal text-muted-foreground">Esc leaves</span>
+            <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
           </div>
         ) : null}
         {search ? (
@@ -905,8 +905,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
           {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
-          <Tooltip label="Attach files">
-            <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+          <Tooltip label={COMPOSER.attachFiles}>
+            <IconButton label={COMPOSER.attachFiles} size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
           {sessionId ? <ContextRing sessionId={sessionId} /> : null}
