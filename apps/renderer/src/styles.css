@@ -425,3 +425,8 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 [data-theme='dark'] .shadow-md,
 [data-theme='dark'] .shadow-lg,
 [data-theme='dark'] .shadow-xl { box-shadow: none; }
+/* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
+[data-tool-step] { color: var(--idx-muted-foreground); }
+[data-tool-step][data-status='error'] { color: var(--idx-error-foreground); }
+[data-tool-step] [data-tool-summary] { font-weight: 400; }
+[data-theme='dark'] pre, [data-theme='dark'] code { background-color: var(--idx-well); }
