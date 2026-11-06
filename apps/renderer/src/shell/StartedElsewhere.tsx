@@ -143,7 +143,7 @@ function Preview({ projectId, chat }: { projectId: string; chat: OutsideChat }) 
             {d && d.omitted > 0 ? <li className="text-xs text-muted-foreground">{C.previewTruncated(d.messages.length)}</li> : null}
             {(d?.messages ?? []).map((m, i) => (
               <li key={i} className="min-w-0">
-                <p className="text-2xs font-medium text-muted-foreground">{C.roles[m.role]}</p>
+                <p className="text-xs font-medium text-muted-foreground">{C.roles[m.role]}</p>
                 <p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.text}</p>
               </li>
             ))}

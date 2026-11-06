@@ -44,7 +44,7 @@ const MONO: Record<CliMarkSurface, string> = {
   error: 'border-error text-error-foreground',
 };
 /** `sm` = lists (18 px box, the row's small text); `md` = the chat header (20 px box). */
-const SIZE = { sm: 'h-badge px-1 text-2xs', md: 'h-kbd px-1.5 text-xs' } as const;
+const SIZE = { sm: 'h-badge px-1 text-xs', md: 'h-kbd px-1.5 text-xs' } as const;
 export type CliMarkSize = keyof typeof SIZE;
 
 /**

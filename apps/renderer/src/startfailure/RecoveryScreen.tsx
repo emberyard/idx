@@ -81,7 +81,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             <span className="min-w-0 truncate">{when(b.createdAt)} · {formatBytes(b.bytes)}{C.settings.reason[b.reason] ? ` · ${C.settings.reason[b.reason]}` : ''}</span>
             {b.usable && (b.schema === null || b.schema <= report.appSchema)
               ? <Button size="xs" variant="outline" disabled={busy} data-testid="recovery-pick" onClick={() => void run('restoreBackup', b.name)}>{C.screen.pickerRestore}</Button>
-              : <span className="text-2xs text-subtle-foreground">{C.screen.unusableBackup}</span>}
+              : <span className="text-xs text-subtle-foreground">{C.screen.unusableBackup}</span>}
           </li>
         ))}
       </ul>
@@ -117,7 +117,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             <>
               {report.kind === 'host-silent' ? null : <p data-testid="recovery-backup" className="text-xs text-muted-foreground">{newest ? C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes)) : C.screen.noBackups}</p>}
               {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
-              <p className="text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
+              <p className="text-xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
             </>
           )}
         />

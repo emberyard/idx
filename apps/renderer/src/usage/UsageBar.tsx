@@ -131,7 +131,7 @@ export function UsageBar() {
     return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
   }).join(', ');
   return (
-    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-2xs text-muted-foreground">
+    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setUsagePanelOpen(!open)}
         className="flex h-control-xs min-w-0 flex-1 items-center gap-3.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
@@ -189,8 +189,8 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
               <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90" title={w.tooltip}>{w.label}</span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? S.used(w.percent) : S.notReported}</span></span>
               <Bar w={w} />
-              {w.applies ? <span className="text-2xs text-muted-foreground">{w.applies}</span> : null}
-              <span className="text-2xs text-muted-foreground">
+              {w.applies ? <span className="text-xs text-muted-foreground">{w.applies}</span> : null}
+              <span className="text-xs text-muted-foreground">
                 {w.resetsAt !== undefined ? `${S.resets} ${whenText(w.resetsAt, now)}` : `${S.resets}: ${S.notReported.toLowerCase()}`}{` · ${paceText(w)}`}
               </span>
             </li>
@@ -198,7 +198,7 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
         </ul>
       )}
       {a.planWindows && !failed ? (
-        <p data-testid="usage-bar-checked-row" className="text-2xs text-muted-foreground">
+        <p data-testid="usage-bar-checked-row" className="text-xs text-muted-foreground">
           {checkedText(at, now)}
           {a.check ? ` · ${a.check.basis === 'estimated' ? C.estimated : C.measured}` : ''}
           {a.asOf !== undefined && a.asOf !== at ? ` · ${C.reported(asOfText(a.asOf, now))}` : ''}

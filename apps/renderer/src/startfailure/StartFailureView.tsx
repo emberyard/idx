@@ -76,7 +76,7 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
         <p data-testid={`${idPrefix}-message`} className="mt-1 max-w-prose select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{message}</p>
       </details>
       {extra}
-      {hideKeys ? null : <p className="text-2xs text-muted-foreground">{back ? C.keys : C.keys.replace(' Esc goes back.', '')}</p>}
+      {hideKeys ? null : <p className="text-xs text-muted-foreground">{back ? C.keys : C.keys.replace(' Esc goes back.', '')}</p>}
     </div>
   );
 }

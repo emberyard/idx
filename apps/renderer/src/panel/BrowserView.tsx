@@ -461,7 +461,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             <IconButton label={annotate.on ? ANNOTATE.copy.actionOn : ANNOTATE.copy.action} size="sm" className="relative" aria-pressed={annotate.on}
               variant={annotate.on ? 'secondary' : 'ghost-muted'} disabled={!annotate.pageKey} onClick={annotate.toggle}>
               <Crosshair />
-              {annotateOpen > 0 ? <span data-testid="annotate-count" aria-label={ANNOTATE.copy.countBadge(annotateOpen)} className="absolute -right-0.5 -top-0.5 rounded-full bg-hover px-1 text-2xs leading-none tabular-nums text-foreground">{annotateOpen}</span> : null}
+              {annotateOpen > 0 ? <span data-testid="annotate-count" aria-label={ANNOTATE.copy.countBadge(annotateOpen)} className="absolute -right-0.5 -top-0.5 rounded-full bg-hover px-1 text-xs leading-none tabular-nums text-foreground">{annotateOpen}</span> : null}
             </IconButton>
           </Tooltip>
         ) : null}
@@ -471,7 +471,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               <IconButton {...p} label={active?.errors ? `${bar.developer}: ${bar.consoleCounts(active.errors, active.warnings)}` : bar.developer} size="sm" className="relative"
                 variant={active?.devtools || consoleOpen || active?.device ? 'secondary' : 'ghost-muted'} disabled={!active}>
                 <Bug />
-                {active?.errors ? <span data-testid="console-errors" className="absolute -right-0.5 -top-0.5 rounded-full bg-error-surface px-1 text-2xs leading-none tabular-nums text-error-foreground">{active.errors}</span> : null}
+                {active?.errors ? <span data-testid="console-errors" className="absolute -right-0.5 -top-0.5 rounded-full bg-error-surface px-1 text-xs leading-none tabular-nums text-error-foreground">{active.errors}</span> : null}
               </IconButton>
             </Tooltip>
           )} />

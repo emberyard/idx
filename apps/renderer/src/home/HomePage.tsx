@@ -37,7 +37,7 @@ function Section({ id, count, children, empty, foot }: { id: HomeSectionId; coun
   return (
     <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-2">
       <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-sm font-medium text-foreground">
-        {C.sections[id]}<span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span>
+        {C.sections[id]}<span className="tabular-nums text-xs font-normal text-muted-foreground">{count}</span>
       </h2>
       {empty ? <p data-home-empty={id} className="px-2 pb-1.5 text-xs text-muted-foreground">{C.empty[id]}</p> : <ul className="flex flex-col gap-px">{children}</ul>}
       {foot}
@@ -88,12 +88,12 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
             <CliMark session={r.session} surface="panel" />
           </span>
           <span className="flex min-w-0 items-center gap-1 text-xs">
-            {source ? <><span className={cn('shrink-0', look.text ?? 'text-subtle-foreground')}>{source}</span><span aria-hidden className="text-subtle-foreground">·</span></> : null}
+            {source ? <><span className={cn('shrink-0', look.text ?? 'text-muted-foreground')}>{source}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
             <Truncate text={place} className="min-w-0 text-muted-foreground" />
           </span>
           {r.kind === 'pickUp' ? <RecapLine sessionId={r.session.id} at={r.session.lastEventAt} /> : null}
         </span>
-        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-subtle-foreground">{formatAge(Math.max(0, now - r.at))}</span>
+        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-muted-foreground">{formatAge(Math.max(0, now - r.at))}</span>
       </button>
     </li>
   );
@@ -114,7 +114,7 @@ function UnsavedRow({ u, now }: { u: HomeUnsaved; now: number }) {
           <Truncate text={name} className="text-sm text-foreground" />
           <Truncate text={`${PROJECT_CARDS.copy.states[card.state]} · ${why}`} className="text-xs text-muted-foreground" />
         </span>
-        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-subtle-foreground">{card.lastActivityAt === null ? '' : formatAge(Math.max(0, now - card.lastActivityAt))}</span>
+        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-muted-foreground">{card.lastActivityAt === null ? '' : formatAge(Math.max(0, now - card.lastActivityAt))}</span>
       </button>
     </li>
   );
@@ -138,14 +138,14 @@ function TicketRow({ t, now }: { t: HomeTicket; now: number }) {
         <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={look.glyph} label={word} /></span>
         <span className="shrink-0 font-mono text-xs text-foreground">{t.key}</span>
         <Truncate text={title} className="min-w-0 flex-1 text-sm text-muted-foreground" />
-        <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{C.ticketChats(t.chats.length)}</span>
-        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-subtle-foreground">{formatAge(Math.max(0, now - t.at))}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.ticketChats(t.chats.length)}</span>
+        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(Math.max(0, now - t.at))}</span>
       </button>
     </li>
   );
 }
 
-const more = (n: number) => (n > 0 ? <p data-home-more className="px-2 pb-1 text-xs text-subtle-foreground">{C.more(n)}</p> : null);
+const more = (n: number) => (n > 0 ? <p data-home-more className="px-2 pb-1 text-xs text-muted-foreground">{C.more(n)}</p> : null);
 const chatKey = (r: HomeChat) => r.session.id;
 const unsavedKey = (u: HomeUnsaved) => u.projectId;
 const ticketKey = (t: HomeTicket) => t.key;
@@ -162,7 +162,7 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
     pickUp: <Section id="pickUp" count={pickUp.length} empty={pickUp.length === 0}>{pickUp.map((r) => <ChatRow key={r.session.id} r={r} now={now} />)}</Section>,
     unsaved: <Section id="unsaved" count={unsaved.length + s.more.unsaved} empty={unsaved.length === 0} foot={more(s.more.unsaved)}>{unsaved.map((u) => <UnsavedRow key={u.projectId} u={u} now={now} />)}</Section>,
     tickets: <Section id="tickets" count={tickets.length + s.more.tickets} empty={tickets.length === 0}
-      foot={<>{more(s.more.tickets)}<p className="px-2 pb-1 text-2xs text-subtle-foreground">{C.ticketNoJira}</p></>}>{tickets.map((t) => <TicketRow key={t.key} t={t} now={now} />)}</Section>,
+      foot={<>{more(s.more.tickets)}<p className="px-2 pb-1 text-2xs text-muted-foreground">{C.ticketNoJira}</p></>}>{tickets.map((t) => <TicketRow key={t.key} t={t} now={now} />)}</Section>,
   };
 }
 

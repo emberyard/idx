@@ -101,7 +101,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
           <p className="px-1.5 py-3 text-xs text-muted-foreground">{COPY.noMatch}</p>
         ) : groups.map((g) => (
           <div key={g.folder} role="group" aria-label={g.folder || COPY.projectRoot} className="mt-1.5 first:mt-0">
-            <div data-report-folder={g.folder} title={g.folder || COPY.projectRoot} className="truncate px-1.5 pb-0.5 pt-1 text-2xs text-muted-foreground">{g.folder || COPY.projectRoot}</div>
+            <div data-report-folder={g.folder} title={g.folder || COPY.projectRoot} className="truncate px-1.5 pb-0.5 pt-1 text-xs text-muted-foreground">{g.folder || COPY.projectRoot}</div>
             {g.reports.map((r) => {
               const tab = tabOf(r);
               const changed = changedOnDisk(r, tab);
@@ -113,7 +113,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
                     className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <FileText aria-hidden className="size-icon-sm shrink-0 opacity-70" />
                     <span className={cn('min-w-0 flex-1 truncate', r.gone && 'line-through opacity-60')}>{reportName(r)}</span>
-                    {r.mtime > 0 ? <span className="shrink-0 text-2xs tabular-nums text-muted-foreground group-hover:hidden">{formatAge(Math.max(0, now - r.mtime))}</span> : null}
+                    {r.mtime > 0 ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground group-hover:hidden">{formatAge(Math.max(0, now - r.mtime))}</span> : null}
                   </button>
                   {changed ? (
                     <Tooltip label={COPY.changedHelp}>

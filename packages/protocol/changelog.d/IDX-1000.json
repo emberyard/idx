@@ -24,6 +24,8 @@
     "Placeholders in the palette, fields, and menus use the muted text colour.",
     "A dialog title is medium weight at the row size, and the active menu row uses the raised surface.",
     "A neutral notice uses the main text colour for its mark.",
-    "Badges and the branch chip use the row text size. A disabled palette row stays readable without fading."
+    "Badges and the branch chip use the row text size. A disabled palette row stays readable without fading.",
+    "Report ages, the CLI mark, project numbers, and annotation notes use the row text size.",
+    "Home ages, usage figures, and the composer hint use the row text size, in the muted colour."
   ]
 }

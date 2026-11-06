@@ -233,7 +233,7 @@ export function ProjectStrip() {
             )}
           >
             {slots && i < STRIP_SLOTS.max ? (
-              <span data-strip-slot={i + 1} aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center rounded-sm bg-hover text-2xs font-semibold tabular-nums text-foreground">{i + 1}</span>
+              <span data-strip-slot={i + 1} aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center rounded-sm bg-hover text-xs font-semibold tabular-nums text-foreground">{i + 1}</span>
             ) : <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />}
             <Truncate text={projectLabel(p)} data-tab-label />
             <TabModeMark projectId={id} />
