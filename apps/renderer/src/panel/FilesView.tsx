@@ -217,7 +217,7 @@ export function FilesView({ projectId }: { projectId: string }) {
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={abs} root={root} path={abs} /></div>}
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>
+            <div className="flex flex-1 items-start justify-start p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>
           )}
         </section>
       )}
