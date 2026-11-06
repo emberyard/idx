@@ -1,5 +1,7 @@
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { APP_VERSION } from '../appInfo';
 import { RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, Screen, T, s } from '../ui';
 
@@ -26,6 +28,7 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
         <View style={[st.card, { backgroundColor: c.card, borderColor: c.separator }]}>
           <T style={[TYPE.title2, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="update-title">{title}</T>
           <T style={[TYPE.body, { color: c['muted-foreground'] }]} testID="update-body">{body}</T>
+          {kind === 'appOld' ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]} testID="update-app-version">{PHONE_NATIVE.settings.thisApp(APP_VERSION)}</T> : null}
         </View>
         <View style={s.grow} />
         <View style={st.actions}>

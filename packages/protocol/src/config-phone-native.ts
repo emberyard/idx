@@ -97,6 +97,7 @@ export const PHONE_NATIVE = {
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
     oneMac: 'This iPhone keeps one Mac. Scanning a new code replaces it.',
     pairHow: 'On your Mac, open Settings, then Phone, and show the code.',
+    thisApp: (version: string): string => `This app is ${version}.`,
     kindShort: {
       approval: 'Needs you',
       finished: 'A chat finished',
