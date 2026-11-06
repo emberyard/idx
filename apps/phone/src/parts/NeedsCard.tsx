@@ -51,8 +51,8 @@ export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
       {p && swipeApprovable(p) ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} />
         : p && kind === 'high' && !p.isQuestion && !p.elicitation ? (
           <>
-            <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} onReview={open} />
             <p className="notice word-danger">{N.seriousHint}</p>
+            <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} onReview={open} />
           </>
         ) : (
           <div className="actions actions-row">
