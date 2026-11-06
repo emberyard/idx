@@ -158,7 +158,7 @@ export function Home() {
         <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
         {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
-      {state === 'online' && inbox.needsYou.length > 0 ? null : <MacCard />}
+      {state === 'online' ? null : <MacCard />}
       {nothingYet ? null : (
         <div className="search" role="search">
           <Icon name="search" />

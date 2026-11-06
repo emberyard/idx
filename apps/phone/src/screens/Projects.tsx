@@ -49,7 +49,7 @@ export function ProjectsScreen() {
         <h1>{W.tabs.projects}</h1>
         <button type="button" className="icon-btn" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>
       </header>
-      <MacCard />
+      {state === 'online' ? null : <MacCard />}
       {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
         <section className="section">
           {all.length === 0 && quick.length === 0 ? (known ? <div className="empty-block"><p className="empty" data-testid="no-projects">{W.projectsEmpty}</p><button type="button" className="btn btn-primary" onClick={() => go({ name: 'new-project' })}>{A.newProject}</button></div> : null) : (
