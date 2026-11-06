@@ -37,6 +37,25 @@ describe('CockpitPage', () => {
     expect(screen.getByText('Compacting this chat.')).toBeInTheDocument();
   });
 
+  it('moves to the next waiting chat from the Next line', async () => {
+    const { user } = renderWithIdx(<CockpitPage />, {
+      state: {
+        view: 'cockpit',
+        projects: { p1: makeProject({ id: 'p1', name: 'IDX' }) },
+        sessions: {
+          w: makeSession({ id: 'w', projectId: 'p1', title: 'Allow the migration', status: 'needs_you', updatedAt: 2 }),
+          q: makeSession({ id: 'q', projectId: 'p1', title: 'Which port', status: 'needs_you', updatedAt: 1 }),
+        },
+        attention: [
+          makeAttention({ sessionId: 'w', projectId: 'p1' }),
+          makeAttention({ sessionId: 'q', projectId: 'p1' }),
+        ],
+      },
+    });
+    await user.click(screen.getByRole('button', { name: /Next/ }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Which port' })).toBeInTheDocument();
+  });
+
   it('says nothing is waiting when that list is empty', async () => {
     const { user } = renderWithIdx(<CockpitPage />, {
       state: {

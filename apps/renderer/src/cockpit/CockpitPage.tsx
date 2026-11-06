@@ -1,7 +1,7 @@
 import { COCKPIT } from '@idx/protocol/config-cockpit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useIdx } from '../store/context';
-import { boardRows, defaultScope, handoffText, summaryText, visibleRows, type BoardRow, type Scope } from './model';
+import { boardRows, defaultScope, handoffText, isGenericStatus, summaryText, visibleRows, type BoardRow, type Scope } from './model';
 
 function liveNote(act: { kind: string; text?: string } | undefined): string | null {
   if (!act || act.kind === 'none') return null;
@@ -23,10 +23,15 @@ function RowButton({ row, on, index, total, onPick }: { row: BoardRow; on: boole
   useEffect(() => { if (on) ref.current?.scrollIntoView({ block: 'nearest' }); }, [on]);
   return (
     <button ref={ref} type="button" aria-current={on || undefined} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
-      className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-quick focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-card' : 'hover:bg-hover'}`}>
-      <span className={`size-1.5 shrink-0 rounded-full ${row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
-      <span className={`min-w-0 flex-1 truncate text-sm text-foreground ${on ? 'font-medium' : ''}`}>{row.title}</span>
-      <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>
+      className={`flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-quick focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-card' : 'hover:bg-hover'}`}>
+      <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span className={`min-w-0 flex-1 truncate text-sm text-foreground ${on ? 'font-medium' : ''}`}>{row.title}</span>
+          <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">{row.project}</span>
+      </span>
     </button>
   );
 }
@@ -87,6 +92,8 @@ export function CockpitPage() {
   };
   const tokens = row ? live[row.id] : undefined;
   const letter = row ? handoffText(row) : '';
+  const line = row ? (liveNote(activity[row.id]) ?? summaryText(row)) : '';
+  const showLine = row ? !isGenericStatus(row, line) : false;
 
   return (
     <div data-cockpit className="flex h-full min-h-0 flex-col bg-background text-foreground">
@@ -122,10 +129,10 @@ export function CockpitPage() {
               <div className="mx-auto flex max-w-xl flex-col gap-4">
                 <p className="text-xs text-muted-foreground">{index + 1} of {list.length} · {row.project} · {row.cli}{row.model ? ` · ${row.model}` : ''}{row.branch ? ` · ${row.branch}` : ''}</p>
                 <h2 className="text-xl font-medium tracking-tight">{row.title}</h2>
-                <p className="text-sm text-foreground">{liveNote(activity[row.id]) ?? summaryText(row)}</p>
-                <p className="whitespace-pre-wrap rounded-md bg-card p-4 text-sm leading-relaxed text-foreground">{letter}</p>
+                {showLine ? <p className="text-sm text-foreground">{line}</p> : null}
+                <p className="max-w-prose text-base leading-relaxed text-foreground">{letter}</p>
                 {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
-                {list[index + 1] ? <p className="text-xs text-subtle-foreground">Next · {list[index + 1].title}</p> : null}
+                {list[index + 1] ? <button type="button" className="self-start rounded-md px-0 py-1 text-left text-xs text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setCursor(index + 1)}>Next · {list[index + 1].title}</button> : null}
                 <div className="flex gap-2">
                   <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(row.projectId, row.id)}>{COCKPIT.open}</button>
                   <button type="button" className="rounded-md px-3 py-1.5 text-sm text-muted-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {

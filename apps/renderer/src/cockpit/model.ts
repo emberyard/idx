@@ -35,13 +35,8 @@ export function defaultScope(rows: BoardRow[]): Scope {
   return 'all';
 }
 
-const QUIET_CAP = 8;
-
 export function visibleRows(rows: BoardRow[], scope: Scope): BoardRow[] {
-  const list = scope === 'all' ? rows : rows.filter((r) => r.lane === scope);
-  const loud = list.filter((r) => r.lane !== 'quiet');
-  const quiet = list.filter((r) => r.lane === 'quiet').slice(0, QUIET_CAP);
-  return [...loud, ...quiet];
+  return scope === 'all' ? rows : rows.filter((r) => r.lane === scope);
 }
 
 const LANE: Record<SessionStatus, Lane> = {
@@ -110,6 +105,11 @@ export function handoffText(row: BoardRow): string {
   const files = row.files ? ` It touched ${row.files} files (+${row.add} −${row.del}).` : '';
   const ask = row.preview && row.preview !== row.title ? ` Last ask: ${row.preview}` : '';
   return `Continue "${row.title}" in ${where} with ${who}.${files}${ask}`;
+}
+
+/** A line that only repeats the lane is not worth a second sentence. */
+export function isGenericStatus(row: BoardRow, line: string): boolean {
+  return line === `Waiting on you in ${row.project}.` || line === `${row.cli} is still on this.` || line.startsWith('Last movement');
 }
 
 export function summaryText(row: BoardRow): string {
