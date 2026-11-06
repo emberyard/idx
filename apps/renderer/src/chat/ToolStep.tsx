@@ -83,7 +83,7 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
         </div>
       ) : (
         <pre className={cn(
-          'max-h-composer-max overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
+          'whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
           error ? 'text-error-foreground' : 'text-well-foreground',
         )}>
           <Linkified text={shown} />
@@ -133,7 +133,7 @@ export function EditDiff({ name, input }: { name: string; input: unknown }) {
   const hidden = lines.length - shown.length;
   return (
     <div data-edit-diff className="min-w-0">
-      <div className="max-h-composer-max overflow-y-auto rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
+      <div className="overflow-x-auto overflow-y-hidden rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
         <UnifiedLines lines={shown} numbers={false} />
       </div>
       {hidden > 0 || full ? (
