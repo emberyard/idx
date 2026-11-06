@@ -23,9 +23,9 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
   return (
     <Screen testID="screen-update-needed">
       <ScrollView contentContainerStyle={st.page}>
-        <View style={st.text}>
-          <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="update-title">{title}</T>
-          <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]} testID="update-body">{body}</T>
+        <View style={[st.card, { backgroundColor: c.card, borderColor: c.separator }]}>
+          <T style={[TYPE.title2, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="update-title">{title}</T>
+          <T style={[TYPE.body, { color: c['muted-foreground'] }]} testID="update-body">{body}</T>
         </View>
         <View style={s.grow} />
         <View style={st.actions}>
@@ -41,6 +41,6 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
 
 const st = StyleSheet.create({
   page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
-  text: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.xxl, paddingHorizontal: SPACE.sm },
+  card: { gap: SPACE.sm, marginTop: SPACE.xxl, padding: SPACE.lg, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
   actions: { gap: SPACE.xs, paddingBottom: SPACE.sm },
 });

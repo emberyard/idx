@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -251,19 +251,15 @@ export function Chip({ label, on, onPress, testID, mark }: { label: string; on: 
 }
 
 /** A settings switch. The track and thumb use surface tokens; the on state uses the ink accent, never a second colour. */
-export function SwitchRow({ label, value, onChange, disabled, testID, first }: {
-  label: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
+export function SwitchRow({ label, hint, value, onChange, disabled, testID, first }: {
+  label: string; hint?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
 }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled: !!disabled }}
-      disabled={disabled} onPress={() => onChange(!value)} testID={testID}
-      style={({ pressed }) => [s.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : pressed ? 0.72 : 1 }]}>
+    <View testID={testID} style={[s.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : 1 }]}>
       <T style={[TYPE.body, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
-      <View style={[s.switchTrack, { backgroundColor: value ? c.accent : c.muted }]}>
-        <View style={[s.switchThumb, { backgroundColor: value ? c['on-accent'] : c.card, alignSelf: value ? 'flex-end' : 'flex-start' }]} />
-      </View>
-    </Pressable>
+      <Switch accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
+    </View>
   );
 }
 
@@ -286,11 +282,11 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
 }
 
 /** A section heading above a grouped list. `tone="needs"` is the Needs you heading (the one amber heading). */
-export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined }) {
+export function SectionTitle({ title, count, inset = true, tone, plain }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; /** Sentence case. Upper case is harder to read and VoiceOver spells it. */ plain?: boolean }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
-      {title.toUpperCase()}{count ? `  ${count}` : ''}
+    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, plain ? { letterSpacing: 0 } : null, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
+      {plain ? title : title.toUpperCase()}{count ? `  ${count}` : ''}
     </T>
   );
 }

@@ -43,8 +43,13 @@ export function parsePairingUrl(scanned: string): PairTarget | null {
   return CODE.test(code) ? { origin, code } : null;
 }
 
-/** Typed by hand: an address and a code. */
+/**
+ * Typed by hand: an address and a code. A whole pairing link pasted into the address
+ * (`https://mac/pair#CODE`) is enough on its own; the code field is then ignored.
+ */
 export function pairTargetFromTyped(address: string, rawCode: string): PairTarget | null {
+  const fromLink = parsePairingUrl(address.trim());
+  if (fromLink && !normalizeTypedCode(rawCode)) return fromLink;
   const origin = originOf(/^https?:\/\//i.test(address.trim()) ? address : `https://${address.trim()}`);
   const code = normalizeTypedCode(rawCode);
   return origin && CODE.test(code) ? { origin, code } : null;

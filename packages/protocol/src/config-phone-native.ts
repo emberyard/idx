@@ -87,8 +87,13 @@ export const PHONE_NATIVE = {
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
     /** Said under Appearance while System is chosen, naming the look this phone is using right now. */
     followsPhone: (look: string): string => `Follows this iPhone. It is ${look} right now.`,
+    stays: (look: string): string => `Stays ${look} on this iPhone, even when the iPhone changes.`,
     alertsNotHere: 'Not on this iPhone',
     alertsNotHereNote: 'This app does not send Apple notifications yet. Alerts you already turned on still reach a browser phone.',
+    alertsSaveFailed: 'That change did not save. Try again.',
+    removeRow: 'Remove this Mac',
+    pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
+    statusHint: { online: 'Connected', connecting: 'Connecting', unpaired: 'Not paired', offline: 'Not reachable' },
     kindShort: {
       approval: 'Needs you',
       finished: 'A chat finished',

@@ -3,15 +3,17 @@ import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, 
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
-import { HAIRLINE, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, Group, Screen, T, s } from '../ui';
 import { openInSafari } from './UpdateNeeded';
 
 const N = PHONE_REMOTE.native.copy;
+const NS = PHONE_NATIVE.settings;
 const P = PHONE_REMOTE.pairPage;
 const ERRORS: Record<PairError, string> = { wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: PHONE_COMPAT.copy.macPairing.body(featureSince('pair.native')), appOutdated: PHONE_COMPAT.copy.appOld.body(null) };
 type Problem = { title: string; text: string; /** IDX-746: the Mac or the app needs an update: offers Try again and Use in Safari. */ update?: PairTarget };
@@ -93,6 +95,7 @@ export function PairScreen() {
             {typing ? null : <MacAndPhone />}
             <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
+            <T style={[TYPE.footnote, s.center, { color: c['subtle-foreground'] }]}>{N.pairSteps[0]}</T>
           </View>
 
           {denied ? (
@@ -122,30 +125,23 @@ export function PairScreen() {
                 <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
               </Pressable>
             </View>
-          ) : (
-            <Group>
-              {N.pairSteps.map((text, i) => (
-                <View key={text} style={st.step}>
-                  {i > 0 ? <View style={[st.stepLine, { backgroundColor: c.separator }]} /> : null}
-                  <View style={[st.num, { backgroundColor: c['accent-tint'] }]}>
-                    <T style={[TYPE.subhead, SEMIBOLD, { color: c['foreground-strong'] }]} maxFontSizeMultiplier={1.2}>{i + 1}</T>
-                  </View>
-                  <T style={[TYPE.body, s.grow, { color: c.foreground }]}>{text}</T>
-                </View>
-              ))}
-            </Group>
-          )}
+          ) : null}
 
           {typing && !scanning ? (
             <Group>
               <View style={st.form}>
                 <T style={label}>{N.addressLabel}</T>
-                <TextInput style={field} value={address} onChangeText={setAddress} placeholder={N.addressPlaceholder} placeholderTextColor={c['subtle-foreground']} maxFontSizeMultiplier={MAX_SCALE}
+                <TextInput style={field} value={address} onChangeText={(v) => {
+                  const link = parsePairingUrl(v.trim());
+                  if (link) { setAddress(link.origin); setCode(link.code); return; }
+                  setAddress(v);
+                }} placeholder={N.addressPlaceholder} placeholderTextColor={c['subtle-foreground']} maxFontSizeMultiplier={MAX_SCALE}
                   autoCapitalize="none" autoCorrect={false} keyboardType="url" testID="pair-address" accessibilityLabel={N.addressLabel}
                   returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => codeField.current?.focus()} />
                 <T style={[label, st.gapTop]}>{P.codeLabel}</T>
                 <TextInput ref={codeField} style={field} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} testID="pair-code" accessibilityLabel={P.codeLabel} maxFontSizeMultiplier={MAX_SCALE}
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && address.trim() && code.trim()) submitTyped(); }} />
+                <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{NS.pasteLink}</T>
               </View>
             </Group>
           ) : null}
@@ -159,7 +155,7 @@ export function PairScreen() {
 
           {error ? (
             <View style={[st.problem, { backgroundColor: error.update ? c['error-surface'] : c['warning-surface'] }]} accessibilityRole="alert" testID="pair-error">
-              <View style={[st.bang, { backgroundColor: c.error }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.background }]} maxFontSizeMultiplier={1}>!</T></View>
+              <View style={[st.bang, { backgroundColor: c.error }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c['error-contrast'] }]} maxFontSizeMultiplier={1}>!</T></View>
               <View style={s.grow}>
                 <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{error.title}</T>
                 <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{error.text}</T>
@@ -236,7 +232,7 @@ const st = StyleSheet.create({
   num: { width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, borderRadius: SPACE.md + SPACE.xs / 2, alignItems: 'center', justifyContent: 'center' },
   form: { padding: SPACE.lg, gap: SPACE.xs },
   gapTop: { marginTop: SPACE.sm },
-  field: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, paddingVertical: SPACE.md },
+  field: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md },
   busy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
   problem: { flexDirection: 'row', gap: SPACE.md, padding: SPACE.lg, borderRadius: RADIUS.card },
   bang: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.sm + SPACE.xs / 2, alignItems: 'center', justifyContent: 'center', marginTop: SPACE.xs / 2 },

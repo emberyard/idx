@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -9,7 +9,8 @@ import { APP_VERSION } from '../appInfo';
 import { back, useApp } from '../store';
 import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme';
 import { HAIRLINE, HIT, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, Group, Screen, SectionTitle, Segmented, SwitchRow, T } from '../ui';
+import { PALETTES } from '../theme';
+import { Bar, Group, Screen, SectionTitle, Segmented, SwitchRow, T } from '../ui';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -29,6 +30,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const look = useTheme().name;
   const [alerts, setAlerts] = useState<PhoneAlerts | null>(null);
   const [alertBusy, setAlertBusy] = useState(false);
+  const [alertError, setAlertError] = useState(false);
   useEffect(() => {
     if (state !== 'online') return;
     let live = true;
@@ -40,12 +42,14 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   }, [conn, state]);
   const setAlert = (patch: { enabled?: boolean; kinds?: Partial<Record<PhoneAlertKind, boolean>> }) => {
     setAlertBusy(true);
+    setAlertError(false);
     void conn.call('phone.alerts.set', { deviceId: 'self', ...patch }).then(
       (a) => setAlerts(a),
-      () => undefined,
+      () => setAlertError(true),
     ).finally(() => setAlertBusy(false));
   };
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
+  const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
   const remove = () => {
     Alert.alert(S.removeMac, C.revokeConfirm, [
       { text: C.keep, style: 'cancel' },
@@ -56,38 +60,48 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
     <Screen testID="screen-settings" edges={['top', 'left', 'right']}>
       <Bar title={S.title} onBack={back} />
       <ScrollView contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
-        <SectionTitle title={S.macs} />
+        <SectionTitle plain title={S.macs} />
         <Group testID="settings-mac">
           <Fact label={S.mac} value={host?.label ?? S.unknownValue} testID="mac-name" first />
-          <Fact label={S.status} value={status} testID="mac-status" />
+          <Fact label={S.status} value={status} testID="mac-status" tone={tone} />
           <Fact label={S.version} value={compat?.hostVersion ?? S.unknownValue} testID="mac-version" />
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.pairAnotherNote}</T>
-        <SectionTitle title={S.thisPhone} />
+        <SectionTitle plain title={S.appearance} />
         <Group>
-          <Fact label={S.alerts} value={alerts === null ? S.unknownValue : !alerts.subscribed ? NS.alertsNotHere : alerts.enabled ? S.alertsOn : S.alertsOff} testID="settings-alerts" first />
-          {alerts?.subscribed ? (
-            <SwitchRow label={PHONE_REMOTE.push.copy.enabled} value={alerts.enabled} disabled={alertBusy} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
-          ) : null}
-          {alerts?.subscribed && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
-            <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} disabled={alertBusy || !alerts.enabled} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
-          )) : null}
-          <View style={{ padding: SPACE.lg, gap: SPACE.sm, borderTopWidth: HAIRLINE, borderTopColor: c.separator }} testID="settings-appearance">
-            <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{S.appearance}</T>
+          <View style={{ padding: SPACE.lg, gap: SPACE.md }} testID="settings-appearance">
+            <View style={{ flexDirection: 'row', gap: SPACE.md }}>
+              <LookSwatch name="dark" on={look === 'dark'} />
+              <LookSwatch name="light" on={look === 'light'} />
+            </View>
             <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" />
           </View>
         </Group>
-        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>
-          {alerts && !alerts.subscribed ? NS.alertsNotHereNote : theme === 'system' ? NS.followsPhone(NS.themes[look]) : S.alertsFootnote}
+        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
+          {theme === 'system' ? NS.followsPhone(NS.themes[look]) : NS.stays(NS.themes[look])}
         </T>
-        <SectionTitle title={NS.about} />
+        <SectionTitle plain title={S.alerts} />
+        <Group>
+          {alerts?.subscribed ? (
+            <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} disabled={alertBusy} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
+          ) : (
+            <Fact label={S.alerts} value={alerts === null ? S.unknownValue : NS.alertsNotHere} testID="settings-alerts" first />
+          )}
+          {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
+            <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} disabled={alertBusy} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
+          )) : null}
+        </Group>
+        <T style={[TYPE.footnote, foot, { color: alertError ? c['error-foreground'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>
+          {alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : ''}
+        </T>
+        <SectionTitle plain title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
           <Fact label={NS.address} value={host?.origin ?? S.unknownValue} testID="mac-address" small />
         </Group>
-        <View style={{ padding: SPACE.lg }}>
-          <Btn big kind="danger" label={S.removeMac} onPress={remove} testID="unpair" />
-        </View>
+        <Group>
+          <PressRemove label={NS.removeRow} onPress={remove} />
+        </Group>
       </ScrollView>
     </Screen>
   );
@@ -97,13 +111,40 @@ const STACK_SCALE = 1.3;
 const foot = { marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm };
 
 /** Label and value side by side; under each other once large text would squeeze them (the value then reads in full). */
-function Fact({ label, value, testID, first, small }: { label: string; value: string; testID: string; first?: boolean; small?: boolean }) {
+function Fact({ label, value, testID, first, small, tone }: { label: string; value: string; testID: string; first?: boolean; small?: boolean; tone?: 'ok' | 'wait' | 'bad' }) {
   const { c } = useTheme();
   const stack = useWindowDimensions().fontScale > STACK_SCALE;
+  const dot = tone === 'ok' ? c.success : tone === 'bad' ? c.error : tone === 'wait' ? c['attn-needs'] : null;
   return (
     <View testID={testID} style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: stack ? SPACE.xs / 2 : SPACE.md, borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator }}>
       <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
-      <T style={[small ? TYPE.footnote : TYPE.body, stack ? null : { flex: 1, textAlign: 'right' }, { color: c['muted-foreground'] }]} numberOfLines={stack ? undefined : 2} selectable>{value}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>
+        {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} accessibilityLabel={tone === 'ok' ? NS.statusHint.online : tone === 'bad' ? NS.statusHint.offline : NS.statusHint.connecting} /> : null}
+        <T style={[small ? TYPE.footnote : TYPE.body, { color: tone === 'bad' ? c['error-foreground'] : c['muted-foreground'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable>{value}</T>
+      </View>
     </View>
+  );
+}
+
+/** Two tiny windows so Light and Dark are judged by eye, in the dark palette first. */
+function LookSwatch({ name, on }: { name: 'light' | 'dark'; on: boolean }) {
+  const { c } = useTheme();
+  const p = PALETTES[name];
+  return (
+    <View accessibilityLabel={name} style={{ width: 44, height: 64, borderRadius: 10, backgroundColor: p.background, borderWidth: on ? 2 : HAIRLINE, borderColor: on ? c.accent : c.separator, padding: 6, gap: 5 }}>
+      <View style={{ height: 8, borderRadius: 2, backgroundColor: p.card, borderWidth: HAIRLINE, borderColor: p['muted-foreground'] }} />
+      <View style={{ height: 3, width: '78%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
+      <View style={{ height: 3, width: '50%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
+    </View>
+  );
+}
+
+/** Remove sits in its own group as red text, the way iOS Settings ends a destructive action. One confirm still follows. */
+function PressRemove({ label, onPress }: { label: string; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} testID="unpair" style={({ pressed }) => ({ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.lg, opacity: pressed ? 0.6 : 1 })}>
+      <T style={[TYPE.body, { color: c['error-foreground'] }]}>{label}</T>
+    </Pressable>
   );
 }

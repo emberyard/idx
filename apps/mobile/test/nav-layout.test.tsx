@@ -5,6 +5,7 @@ import { contrast, parseColor } from '@idx/tokens';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { CLI_MARK, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { CliMark } from '../src/ui';
 import { TabBar } from '../src/tabs';
@@ -107,11 +108,11 @@ describe('settings', () => {
     const view = await render(wrap(<SettingsScreen conn={conn} origin="https://mac.example" />, 0));
     expect(await view.findByTestId('mac-status')).toHaveTextContent(new RegExp(PHONE_REMOTE.v2.settings.online));
     expect(view.getByTestId('mac-version')).toHaveTextContent(/0\.1\.70/);
-    expect(view.getByTestId('settings-alerts')).toHaveTextContent(new RegExp(PHONE_REMOTE.v2.settings.alertsOn));
+    expect(view.getByTestId('alerts-enabled')).toBeTruthy();
     fireEvent.press(view.getByTestId('theme-dark'));
     expect(themeChoice()).toBe('dark');
     setThemeChoice('system');
-    expect(view.getByTestId('unpair')).toHaveTextContent(PHONE_REMOTE.v2.settings.removeMac);
+    expect(view.getByTestId('unpair')).toHaveTextContent(PHONE_NATIVE.settings.removeRow);
   });
 
   it('a phone removed on the Mac says "Not paired", not "Not reachable right now"', async () => {

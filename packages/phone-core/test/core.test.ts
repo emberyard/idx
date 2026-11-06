@@ -25,6 +25,7 @@ describe('pairing codes from the QR', () => {
   });
   it('typed by hand: https is assumed, spaces and dashes dropped', () => {
     expect(pairTargetFromTyped('studio.tail1.ts.net', 'abcd-2345')).toEqual({ origin: 'https://studio.tail1.ts.net', code: 'ABCD2345' });
+    expect(pairTargetFromTyped('https://studio.tail1.ts.net/pair#ABCD2345', '')).toEqual({ origin: 'https://studio.tail1.ts.net', code: 'ABCD2345' });
     expect(pairTargetFromTyped('', 'ABCD2345')).toBeNull();
     expect(normalizeTypedCode(' ab cd-23 45 ')).toBe('ABCD2345');
     expect(socketUrlOf('https://a.ts.net')).toBe('wss://a.ts.net/ws');
