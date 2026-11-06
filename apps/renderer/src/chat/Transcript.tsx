@@ -128,8 +128,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   }
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
   useEffect(() => { setTail(LONG_CHAT.tailRows); heightBefore.current = 0; prevStart.current = 0; }, [sessionId]);
-  // Show raw mounts every stored row. The tail is for the repaired view; the repeats the user asked to see are older than that tail.
-  useEffect(() => { setTail(rawView ? shownLen.current : LONG_CHAT.tailRows); }, [rawView]);
   useLayoutEffect(() => {
     const scroller = scrollParent(logRef.current);
     const before = prevStart.current;

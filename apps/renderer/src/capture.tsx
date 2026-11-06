@@ -1,6 +1,6 @@
 /**
  * Real renderer, fixture host. Open capture.html?theme=dark&scene=long
- * Scenes: empty, chat, long, approval, error, queued, bypass.
+ * Scenes: empty, chat, long, approval, error, queued, bypass, stream, settled.
  * Used by scripts/capture/real-app.mjs. Not a product route.
  */
 import { StrictMode } from 'react';
@@ -70,7 +70,7 @@ const project = makeProject({ id: 'p1', name: 'Billing', path: '/tmp/idx-capture
 const session = makeSession({
   id: 's1', projectId: 'p1', title: scene === 'error' ? 'Invoice export failed' : 'Trim the long chat',
   createdAt: Date.now(), updatedAt: Date.now(), lastEventAt: Date.now(),
-  status: scene === 'error' ? 'error' : scene === 'approval' ? 'working' : 'idle',
+  status: scene === 'error' ? 'error' : scene === 'approval' || scene === 'stream' ? 'working' : 'idle',
   lastError: scene === 'error' ? 'The export stopped after the totals sheet.' : null,
   permissionMode: scene === 'bypass' ? 'bypass' : 'ask',
 });
@@ -110,10 +110,20 @@ const client = createFakeHost({
   'profile.list': async () => [makeProfile()],
   'attention.list': async () => (scene === 'approval' ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 1 }] as never : []),
   'session.messages': async () => ({ messages, pendingPermissions: scene === 'approval' ? [perm] : [] }),
-  'session.liveIds': async () => (scene === 'approval' ? ['s1'] : []),
+  'session.liveIds': async () => (scene === 'approval' || scene === 'stream' ? ['s1'] : []),
 });
 client.setStatus('open');
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 createRoot(root).render(<StrictMode><App client={client} /></StrictMode>);
+
+if (scene === 'stream') {
+  const words = ['The', ' composer', ' stays', ' put', ' while', ' this', ' sentence', ' grows.'];
+  let i = 0;
+  window.setInterval(() => {
+    const text = words[i % words.length] ?? '.';
+    i += 1;
+    client.emit('session.event', { sessionId: 's1', type: 'delta', messageId: 'a17', kind: 'text', text });
+  }, 180);
+}
