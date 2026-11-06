@@ -79,7 +79,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
       <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         <textarea className="field field-tall field-prompt" aria-label={A.firstMessagePlaceholder} placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
           onChange={(e) => setText(e.target.value)} autoFocus />
-        {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : <p className="empty">{PHONE_WEB.copy.newChatEmpty.unknownYet}</p>) : (
+        {agents.length === 0 ? (known ? <div className="empty-block"><p>{A.noAgents}</p></div> : <p className="empty">{PHONE_WEB.copy.newChatEmpty.unknownYet}</p>) : (
           <fieldset className="pick pick-row-chips">
             <legend>{A.agent}</legend>
             {agents.map((k) => (

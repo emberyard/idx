@@ -150,7 +150,7 @@ export function Home() {
           {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
               {inbox.needsYou.length === 0
-                ? <p className="empty" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+                ? <div className="empty-block" data-testid="nothing-needs-you"><p>{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p></div>
                 : <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>}
             </Section>
           ) : null}
@@ -181,7 +181,7 @@ export function Home() {
 
           {inbox.done.length > 0 || known ? (
             <Section title={W.doneToday} tone="quiet">
-              {inbox.done.length === 0 ? <p className="empty">{W.doneEmpty}</p> : (
+              {inbox.done.length === 0 ? <div className="empty-block"><p>{W.doneEmpty}</p></div> : (
                 <ul className="list" data-testid="done">
                   {inbox.done.map(({ session, project, unread, failed }) => {
                     const r = results.get(session.id);

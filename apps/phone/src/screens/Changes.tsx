@@ -84,7 +84,7 @@ export function ChangesScreen({ id, summaryId }: { id: string; summaryId: string
             </div>
           )
             : files === null ? (online ? <Skeleton label={W.loading} /> : <p className="empty" data-testid="changes-offline">{W.offline}</p>)
-              : files.length === 0 ? <p className="empty">{A.noChanges}</p>
+              : files.length === 0 ? <div className="empty-block"><p>{A.noChanges}</p></div>
                 : <div className="list" data-testid="changes">{files.map((f, i) => <FileView key={f.path} f={f} open={i < 3} />)}</div>}
         <p className="notice changes-note">{A.changesReadOnly}</p>
       </section>
