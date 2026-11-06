@@ -141,7 +141,7 @@ try {
   await mouse('mouseMove', 300, 200);
   await mouse('mouseUp', 300, 200);
   await until('area named', async () => /area/.test(await M.eval(`document.querySelector('[data-testid=annotate-target]')?.innerText ?? ''`)), WAIT);
-  check('5 a drag picks an area', true);
+  check('5 a drag picks an area', /area/.test(await M.eval(`document.querySelector('[data-testid=annotate-target]')?.innerText ?? ''`)));
 
   step('comment');
   await M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((r) => r.innerText.trim() === 'Comment'); r?.click(); return !!r; })()`);
@@ -153,14 +153,14 @@ try {
   await shot('comment-list');
   await btn('Mark resolved');
   await until('resolved in host', async () => (await host.call('annotate.list', { projectId: proj.id }))[0]?.status === 'resolved', WAIT);
-  check('7 Mark resolved is kept by the host', true);
+  check('7 Mark resolved is kept by the host', (await host.call('annotate.list', { projectId: proj.id }))[0]?.status === 'resolved');
 
   step('esc');
   await key('keyDown', 'Escape');
   await key('keyUp', 'Escape');
   await until('mode ends', async () => !(await el('[data-testid=annotate-bar]')), WAIT);
   await until('overlay gone', async () => !(await overlay()), WAIT);
-  check('8 Esc in the page leaves the mode and removes the overlay', true);
+  check('8 Esc in the page leaves the mode and removes the overlay', !(await el('[data-testid=annotate-bar]')) && !(await overlay()));
   await host.call('labs.set', { id: 'browser.annotate', state: 'off' });
   check('9 finished: the Annotate button stays after labs.set off', await hold('annotate stays', () => el('button[aria-label="Annotate"]'), 500));
 

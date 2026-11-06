@@ -117,7 +117,7 @@ try {
   check('3 Close all terminals asks with the count', nT >= 2, nT);
   await click('[data-close-many=terminals] button', 'Close \\d+ terminals');
   await until('closed', () => M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length === 0`), WAIT);
-  check('3 the terminal tabs are gone', true);
+  check('3 the terminal tabs are gone', (await M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length`)) === 0);
   await click('[role=status] button, [data-toast] button', 'Undo');
   await until('reopened', () => M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length >= 1`), WAIT).catch(() => {});
   check('3 Undo opens fresh shells', await M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length >= 1`));

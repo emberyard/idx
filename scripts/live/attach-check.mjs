@@ -274,7 +274,7 @@ try {
   await until('log again', () => M.eval(`!!document.querySelector('[role=log]')`), 30000);
   await openChat('attach flow');
   await until('bubble chip after reload', () => M.eval(`!![...document.querySelectorAll('[role=log] [data-pasted-block]')].at(-1)`), 20000);
-  check('6 after a reload the thread still shows the chip', true);
+  check('6 after a reload the thread still shows the chip', await M.eval(`!![...document.querySelectorAll('[role=log] [data-pasted-block]')].at(-1)`));
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
