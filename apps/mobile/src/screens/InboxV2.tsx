@@ -96,12 +96,12 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
         <T style={[TYPE.headline, { color: error ? c['error-foreground'] : c['foreground-strong'] }]} numberOfLines={4}>{what}</T>
         <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} numberOfLines={2}>{title}</T>
         {command && !error ? (
-          <View style={[st.cmd, { backgroundColor: c.muted, borderColor: c.separator }]} testID={`needs-command-${id}`}>
-            <T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={CARD_COMMAND_LINES}>{command}</T>
+          <View style={[st.cmd, { borderWidth: 0, borderRadius: 0, borderLeftWidth: 2, borderLeftColor: c.separator }]} testID={`needs-command-${id}`}>
+            <T style={[TYPE.code, { color: c.foreground }]} numberOfLines={CARD_COMMAND_LINES}>{command}</T>
           </View>
         ) : null}
         {p?.risk?.reason && p.risk.reason !== what ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={3}>{p.risk.reason}</T> : null}
-        {serious ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
+        {serious && !(p?.risk?.reason && p.risk.reason !== what) ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
       </Pressable>
       <View style={[st.actions, { borderTopColor: c.separator }]}>
         <Btn kind="quiet" label={V.later} accessibilityLabel={`${V.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
