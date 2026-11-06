@@ -11,6 +11,7 @@
     "An empty panel is one icon and one line, not a stack of decorative cards.",
     "The selected tab is marked with a quiet rule. A dialog's title and close button sit on one row.",
     "Choosing a file to preview is a short line at the top of the preview, and a disabled palette row cannot be chosen.",
-    "In a long file list, the Show more row is reached with the arrow keys, and a large-project note uses the same text size as the rows."
+    "In a long file list, the Show more row is reached with the arrow keys, and a large-project note uses the same text size as the rows.",
+    "New tab and new terminal sit beside the tab list, not inside it."
   ]
 }

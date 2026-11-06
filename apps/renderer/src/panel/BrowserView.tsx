@@ -361,7 +361,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
         )}
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
-        <div ref={stripRef} role="tablist" aria-label={bar.tabs} hidden={rep.mode === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto"
+        <div ref={stripRef} hidden={rep.mode === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+        <div role="tablist" aria-label={bar.tabs} className="flex min-w-0 flex-1 items-center gap-2"
           onKeyDown={(e) => {
             const tab = rovingTab(e.nativeEvent);
             if (!tab) return;
@@ -403,6 +404,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
             </div>
           ))}
+        </div>
           {rep.mode === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0) : null}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>

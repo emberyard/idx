@@ -141,7 +141,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1"
+      <div className="flex items-center gap-1 overflow-x-auto px-2 py-1">
+      <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1"
         onKeyDown={(e) => {
           const next = rovingTab(e.nativeEvent);
           if (!next) return;
@@ -156,6 +157,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
             <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
           </div>
         ))}
+      </div>
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
         {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
