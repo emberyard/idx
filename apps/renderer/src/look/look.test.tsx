@@ -49,11 +49,10 @@ describe('New look switch (ticket 670 P0)', () => {
     expect(newLookOn()).toBe(true);
   });
 
-  it('Balanced adds data-tone while the look is on', () => {
-    useTheme.setState({ preference: 'balanced' });
+  it('does not add a fourth colour tone', () => {
     renderWithIdx(<LookRoot />, { client: createFakeHost({}), state });
     expect(root.dataset.look).toBe('v2');
-    expect(root.dataset.tone).toBe('balanced');
+    expect(root.dataset.tone).toBeUndefined();
   });
 
   it('ByLook / byLook pick the old branch while Off and the new one while On', () => {
@@ -101,12 +100,15 @@ describe('bundled fonts (ticket 670 P0): local files only, licences beside them'
   });
 });
 
-describe('Settings ▸ Appearance: Balanced (ticket 670 P0)', () => {
-  it('offers Balanced because the new look is on', async () => {
+describe('Settings ▸ Appearance: System, Light, Dark', () => {
+  it('offers three schemes and no Balanced card', async () => {
     const { SettingsView } = await import('../settings/SettingsView');
     renderWithIdx(<><LookRoot /><SettingsView /></>, { client: createFakeHost({}), state: { view: 'settings', settingsSection: 'appearance' } });
     const group = await screen.findByRole('radiogroup', { name: 'Colour scheme' });
-    expect(group.querySelectorAll('input[type=radio]')).toHaveLength(4);
-    expect(screen.getByRole('radio', { name: NEW_LOOK.balancedLabel })).toBeTruthy();
+    expect(group.querySelectorAll('input[type=radio]')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: 'System' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Light' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Dark' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Balanced' })).toBeNull();
   });
 });

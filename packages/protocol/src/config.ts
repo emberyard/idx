@@ -549,7 +549,7 @@ export const SENDING = {
   },
   /** The one state line that does not depend on the agent. */
   state: {
-    waitingCard: `${QUEUED_WORD} · waiting for your answer on the card; the agent reads it right after`,
+    waitingCard: `${QUEUED_WORD} · Needs you on the card; the agent reads it right after`,
     /** IDX-689: what a message queued with Send waits for, said plainly (Claude reads it only when the running step ends). */
     waitingStep: (step: string, time: string | null) => `${QUEUED_WORD} · waits for the current step: ${step}${time ? ` · ${time}` : ''}`,
     waitingStepHint: 'Send now moves that step to the background (it keeps running).',
@@ -598,8 +598,8 @@ export const SENDING = {
   },
   /** The choice offered when a message is typed while an approval or a question is waiting. */
   blocked: {
-    approvalTitle: 'The agent is waiting for your answer on the card above.',
-    questionTitle: 'The agent is waiting for your answer to its question above.',
+    approvalTitle: 'Needs you: the card above.',
+    questionTitle: 'Needs you: the question above.',
     sendAnyway: 'Send anyway',
     sendAnywayDetail: 'The agent reads it right after you answer. Nothing is approved.',
     answerFirst: 'Answer the card first',
@@ -1951,18 +1951,18 @@ export const menuBarLabel = (label: string): string =>
 /** What each dot colour in the sidebar, tabs and lists means: the dot's tooltip and accessible name ("Working: ..."). */
 export const STATUS_HINTS = {
   working: 'Working: the agent is busy on a reply',
-  approval: 'Needs you: waiting for your approval or an answer',
-  'approval-safe': 'Needs you: a low-risk request is waiting for your approval',
-  'approval-serious': 'Needs you: a high-risk request is waiting. It always waits for you',
-  input: 'Needs you: waiting for your answer',
-  plan: 'Plan ready: waiting for you to approve it',
+  approval: 'Needs you',
+  'approval-safe': 'Needs you: a low-risk request',
+  'approval-serious': 'Needs you: a high-risk request. It always waits for you',
+  input: 'Needs you',
+  plan: 'Needs you: a plan is ready',
   done: 'Finished: the last turn is done',
   error: 'Stopped with an error: open the chat to see why',
   idle: `${GLOSSARY.status.idle}: ready for your next message`,
   /** IDX-617 / IDX-630 attention states in lists: a still grey ring (one spinner only, in the chat header), an ink unread dot, an amber question square. */
   running: 'Working: the agent is busy on a reply',
   unread: 'New reply: a turn finished while you were not looking',
-  answer: 'Needs you: waiting for your answer',
+  answer: 'Needs you',
   limit: 'At the limit: this account cannot take more work until it resets',
 } as const;
 
@@ -4685,7 +4685,7 @@ export const ATTENTION = {
     finishedReset: 'Reset',
     soundLabel: 'Play a sound with notifications',
     soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
-    chip: 'Claude is waiting for you',
+    chip: 'Needs you',
     chipDone: 'Claude finished',
     chipJump: 'Jump to the latest output',
     unreadHint: 'Finished: a reply you have not looked at yet',
@@ -4716,7 +4716,7 @@ export type TurnCause = 'approval' | 'question' | 'error' | 'finished' | 'interr
 /** `exact` = the CLI reports finished / needs you itself (hooks or its protocol); `output` = only the terminal's output is watched. */
 export type TurnSignal = 'exact' | 'output';
 const turnSentences = (name: string): Readonly<Record<TurnCause, string>> => ({
-  approval: `${name} is waiting for your approval.`,
+  approval: `${name} needs you.`,
   question: `${name} asked you a question.`,
   error: `${name} stopped with an error.`,
   finished: `${name} finished. The next move is yours.`,
@@ -10271,7 +10271,7 @@ export const QUIET_FILES = {
     /** IDX-643: the inline question opens its detail in place; Settings lists the questions still open. */
     showChange: 'Show change',
     hideChange: 'Hide change',
-    waiting: 'Waiting for your answer',
+    waiting: 'Needs you',
     askFirstLabel: 'Ask before each change',
     askFirstHelp: `Off: ${PRODUCT_NAME} lets Claude Code and Gemini CLI skip their "trust this folder" question for your projects without asking, and lists each change below with Undo. On: ${PRODUCT_NAME} asks first.`,
     askFirstReset: 'Reset',
@@ -10784,7 +10784,7 @@ export const DETAILS = {
     running: 'Still running. The output appears here when it finishes.',
     command: 'Command',
     /** ticket 262 */
-    plan: { title: 'Plan', approved: 'Approved', declined: 'Not approved', waiting: 'Waiting for your answer', copy: 'Copy plan', empty: 'No plan text recorded.' },
+    plan: { title: 'Plan', approved: 'Approved', declined: 'Not approved', waiting: 'Needs you', copy: 'Copy plan', empty: 'No plan text recorded.' },
     todos: { title: 'To-do', progress: (done: number, total: number) => `${done} of ${total} done`, empty: 'The agent has not made a checklist yet.', latest: 'Latest list', inProgress: 'In progress' },
     diff: { title: 'Changes', file: 'File', tooLarge: 'This change is too large to compare line by line. Open the file instead.', newFile: 'New file', openEditor: 'Open in editor', copyPath: 'Copy path' },
   },
@@ -11661,8 +11661,8 @@ export const CHAT_MEMORY = {
     planRejected: 'Plan rejected',
     openTask: (status: string) => (status === 'in_progress' ? 'In progress' : status === 'blocked' ? 'Blocked' : 'To do'),
     openRunning: (what: string) => `Still running: ${what}`,
-    openQuestion: (what: string) => `Waiting for your answer: ${what}`,
-    openApproval: (what: string) => `Waiting for your approval: ${what}`,
+    openQuestion: (what: string) => `Needs you: ${what}`,
+    openApproval: (what: string) => `Needs you: ${what}`,
     openError: (what: string) => `Last error: ${what}`,
     openLimit: (what: string) => `Limit reached: ${what}`,
     commandOk: 'ok',

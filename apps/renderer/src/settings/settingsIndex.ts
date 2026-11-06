@@ -42,7 +42,7 @@ const C = SETTINGS_SEARCH.copy;
 const onOff = (v: boolean | undefined | null): string | null => (v === undefined || v === null ? null : v ? C.on : C.off);
 const host = <K extends keyof HostSettings>(k: K, fallback: HostSettings[K], show: (v: NonNullable<HostSettings[K]>) => string | null) =>
   (c: SettingValues) => (c.host ? show((c.host[k] ?? fallback) as NonNullable<HostSettings[K]>) : null);
-const THEME_LABELS: Record<string, string> = { system: 'System', light: 'Light', dark: 'Dark', balanced: 'Balanced' };
+const THEME_LABELS: Record<string, string> = { system: 'System', light: 'Light', dark: 'Dark', balanced: 'Dark' };
 
 /** The pages: a sidebar section, and a tab of a section that holds more than one page. */
 function pageEntries(): SettingEntry[] {

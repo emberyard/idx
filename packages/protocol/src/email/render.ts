@@ -268,7 +268,7 @@ function activity(actions: readonly BypassAction[], ctx: EmailContext, fullCap: 
   const kindCount = new Map<HeldCategory, number>();
   for (const a of list) for (const k of new Set(a.kinds)) kindCount.set(k, (kindCount.get(k) ?? 0) + 1);
   const kindsLine = [...kindCount].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${labelOf(k).toLowerCase()}`).join(' · ');
-  const preheader = `${kindsLine}. ${waiting ? 'A chat is waiting for you.' : 'Nothing is waiting for you.'}`;
+  const preheader = `${kindsLine}. ${waiting ? 'A chat needs you.' : 'Nothing needs you.'}`;
   const plain = new Plain();
   plain.line(`${PRODUCT_NAME} ACTIVITY · ${span}`).blank().line(head.toUpperCase()).line(`In ${plural(chats.size, 'chat')}, ${span}.`);
   const body: string[] = [
@@ -276,9 +276,9 @@ function activity(actions: readonly BypassAction[], ctx: EmailContext, fullCap: 
     row(title(head) + `<div class="e-muted" style="${ty('lead', 'muted', 'margin-top:6px;')}">${esc(`In ${plural(chats.size, 'chat')}: ${listWords([...chats.values()].map((x) => x[0]!.chat.chat).slice(0, 3))}${chats.size > 3 ? ' and more' : ''}`)}</div>`, 0, 0),
     // A count per kind helps only when the list is long; for a few commands it repeats what follows.
     list.length > 3 ? row(`<div style="line-height:26px;">${[...kindCount].sort((a, b) => b[1] - a[1]).map(([k, n]) => chip(`${n} · ${labelOf(k)}`, 'notable')).join(' ')}</div>`, 14, 0) : '',
-    row(banner(waiting ? 'notable' : 'good', waiting ? 'A chat is waiting for you.' : 'Nothing is waiting for you.', 'These ran without asking because the chats are in Bypass. Each has how to undo it.'), 16, 0),
+    row(banner(waiting ? 'notable' : 'good', waiting ? 'A chat needs you.' : 'Nothing needs you.', 'These ran without asking because the chats are in Bypass. Each has how to undo it.'), 16, 0),
   ];
-  plain.para(`${kindsLine}.`).para(`${waiting ? 'A chat is waiting for you.' : 'Nothing is waiting for you.'} These ran without asking because the chats are in Bypass.`);
+  plain.para(`${kindsLine}.`).para(`${waiting ? 'A chat needs you.' : 'Nothing needs you.'} These ran without asking because the chats are in Bypass.`);
 
   let shown = 0;
   let full = 0;

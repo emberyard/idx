@@ -4,14 +4,13 @@ import { useEffect, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { useTheme } from '../theme/theme';
 
 /**
  * ticket 670 New look, phase P0: the scaffolding every later phase uses.
  *
  * Settings ▸ Labs ▸ New look (`NEW_LOOK.labId`, ships Off) decides per window: On = every window, Limited = only windows whose project
  * in front is one of the chosen ones, Off = the old look. `<LookRoot />` (one per window, inside the store provider) puts
- * `data-look="v2"` on the root while it applies, and `data-tone="balanced"` when the Balanced scheme is picked; `@idx/tokens` holds the
+ * `data-look="v2"` on the root while it applies. Appearance is System, Light, or Dark, so this never sets a fourth tone. `@idx/tokens` holds the
  * CSS for both, scoped under that attribute, so with the switch Off nothing changes. A flip arrives over `labs.changed` and applies at
  * once, with no restart.
  *
@@ -42,16 +41,15 @@ export function applyLook(on: boolean, balanced: boolean, root: HTMLElement = do
   if (on && balanced) root.dataset[tone] = LOOK.balanced; else delete root.dataset[tone];
 }
 
-/** One per window: follows the Labs switch, the project in front (Limited) and the colour scheme (Balanced). */
+/** One per window: follows the Labs switch and the project in front. */
 export function LookRoot() {
   const lab = useLab(NEW_LOOK.labId);
   const projectId = useIdx((s) => s.activeProjectId ?? null);
-  const balanced = useTheme((t) => t.preference === 'balanced');
   const on = lab.allows({ projectId });
   useEffect(() => {
     useLookStore.setState({ on });
-    applyLook(on, balanced);
-  }, [on, balanced]);
+    applyLook(on, false);
+  }, [on]);
   useEffect(() => () => { useLookStore.setState({ on: false }); applyLook(false, false); }, []);
   return null;
 }

@@ -80,7 +80,7 @@ describe('IDX-933 email system', () => {
     expect(m.subject).toBe('Bypass ran 40 risky commands in storefront, mobile-app and api and 2 more');
     expect(m.text).toContain('🚀 Ship the 支払い flow');
     expect(m.html).not.toContain('sk-proj-AbCdEf');
-    expect(m.preheader).toContain('A chat is waiting for you.');
+    expect(m.preheader).toContain('A chat needs you.');
   });
 
   it('urgent kinds go out at once; the rest wait for the activity email', () => {

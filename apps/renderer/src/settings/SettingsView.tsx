@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, BACKGROUND_REPLY, LONG_REPLY, RESTART_RESUME, SHELL_MODE, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, NEW_LOOK, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, BACKGROUND_REPLY, LONG_REPLY, RESTART_RESUME, SHELL_MODE, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
 import { CliMark } from '../ui/CliMark';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
@@ -46,8 +46,8 @@ import { useRevealOnPage } from './reveal';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { RecapSettings } from './RecapSettings';
 import { ObserverSettings } from './ObserverSettings';
-import { ChevronDown, CloudSun, Monitor, Moon, Sun, UserRound } from 'lucide-react';
-import { useNewLook } from '../look/look';
+import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
+
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { preload, type UpdateStatus } from '../host/preload';
@@ -618,13 +618,11 @@ function SimplerAccounts() {
   );
 }
 
-const SCHEMES: { value: ThemePreference; label: string; icon: typeof Sun; preview: 'light' | 'dark' | null; tone?: 'balanced'; title?: string }[] = [
+const SCHEMES: { value: ThemePreference; label: string; icon: typeof Sun; preview: 'light' | 'dark' | null }[] = [
   { value: 'system', label: 'System', icon: Monitor, preview: null },
   { value: 'light', label: 'Light', icon: Sun, preview: 'light' },
   { value: 'dark', label: 'Dark', icon: Moon, preview: 'dark' },
 ];
-/** ticket 670: the fourth scheme, only while Settings ▸ Labs ▸ New look is on in this window. */
-const BALANCED_SCHEME = { value: 'balanced' as ThemePreference, label: NEW_LOOK.balancedLabel, icon: CloudSun, preview: 'dark' as const, tone: 'balanced' as const, title: NEW_LOOK.balancedHint };
 /**
  * ticket 211: how big the whole window draws (text, rows, controls). Auto follows the window width. ticket 938 (audit c056): ONE row. It
  * was two rows of six buttons (everywhere, this window); a window's own size is set with ⌘+ / ⌘− and is only said here, with the way back.
@@ -689,15 +687,13 @@ function CliMarkStyle() {
 function ColorScheme() {
   const pref = useTheme((t) => t.preference);
   const set = useTheme((t) => t.setPreference);
-  const newLook = useNewLook();
-  const schemes = newLook || pref === 'balanced' ? [...SCHEMES, BALANCED_SCHEME] : SCHEMES;
   return (
     <section aria-label="Colour scheme" className="flex flex-col gap-2">
     <h2 className="section-title">Colour scheme</h2>
-    <div role="radiogroup" aria-label="Colour scheme" className={cn('grid gap-3', schemes.length > 3 ? 'grid-cols-4' : 'grid-cols-3')}>
-      {schemes.map((s) => (
-        <label key={s.value} title={s.title} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
-          <div data-theme={s.preview ?? undefined} data-tone={s.tone} className="flex h-session-card overflow-hidden rounded-lg border border-border bg-background">
+    <div role="radiogroup" aria-label="Colour scheme" className="grid grid-cols-3 gap-3">
+      {SCHEMES.map((s) => (
+        <label key={s.value} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
+          <div data-theme={s.preview ?? undefined} className="flex h-session-card overflow-hidden rounded-lg border border-border bg-background">
             <div className="w-1/3 bg-sidebar" />
             <div className="flex flex-1 flex-col justify-end gap-1 p-2">
               <div className="h-2 w-2/3 self-end rounded-sm bg-message" />
