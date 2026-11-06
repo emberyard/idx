@@ -13,6 +13,7 @@
     "Usage leads with the fullest window. A chat that is offline does not also show a second offline banner.",
     "The command on a needs-you card sits on a raised surface instead of a black slab.",
     "New chat hides the model and the permission mode under How it runs. The message, the project, and the CLI stay in front.",
-    "On Inbox or Projects, the N key starts a new chat when you are not typing in a field."
+    "On Inbox or Projects, the N key starts a new chat when you are not typing in a field.",
+    "While Inbox loads, the first placeholder is a card and the rest are list rows. Settings shows the Mac as a status line. An answer in chat uses the full width of the column."
   ]
 }

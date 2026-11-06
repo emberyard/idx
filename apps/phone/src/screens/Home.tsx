@@ -38,7 +38,12 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading, lis
   }
   return (
     <div className="skeleton" role="status" aria-label={label} data-testid="skeleton">
-      {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton-row"><i /><i /></div>)}
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className={i === 0 ? 'skeleton-row skeleton-card' : 'skeleton-row skeleton-line'}>
+          <i className={i === 0 ? 'sk-ask' : 'sk-title'} />
+          <i className="sk-sub" />
+        </div>
+      ))}
     </div>
   );
 }

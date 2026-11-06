@@ -32,11 +32,11 @@ export function SettingsScreen() {
       <Section title={S.macs}>
         <ul className="list">
           <li className="row row-column" data-testid="settings-mac">
-            <span className="row-title">{S.mac}</span>
-            <dl className="facts">
-              <dt>{S.status}</dt><dd data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</dd>
-              <dt>{S.version}</dt><dd data-testid="mac-version">{host?.version ?? S.unknownValue}</dd>
-            </dl>
+            <span className="row-main">
+              <span className="row-title">{S.mac}</span>
+              <span className="row-summary" data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</span>
+              <span className="row-meta"><span data-testid="mac-version">{host?.version ?? S.unknownValue}</span></span>
+            </span>
             {/* IDX-922: the address and protocol number are for fixing a connection, not for every visit. */}
             <details className="fold" data-testid="mac-details">
               <summary>{PHONE_WEB.copy.settings.details}</summary>
