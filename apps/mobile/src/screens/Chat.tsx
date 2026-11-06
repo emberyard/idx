@@ -174,12 +174,14 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
     const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
-    const note = m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
+    const warning = m.parts.find((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
+    const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
+    const held = warning !== undefined && images.length > 0;
     if (!text && note?.type !== 'notice' && images.length === 0) return null;
     return (
       <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
         {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
-        {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}{note ? <T style={{ color: c['warning-foreground'] }}>{` · ${ACP_TURN.pictureMark}`}</T> : null}</T>)}
+        {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}{held ? <T style={{ color: c['warning-foreground'] }}>{` · ${ACP_TURN.pictureMark}`}</T> : null}</T>)}
         {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
       </View>
     );

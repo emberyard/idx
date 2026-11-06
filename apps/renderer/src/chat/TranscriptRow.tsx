@@ -157,7 +157,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         },
       } : {})}>
       <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
-        <BubbleAttachments paths={item.images} names={item.imageNames} held={item.note !== undefined} />
+        <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
         <PromptNote note={item.note} />
       </div>
@@ -326,7 +326,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
         <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
-          <BubbleAttachments paths={item.images} names={item.imageNames} held={item.note !== undefined} />
+          <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
           <SentText text={item.text} />
           <PromptNote note={item.note} />
         </div>
