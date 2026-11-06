@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from 'react';
 import { tail } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
@@ -69,7 +69,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results }: { m: Msg; results: Map<string, StepResult> }) {
+export const MessageView = memo(function MessageView({ m, results, followUp }: { m: Msg; results: Map<string, StepResult>; followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined } | undefined }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
@@ -84,7 +84,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
     );
   }
   const body = m.parts.map((p, i) => partView(p, results, i)).filter(Boolean);
-  if (body.length === 0) return null;
+  if (body.length === 0 && !followUp) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (
     <div className="msg msg-agent" data-testid="msg-agent" onContextMenu={(e) => {
@@ -105,7 +105,12 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
       document.body.append(menu);
       const close = () => { menu.remove(); document.removeEventListener('pointerdown', close); };
       setTimeout(() => document.addEventListener('pointerdown', close), 0);
-    }}>{body}</div>
+    }}>{body}{followUp ? (
+      <p className="notice-actions">
+        <button type="button" className="btn btn-small btn-quiet" data-action="continue" onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button>
+        {followUp.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}
+      </p>
+    ) : null}</div>
   );
 });
 

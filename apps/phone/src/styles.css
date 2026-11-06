@@ -275,6 +275,7 @@ a { color: inherit; text-decoration: none; }
 .notice { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
 .msg-note { margin: calc(var(--s) * 1) 0 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-warning-foreground); }
 .notice-stopped { color: var(--idx-muted-foreground); }
+.notice-actions { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2); margin: calc(var(--s) * 1) 0 0; }
 .notice-error { color: var(--idx-error-foreground); font-weight: 600; }
 .working { display: flex; align-items: center; gap: calc(var(--s) * 2.5); margin: 0; font-size: var(--idx-ios-subhead); color: var(--idx-muted-foreground); }
 .pulse { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-foreground); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }

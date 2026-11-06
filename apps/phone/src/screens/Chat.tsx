@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, INTERRUPT, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
@@ -117,19 +117,22 @@ export function ChatScreen({ id }: { id: string }) {
     prependChat(id, page.messages);
   };
 
-  const send = async () => {
-    const t = text.trim();
-    if (!t) return;
+  const sendText = async (t: string, clear: boolean) => {
     setSending(true);
     setError(null);
     try {
       await conn.call('session.send', { id, input: { text: t } });
-      setText('');
+      if (clear) setText('');
       stick.current = true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
     setSending(false);
+  };
+  const send = async () => {
+    const t = text.trim();
+    if (!t) return;
+    await sendText(t, true);
   };
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
@@ -169,7 +172,17 @@ export function ChatScreen({ id }: { id: string }) {
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
-        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {messages.map((m, i) => {
+          const stopped = m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped');
+          const later = messages.slice(i + 1).some((x) => x.role === 'user' || x.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
+          const prior = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user' && !x.queued);
+          const priorText = prior?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
+          const followUp = !working && stopped && !later ? {
+            onContinue: () => { void sendText(INTERRUPT.continuePrompt, false); },
+            ...(priorText ? { onRetry: () => { void sendText(priorText, false); } } : {}),
+          } : undefined;
+          return <MessageView key={m.id} m={m} results={results} followUp={followUp} />;
+        })}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
