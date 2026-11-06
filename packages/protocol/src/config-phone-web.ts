@@ -101,6 +101,7 @@ export const PHONE_WEB = {
       queue: 'Queue',
       afterAnswer: 'Sends after you answer',
       moreBelow: (n: number): string => n === 1 ? '1 more below' : `${n} more below`,
+      followUp: 'Add a follow-up',
       offline: 'Your Mac is not reachable. Sending waits until it is back.',
     },
     output: {

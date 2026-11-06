@@ -277,6 +277,7 @@ a { color: inherit; text-decoration: none; }
 .notice-error { color: var(--idx-error-foreground); font-weight: 600; }
 .working { display: inline-flex; align-items: center; gap: calc(var(--s) * 2); margin: 0; padding: calc(var(--s) * 1.5) calc(var(--s) * 3); border-radius: var(--idx-size-phone-pill); background: var(--idx-muted); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-foreground); }
 .working-pin { align-self: flex-start; margin: calc(var(--s) * 2) var(--pad-x-left) 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .status-mark { flex: none; width: calc(var(--s) * 2); height: calc(var(--s) * 2); border-radius: var(--idx-size-phone-round); background: var(--idx-primary); }
 .pulse { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-foreground); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }
 .actions-pair { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
