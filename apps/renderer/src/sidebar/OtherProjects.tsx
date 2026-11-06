@@ -70,7 +70,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
           </ul>
         ) : null}
         {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
-        {ordered.length === 0 && !currentId ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.noneOpen}</p> : null}
+        {ordered.length === 0 && !currentId ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">{PROJECT_CLOSE.copy.noneOpen}</p> : null}
         <ClosedRunning openIds={here} currentId={currentId} />
       </Fold>
     </section>

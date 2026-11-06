@@ -47,7 +47,7 @@ export function ProjectName({ project }: { project: Project }) {
       </span>
       <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-semibold text-foreground-strong" />
       <SandboxBadge project={project} />
-      {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-subtle-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
+      {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-muted-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
       {mode ? <ModeBadge info={mode} /> : null}
     </>
   );
@@ -144,7 +144,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             }}
             className="flex min-h-control-sm min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-left">
             <ProjectName project={project} />
-            <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
               {fresh?.state === 'new_reply' ? <RollupDot rollup={fresh} /> : dot ? <StatusGlyph kind={dot.kind} label={dot.label} /> : null}
               {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={NEEDS_YOU.count(summary.waiting)} title={NEEDS_YOU.count(summary.waiting)}>{summary.waiting}</span></Badge> : null}
               <Age at={summary.activity} now={now} />
@@ -165,7 +165,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
             <button type="button" data-new-chat-in={project.id} aria-label={newChat.label} title={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))}
-              onClick={newChat.run} className="self-start rounded-md py-1 pl-8.5 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              onClick={newChat.run} className="self-start rounded-md py-1 pl-8.5 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {SIDEBAR_NAV.copy.noChatsNewChat}
             </button>
           ) : null}

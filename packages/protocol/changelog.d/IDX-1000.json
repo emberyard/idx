@@ -46,6 +46,7 @@
     "A turn filter that is off stays readable, and shows a focus ring.",
     "The facts on a chat row use the row text size.",
     "Needs-you and the chat list use the muted sidebar colour for their second lines.",
-    "Sidebar counts use the muted sidebar colour."
+    "Sidebar counts use the muted sidebar colour.",
+    "The rest of the sidebar's quiet lines use that same muted colour."
   ]
 }
