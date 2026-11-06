@@ -239,11 +239,11 @@ export function btnColors(kind: Kind, c: Palette): { bg: string; fg: string } {
 }
 
 /** A selectable capsule (New chat: project, agent, mode). Selected = ink edge and a soft fill, plus a check for VoiceOver's sake. */
-export function Chip({ label, on, onPress, testID, mark }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string }) {
+export function Chip({ label, on, onPress, testID, mark, disabled }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; disabled?: boolean }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on, disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID}
+      style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE, opacity: disabled ? 0.38 : 1 }, pressed && !disabled ? s.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
       <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
     </Pressable>

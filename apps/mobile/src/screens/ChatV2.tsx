@@ -228,7 +228,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           )}
         </View>
       </KeyboardAvoidingView>
-      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working}
+      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working} online={online}
         modelName={label.full}
         onMode={(m, ok) => void setMode(m, ok)} onStop={() => { stop(); setSettings(false); }} onContinue={() => { setSettings(false); void submit(C.continueText); }} error={sheetError} />
     </Screen>

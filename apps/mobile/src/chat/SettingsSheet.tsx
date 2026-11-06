@@ -14,8 +14,8 @@ const C = PHONE_CHAT_V2.copy;
  * `session.setModel` is not a phone call). Mode uses the same call and the same Bypass confirmation as the web phone app; Auto and
  * Don't ask are not offered.
  */
-export function SettingsSheet({ visible, onClose, session, safety, working, onMode, onStop, onContinue, error, modelName }: {
-  visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts; working: boolean;
+export function SettingsSheet({ visible, onClose, session, safety, working, online = true, onMode, onStop, onContinue, error, modelName }: {
+  visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts; working: boolean; online?: boolean;
   onMode: (mode: PermissionModeId, confirmBypass: boolean) => void; onStop: () => void; onContinue: () => void; error: string | null;
   /** The human name from the Mac's model list. Absent = the id the session stored. */
   modelName?: string;
@@ -24,6 +24,7 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
   const [confirming, setConfirming] = useState(false);
   const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
   const choose = (mode: PermissionModeId) => {
+    if (!online) return;
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setConfirming(true); return; }
     onMode(mode, false);
   };
@@ -40,27 +41,27 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
           <T style={[TYPE.subhead, { color: c.foreground }]}>{DANGER_DIALOGS.bypass.body}</T>
           <View style={st.row}>
             <Btn big label={DANGER_DIALOGS.cancel} onPress={() => setConfirming(false)} testID="bypass-cancel" style={s.grow} />
-            <Btn big kind="danger" label={DANGER_DIALOGS.bypass.confirm} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={s.grow} />
+            <Btn big kind="danger" label={DANGER_DIALOGS.bypass.confirm} disabled={!online} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={s.grow} />
           </View>
         </View>
       ) : (
         <>
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.model.toUpperCase()}</T>
+          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} accessibilityLabel={C.model}>{C.model.toUpperCase()}</T>
           <View style={[st.model, { backgroundColor: c.card }]} testID="sheet-model">
             <T style={[TYPE.body, { color: c.foreground }]}>{modelName ?? session?.model ?? C.modelUnknown}</T>
           </View>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.modelNote}</T>
-          <T style={[TYPE.footnote, st.heading, { color: c['muted-foreground'] }]}>{C.modeHeading.toUpperCase()}</T>
+          <T style={[TYPE.footnote, st.heading, { color: c['muted-foreground'] }]} accessibilityLabel={C.modeHeading}>{C.modeHeading.toUpperCase()}</T>
           <View style={st.chips}>
             {PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id)).map((m) => (
-              <Chip key={m.id} label={m.label} on={m.id === current} onPress={() => choose(m.id)} testID={`mode-${m.id}`} />
+              <Chip key={m.id} label={m.label} on={m.id === current} disabled={!online} onPress={() => choose(m.id)} testID={`mode-${m.id}`} />
             ))}
           </View>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.bypassNote}</T>
           {error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
           <View style={st.row}>
-            <Btn big label={C.stop} kind="danger" disabled={!working} onPress={onStop} testID="sheet-stop" style={s.grow} />
-            <Btn big label={C.continue} disabled={working} onPress={onContinue} testID="sheet-continue" style={s.grow} />
+            <Btn big label={C.stop} kind="danger" disabled={!online || !working} onPress={onStop} testID="sheet-stop" style={s.grow} />
+            <Btn big label={C.continue} disabled={!online || working} onPress={onContinue} testID="sheet-continue" style={s.grow} />
           </View>
         </>
       )}

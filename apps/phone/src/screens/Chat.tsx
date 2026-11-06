@@ -70,6 +70,7 @@ export function ChatScreen({ id }: { id: string }) {
     }
   };
   const chooseMode = (mode: string) => {
+    if (!online) return;
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
   };
@@ -181,7 +182,7 @@ export function ChatScreen({ id }: { id: string }) {
     <main className="screen screen-chat">
       <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')}
         action={session ? (
-          <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+          <button type="button" className="chip-btn mode-btn" data-testid="mode-button" disabled={!online} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
             <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
             {session.permissionMode === startOf(safety, session.projectId) || !session.permissionMode ? <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span> : null}
           </button>
@@ -191,7 +192,7 @@ export function ChatScreen({ id }: { id: string }) {
           <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>
             <legend>{A.mode}</legend>
             {PHONE_REMOTE.modes.map((m) => (
-              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
+              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} disabled={!online} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
                 <span>{permissionModeInfo(m).label}</span><small>{permissionModeInfo(m).description}</small>
               </button>
             ))}
@@ -201,7 +202,7 @@ export function ChatScreen({ id }: { id: string }) {
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
-        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" aria-busy={earlier} disabled={earlier} onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
+        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" aria-busy={earlier} disabled={earlier || !online} onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}

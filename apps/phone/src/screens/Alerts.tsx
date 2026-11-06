@@ -85,11 +85,11 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
         {state?.subscribed && support === 'ok' ? <p className="muted" role="status" data-testid="alerts-live">{A.alertsLive}</p> : null}
       </div>
       {state?.subscribed ? (
-        <Section title={A.alerts} action={state.custom ? <button type="button" className="btn btn-small" data-testid="alerts-reset" disabled={busy} onClick={() => void set({ reset: true })}>{A.alertsReset}</button> : undefined}>
+        <Section title={A.alerts} action={state.custom ? <button type="button" className="btn btn-small" data-testid="alerts-reset" disabled={busy || !online} onClick={() => void set({ reset: true })}>{A.alertsReset}</button> : undefined}>
           <ul className="list">
-            <li><Toggle label={C.enabled} checked={state.enabled} disabled={busy} testId="alerts-enabled" onChange={(v) => void set({ enabled: v })} /></li>
+            <li><Toggle label={C.enabled} checked={state.enabled} disabled={busy || !online} testId="alerts-enabled" onChange={(v) => void set({ enabled: v })} /></li>
             {PHONE_REMOTE.push.kinds.map((k) => (
-              <li key={k}><Toggle label={C.kindLabel[k]} checked={state.kinds[k]} disabled={busy || !state.enabled} testId={`alerts-kind-${k}`} onChange={(v) => void set({ kinds: { [k]: v } })} /></li>
+              <li key={k}><Toggle label={C.kindLabel[k]} checked={state.kinds[k]} disabled={busy || !online || !state.enabled} testId={`alerts-kind-${k}`} onChange={(v) => void set({ kinds: { [k]: v } })} /></li>
             ))}
           </ul>
         </Section>
