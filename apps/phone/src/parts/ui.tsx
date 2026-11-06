@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
@@ -60,6 +60,11 @@ export function startOf(facts: ReturnType<typeof usePhone.getState>['safety'], p
 /** IDX-679: the desktop's one Bypass confirmation (same words), as a bottom sheet with Cancel as the default. */
 export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { onCancel(): void; onConfirm(): void; scope?: keyof typeof DANGER_DIALOGS.bypass.scope }) {
   const C = DANGER_DIALOGS;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
   return (
     <div className="sheet-back" role="presentation" onClick={onCancel}>
       <section className="sheet card-serious" role="alertdialog" aria-modal="true" aria-labelledby="bypass-title" data-testid="bypass-confirm" onClick={(e) => e.stopPropagation()}>

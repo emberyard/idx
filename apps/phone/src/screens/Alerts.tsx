@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { alertSupport, readEnv, subscribePush, unsubscribePush, type AlertSupport } from '../alerts';
 import { usePhone } from '../store';
 import { Header, Section } from '../parts/ui';
+import { Skeleton } from './Home';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_REMOTE.push.copy;
@@ -74,6 +76,8 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
       <div className="form">
         <p className="muted">{C.help}</p>
         {support !== 'ok' ? <p className="error-text" role="alert" data-testid="alerts-support">{SUPPORT_LINE[support]}</p> : null}
+        {online && !state && !error ? <Skeleton rows={2} /> : null}
+        {!online && !state ? <p className="empty" data-testid="alerts-offline">{PHONE_WEB.copy.mac.unknown}</p> : null}
         {problem ? <p className="error-text" role="alert">{problem}</p> : null}
         {state && support === 'ok' && !state.subscribed ? (
           <button type="button" className="btn btn-primary btn-wide" data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</button>

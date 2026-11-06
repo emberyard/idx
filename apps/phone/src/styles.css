@@ -395,6 +395,7 @@ a { color: inherit; text-decoration: none; }
 .segmented { display: flex; gap: calc(var(--s) * 0.5); padding: calc(var(--s) * 0.5); border-radius: var(--idx-radius-xl); background: var(--idx-muted); }
 .seg { flex: 1 1 auto; white-space: nowrap; padding: 0 calc(var(--s) * 3); min-height: var(--touch); border: 0; border-radius: calc(var(--idx-radius-xl) - var(--s) * 0.5); background: none; font-size: var(--idx-ios-subhead); font-weight: 600; color: var(--idx-muted-foreground); }
 .seg[aria-checked='true'] { background: var(--idx-card); color: var(--idx-foreground); box-shadow: var(--idx-shadow-xs); }
+.seg:focus-visible { outline: 2px solid var(--idx-ring); outline-offset: 2px; }
 .add-word { flex: none; font-weight: 600; font-size: var(--idx-ios-subhead); color: var(--idx-foreground); padding: calc(var(--s) * 1.5) calc(var(--s) * 3.5); border-radius: var(--idx-size-phone-pill); background: var(--idx-secondary); }
 
 /* IDX-922: the labelled bottom tab bar (the iPhone app's pattern). */
