@@ -11,7 +11,7 @@ export function NextStepChips({ steps, onPick, onHide }: { steps: readonly strin
   return (
     <div role="group" aria-label={NEXT_STEPS.copy.group} data-testid="next-steps" className="mb-2 flex min-w-0 items-center gap-2 px-1 text-xs">
       <span className="shrink-0 text-muted-foreground">{NEXT_STEPS.copy.label}</span>
-      <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-nowrap gap-1.5 overflow-x-auto scrollbar-none">
         {steps.map((text, i) => (
           <button
             key={text} type="button" data-next-step={i} title={NEXT_STEPS.copy.chipTitle(text)}

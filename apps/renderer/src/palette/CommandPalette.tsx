@@ -448,7 +448,7 @@ export function CommandPalette() {
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
+          className="h-full flex-1 bg-transparent text-base outline-none placeholder:text-subtle-foreground" />
       </div>
       <div data-testid="palette-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (
@@ -470,7 +470,7 @@ export function CommandPalette() {
           })} />
         )}
       </div>
-      <footer ref={footer} className="flex min-h-control shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+      <footer ref={footer} className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 overflow-hidden border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
         {showHint(LAYOUT.paletteFooter.newWindow) ? <span title={ACTION_COPY.openNewWindow} className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}

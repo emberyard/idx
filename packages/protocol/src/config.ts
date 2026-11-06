@@ -3567,6 +3567,8 @@ export const COMPOSER = {
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
   placeholder: 'Message · @ for files · / for commands',
   placeholderNew: 'Start a chat · @ for files · / for commands',
+  /** Shown while the first send is still creating the chat. */
+  startingPlaceholder: 'Starting a new chat…',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted

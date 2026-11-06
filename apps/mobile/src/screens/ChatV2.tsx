@@ -194,8 +194,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               <View style={s.grow} />
               {working ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                  style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                  <Icon name="stop" color={c['error-foreground']} size={SPACE.xl} />
+                  style={({ pressed }) => [st.round, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
+                  <Icon name="stop" color={c.foreground} size={SPACE.xl} />
                 </Pressable>
               ) : null}
               {!working || text.trim() !== '' ? (

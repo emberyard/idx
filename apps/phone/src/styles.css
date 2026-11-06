@@ -207,8 +207,9 @@ a { color: inherit; text-decoration: none; }
   border: var(--line); background: var(--idx-card); text-align: left;
 }
 .choice small { font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
-.choice[aria-pressed='true'] { border-color: var(--idx-primary); background: var(--idx-primary); color: var(--idx-primary-foreground); }
-.choice[aria-pressed='true'] small { color: inherit; }
+.choice[aria-pressed='true'] { border-color: var(--idx-foreground); background: var(--idx-muted); color: var(--idx-foreground); }
+.choice[aria-pressed='true'] small { color: var(--idx-muted-foreground); }
+.mode-pick legend { text-transform: none; letter-spacing: 0; font-size: var(--idx-ios-body); font-weight: 600; color: var(--idx-foreground); }
 .chips { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2); }
 .chip { display: inline-flex; align-items: center; gap: calc(var(--s) * 1.5); min-height: var(--touch); padding: 0 calc(var(--s) * 3.5); border-radius: var(--idx-size-phone-pill); border: var(--line); background: var(--idx-card); font-size: var(--idx-ios-subhead); color: var(--idx-foreground); }
 .chip-big { font-weight: 600; }

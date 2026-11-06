@@ -52,7 +52,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
     <div className="flex flex-col gap-2 px-3 pt-3">
       <ul ref={list} aria-label="Attachments" className="flex flex-wrap gap-2">
         {items.map((a) => (
-          <li key={a.id} data-kind={a.kind} onKeyDown={(e) => onChipKey(e, a.id)} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-card pr-1 text-xs'}>
+          <li key={a.id} data-kind={a.kind} onKeyDown={(e) => onChipKey(e, a.id)} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted pr-1 text-xs'}>
             {a.kind === 'text' ? (
               <button
                 type="button"
