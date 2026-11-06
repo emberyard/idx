@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
-import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { Approval } from '../chat/Approval';
@@ -114,7 +114,17 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
             if (stick.current) scroller.current?.scrollToEnd({ animated: false });
             else setShowJump(true);
           }} testID="chat-thread">
-          {messages.map((m) => <MessageView key={m.id} m={m} failed={failed} />)}
+          {messages.map((m, i) => {
+            const stopped = m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped');
+            const later = messages.slice(i + 1).some((x) => x.role === 'user' || x.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
+            const prior = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user' && !x.queued);
+            const priorText = prior?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
+            const followUp = !working && stopped && !later ? {
+              onContinue: () => { void conn.call('session.send', { id, input: { text: INTERRUPT.continuePrompt } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); },
+              ...(priorText ? { onRetry: () => { void conn.call('session.send', { id, input: { text: priorText } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); } } : {}),
+            } : undefined;
+            return <MessageView key={m.id} m={m} failed={failed} followUp={followUp} />;
+          })}
           {Object.entries(chat?.streaming ?? {}).filter(([, t]) => t.trim()).map(([id, t]) => <View key={id} style={st.agent}><Prose text={t} /></View>)}
           {working && streaming.length === 0 ? (
             <View style={st.working} testID="chat-working">
@@ -157,7 +167,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   );
 }
 
-function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> }) {
+function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<string>; followUp?: { onContinue: () => void; onRetry?: () => void } | undefined }) {
   const { c } = useTheme();
   // Tool results show as a step's "failed"; a system message is the turn summary (worked, files changed), shown like the agent's.
   if (m.role === 'tool') return null;
@@ -191,8 +201,18 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
       default: return [];
     }
   });
-  if (rows.length === 0) return null;
-  return <View style={st.agent} testID="msg-agent">{rows}</View>;
+  if (rows.length === 0 && !followUp) return null;
+  return (
+    <View style={st.agent} testID="msg-agent">
+      {rows}
+      {followUp ? (
+        <View style={st.follow}>
+          <Pressable accessibilityRole="button" onPress={followUp.onContinue} style={[st.followBtn, { borderColor: c.border }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.continue}</T></Pressable>
+          {followUp.onRetry ? <Pressable accessibilityRole="button" onPress={followUp.onRetry} style={[st.followBtn, { borderColor: c.border }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable> : null}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 /** A request waiting on you: the same card as the newer chat screen (one approval design, one set of rules). */
@@ -204,6 +224,8 @@ const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  follow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  followBtn: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, borderWidth: HAIRLINE, borderRadius: RADIUS.bubble },
   agent: { gap: SPACE.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   stepDot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
