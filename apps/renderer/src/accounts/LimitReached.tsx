@@ -9,7 +9,7 @@ import { openLink } from '../links/openLink';
 import { forkTargets, useForkTo } from '../chat/ForkToCli';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, IconButton, toast } from '../ui';
+import { Button, IconButton, Switch, toast } from '../ui';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
 import { reminderKey, useChatLimit, useLimitReminders, whenText } from './limit';
@@ -71,7 +71,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
     <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
       {/* ticket 589: IMPORTANT level: warning tint, warning icon, dashed left edge. Red is only for danger, so never an error token here. */}
       <div role="status" data-testid="limit-banner" data-limit="rejected" data-level="important"
-        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-l-sm rounded-r-lg border-l-2 border-dashed border-warning-border bg-warning-surface px-3 py-1.5 text-sm text-foreground">
+        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-l-sm rounded-r-lg border-l-2 border-warning-border bg-warning-surface px-3 py-1.5 text-sm text-foreground">
         <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
         <span className="flex min-w-0 flex-1 basis-48 flex-col">
           <span data-testid="limit-title"><span className="font-medium text-warning-foreground">{C.lead}</span> {C.title(reach.name, accountName, resets)}</span>
@@ -83,12 +83,12 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
                 <Button size="xs" variant="ghost-muted" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
               </span>
             ) : (
-              <label className={cn('flex items-center gap-1.5', reach.resetsAt === undefined ? 'cursor-default' : 'cursor-pointer')}>
-                <input type="checkbox" className="accent-primary" data-testid="limit-resume-tick" checked={false}
+              <span className="flex items-center gap-1.5">
+                <Switch data-testid="limit-resume-tick" aria-label={L.resumeTick} checked={false}
                   disabled={reach.resetsAt === undefined} title={reach.resetsAt === undefined ? L.resumeNoTime : undefined}
                   onChange={armResume} />
                 {L.resumeTick}
-              </label>
+              </span>
             )}
             <span data-testid="limit-resume-closed">{L.resumeClosed}</span>
           </span>
