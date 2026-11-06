@@ -2,16 +2,20 @@ import { RENDERER } from '#config';
 import type { ThemeName } from '@idx/tokens';
 import { create } from 'zustand';
 
-/** ticket 670: 'balanced' is offered only with the new look; it draws as Dark (plus `data-tone`, see look/look.tsx), so with the new look Off it is Dark. */
-export type ThemePreference = 'system' | 'light' | 'dark' | 'balanced';
+/** IDX-962: System (the default), Light, or Dark. A saved "balanced" choice is Dark. */
+export type ThemePreference = 'system' | 'light' | 'dark';
 const QUERY = '(prefers-color-scheme: dark)';
 
 export const resolveTheme = (pref: ThemePreference, systemDark: boolean): ThemeName =>
-  pref === 'system' ? (systemDark ? 'dark' : 'light') : pref === 'balanced' ? 'dark' : pref;
+  pref === 'system' ? (systemDark ? 'dark' : 'light') : pref;
 
 function readPreference(): ThemePreference {
   const v = localStorage.getItem(RENDERER.storage.theme);
-  return v === 'light' || v === 'dark' || v === 'balanced' ? v : 'system';
+  if (v === 'balanced') {
+    localStorage.setItem(RENDERER.storage.theme, 'dark');
+    return 'dark';
+  }
+  return v === 'light' || v === 'dark' ? v : 'system';
 }
 
 export function applyTheme(theme: ThemeName, root: HTMLElement = document.documentElement): void {
