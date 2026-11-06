@@ -418,8 +418,10 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 @media (min-width: 1600px) {
   :root { --idx-text-prose: 17px; --idx-leading-prose: 28px; }
 }
-/* IDX-962: an empty chat leads with the composer (Cursor agents home), then the quiet line. A live chat keeps the composer at the bottom. */
-[data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
+/* IDX-962: the New chat page leads with the composer, then the quiet line. An existing empty chat keeps its header,
+   then the line, then the composer (order:-1 on every centred column pulled the composer over that header and
+   left the line at the bottom of the column). A live chat keeps the composer at the bottom. */
+[data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */
 [data-theme='dark'] .shadow-md,
