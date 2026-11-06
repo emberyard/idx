@@ -378,8 +378,7 @@ try {
     log('quiet setup:', JSON.stringify({ attention: (await host.call('attention.list', {})).filter((a) => a.sessionId === sD.id || a.sessionId === sE.id), sessions: all.filter((x) => x.id === sD.id || x.id === sE.id).map((x) => ({ status: x.status, mode: x.permissionMode })), pend: (await host.call('session.messages', { id: sD.id })).pendingPermissions, msgs: (await host.call('session.messages', { id: sD.id })).messages.map((m) => `${m.role}:${JSON.stringify(m.parts).slice(0, 160)}`), log: (await host.call('approvals.log', {})).entries.filter((e) => e.sessionId === sD.id) }));
   }
   check('P0: two chats wait for an approval while you are at the Mac', !!bothWaiting);
-  await sleep(1500);
-  check('P0: while you are at the Mac a waiting chat sends no phone alert', pushSvc.pushes.slice(quietFrom).every((x) => x.payload.sessionId !== sD.id && x.payload.sessionId !== sE.id), pushSvc.pushes.slice(quietFrom).map((x) => x.payload.kind));
+  check('P0: while you are at the Mac a waiting chat sends no phone alert', await hold('no phone alert at the desk', () => pushSvc.pushes.slice(quietFrom).every((x) => x.payload.sessionId !== sD.id && x.payload.sessionId !== sE.id), 1500), pushSvc.pushes.slice(quietFrom).map((x) => x.payload.kind));
   const pendQE = (await host.call('session.messages', { id: sE.id })).pendingPermissions[0];
   if (pendQE) await host.call('session.answerPermission', { id: sE.id, permissionId: pendQE.id, decision: 'allow' });
   await until('E answered', async () => !(await host.call('attention.list', {})).some((a) => a.sessionId === sE.id && a.kind === 'permission'), 10000);
@@ -389,8 +388,7 @@ try {
     pushes: pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sD.id ? 'D' : x.payload.sessionId === sE.id ? 'E' : 'other'}`),
     attention: (await host.call('attention.list', {})).filter((x) => x.sessionId === sD.id).map((x) => x.kind), sample: await run.main.eval('__idxPresence.sample()'),
   });
-  await sleep(800);
-  check('P0: the approval answered on the Mac meanwhile is never alerted', pushSvc.pushes.slice(quietFrom).every((x) => !(x.payload.sessionId === sE.id && x.payload.kind === 'approval')), pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sE.id ? 'E' : 'other'}`));
+  check('P0: the approval answered on the Mac meanwhile is never alerted', await hold('answered chat stays quiet', () => pushSvc.pushes.slice(quietFrom).every((x) => !(x.payload.sessionId === sE.id && x.payload.kind === 'approval')), 800), pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sE.id ? 'E' : 'other'}`));
   const pendQD = (await host.call('session.messages', { id: sD.id })).pendingPermissions[0];
   if (pendQD) await host.call('session.answerPermission', { id: sD.id, permissionId: pendQD.id, decision: 'deny' });
 
@@ -492,8 +490,7 @@ try {
   await host.call('phone.alerts.get', { deviceId: dev.id }).then(() => check('S2: Remove deletes the phone\'s alerts and push subscription', false), () => check('S2: Remove deletes the phone\'s alerts and push subscription', true));
   const sC = await host.call('session.create', { projectId: alpha.id, kind: 'claude' });
   await host.call('session.send', { id: sC.id, input: { text: 'after removal' } });
-  await sleep(1200);
-  check('S2: a removed phone gets no alert', pushSvc.pushes.length === afterRevoke, pushSvc.pushes.slice(afterRevoke).map((x) => x.payload.kind));
+  check('S2: a removed phone gets no alert', await hold('revoked phone stays quiet', () => pushSvc.pushes.length === afterRevoke, 1200), pushSvc.pushes.slice(afterRevoke).map((x) => x.payload.kind));
   // IDX-955: IDX-922 (#744) the Mac card on a tab screen says unpaired (Settings shows no banner), so look at the Inbox.
   await P.eval(`location.hash = '#/'`);
   await until('unpaired banner', () => has('[data-testid=mac-card][data-state=unpaired]'), 20000);

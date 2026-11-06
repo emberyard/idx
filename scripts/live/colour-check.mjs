@@ -88,7 +88,7 @@ try {
   await openTabMenu(C, 'rebel-lekhak');
   // ticket 639: Project colour… sits under Project settings ▸ (one line per row; the current colour is its tooltip).
   await clickItem(C, '^Project settings');
-  await sleep(300);
+  await until('project colour item', async () => (await menuTexts(C)).some((t) => /^Project colour…/.test(t)) ? true : null, 4000);
   check('the project menu ▸ Project settings has "Project colour…"', (await menuTexts(C)).some((t) => /^Project colour…/.test(t)), await menuTexts(C));
   await clickItem(C, '^Project colour…');
   await sleep(300);
@@ -119,14 +119,14 @@ try {
   await C.eval(`[...document.querySelectorAll('button')].find((b) => /^Search/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
   const palette = await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=listbox], [role=dialog] input')`), 5000).catch(() => false);
   await C.eval(`(() => { const i = document.querySelector('[role=dialog] input'); if (!i) return; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'rebel'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await sleep(700);
+  await until('palette colour', () => C.eval(`document.querySelector('[role=dialog] svg[data-project-colour="5"]') !== null`), 4000);
   check('...and ⌘K shows it on the project result', palette && await C.eval(`document.querySelector('[role=dialog] svg[data-project-colour="5"]') !== null`), await C.eval(`document.querySelector('[role=dialog]')?.innerText.slice(0, 150) ?? 'no dialog'`));
   writeFileSync(join(OUT, 'palette-dark.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   await closeMenu(C);
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   // Home / project browser
   await C.eval(`window.__idxTest.actions.openBrowser({ kind: 'projects' })`);
-  await sleep(700);
+  await until('browser colour', () => C.eval(`document.querySelector('svg[data-project-colour="5"]') !== null`), 4000);
   check('...and the project browser shows it', await C.eval(`document.querySelector('svg[data-project-colour="5"]') !== null`));
   await closeMenu(C);
 
