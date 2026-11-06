@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/phone-core';
-import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, UNITS } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { T, s } from '../ui';
 import { Sheet } from '../chat/Sheet';
@@ -65,6 +65,11 @@ function Items({ items, depth }: { items: ListItem[]; depth: number }) {
 export function CodeBlock({ text, lang, open }: { text: string; lang?: string; open?: boolean }) {
   const { c } = useTheme();
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), UNITS.secondMs * 2);
+    return () => clearTimeout(t);
+  }, [copied]);
   const [all, setAll] = useState(false);
   const [full, setFull] = useState(false);
   const every = text.split('\n');

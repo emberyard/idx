@@ -5,6 +5,6 @@
     "Usage says the limit resets now once that time has passed.",
     "On the phone, a message still waiting in the queue no longer hides what the running turn is doing.",
     "Loading earlier messages on the phone shows the reason when that page fails.",
-    "On the phone and the iPhone, Allow is the one filled action and Deny sits under it. While that request is open, the message box stays hidden until you add a follow-up. A connected Mac no longer takes a row on the inbox. Search clears with Escape. Appearance moves with the arrow keys."
+    "On the phone and the iPhone, Allow is the one filled action and Deny sits under it. While that request is open, the message box stays hidden until you add a follow-up, and the reason sits in the open. A follow-up typed during a turn waits its turn. A connected Mac no longer takes a row on the inbox. Search clears with Escape. Appearance moves with the arrow keys."
   ]
 }

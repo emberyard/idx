@@ -3,6 +3,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { Approval } from '../chat/Approval';
@@ -37,6 +38,9 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const online = useApp((x) => x.conn === 'online');
   const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
   const [text, setText] = useState('');
+  const [follow, setFollow] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const box = useRef<TextInput>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [queued, setQueued] = useState<readonly string[]>([]);
@@ -60,6 +64,9 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const working = online && session?.status === 'working'; // IDX-942: not shown as live while the Mac is unreachable
   const sendEnabled = !sending && !!text.trim();
+  const pendingId = chat?.pending[0]?.id ?? '';
+  useEffect(() => { setFollow(false); }, [pendingId]);
+  useEffect(() => { if (follow) box.current?.focus(); }, [follow]);
   const offline = !online;
 
   const send = async () => {
@@ -73,7 +80,8 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
     setSending(true);
     setError(null);
     try {
-      await conn.call('session.send', { id, input: { text: t } });
+      const hold = working || (chat?.pending.length ?? 0) > 0;
+      await conn.call('session.send', { id, input: { text: t, ...(hold ? { delivery: 'queue' } : {}) } });
       setText('');
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
@@ -89,13 +97,18 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
     flushing.current = true;
     setQueued((q) => q.slice(1));
     setSending(true);
-    void conn.call('session.send', { id, input: { text: next } }).catch((e: unknown) => {
+    const hold = working || (chat?.pending.length ?? 0) > 0;
+    void conn.call('session.send', { id, input: { text: next, ...(hold ? { delivery: 'queue' } : {}) } }).catch((e: unknown) => {
       const raw = e instanceof Error ? e.message : String(e);
       if (isReachabilityError(raw)) setQueued((q) => [next, ...q]);
       else setError(raw);
     }).finally(() => { flushing.current = false; setSending(false); });
   }, [conn, id, online, queued.length]);
-  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+  const stop = () => {
+    if (stopping) return;
+    setStopping(true);
+    void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setStopping(false));
+  };
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
@@ -135,22 +148,30 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
         <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? PHONE_CHAT_V2.copy.queuedSend : PHONE_CHAT_V2.copy.macUnreachable}</T> : null}
           {error ? <RpcNote raw={error} /> : null}
+          {(chat?.pending.length ?? 0) > 0 && !follow && text.length === 0 && !working ? (
+            <Pressable accessibilityRole="button" testID="add-follow-up" onPress={() => setFollow(true)} style={({ pressed }) => [{ minHeight: HIT, alignItems: 'center', justifyContent: 'center' }, pressed ? s.pressed : null]}>
+              <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.composer.followUp}</T>
+            </Pressable>
+          ) : (
           <View style={st.composerRow}>
-            <TextInput style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
+            <TextInput ref={box} style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
               maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             {working ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={A.stop} accessibilityState={{ disabled: stopping }} disabled={stopping} onPress={stop} testID="stop" hitSlop={SPACE.xs}
+                style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed || stopping ? s.pressed : null]}>
                 <View style={[st.stopSquare, { backgroundColor: c['error-foreground'] }]} />
               </Pressable>
             ) : null}
+            {!working || text.trim() !== '' ? (
             <Pressable accessibilityRole="button" accessibilityLabel={offline ? PHONE_CHAT_V2.copy.macUnreachable : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled} onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
               style={({ pressed }) => [offline ? st.reason : st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
               {offline
                 ? <T style={[TYPE.caption, { color: sendEnabled ? c['on-accent'] : c['subtle-foreground'], textAlign: 'center' }]} maxFontSizeMultiplier={1}>{PHONE_CHAT_V2.copy.macUnreachable}</T>
                 : <Chevron color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} dir="up" size={SPACE.lg} />}
             </Pressable>
+            ) : null}
           </View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Screen>

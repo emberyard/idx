@@ -317,9 +317,7 @@ a { color: inherit; text-decoration: none; }
 .composer-decision { max-height: 40dvh; overflow: auto; }
 .card-dock { display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .dock-line { margin: 0; font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-foreground); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.dock-why { color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); }
-.dock-why summary { cursor: pointer; }
-.dock-why summary:focus-visible { outline: 2px solid var(--idx-ring); outline-offset: 2px; }
+.dock-why { color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .composer-row { display: flex; align-items: flex-end; gap: calc(var(--s) * 2); }
 .composer textarea { flex: 1; min-width: 0; min-height: var(--touch); max-height: var(--idx-size-phone-panel-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 4); border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); resize: none; field-sizing: content; font-size: var(--idx-ios-body); }
 .composer-note { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }

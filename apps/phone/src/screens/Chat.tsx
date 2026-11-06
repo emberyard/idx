@@ -122,6 +122,9 @@ export function ChatScreen({ id }: { id: string }) {
   const openPending = [...pending].filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts);
   const headPending = openPending[0];
   const restPending = openPending.slice(1);
+  // A new request (or none) is the decision again. Typed text still keeps the box open.
+  const pendingId = headPending?.id ?? '';
+  useEffect(() => { setFollow(false); }, [pendingId]);
 
   useLayoutEffect(() => {
     const el = list.current;
