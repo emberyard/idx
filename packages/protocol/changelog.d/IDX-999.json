@@ -7,6 +7,7 @@
     "A picture a chat tool cannot take stays on the message, with a note under the bubble that it was not sent.",
     "Stop says Stopped, including when the chat tool never answers.",
     "A picture that cannot be read stays on the message and is not pasted into the text.",
+    "The same note shows under the message on the phone.",
     "A file you attach is sent with its name encoded, including spaces.",
     "Stop on Gemini ends the turn if Gemini never answers.",
     "Undo can see a relative file change from Grok and Gemini too."

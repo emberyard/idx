@@ -73,10 +73,12 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-    if (!text) return null;
+    const note = m.parts.find((p) => p.type === 'notice' && (p.kind === 'info' || p.kind === 'stopped'));
+    if (!text && note?.type !== 'notice') return null;
     return (
       <div className="msg msg-user" data-testid="msg-user">
-        <RichText text={text} />
+        {text ? <RichText text={text} /> : null}
+        {note?.type === 'notice' ? <p className="msg-note" data-prompt-note>{note.title}</p> : null}
         {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
       </div>
     );
