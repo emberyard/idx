@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until, untilGone, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-turn-shots');
@@ -126,7 +126,7 @@ try {
   await sleep(600);
   // The Your turn filter is not in the Simpler sidebar, even if the old switch is stored on.
   await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { turnFilter: true } })`);
-  await sleep(400);
+  await untilGone('your-turn filter', () => C.eval(`document.querySelector('[data-turn-filter]')`), 4000);
   check('the Your turn filter stays hidden (Needs you is the one list)', !(await C.eval(`!!document.querySelector('[data-turn-filter]')`)));
 
   // 1. a tag on each row

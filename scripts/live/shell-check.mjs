@@ -225,7 +225,7 @@ try {
   await press(M, ',', { mods: 4, code: 'Comma', vk: 188 });
   await until('settings row again', () => M.eval(`!!document.querySelector('input[aria-label="Run commands with ! in the message box"]')`), 8000);
   await M.eval(`document.querySelector('input[aria-label="Run commands with ! in the message box"]').click()`);
-  await sleep(600);
+  await until('shell mode saved on', async () => (await host.call('settings.get', {})).shellMode === true, 4000);
   check('5 turning the switch back on is saved and works again from the box', (await host.call('settings.get', {})).shellMode === true);
   await press(M, 'w', { mods: 4, code: 'KeyW', vk: 87 });
   await sleep(500);
@@ -298,10 +298,11 @@ try {
   const persisted = await rowOf('echo persist-me; exit 4');
   check('6 the output survived too', /persist-me/.test(persisted?.text ?? '') && /Exit 4/.test(persisted?.state ?? ''), persisted);
   const crashed = await until('stale row', async () => { const r = await rowOf('sleep 40.3'); return r?.status === 'stopped' ? r : null; }, 10000).catch(async () => { console.log('rows after relaunch', JSON.stringify((await rows()).map((r) => [r.cmd, r.status]))); return null; });
-  await sleep(1500);
+  await untilGone('killed sleep', () => alive('sleep 40.3'), 8000);
   check('6 the command that was running when the app was killed is Stopped after the relaunch, and nothing keeps running', !!crashed && !alive('sleep 40.3'), { crashed: crashed?.state, alive: alive('sleep 40.3') });
   await focus();
-  await pressNamed(M, 'ArrowUp'); await sleep(200);
+  await pressNamed(M, 'ArrowUp');
+  await until('history recalled', async () => (await mode()) === 'shell' && (await val()) !== '' ? true : null, 4000);
   check('6 Up brings back the last command in shell mode (the history includes !commands)', (await mode()) === 'shell' && (await val()) !== '', { mode: await mode(), value: await val() });
   await M.shot(join(OUT, 'shell-final.png'));
 

@@ -11,7 +11,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-startover-'));
 mkdirSync(OUT, { recursive: true });
@@ -84,8 +84,7 @@ try {
   const id2 = starts()[1].sessionId;
   check('2. opening it again starts under a NEW id, not the burnt one', id2 !== id1, { id1, id2 });
   check('2. the chat row carries the new id; the old transcript is untouched', (await providerId()) === id2 && existsSync(transcript), await providerId());
-  await sleep(1500);
-  check('2. the CLI did not refuse the second start', !clog().some((e) => e.event === 'refused'), clog().filter((e) => e.event === 'refused'));
+  check('2. the CLI did not refuse the second start', await hold('no refusal', () => !clog().some((e) => e.event === 'refused'), 1500), clog().filter((e) => e.event === 'refused'));
   check('2. no start-over note while all is well', (await W.eval(`!!document.querySelector('[data-testid=terminal-start-over]')`)) === false);
 
   // 3. the CLI refuses: one calm line, one click

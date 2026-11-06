@@ -263,7 +263,8 @@ try {
   await key('Escape'); await sleep(300);
   const esc1 = await M.eval(`({ ...${active}, panel: !!document.querySelector('aside[aria-label=Panel]') })`);
   check('4 Esc closes Details and focus returns to the chip that opened it', !esc1.panel && esc1.chip === 'agent:ag1', esc1);
-  await key('Escape'); await sleep(300);
+  await key('Escape');
+  await until('focus in the message box', async () => (await M.eval(active)).composer ? true : null, 4000);
   check('4 Esc again goes to the message box', (await M.eval(active)).composer, await M.eval(active));
 
   // 5. pin + relaunch
@@ -322,7 +323,8 @@ try {
   await key('o'); await sleep(500);
   const df = await M.eval(`({ ...${active}, view: !!document.querySelector('[data-testid=diff-view]'), counts: document.querySelector('[data-testid=diff-view] [data-counts]')?.innerText ?? null })`);
   check('8 O on the Edit button opens the change at full size (+N) and moves focus to the item header', df.view && df.header && /\+1/.test(df.counts ?? ''), df);
-  await key('Escape'); await sleep(300);
+  await key('Escape');
+  await until('focus back on the Edit chip', async () => (await M.eval(active)).chip === 'diff:o-edit' ? true : null, 4000);
   check('8 Esc closes Details and focus returns to the Edit button', (await M.eval(active)).chip === 'diff:o-edit', await M.eval(active));
   await mouseClick(`[data-detail-chip="plan:o-plan"]`); await sleep(500);
   const pv = await M.eval(`({ body: document.querySelector('[data-testid=plan-body]')?.innerText ?? '', status: document.querySelector('[data-plan-status]')?.getAttribute('data-plan-status') })`);

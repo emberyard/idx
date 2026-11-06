@@ -76,6 +76,28 @@ export async function untilGone(what, fn, ms = 8000, every = 100) {
   }, ms, every);
 }
 
+/**
+ * Stay true for the whole window. Returns false on the first miss, so a double send fails at once
+ * instead of after a sleep that then reads the damage. The success path still waits `ms`: that wait is the assertion.
+ */
+export async function hold(what, fn, ms = 1500, every = 100) {
+  const end = Date.now() + ms;
+  let last = true;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (!last) return false;
+    } catch (err) {
+      last = err;
+      return false;
+    }
+    const left = end - Date.now();
+    if (left <= 0) break;
+    await sleep(Math.min(every, left));
+  }
+  return last === true || last === undefined ? true : !!last;
+}
+
 const json = async (url) => (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
 
 export class Cdp {

@@ -70,7 +70,7 @@ try {
 
   // ---------- 2. labs.set off again keeps the scores and the habit order ----------
   await host.call('labs.set', { id: 'nav.frecency', state: 'off' });
-  await sleep(800);
+  await until('scores kept', async () => (await scores()).length >= 3, 8000);
   check('2 labs.set off again keeps the scores', (await scores()).length >= 3);
   const backIn = await inRow();
   check('2 the habit order stays (not most-recently-opened)', JSON.stringify(backIn.slice(0, 3)) === JSON.stringify([ids.gamma, ids.beta, ids.alpha]), backIn);

@@ -17,7 +17,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
+import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until, untilGone } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-closemany-'));
 mkdirSync(OUT, { recursive: true });
@@ -91,8 +91,8 @@ try {
   await until('confirm', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`), WAIT);
   check('2 the confirm names the count (2 finished chats; not the one in front, not the working one)', await M.eval(`document.querySelector('[data-close-many=chats]').dataset.closeManyCount === '2'`));
   await click('[data-close-many=chats] button', 'Cancel');
-  await sleep(300);
-  check('2 Cancel puts nothing away', (await snoozed()).length === 0, await snoozed());
+  await untilGone('confirm dialog', () => M.eval(`document.querySelector('[data-close-many=chats]')`));
+  check('2 Cancel puts nothing away', await hold('nothing snoozed', async () => (await snoozed()).length === 0, 400), await snoozed());
   await openNow();
   await until('dialog again', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
   await click('[data-open-now-section=chats] header button', 'Put away 2 finished');

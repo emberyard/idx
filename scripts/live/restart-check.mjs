@@ -17,7 +17,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
 if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
@@ -140,14 +140,13 @@ async function chatPhase() {
   const startsA0 = (await startsOf(A.id)).length;
   await M.eval(`document.querySelector('[data-notice=restarted] [data-action=continue-restart]').click()`);
   await until('note delivered', async () => (await noteTurns(A.id)).length >= 1, 30000);
-  await sleep(1500);
-  check('1 Continue: the restart note was sent exactly once', (await noteTurns(A.id)).length === 1);
+  check('1 Continue: the restart note was sent exactly once', await hold('one note', async () => (await noteTurns(A.id)).length === 1, 1500));
   const resumed = (await startsOf(A.id)).slice(startsA0);
   check('1 Continue: it resumed the SAME session (a --resume start of its own id), no new chat', resumed.length >= 1 && resumed.every((e) => (e.args ?? []).some((a) => /^--resume\b/.test(a))), resumed);
   check('1 Continue: the mark is cleared and the row has no buttons', (await sess(A.id)).restartInterrupt === undefined && (await M.eval(`!document.querySelector('[data-notice=restarted] [data-action=continue-restart]')`)), null);
   const again = await host.call('session.continueAfterRestart', { id: A.id });
-  await sleep(800);
-  check('1 Continue again (second press / second window): sends nothing', again.sent === false && (await noteTurns(A.id)).length === 1, { again, n: (await noteTurns(A.id)).length });
+  const stayed = await hold('second continue sends nothing', async () => (await noteTurns(A.id)).length === 1, 800);
+  check('1 Continue again (second press / second window): sends nothing', again.sent === false && stayed, { again, n: (await noteTurns(A.id)).length });
   const text = JSON.stringify((await host.call('session.messages', { id: A.id }))?.messages ?? []);
   check('1 the note is in the chat as the next message', text.includes(NOTE));
   await shot('restart-3-after-continue');
@@ -177,8 +176,7 @@ async function chatPhase() {
   check('2 relaunch after a quit: nothing was sent by itself', (await noteTurns(A.id)).length === 1, (await noteTurns(A.id)).length);
   const c2 = await host.call('session.continueAfterRestart', { id: A.id });
   await until('second note', async () => (await noteTurns(A.id)).length >= 2, 30000);
-  await sleep(1200);
-  check('2 Continue after the quit: one more note, exactly once', c2.sent === true && (await noteTurns(A.id)).length === 2, (await noteTurns(A.id)).length);
+  check('2 Continue after the quit: one more note, exactly once', c2.sent === true && await hold('still two notes', async () => (await noteTurns(A.id)).length === 2, 1200), (await noteTurns(A.id)).length);
 
   // ---- 3. auto-continue ----
   await host.call('settings.set', { autoContinueInterrupted: true });
@@ -190,8 +188,7 @@ async function chatPhase() {
   await crash();
   await boot();
   await until('auto-continued A', async () => (await noteTurns(A.id)).length >= 3, 40000).catch(() => null);
-  await sleep(2500);
-  check('3 auto-continue (setting on): the chat that was working carried on by itself, exactly once', (await noteTurns(A.id)).length === 3, (await noteTurns(A.id)).length);
+  check('3 auto-continue (setting on): the chat that was working carried on by itself, exactly once', await hold('still three notes', async () => (await noteTurns(A.id)).length === 3, 2500), (await noteTurns(A.id)).length);
   const w3 = await sess(W2.id);
   check('3 auto-continue: the chat that was waiting on an approval was NOT continued (asked again, never answered for you)', (await noteTurns(W2.id)).length === 0 && w3.restartInterrupt?.was === 'waiting' && w3.status === 'needs_you', { n: (await noteTurns(W2.id)).length, w3 });
   await host.call('settings.set', { autoContinueInterrupted: false });

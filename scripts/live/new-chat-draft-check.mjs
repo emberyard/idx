@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newchat-'));
 mkdirSync(OUT, { recursive: true });
@@ -204,8 +204,7 @@ try {
   const b3 = { sessions: (await sessions()).length };
   await quit();
   await open();
-  await sleep(2500);
-  check('relaunch with a draft open: no session row appears', (await sessions()).length === b3.sessions, (await sessions()).length);
+  check('relaunch with a draft open: no session row appears', await hold('no session row', async () => (await sessions()).length === b3.sessions, 2500), (await sessions()).length);
   await M.shot(join(OUT, 'new-chat-draft-final.png'));
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
