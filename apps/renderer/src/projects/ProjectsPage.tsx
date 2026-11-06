@@ -211,7 +211,7 @@ function Tab({ id, current, count, children }: { id: ProjectsTab; current: Proje
   const on = id === current;
   return (
     <button type="button" id={`projects-tab-${id}`} role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
-      className={cn('idx-tab flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+      className={cn('idx-tab flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
       {children}{count === null ? null : <span className="tabular-nums text-subtle-foreground">{count}</span>}
     </button>
   );

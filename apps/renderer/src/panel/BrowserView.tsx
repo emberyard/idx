@@ -395,7 +395,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 if (from.projectId !== projectId || !from.id || from.id === t.id || !dragSlop.far()) return;
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
-              className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
+              className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'text-foreground' : 'text-muted-foreground')}>
               <TabIcon tab={t} />
               <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
                 className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
