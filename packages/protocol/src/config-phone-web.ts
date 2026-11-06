@@ -110,6 +110,9 @@ export const PHONE_WEB = {
     /** One quiet line under Inbox: what is moving, said only when there is something to say. */
     /** Folded tool steps in a chat. The answer stays outside the fold. */
     work: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
+    /** The rest of the queue after the one request in your thumb. */
+    showMoreWaiting: (n: number): string => (n === 1 ? '1 more waiting' : `${n} more waiting`),
+    jumpLatest: 'Latest',
     glance: (needs: number, running: number): string => {
       const parts = [
         needs > 0 ? `${needs} need${needs === 1 ? 's' : ''} you` : '',

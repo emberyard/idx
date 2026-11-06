@@ -127,8 +127,11 @@ export function Home() {
   const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);
+  const [allNeeds, setAllNeeds] = useState(false);
   const [query, setQuery] = useState('');
   const running = allRunning ? inbox.running : inbox.running.slice(0, PHONE_WEB.runningMax);
+  const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
+  const needsRest = inbox.needsYou.length - needs.length;
   const nothingYet = loadedAt === null;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
@@ -142,7 +145,7 @@ export function Home() {
         <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
         {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
-      <MacCard />
+      {state === 'online' && inbox.needsYou.length > 0 ? null : <MacCard />}
       {nothingYet ? null : (
         <div className="search" role="search">
           <Icon name="search" />
@@ -155,7 +158,8 @@ export function Home() {
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
               {inbox.needsYou.length === 0
                 ? <p className="empty" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
-                : <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>}
+                : <div className="cards" data-testid="needs-you">{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}
+                  {needsRest > 0 ? <button type="button" className="btn btn-quiet btn-wide" data-testid="needs-more" onClick={() => setAllNeeds(true)}>{W.showMoreWaiting(needsRest)}</button> : null}</div>}
             </Section>
           ) : null}
 

@@ -25,6 +25,7 @@ interface SpeechRec {
   lang: string;
   interimResults: boolean;
   start: () => void;
+  stop: () => void;
   onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onend: (() => void) | null;
   onerror: (() => void) | null;
@@ -61,6 +62,8 @@ export function ChatScreen({ id }: { id: string }) {
   const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
   const flushing = useRef(false);
   const [hearing, setHearing] = useState(false);
+  const [atEnd, setAtEnd] = useState(true);
+  const ear = useRef<SpeechRec | null>(null);
   const canDictate = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
@@ -181,20 +184,22 @@ export function ChatScreen({ id }: { id: string }) {
     }).finally(() => { flushing.current = false; });
   }, [online, queued.length, id]);
   const dictate = () => {
+    if (ear.current) { try { ear.current.stop(); } catch { /* already ended */ } ear.current = null; setHearing(false); return; }
     const Ctor = (window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec }).SpeechRecognition
       ?? (window as unknown as { webkitSpeechRecognition?: new () => SpeechRec }).webkitSpeechRecognition;
     if (!Ctor) return;
     const rec = new Ctor();
+    ear.current = rec;
     rec.lang = document.documentElement.lang || 'en-US';
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const said = ev.results[0]?.[0]?.transcript ?? '';
       if (said.trim()) setText((cur) => (cur.trim() ? `${cur.trim()} ${said.trim()}` : said.trim()));
     };
-    rec.onend = () => setHearing(false);
-    rec.onerror = () => setHearing(false);
+    rec.onend = () => { ear.current = null; setHearing(false); };
+    rec.onerror = () => { ear.current = null; setHearing(false); };
     setHearing(true);
-    try { rec.start(); } catch { setHearing(false); }
+    try { rec.start(); } catch { ear.current = null; setHearing(false); }
   };
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
@@ -231,7 +236,7 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="thread" ref={list} data-testid="thread"
-        onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
+        onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd(near); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
@@ -240,6 +245,7 @@ export function ChatScreen({ id }: { id: string }) {
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
+      {atEnd ? null : <button type="button" className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</button>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}

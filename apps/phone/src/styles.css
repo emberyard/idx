@@ -273,6 +273,7 @@ a { color: inherit; text-decoration: none; }
 .work { margin: calc(var(--s) * 1) 0; }
 .work summary { min-height: var(--touch); display: flex; align-items: center; font-size: var(--idx-ios-subhead); color: var(--idx-muted-foreground); cursor: pointer; }
 .work summary::-webkit-details-marker { display: none; }
+.jump { align-self: center; margin-bottom: calc(var(--s) * 2); min-height: calc(var(--s) * 8); padding: 0 calc(var(--s) * 4); border-radius: var(--idx-size-phone-pill); border: var(--line); background: var(--idx-card); color: var(--idx-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; }
 .step-dot { flex: none; width: var(--idx-size-phone-dot); height: var(--idx-size-phone-dot); border-radius: var(--idx-size-phone-round); background: currentColor; opacity: 0.7; }
 .step-failed { color: var(--idx-error-foreground); }
 .step-failed .step-dot { opacity: 1; }
