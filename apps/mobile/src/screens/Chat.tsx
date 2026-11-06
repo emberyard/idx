@@ -148,7 +148,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
         <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? PHONE_CHAT_V2.copy.queuedSend : PHONE_CHAT_V2.copy.macUnreachable}</T> : null}
           {error ? <RpcNote raw={error} /> : null}
-          {(chat?.pending.length ?? 0) > 0 && !follow && text.length === 0 && !working ? (
+          {(chat?.pending.length ?? 0) > 0 && online && !follow && text.length === 0 && !working ? (
             <Pressable accessibilityRole="button" testID="add-follow-up" onPress={() => setFollow(true)} style={({ pressed }) => [{ minHeight: HIT, alignItems: 'center', justifyContent: 'center' }, pressed ? s.pressed : null]}>
               <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.composer.followUp}</T>
             </Pressable>

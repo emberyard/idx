@@ -189,7 +189,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
           {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
-          {first && !follow && text.length === 0 && !working ? (
+          {first && online && !follow && text.length === 0 && !working ? (
             <Pressable accessibilityRole="button" testID="add-follow-up" onPress={() => setFollow(true)}
               style={({ pressed }) => [{ minHeight: HIT, alignItems: 'center', justifyContent: 'center' }, pressed ? s.pressed : null]}>
               <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.composer.followUp}</T>

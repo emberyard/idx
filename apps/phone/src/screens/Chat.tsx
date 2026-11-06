@@ -214,9 +214,9 @@ export function ChatScreen({ id }: { id: string }) {
         {headPending ? <div className="composer-decision" data-testid="composer-decision"><PermissionCard p={headPending} sessionId={id} dock /></div> : null}
         {restPending.length > 0 ? <p className="composer-note" data-testid="more-below">{W.composer.moreBelow(restPending.length)}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
-        {headPending && !follow && !text && !working ? (
-          <button type="button" className="btn btn-quiet" data-testid="add-follow-up" onClick={() => setFollow(true)}>{W.composer.followUp}</button>
-        ) : (
+        {headPending && !follow && !text && !working && online ? (
+          <button type="button" className="btn btn-quiet follow-up" data-testid="add-follow-up" onClick={() => setFollow(true)}>{W.composer.followUp}</button>
+        ) : headPending && !follow && !text && !working ? null : (
         <div className="composer-row">
           <textarea ref={box} aria-label={headPending ? W.composer.afterAnswer : A.messagePlaceholder} placeholder={headPending ? W.composer.afterAnswer : A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             readOnly={!online} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
