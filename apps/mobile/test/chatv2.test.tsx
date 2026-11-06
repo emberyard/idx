@@ -125,7 +125,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     setup([perm('p1', 'serious')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelHigh);
+    expect(screen.queryByTestId('risk-pill')).toBeNull();
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_NATIVE.needs.review);
     await fireEvent.press(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-serious-command-text')).toHaveTextContent('pnpm -r test');

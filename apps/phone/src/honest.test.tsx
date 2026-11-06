@@ -117,7 +117,8 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
     const c = conn();
     withConn(<PermissionCard sessionId="s1" p={perm({ risk: { level: 'serious', reason: 'Deletes ./build' } } as Partial<Permission>)} />, c);
     expect(screen.getByTestId('permission').getAttribute('data-risk')).toBe('high');
-    expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelHigh);
+    expect(screen.queryByTestId('risk-pill')).toBeNull();
+    expect(screen.getByTestId('risk-reason').textContent).toContain('Deletes ./build');
     expect(screen.getByTestId('command').textContent).toBe('git reset --hard origin/main && rm -rf ./build ./dist');
     expect(screen.queryByTestId('always')).toBeNull();
     expect(screen.queryByTestId('allow')).toBeNull();

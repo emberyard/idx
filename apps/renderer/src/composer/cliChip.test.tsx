@@ -11,6 +11,7 @@ import { isMetered } from '../store/profiles';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { billedModelConfirmed, isBilledModel } from './billedModel';
 import { Composer } from './Composer';
+import { CliPicker } from './Pickers';
 import { buildModelMenu, cursorAutoTarget } from './models';
 
 /** ticket 472: the CLI chip comes first (CLI, Model, Effort, Mode) on every surface, is fixed once a chat starts, and a billed Cursor model asks once per project. */
@@ -39,10 +40,12 @@ const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-pic
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: CLI chip first, named by the CLI', () => {
-  it('composer order is CLI, Model, Effort, Mode, Chat settings', async () => {
+  it('composer order is Model, Mode (CLI and effort live off the bar)', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
-    await waitFor(() => expect(document.querySelector('[data-picker=effort]')).not.toBeNull());
-    expect(order()).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
+    await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
+    expect(order()).toEqual(['model', 'mode']);
+    expect(document.querySelector('[data-picker=effort]')).toBeNull();
+    expect(document.querySelector('[data-picker=profile]')).toBeNull();
   });
   it('the Start card keeps the same order (CLI, Model, Effort, Mode)', async () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
@@ -56,17 +59,17 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
   });
   for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {
     it(`the chip reads "${AGENT_CHOICE_LABEL[cli]}" for ${cli}`, () => {
-      renderWithIdx(<Composer />, { client: host([]), state: draftState(id) as never });
+      renderWithIdx(<CliPicker />, { client: host([]), state: draftState(id) as never });
       const chip = screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${AGENT_CHOICE_LABEL[cli]}` });
       expect(chip.querySelector('[data-picker-label]')).toHaveTextContent(new RegExp(`^${AGENT_CHOICE_LABEL[cli]}$`));
     });
   }
   it('the account name follows the CLI name only when that CLI has two accounts', () => {
-    renderWithIdx(<Composer />, { client: host([]), state: { ...draftState('work'), profiles: [personal, work, gem] } as never });
+    renderWithIdx(<CliPicker />, { client: host([]), state: { ...draftState('work'), profiles: [personal, work, gem] } as never });
     expect(screen.getByRole('button', { name: 'CLI: Claude · Work' })).toBeInTheDocument();
   });
   it('the menu lists each CLI with its accounts; one account = the CLI row, several = a heading and one row per account', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host([]), state: { ...draftState('personal'), profiles: [personal, work, gem, cur] } as never });
+    const { user } = renderWithIdx(<CliPicker />, { client: host([]), state: { ...draftState('personal'), profiles: [personal, work, gem, cur] } as never });
     await user.click(screen.getByRole('button', { name: /^CLI: / }));
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
     expect(within(menu).getByText('Claude')).toBeInTheDocument(); // heading
@@ -76,7 +79,7 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Cursor/ })).toBeInTheDocument();
   });
   it('picking a CLI before the first send goes through the existing switch (setDraftProfile)', async () => {
-    const { user, store } = renderWithIdx(<Composer />, { client: host([]), state: draftState('personal') as never });
+    const { user, store } = renderWithIdx(<CliPicker />, { client: host([]), state: draftState('personal') as never });
     await user.click(screen.getByRole('button', { name: /^CLI: / }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Grok/ }));
     expect(store.getState().draft.profileId).toBe('grok');
@@ -84,7 +87,7 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
 });
 
 describe('ticket 472: the CLI is fixed once the chat has started', () => {
-  const started = (profileId: string, kind: 'claude' | 'cursor', profiles = ALL) => renderWithIdx(<Composer />, { client: host([]), state: {
+  const started = (profileId: string, kind: 'claude' | 'cursor', profiles = ALL) => renderWithIdx(<CliPicker />, { client: host([]), state: {
     activeProjectId: 'p1', projects: { p1: project('p1') }, profiles, activeSessionByProject: { p1: 's1' },
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind, profileId }) }, draft: { model: null, mode: 'ask', profileId },
   } as never });

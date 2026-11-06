@@ -45,19 +45,13 @@ describe('Composer toolbar structure', () => {
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     expect(toolbar).toHaveClass('flex-wrap');
     expect(screen.getByRole('group', { name: 'Chat settings' })).toHaveClass('min-w-(--pickers-min)', 'flex-1');
-    const order = { profile: 'shrink-1000000!', model: 'shrink-1000!', mode: 'shrink!' };
+    const order = { model: 'shrink-1000!', mode: 'shrink!' };
     for (const [role, cls] of Object.entries(order)) {
       const c = toolbar.querySelector(`[data-picker="${role}"]`);
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
-      // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
-      expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
     }
-    cleanup();
-    renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
-    const label = screen.getByRole('button', { name: /^CLI:/ }).querySelector('[data-picker-label]');
-    expect(label).toHaveClass('truncate');
-    expect(label).toHaveTextContent('Claude');
+    expect(toolbar.querySelector('[data-picker="profile"]')).toBeNull();
   });
   it('a running turn shows the hint (jsdom has no layout, so it counts as roomy) plus an invisible, text-free measuring probe', () => {
     renderWithIdx(<Composer />, { state });
@@ -116,11 +110,11 @@ describe('fittedLabelMin: the picker group never outgrows its container', () => 
 });
 
 describe('Composer toolbar at a narrow width (IDX-484)', () => {
-  it('keeps every standard control in place and in order: CLI, Model, Effort (dimmed), Mode', () => {
+  it('keeps the bar to Model and Mode', () => {
     renderWithIdx(<Composer />, { state });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
+    expect(order).toEqual(['model', 'mode']);
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');

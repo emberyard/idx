@@ -119,7 +119,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   const risk = riskFor(p);
   return (
     <section className={`card card-risk card-${risk}`} data-risk={risk} data-testid="permission">
-      <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></div>
+      <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span>{risk === 'high' ? null : <RiskPill risk={risk} />}</div>
       <h3>{title}</h3>
       <RiskReason p={p} risk={risk} />
       {detail ? <CommandWell text={detail} /> : null}
