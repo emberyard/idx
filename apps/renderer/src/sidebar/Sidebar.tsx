@@ -45,7 +45,7 @@ function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNo
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
         current ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
       {icon}
-      <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-subtle-foreground">{' '}{count}</span> : null}</span>
+      <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-muted-foreground">{' '}{count}</span> : null}</span>
       <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{keys ? formatShortcut(keys) : null}</span>
     </button>
   );
@@ -201,7 +201,7 @@ function ArchivedEntry() {
         className={cn('flex h-control-sm w-full items-center gap-2 rounded-md px-2.5 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground',
           current && 'bg-sidebar-row-active text-sidebar-foreground')}>
         <Archive aria-hidden className="size-icon-sm shrink-0" />
-        <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-subtle-foreground">({count})</span></span>
+        <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-muted-foreground">({count})</span></span>
       </button>
     </div>
   );
