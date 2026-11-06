@@ -85,7 +85,7 @@ try {
   const gsid = await startIn(grokP.id, { mode: 'plan' });
   await until('grok terminal tab', () => st(M, `(s.terminals[${JSON.stringify(project.id)}] ?? []).some((t) => t.inChat && t.launch?.sessionId === ${JSON.stringify(gsid)})`), 15000);
   await until('grok marked working', () => M.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}').lastWorking?.profileId === ${JSON.stringify(grokP.id)}`), 15000);
-  check('setup: a Grok terminal that really started is recorded as the last working CLI (plan mode)', true);
+  check('setup: a Grok terminal that really started is recorded as the last working CLI (plan mode)', await M.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}').lastWorking?.profileId === ${JSON.stringify(grokP.id)}`));
 
   // ---------- 1. no included model ----------
   await withTimeout('no included model', async () => {
@@ -165,13 +165,14 @@ try {
     chmodSync(cpath, 0o644); // spawn now fails (EACCES): the same family of failure as EBADF after a host restart
     await act(M, `a.openChatTerminal(${JSON.stringify(csid)})`);
     await screenUp(M);
-    check('5. a resume that cannot spawn shows the failure screen, not a blank terminal', true, await kindOf(M));
+    const failedKind = await kindOf(M);
+    check('5. a resume that cannot spawn shows the failure screen, not a blank terminal', failedKind != null && failedKind !== '', failedKind);
     const before = readFileSync(LOG, 'utf8').split('\n').filter(Boolean).length;
     chmodSync(cpath, 0o755);
     await M.eval(`document.querySelector('[data-exit=retry]').click()`);
     await screenGone(M, 14000).catch(() => undefined);
     await until('TUI started again', () => readFileSync(LOG, 'utf8').split('\n').filter(Boolean).length > before, 12000, 250);
-    check('5. after the fix, Retry brings the CLI back (no new chat needed)', true);
+    check('5. after the fix, Retry brings the CLI back (no new chat needed)', readFileSync(LOG, 'utf8').split('\n').filter(Boolean).length > before);
   }).catch(async (e) => { await shot(M, 'debug-5.png').catch(() => undefined); check('5. resume spawn failure case', false, `${e} :: ${await M.eval('document.body.innerText.slice(0, 600)').catch(() => '')}`); });
 
   // ---------- 6. remove ----------

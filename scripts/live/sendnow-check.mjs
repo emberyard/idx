@@ -150,7 +150,7 @@ try {
   // IDX-689: sent as the person's own message (origin human), Send now moves the running shell command to the background (it keeps running
   // and reports when done) and the message is read at once in the same turn, instead of waiting for the command.
   check('Send now during a tool: sent as the person\'s message (origin human); the tool is moved to the background, not killed; read at once in the same turn', userLog(c, 'now please')?.origin === 'human' && cl(c).some((e) => e.event === 'tool' && e.how === 'backgrounded') && !cl(c).some((e) => e.how === 'killed') && replayLog(c, 'now please').t - tc < 3000 && cl(c).find((e) => e.event === 'end')?.how === 'done', { took: replayLog(c, 'now please').t - tc });
-  await until('the backgrounded step still finishes', () => cl(c).some((e) => e.event === 'bg-done'), TOOL_MS + 5000).then(() => check('Send now during a tool: the step moved to the background still ran to its end', true), () => check('Send now during a tool: the step moved to the background still ran to its end', false));
+  await until('the backgrounded step still finishes', () => cl(c).some((e) => e.event === 'bg-done'), TOOL_MS + 5000).then(() => check('Send now during a tool: the step moved to the background still ran to its end', cl(c).some((e) => e.event === 'bg-done')), () => check('Send now during a tool: the step moved to the background still ran to its end', false));
   await calm(c);
 
   // ---------- 3. Redirect, withdraw ----------

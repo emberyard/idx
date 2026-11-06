@@ -60,7 +60,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
   const M = await rendererFor(PORTS, first.id, LAUNCH_MS);
   await ready(M);
-  check('startup: first window interactive', true, { ms: Date.now() - run.t0 });
+  check('startup: first window interactive', await M.eval(`!!window.idx && !document.querySelector('[aria-label^="Starting"]')`), { ms: Date.now() - run.t0 });
   const host = await hostRpc(DIR);
   // IDX-419: the sidebar lists open projects only (IDX-415), so a project made over RPC is opened as a tab in this window unless `open` is false.
   const mkProject = async (name, open = true) => {

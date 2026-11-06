@@ -121,7 +121,7 @@ try {
   await until('back to chat', async () => (await surface()) === 'chat', 15000);
   check('the project remembers Chat', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'chat', (await prefs()).lastSurfaceByProject);
   const n3 = (await claudeChats()).length;
-  check('the next New chat is a draft (chat view), no new session, other chats unchanged', (await newChatIn(alpha.id)) && (await sleep(1500), true) && (await surface()) === 'chat' && (await claudeChats()).length === n3);
+  check('the next New chat is a draft (chat view), no new session, other chats unchanged', (await newChatIn(alpha.id)) && (await until('chat draft', async () => (await surface()) === 'chat', 8000).catch(() => false)) === true && (await claudeChats()).length === n3);
 
   // 6. a started chat (the header shows once there is something said): the menu explains the rule
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
@@ -174,7 +174,7 @@ try {
   // 5. another project keeps its own memory
   await until('beta in sidebar', listed('beta', beta.id), 10000);
   const n5 = (await claudeChats()).length;
-  check('beta (no history) opens a chat view, alpha\'s memory does not leak', (await newChatIn(beta.id)) && (await sleep(1500), true) && (await surface()) === 'chat' && (await claudeChats()).length === n5);
+  check('beta (no history) opens a chat view, alpha\'s memory does not leak', (await newChatIn(beta.id)) && (await until('beta chat', async () => (await surface()) === 'chat', 8000).catch(() => false)) === true && (await claudeChats()).length === n5);
 
   // IDX-330 (c): new chats start in the mode last used, per project; Bypass is shown, never silent, and never leaks to a project that did not confirm it.
   const gamma = await mk('gamma');

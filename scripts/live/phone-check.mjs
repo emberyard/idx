@@ -487,7 +487,8 @@ try {
   const dev = (await host.call('phone.status', {})).devices[0];
   await host.call('phone.revoke', { deviceId: dev.id });
   const afterRevoke = pushSvc.pushes.length;
-  await host.call('phone.alerts.get', { deviceId: dev.id }).then(() => check('S2: Remove deletes the phone\'s alerts and push subscription', false), () => check('S2: Remove deletes the phone\'s alerts and push subscription', true));
+  const alertsGone = await host.call('phone.alerts.get', { deviceId: dev.id }).then(() => false, () => true);
+  check('S2: Remove deletes the phone\'s alerts and push subscription', alertsGone);
   const sC = await host.call('session.create', { projectId: alpha.id, kind: 'claude' });
   await host.call('session.send', { id: sC.id, input: { text: 'after removal' } });
   check('S2: a removed phone gets no alert', await hold('revoked phone stays quiet', () => pushSvc.pushes.length === afterRevoke, 1200), pushSvc.pushes.slice(afterRevoke).map((x) => x.payload.kind));

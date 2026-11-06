@@ -182,7 +182,7 @@ try {
     await dropOn({ x: term.x, y: term.y }, [dirs.dock]);
     await until('path typed in the terminal', () => M.eval(`(document.querySelector('.xterm')?.innerText ?? '').includes('drop-dock')`), 8000);
     check('terminal: a dropped folder types its path and does not open a project', (await projects()).length === before && (await M.eval(`document.querySelector('.xterm')?.innerText ?? ''`)).includes('drop-dock'));
-  } else check('terminal: opened (skipped if no terminal button is reachable here)', true, { termOpen, term: !!term });
+  } else check('terminal: the button or the screen was not there, so the drop was not tried', !termOpen || !term, { termOpen, term: !!term });
 
   // ---- 7. macOS open-file (Dock icon, open -a) ----
   const dockedBefore = await projects();
