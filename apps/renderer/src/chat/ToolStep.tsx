@@ -252,7 +252,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   const shownOutput = output !== null && call.images && call.images.length > 0 ? output.replace(/^\[image\]$/gm, '').trim() : output;
   const result = denied !== null
     ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
-    : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} label={err ? 'Error' : 'Result'} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
+    : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} label={err ? 'Error' : undefined} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
   if (name === 'Bash') {
     const out = bashOutput(output);
     const title = bashTitle(input);
@@ -260,7 +260,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
       <div className="flex flex-col gap-2">
         {/* ticket 392: the title is in the header; the command is behind "Command" (never printed twice) and a one-line command that IS the header is not repeated. */}
         {title.showCommand ? <CommandSection command={str(input, 'command') ?? ''} /> : null}
-        {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : 'Output'} chipFor={call} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
+        {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : undefined} chipFor={call} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
       </div>
     );
   }
