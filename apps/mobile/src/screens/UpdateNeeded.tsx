@@ -1,6 +1,6 @@
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
-import { SPACE, TYPE, useTheme } from '../theme';
+import { RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, Screen, T, s } from '../ui';
 
 export type UpdateKind = 'macPairing' | 'macOld' | 'appOld';
@@ -41,6 +41,6 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
 
 const st = StyleSheet.create({
   page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
-  card: { gap: SPACE.sm, marginTop: SPACE.xxl, padding: SPACE.lg, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  card: { gap: SPACE.sm, marginTop: SPACE.xl, padding: SPACE.lg, borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth },
   actions: { gap: SPACE.xs, paddingBottom: SPACE.sm },
 });

@@ -57,7 +57,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
     ]);
   };
   return (
-    <Screen testID="screen-settings" edges={['top', 'left', 'right']}>
+    <Screen testID="screen-settings">
       <Bar title={S.title} onBack={back} />
       <ScrollView contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
         <SectionTitle plain title={S.macs} />
