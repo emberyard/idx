@@ -158,7 +158,7 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
     <div role={tone === 'error' ? 'alert' : 'status'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className="glass pointer-events-auto flex animate-toast-in gap-2.5 rounded-xl border border-border p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
+      className={cn('glass pointer-events-auto flex animate-toast-in gap-2.5 rounded-xl border border-border p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', tone === 'error' && 'border-l-2 border-l-error')}>
       <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{t.title}</p>

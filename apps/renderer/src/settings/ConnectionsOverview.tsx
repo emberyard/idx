@@ -3,7 +3,7 @@ import type { ConnectionsOverview as Overview } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
 import { useActions, useClient } from '../store/context';
 import { Button, EmptyState } from '../ui';
-import { Unplug } from 'lucide-react';
+import { FolderOpen, Unplug } from 'lucide-react';
 
 /**
  * Ticket 203: the read-only half of Settings > Connections. It shows the last known state and one next step.
@@ -29,7 +29,7 @@ export function ConnectionsOverview({ reload }: { reload: number }) {
     <div data-connections-overview className="flex flex-col gap-4">
       <section aria-label={c.projects} className="flex flex-col gap-2">
         <h2 className="section-title">{c.projects}</h2>
-        {data.projects.length === 0 ? <p className="text-sm text-muted-foreground">{c.noProjects}</p> : data.projects.map((p) => (
+        {data.projects.length === 0 ? <EmptyState compact icon={FolderOpen} title={c.noProjects} /> : data.projects.map((p) => (
           <div key={p.id} data-connection-project={p.id} className="flex flex-col gap-2">
             <p className="text-sm font-medium">{p.name}</p>
             {p.servers.length === 0 ? <p className="text-sm text-muted-foreground">{c.noServers}</p> : (
