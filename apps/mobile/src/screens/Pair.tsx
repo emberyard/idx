@@ -122,7 +122,7 @@ export function PairScreen() {
                 </View>
               </View>
               <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]} testID="pair-looking">{N.lookingForCode}</T>
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: torch }} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: torch }} hitSlop={SPACE.sm} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
                 <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
               </Pressable>
             </View>
