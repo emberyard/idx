@@ -39,9 +39,10 @@ export function UsageScreen() {
   const rows = useMemo(() => usageRows(profiles, usage ?? [], Date.now()), [profiles, usage]);
   const plan = rows.filter((r) => r.kind !== 'billed');
   const billed = rows.filter((r) => r.kind === 'billed');
+  const fullest = plan.flatMap((r) => r.meters).reduce<(typeof plan)[number]['meters'][number] | null>((best, m) => (!best || m.percent > best.percent ? m : best), null);
   return (
     <main className="screen" data-testid="usage-screen">
-      <header className="large-bar"><h1>{U.title}</h1></header>
+      <header className="large-bar"><div className="large-titles"><h1>{U.title}</h1>{fullest ? <p className="glance" data-testid="usage-glance">{fullest.percent}% · {fullest.label}</p> : null}</div></header>
       <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}

@@ -148,6 +148,8 @@ const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects', 'usage']);
 function Banner({ route }: { route: Route }) {
   const conn = usePhone((s) => s.conn);
   if (conn === 'online' || ROOT.has(route.name) || route.name === 'settings') return null;
+  // A chat already says, in the composer, that a message will wait. A second banner is noise.
+  if (route.name === 'chat' && conn !== 'unpaired') return null;
   const a = PHONE_REMOTE.app;
   if (conn === 'unpaired') {
     return (
