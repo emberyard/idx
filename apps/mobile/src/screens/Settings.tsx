@@ -3,12 +3,13 @@ import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
 import { back, useApp } from '../store';
 import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme';
 import { HAIRLINE, HIT, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, Group, Screen, SectionTitle, Segmented, T } from '../ui';
+import { Bar, Btn, Group, Screen, SectionTitle, Segmented, SwitchRow, T } from '../ui';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -25,16 +26,25 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const host = useApp((x) => x.hosts?.[0] ?? null);
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
-  const [alerts, setAlerts] = useState<boolean | null>(null);
+  const look = useTheme().name;
+  const [alerts, setAlerts] = useState<PhoneAlerts | null>(null);
+  const [alertBusy, setAlertBusy] = useState(false);
   useEffect(() => {
     if (state !== 'online') return;
     let live = true;
     void conn.call('phone.alerts.get', { deviceId: 'self' }).then(
-      (a) => { if (live) setAlerts(a.subscribed && a.enabled); },
+      (a) => { if (live) setAlerts(a); },
       () => { if (live) setAlerts(null); },
     );
     return () => { live = false; };
   }, [conn, state]);
+  const setAlert = (patch: { enabled?: boolean; kinds?: Partial<Record<PhoneAlertKind, boolean>> }) => {
+    setAlertBusy(true);
+    void conn.call('phone.alerts.set', { deviceId: 'self', ...patch }).then(
+      (a) => setAlerts(a),
+      () => undefined,
+    ).finally(() => setAlertBusy(false));
+  };
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const remove = () => {
     Alert.alert(S.removeMac, C.revokeConfirm, [
@@ -55,13 +65,21 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.pairAnotherNote}</T>
         <SectionTitle title={S.thisPhone} />
         <Group>
-          <Fact label={S.alerts} value={alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff} testID="settings-alerts" first />
+          <Fact label={S.alerts} value={alerts === null ? S.unknownValue : !alerts.subscribed ? NS.alertsNotHere : alerts.enabled ? S.alertsOn : S.alertsOff} testID="settings-alerts" first />
+          {alerts?.subscribed ? (
+            <SwitchRow label={PHONE_REMOTE.push.copy.enabled} value={alerts.enabled} disabled={alertBusy} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
+          ) : null}
+          {alerts?.subscribed && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
+            <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} disabled={alertBusy || !alerts.enabled} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
+          )) : null}
           <View style={{ padding: SPACE.lg, gap: SPACE.sm, borderTopWidth: HAIRLINE, borderTopColor: c.separator }} testID="settings-appearance">
             <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{S.appearance}</T>
             <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" />
           </View>
         </Group>
-        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.alertsFootnote}</T>
+        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>
+          {alerts && !alerts.subscribed ? NS.alertsNotHereNote : theme === 'system' ? NS.followsPhone(NS.themes[look]) : S.alertsFootnote}
+        </T>
         <SectionTitle title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />

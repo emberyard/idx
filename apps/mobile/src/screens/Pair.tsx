@@ -158,7 +158,7 @@ export function PairScreen() {
           ) : null}
 
           {error ? (
-            <View style={[st.problem, { backgroundColor: c['error-surface'] }]} accessibilityRole="alert" testID="pair-error">
+            <View style={[st.problem, { backgroundColor: error.update ? c['error-surface'] : c['warning-surface'] }]} accessibilityRole="alert" testID="pair-error">
               <View style={[st.bang, { backgroundColor: c.error }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.background }]} maxFontSizeMultiplier={1}>!</T></View>
               <View style={s.grow}>
                 <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{error.title}</T>

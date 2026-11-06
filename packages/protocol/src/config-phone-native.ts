@@ -85,5 +85,18 @@ export const PHONE_NATIVE = {
     appearance: 'Appearance',
     /** Short words for the one-row Appearance switch (the long "System default" did not fit a small iPhone). */
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
+    /** Said under Appearance while System is chosen, naming the look this phone is using right now. */
+    followsPhone: (look: string): string => `Follows this iPhone. It is ${look} right now.`,
+    alertsNotHere: 'Not on this iPhone',
+    alertsNotHereNote: 'This app does not send Apple notifications yet. Alerts you already turned on still reach a browser phone.',
+    kindShort: {
+      approval: 'Needs you',
+      finished: 'A chat finished',
+      failed: 'A chat failed',
+      stopped: 'A chat was stopped',
+      supervisor: 'A chat looks stuck',
+      limit: 'A usage limit',
+      bypass: 'A risky action',
+    },
   },
 } as const;

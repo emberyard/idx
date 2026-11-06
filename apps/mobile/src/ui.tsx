@@ -250,6 +250,23 @@ export function Chip({ label, on, onPress, testID, mark }: { label: string; on: 
   );
 }
 
+/** A settings switch. The track and thumb use surface tokens; the on state uses the ink accent, never a second colour. */
+export function SwitchRow({ label, value, onChange, disabled, testID, first }: {
+  label: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
+}) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled: !!disabled }}
+      disabled={disabled} onPress={() => onChange(!value)} testID={testID}
+      style={({ pressed }) => [s.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : pressed ? 0.72 : 1 }]}>
+      <T style={[TYPE.body, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
+      <View style={[s.switchTrack, { backgroundColor: value ? c.accent : c.muted }]}>
+        <View style={[s.switchThumb, { backgroundColor: value ? c['on-accent'] : c.card, alignSelf: value ? 'flex-end' : 'flex-start' }]} />
+      </View>
+    </Pressable>
+  );
+}
+
 /** A segmented control (Appearance: System, Light, Dark). One row, equal parts, 44 pt tall. */
 export function Segmented<V extends string>({ value, options, onChange, testID }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string }) {
   const { c } = useTheme();
@@ -560,6 +577,9 @@ export const s = StyleSheet.create({
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
+  switchTrack: { width: 51, height: 31, borderRadius: 16, padding: 2, justifyContent: 'center' },
+  switchThumb: { width: 27, height: 27, borderRadius: 14 },
   rowLine: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
   rowMain: { flex: 1, gap: SPACE.xs },
   rowTitle: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
