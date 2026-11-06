@@ -103,13 +103,14 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
     if (!online || queued.length === 0 || flushing.current) return;
     const next = queued[0]!;
     flushing.current = true;
+    sendingRef.current = true;
     setQueued((q) => q.slice(1));
     setSending(true);
     void conn.call('session.send', { id, input: { text: next } }).catch((e: unknown) => {
       const raw = e instanceof Error ? e.message : String(e);
       if (isReachabilityError(raw)) setQueued((q) => [next, ...q]);
       else setError(raw);
-    }).finally(() => { flushing.current = false; setSending(false); });
+    }).finally(() => { flushing.current = false; sendingRef.current = false; setSending(false); });
   }, [conn, id, online, queued.length]);
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 

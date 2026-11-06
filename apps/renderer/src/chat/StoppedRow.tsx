@@ -1,6 +1,6 @@
 import { INTERRUPT } from '#config';
 import { CircleStop } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { Button } from '../ui';
@@ -17,6 +17,7 @@ const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) =
 export function StoppedRow({ sessionId, messageId }: { sessionId: string; messageId: string }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const state = useIdx((s) => {
     if (s.sessions[sessionId]?.status === 'working') return null;
     const ms = s.messages[sessionId] ?? [];
@@ -29,7 +30,12 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     }
     return null;
   });
-  const run = (go: () => Promise<boolean>) => { setBusy(true); void go().finally(() => setBusy(false)); };
+  const run = (go: () => Promise<boolean>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    void go().finally(() => { busyRef.current = false; setBusy(false); });
+  };
   return (
     <div data-notice="stopped" className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
       <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
