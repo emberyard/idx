@@ -56,7 +56,7 @@ describe('RecoveryScreen', () => {
 
   it('Choose a backup lists them; only a readable one can be picked', async () => {
     render(<RecoveryScreen report={report('corrupt', [backup(3), backup(2), backup(1, { usable: false })])} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Choose a backup…' }));
+    expect(screen.getByTestId('recovery-choose')).toBeInTheDocument();
     expect(screen.getAllByTestId('recovery-pick')).toHaveLength(2);
     expect(screen.getAllByText(/database version 24/).length).toBeGreaterThan(0);
     expect(screen.getByText('Not readable')).toBeInTheDocument();

@@ -92,8 +92,8 @@ export function BackupsCard() {
       ) : null}
       <Dialog open={picked !== null} onOpenChange={(o) => { if (!o) setPicked(null); }} title={C.restoreTitle} description={chosen ? C.restoreBody(new Date(chosen.createdAt).toLocaleString()) : ''} initialFocusRef={cancel}>
         <div className="flex justify-end gap-2 p-4">
-          <Button ref={cancel} variant="outline" onClick={() => setPicked(null)}>{C.restoreCancel}</Button>
-          <Button variant="primary" disabled={!picked} data-testid="backup-restore-confirm" onClick={() => void restore()}>{C.restoreButton}</Button>
+          <Button ref={cancel} variant="primary" onClick={() => setPicked(null)}>{C.restoreCancel}</Button>
+          <Button variant="outline" disabled={!picked} data-testid="backup-restore-confirm" onClick={() => void restore()}>{C.restoreButton}</Button>
         </div>
       </Dialog>
     </Card>

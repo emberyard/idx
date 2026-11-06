@@ -6,7 +6,8 @@
     "Pairing over Tailscale stays off until Tailscale is actually serving this Mac. Settings says so.",
     "Settings says your messages are never deleted, and that an old large tool result may be shortened only after a backup.",
     "A backup from a newer version of the app is listed and cannot be restored. Each backup names its database version.",
-    "Settings lists each backup on the Data page. The folder path stays behind Show in Finder. A plain HTTP pairing code is shown first, with a warning."
+    "Settings lists each backup on the Data page. The folder path stays behind Show in Finder. A plain HTTP pairing code is shown first, with a warning.",
+    "When the chats file will not open, the backup list fills the window. Replacing the open file is the quiet button."
   ],
   "behind": [
     "Backups keep the newest copy of each database version and the copy taken before an upgrade. A restore saves the current file first."
