@@ -1,0 +1,107 @@
+import type { Session, SessionStatus } from '@idx/protocol/schemas';
+
+export type Lane = 'needs' | 'working' | 'quiet';
+
+export type BoardRow = {
+  id: string;
+  projectId: string;
+  title: string;
+  project: string;
+  lane: Lane;
+  cli: string;
+  model: string;
+  preview: string;
+  branch: string;
+  files: number;
+  add: number;
+  del: number;
+  updatedAt: number;
+  age: string;
+};
+
+const LANE: Record<SessionStatus, Lane> = {
+  needs_you: 'needs',
+  working: 'working',
+  error: 'needs',
+  idle: 'quiet',
+  done: 'quiet',
+};
+
+export function laneOf(status: SessionStatus, waiting: boolean): Lane {
+  if (waiting || status === 'needs_you' || status === 'error') return 'needs';
+  return LANE[status];
+}
+
+export function ageLabel(at: number, now: number): string {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 36) return `${h} h`;
+  return `${Math.round(h / 24)} d`;
+}
+
+export function boardRows(input: {
+  sessions: Session[];
+  projectName: (id: string) => string;
+  waiting: Set<string>;
+  now: number;
+}): BoardRow[] {
+  return input.sessions
+    .filter((s) => !s.archived)
+    .map((s) => {
+      const did = s.labels?.did;
+      return {
+        id: s.id,
+        projectId: s.projectId,
+        title: s.title || 'Untitled chat',
+        project: input.projectName(s.projectId) || 'No project',
+        lane: laneOf(s.status, input.waiting.has(s.id)),
+        cli: s.labels?.cli || s.kind,
+        model: s.labels?.model || s.model || '',
+        preview: s.preview || s.titleFull || '',
+        branch: s.labels?.branch || '',
+        files: did?.files ?? 0,
+        add: did?.add ?? 0,
+        del: did?.del ?? 0,
+        updatedAt: s.lastActivityAt ?? s.updatedAt,
+        age: ageLabel(s.lastActivityAt ?? s.updatedAt, input.now),
+      };
+    })
+    .sort((a, b) => {
+      const order: Record<Lane, number> = { needs: 0, working: 1, quiet: 2 };
+      return order[a.lane] - order[b.lane] || b.updatedAt - a.updatedAt;
+    });
+}
+
+/** A short brief another CLI can read. No paths from the machine, no secrets. */
+export function handoffText(row: BoardRow): string {
+  const bits = [
+    `Continue this chat: ${row.title}`,
+    `Project: ${row.project}`,
+    `CLI: ${row.cli}`,
+    row.model ? `Model: ${row.model}` : '',
+    row.branch ? `Branch: ${row.branch}` : '',
+    row.preview ? `Last ask: ${row.preview}` : '',
+    row.files ? `Files touched: ${row.files} (+${row.add} −${row.del})` : '',
+  ];
+  return bits.filter(Boolean).join('\n');
+}
+
+export function summaryText(row: BoardRow): string {
+  if (row.lane === 'needs') return `${row.title} is waiting in ${row.project}.`;
+  if (row.lane === 'working') return `${row.cli} is still working on ${row.title}.`;
+  if (row.files) return `${row.title} settled after ${row.files} files (+${row.add} −${row.del}).`;
+  return `${row.title} is quiet. Last movement ${row.age}.`;
+}
+
+/** Four beats we can show without opening the transcript. */
+export function beats(row: BoardRow): { label: string; on: boolean }[] {
+  return [
+    { label: 'Asked', on: true },
+    { label: 'Working', on: row.lane !== 'quiet' || row.files > 0 },
+    { label: 'Waiting', on: row.lane === 'needs' },
+    { label: 'Settled', on: row.lane === 'quiet' },
+  ];
+}

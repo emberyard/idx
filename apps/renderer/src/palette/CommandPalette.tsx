@@ -1,5 +1,6 @@
 import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, splitLabelFilters, labelsMatch, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
+import { COCKPIT } from '@idx/protocol/config-cockpit';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
@@ -172,6 +173,7 @@ export function CommandPalette() {
       sc('projects.go', 'Projects', () => actions.openProjects()),
       // ticket 727: Home, where a main window lands.
       cmd('home', HOME_PAGE.copy.paletteCommand, () => actions.openHome()),
+      cmd('board', COCKPIT.palette, () => actions.openCockpit()),
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
       sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),

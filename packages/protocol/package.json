@@ -28,6 +28,7 @@
     "./config-phone-native": { "@idx/source": "./src/config-phone-native.ts", "types": "./dist/config-phone-native.d.ts", "default": "./dist/config-phone-native.js" },
     "./config-phone-web": { "@idx/source": "./src/config-phone-web.ts", "types": "./dist/config-phone-web.d.ts", "default": "./dist/config-phone-web.js" },
     "./config-home": { "@idx/source": "./src/config-home.ts", "types": "./dist/config-home.d.ts", "default": "./dist/config-home.js" },
+    "./config-cockpit": { "@idx/source": "./src/config-cockpit.ts", "types": "./dist/config-cockpit.d.ts", "default": "./dist/config-cockpit.js" },
     "./config-tiles": { "@idx/source": "./src/config-tiles.ts", "types": "./dist/config-tiles.d.ts", "default": "./dist/config-tiles.js" },
     "./tiles": { "@idx/source": "./src/tiles.ts", "types": "./dist/tiles.d.ts", "default": "./dist/tiles.js" },
     "./config-orchestration": { "@idx/source": "./src/config-orchestration.ts", "types": "./dist/config-orchestration.d.ts", "default": "./dist/config-orchestration.js" },

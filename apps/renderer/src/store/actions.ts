@@ -175,6 +175,8 @@ export interface Actions {
   openProjects(): void;
   /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
   openHome(): void;
+  /** IDX-1045: the command board. Nothing in front, the tabs stay. */
+  openCockpit(): void;
   /** ticket 697: Back (-1) / Forward (1) through the chats and projects this window opened. False when there is nowhere to go. Never reorders the sidebar. */
   historyStep(dir: -1 | 1): boolean;
   /** ticket 66: merge into this window's navigation state (persisted with the layout). */
@@ -1786,6 +1788,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     })),
     openProjects: () => openProjects(),
     openHome,
+    openCockpit: () => set((s) => ({
+      activeProjectId: null,
+      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
+      view: 'cockpit', paletteOpen: false,
+    })),
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
       if (get().startingChat) return { sent: false, cliMissing: false };
