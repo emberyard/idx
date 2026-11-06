@@ -187,7 +187,7 @@ export function Home() {
             </Section>
           ) : null}
 
-          {inbox.done.length > 0 || known ? (
+          {(inbox.done.length > 0 || known) && !(inbox.needsYou.length > 0 && inbox.done.length === 0) ? (
             <Section title={W.doneToday} tone="quiet">
               {inbox.done.length === 0 ? <p className="empty">{W.doneEmpty}</p> : (
                 <ul className="list" data-testid="done">

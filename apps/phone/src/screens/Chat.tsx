@@ -236,7 +236,7 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="thread" ref={list} data-testid="thread"
-        onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd(near); }}>
+        onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}

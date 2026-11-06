@@ -73,7 +73,7 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
       <Header back title={C.title} />
       <div className="form">
         <p className="muted">{C.help}</p>
-        {support !== 'ok' ? <p className="error-text" role="alert" data-testid="alerts-support">{SUPPORT_LINE[support]}</p> : null}
+        {support !== 'ok' ? <p className={support === 'denied' ? 'error-text' : 'notice'} role="status" data-testid="alerts-support">{SUPPORT_LINE[support]}</p> : null}
         {problem ? <p className="error-text" role="alert">{problem}</p> : null}
         {state && support === 'ok' && !state.subscribed ? (
           <button type="button" className="btn btn-primary btn-wide" data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</button>
