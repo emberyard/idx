@@ -87,18 +87,18 @@ export function PastChatViewer() {
       <div data-testid="past-chat" className="flex min-h-0 flex-1 flex-col">
         {data ? (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-1 text-sm text-muted-foreground">
-            <span className="rounded-sm border border-border px-1.5 text-xs font-medium text-foreground">{source.split(' · ')[0]}</span>
+            <span className="text-xs font-medium text-foreground">{source.split(' · ')[0]}</span>
             {data.folder ? <span title={data.folder} className="min-w-0 truncate">{folderName(data.folder)}</span> : null}
             <span aria-hidden>·</span>
             <span>{sourceLine(data.cli, '', data.updatedAt).split(' · ').slice(1).join(' · ')}</span>
-            {data.agent ? <span className="rounded-sm bg-muted px-1.5 text-xs">{C.agentTag}</span> : null}
+            {data.agent ? <span className="text-xs text-muted-foreground">{C.agentTag}</span> : null}
             <span className="ml-auto text-xs">{C.viewerReadOnly}</span>
           </p>
         ) : null}
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-border px-4 py-3" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
-          {state === 'loading' && !data ? <p className="py-6 text-center text-sm text-muted-foreground">{C.viewerLoading}</p> : null}
-          {state === 'gone' ? <p className="py-6 text-center text-sm text-muted-foreground">{C.viewerGone}</p> : null}
-          {state === 'error' ? <p className="py-6 text-center text-sm text-error-foreground">{C.viewerError}</p> : null}
+          {state === 'loading' && !data ? <p className="py-6 text-left text-sm text-muted-foreground">{C.viewerLoading}</p> : null}
+          {state === 'gone' ? <p className="py-6 text-left text-sm text-muted-foreground">{C.viewerGone}</p> : null}
+          {state === 'error' ? <p className="py-6 text-left text-sm text-error-foreground">{C.viewerError}</p> : null}
           {data && first > 0 ? (
             <div className="pb-2 text-center"><Button size="xs" variant="ghost-muted" onClick={() => setSpan((s) => ({ ...s, before: Math.min(s.before + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerEarlier}</Button></div>
           ) : null}

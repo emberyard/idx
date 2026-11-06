@@ -305,7 +305,7 @@ a { color: inherit; text-decoration: none; }
 
 .composer { border-top: 0; background: transparent; padding: calc(var(--s) * 2) var(--pad-x-right) calc(var(--s) * 3 + env(safe-area-inset-bottom)) var(--pad-x-left); display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .composer-row { display: flex; align-items: flex-end; gap: calc(var(--s) * 2); }
-.composer textarea { flex: 1; min-width: 0; min-height: var(--touch); max-height: var(--idx-size-phone-panel-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 4); border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); resize: none; field-sizing: content; font-size: var(--idx-ios-body); }
+.composer textarea { flex: 1; min-width: 0; min-height: var(--touch); max-height: var(--idx-size-phone-panel-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 4); border-radius: var(--idx-radius-lg); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); resize: none; field-sizing: content; font-size: var(--idx-ios-body); }
 .composer-note { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
 
 /* IDX-624 S2: switches on the Alerts screen. */
@@ -445,7 +445,7 @@ a { color: inherit; text-decoration: none; }
 .rich td, .rich th { overflow-wrap: normal; word-break: normal; hyphens: auto; }
 
 /* IDX-922: one composer bar: the box grows to five lines then scrolls inside; Stop and Send sit inside it (Send is ink only with text). */
-.composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: 0 0 0 0; border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
+.composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: 0 0 0 0; border-radius: var(--idx-radius-lg); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
 .composer-row:focus-within { border-color: var(--idx-ring); }
 .composer .composer-row textarea { border: 0; background: none; border-radius: 0; outline: none; min-height: var(--touch); max-height: calc(var(--idx-ios-leading-body) * 5 + var(--s) * 5); overflow-y: auto; padding: calc(var(--s) * 2.5) calc(var(--s) * 2) calc(var(--s) * 2.5) calc(var(--s) * 4); }
 .search { padding: calc(var(--s) * 3) var(--pad-x-right) 0 var(--pad-x-left); }
