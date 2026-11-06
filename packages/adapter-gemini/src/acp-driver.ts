@@ -172,13 +172,12 @@ export class GeminiAcpDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     const images = input.imagePaths ?? []
-    this.events.emit('message', {
-      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
-      parts: [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))],
-    })
     const prompt = await this.#promptBlocks(input.text, images)
+    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
+    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: ACP_TURN.imageUnreadable, tone: 'warning' })
+    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
     // IDX-357: the commands the user ran with `!` go ahead of the text as their own block; the chat shows only the text.
-    if (input.context) prompt.unshift({ type: 'text', text: input.context })
+    if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
       startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined, endTimer: undefined,
@@ -187,7 +186,7 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
     ).finally(finish)
@@ -394,17 +393,18 @@ export class GeminiAcpDriver implements SessionDriver {
     if (want.detail !== undefined) this.events.emit('status', { status: this.#status, detail: want.detail })
   }
 
-  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+  async #promptBlocks(text: string, images: string[]): Promise<{ blocks: AcpContentBlock[]; unread: string[] }> {
     const isFile = this.#d.isFile ?? defaultIsFile
     // The composer appends file attachments as `@/abs/path`; send existing ones as ACP resource links.
     const { body, mentions } = await takeFileMentions(text, isFile)
     const links: AcpContentBlock[] = mentions.map((h) => ({ type: 'resource_link', uri: h.uri, name: h.name }))
     const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
     const read = this.#d.readImage ?? defaultReadImage
+    const unread: string[] = []
     for (const p of images) {
-      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { unread.push(p) }
     }
-    return blocks
+    return { blocks, unread }
   }
 
   // ---- agent → client ----
@@ -733,7 +733,7 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#setStatus('error', text)
       return
     }
-    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle', ACP_TURN.stopped); return }
     if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Gemini declined to answer this prompt.'); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')

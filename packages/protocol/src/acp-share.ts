@@ -1,10 +1,33 @@
 import { basename, isAbsolute, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-/** One absolute path for a snapshot and for the change list. Relative paths resolve against the chat folder. */
+/** One absolute path for a snapshot and for the change list. Relative paths resolve against the chat folder. An empty folder is left unresolved (never the process folder). */
 export function resolvedChangePath(cwd: string, file: string): string {
   if (file === '') return file
-  return isAbsolute(file) ? file : resolve(cwd === '' ? '.' : cwd, file)
+  if (isAbsolute(file) || cwd === '') return file
+  return resolve(cwd, file)
+}
+
+export interface PermissionChoice { optionId: string; name: string; kind: string }
+
+/**
+ * The option to send back for Allow or Deny. Prefer the once-kinds, then any kind with that prefix,
+ * then a reject whose name says so. Nothing offered stays unset (the caller cancels).
+ * `always` prefers allow-always. Callers that keep "always" inside IDX pass `allow` instead.
+ */
+export function pickPermissionOption(
+  options: readonly PermissionChoice[],
+  decision: 'allow' | 'deny' | 'always',
+): PermissionChoice | undefined {
+  const byKind = (...kinds: string[]): PermissionChoice | undefined => {
+    for (const k of kinds) { const o = options.find((x) => x.kind === k); if (o) return o }
+    return undefined
+  }
+  const any = (prefix: string) => options.find((o) => o.kind.startsWith(prefix))
+  const namedReject = () => options.find((o) => /\breject\b|\bdeny\b/i.test(`${o.optionId} ${o.name}`))
+  if (decision === 'deny') return byKind('reject_once', 'reject_always') ?? any('reject') ?? namedReject()
+  if (decision === 'always') return byKind('allow_always', 'allow_once') ?? any('allow')
+  return byKind('allow_once', 'allow_always') ?? any('allow')
 }
 
 export interface FileMention {
@@ -24,10 +47,14 @@ export async function takeFileMentions(
   const hits: Array<{ at: number; path: string }> = []
   // A mention on its own line may contain spaces (`@/Users/r/notes for review.pdf`). An inline mention stops at a space.
   const re = /(?:^|\n)([ \t]*)@(\/[^\n]+)|(?:^|[ \t])@(\/\S+)/g
+  let coveredUntil = -1
   for (const m of text.matchAll(re)) {
+    if ((m.index ?? 0) < coveredUntil) continue
     const path = (m[2] ?? m[3] ?? '').trim()
     const atSign = text.indexOf('@' + path, m.index ?? 0)
-    if (path !== '' && isAbsolute(path) && await isFile(path) && atSign >= 0) hits.push({ at: atSign, path })
+    if (path === '' || !isAbsolute(path) || atSign < 0 || !(await isFile(path))) continue
+    hits.push({ at: atSign, path })
+    coveredUntil = atSign + 1 + path.length
   }
   let body = text
   const mentions: FileMention[] = []

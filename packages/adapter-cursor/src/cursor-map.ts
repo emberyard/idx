@@ -1,4 +1,4 @@
-import { resolvedChangePath } from '@idx/protocol'
+import { pickPermissionOption, resolvedChangePath } from '@idx/protocol'
 import { CURSOR_CLI, type PermissionModeId } from '@idx/protocol/config'
 import { stripAnsi } from './cursor-cli.js'
 import type { FileChange, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
@@ -162,6 +162,13 @@ export const toModelOptions = (models: readonly CursorModel[]): ModelOption[] =>
 
 const diffOf = (c: AcpToolCallContent[] | undefined) => c?.find((x): x is Extract<AcpToolCallContent, { type: 'diff' }> => x.type === 'diff')
 
+/** A shell step's command: the string the CLI ran, a argv list joined, or the title with wrapping backticks removed. */
+function bashCommand(command: unknown, title: string): string {
+  if (typeof command === 'string' && command !== '') return command
+  if (Array.isArray(command) && command.length > 0 && command.every((part) => typeof part === 'string')) return command.join(' ')
+  return title.replace(/^`|`$/g, '')
+}
+
 /**
  * `{ name, input }` for a tool_use part. Cursor sends a title ("`ls`", "Edit `a.ts`", "Write a.ts") and a kind
  * (read/edit/execute/…), no tool id of its own, so the kind picks the Claude-style name the chat renders.
@@ -176,8 +183,7 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
     case 'execute': {
       name = 'Bash'
       const raw = t.rawInput !== null && typeof t.rawInput === 'object' ? t.rawInput as Record<string, unknown> : undefined
-      const fromRaw = typeof raw?.command === 'string' ? raw.command : ''
-      input.command = fromRaw !== '' ? fromRaw : title.replace(/^`|`$/g, '')
+      input.command = bashCommand(raw?.command, title)
       break
     }
     case 'read': name = 'Read'; break
@@ -245,14 +251,9 @@ export function aggregateChanges(list: FileChange[]): FileChange[] {
  * `allow-always` writes into the user's Cursor permissions file, which IDX must never change.
  */
 export function permissionOutcome(options: AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
-  const pick = (...kinds: AcpPermissionOption['kind'][]): AcpPermissionOption | undefined => {
-    for (const k of kinds) { const o = options.find((x) => x.kind === k); if (o) return o }
-    return undefined
-  }
-  const anyKind = (prefix: 'allow' | 'reject') => options.find((o) => typeof o.kind === 'string' && o.kind.startsWith(prefix))
-  const namedReject = () => options.find((o) => /\breject\b|\bdeny\b/i.test(`${o.optionId} ${o.name}`))
-  let chosen = answer.decision === 'deny' ? pick('reject_once', 'reject_always') : pick('allow_once')
-  if (!chosen) chosen = answer.decision === 'deny' ? (anyKind('reject') ?? namedReject()) : anyKind('allow')
+  if (answer.decision === 'elicitation') return { outcome: 'cancelled' }
+  // "Always" stays in IDX. Cursor's allow-always would edit the user's permissions file.
+  const chosen = pickPermissionOption(options, answer.decision === 'deny' ? 'deny' : 'allow')
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }
 

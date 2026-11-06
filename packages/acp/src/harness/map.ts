@@ -1,4 +1,4 @@
-import { resolvedChangePath } from '@idx/protocol'
+import { pickPermissionOption, resolvedChangePath } from '@idx/protocol'
 import type { FileChange, IdxPermissionMode, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from '../types.js'
 import type { AcpHarnessConfig, HarnessModelMethod } from './config.js'
@@ -158,17 +158,10 @@ export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kin
 
 /** IDX decision -> the ACP outcome. "Always" is kept by IDX for the chat and answered "once" (the CLI's own allow-always would write its allow list). */
 export function permissionOutcome(cfg: AcpHarnessConfig, options: readonly AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
-  const byKind = (...kinds: AcpPermissionOption['kind'][]): AcpPermissionOption | undefined => {
-    for (const k of kinds) { const o = options.find((x) => x.kind === k); if (o) return o }
-    return undefined
-  }
+  if (answer.decision === 'elicitation') return { outcome: 'cancelled' }
   const keep = cfg.approvals?.keepAlwaysInIdx !== false
-  const anyKind = (prefix: 'allow' | 'reject') => options.find((o) => typeof o.kind === 'string' && o.kind.startsWith(prefix))
-  const namedReject = () => options.find((o) => /\breject\b|\bdeny\b/i.test(`${o.optionId} ${o.name}`))
-  let chosen = answer.decision === 'deny'
-    ? (cfg.approvals?.deny?.(options) ?? byKind('reject_once', 'reject_always'))
-    : (cfg.approvals?.allow?.(options) ?? (answer.decision === 'always' && !keep ? byKind('allow_always', 'allow_once') : byKind('allow_once')))
-  // A CLI that only offers allow_always, or a reject whose kind is not the ACP name, must still get an answer. An empty list stays cancelled.
-  if (!chosen) chosen = answer.decision === 'deny' ? (anyKind('reject') ?? namedReject()) : anyKind('allow')
+  const custom = answer.decision === 'deny' ? cfg.approvals?.deny?.(options) : cfg.approvals?.allow?.(options)
+  const decision = answer.decision === 'always' && keep ? 'allow' : answer.decision
+  const chosen = custom ?? pickPermissionOption(options, decision)
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }

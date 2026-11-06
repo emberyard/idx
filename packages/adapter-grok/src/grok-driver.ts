@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname } from 'node:path'
 import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
-import { GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
+import { ACP_TURN, GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -180,9 +180,10 @@ export class GrokDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     const images = input.imagePaths ?? []
-    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
     const prompt = await this.#promptBlocks(input.text, images)
-    if (input.context) prompt.unshift({ type: 'text', text: input.context })
+    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
+    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: ACP_TURN.imageUnreadable, tone: 'warning' })
+    if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     // IDX-505: a turn is still running (or Grok just started the next queued one): Grok queues this prompt itself and runs it after.
     const queued = this.#turn !== null
@@ -200,7 +201,7 @@ export class GrokDriver implements SessionDriver {
       this.#setStatus('working')
       this.#armQuiet(turn)
     }
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
     ).finally(finish)
@@ -493,16 +494,17 @@ export class GrokDriver implements SessionDriver {
     if ((before === 'plan') !== (this.#mode === 'plan')) await this.#setPlan(this.#mode === 'plan')
   }
 
-  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+  async #promptBlocks(text: string, images: string[]): Promise<{ blocks: AcpContentBlock[]; unread: string[] }> {
     const isFile = this.#d.isFile ?? defaultIsFile
     const { body, mentions } = await takeFileMentions(text, isFile)
     const links: AcpContentBlock[] = mentions.map((h) => ({ type: 'resource_link', uri: h.uri, name: h.name }))
     const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
     const read = this.#d.readImage ?? defaultReadImage
+    const unread: string[] = []
     for (const p of images) {
-      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { unread.push(p) }
     }
-    return blocks
+    return { blocks, unread }
   }
 
   // ---- agent → client ----
@@ -726,7 +728,7 @@ export class GrokDriver implements SessionDriver {
       this.#setStatus('error', text)
       return
     }
-    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle', ACP_TURN.stopped); return }
     if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Grok declined to answer this prompt.'); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')

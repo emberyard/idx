@@ -131,13 +131,12 @@ export class AcpHarnessDriver implements SessionDriver {
     const messageId = (this.#d.newId ?? randomUUID)()
     const attached = input.imagePaths ?? []
     const images = this.#cfg.capabilities.images ? attached : []
-    this.events.emit('message', {
-      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
-      parts: [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))],
-    })
     const leftOut = attached.length > 0 && !this.#cfg.capabilities.images
       ? (this.#cfg.copy.imagesLeftOut ?? ACP_TURN.imagesLeftOut.replaceAll('{cli}', this.#cfg.label))
       : undefined
+    const parts: Part[] = [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))]
+    if (leftOut) parts.push({ type: 'notice', kind: 'info', title: leftOut, tone: 'warning' })
+    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
     const prompt = await this.#promptBlocks(input.text, images)
     if (input.context && this.acceptsContext) prompt.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
@@ -146,8 +145,7 @@ export class AcpHarnessDriver implements SessionDriver {
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
-    // The picture line has to ride the Working status. A status emitted before this is replaced at once and nobody sees it.
-    this.#setStatus('working', leftOut)
+    this.#setStatus('working')
     this.#armQuiet(turn)
     conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
       (result) => this.#endTurn(turn, result, undefined),
@@ -541,7 +539,7 @@ export class AcpHarnessDriver implements SessionDriver {
       this.#setStatus('error', text)
       return
     }
-    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle', ACP_TURN.stopped); return }
     if (result?.stopReason === 'refusal') { this.#setStatus('error', `${label} declined to answer this prompt.`); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')

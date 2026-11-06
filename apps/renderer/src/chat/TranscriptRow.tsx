@@ -72,6 +72,11 @@ type UserItem = Extract<TimelineItem, { kind: 'user' }>;
 /** The drag payload of a queued message: the chat and the message, so a drop on another chat's queue does nothing. */
 const QUEUE_MIME = 'application/x-idx-queued';
 
+function PromptNote({ note }: { note?: string | undefined }) {
+  if (!note) return null;
+  return <p data-prompt-note className="max-w-bubble-max px-1 text-right text-xs text-warning-foreground">{note}</p>;
+}
+
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
@@ -155,6 +160,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
       </div>
+      <PromptNote note={item.note} />
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
@@ -323,6 +329,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
+        <PromptNote note={item.note} />
         <span data-origin={item.via ?? 'window'} className={cn('text-xs text-muted-foreground transition-quick', item.via ? undefined : 'opacity-0 group-hover/user:opacity-100')}>
           {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
         </span>
