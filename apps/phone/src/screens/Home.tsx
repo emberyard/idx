@@ -5,6 +5,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
 import { hrefOf, loadCatchUp, loadHome, loadWaiting, useConn } from '../app';
+import { stageDraft } from '../share';
 import { usePhone } from '../store';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
@@ -65,7 +66,14 @@ function SearchResults({ query, now }: { query: string; now: number }) {
     const more = Object.values(sessions).filter((c) => !seen.has(c.id) && !c.archived && c.kind !== 'shell' && (c.preview ?? '').toLowerCase().includes(q)).sort((a, b) => b.lastEventAt - a.lastEventAt);
     return { chats: [...local.chats, ...more], projects: local.projects };
   }, [query, projects, sessions, attention, now]);
-  if (hit.chats.length === 0 && hit.projects.length === 0) return <p className="empty empty-pad" data-testid="search-none">{W.search.none}</p>;
+  if (hit.chats.length === 0 && hit.projects.length === 0) {
+    return (
+      <div className="empty-block">
+        <p className="empty" data-testid="search-none">{W.search.none}</p>
+        <button type="button" className="btn btn-primary" data-testid="search-new" onClick={() => { stageDraft(query); window.location.hash = '#/new-chat'; }}>{W.newChat}</button>
+      </div>
+    );
+  }
   return (
     <>
       {hit.chats.length > 0 ? (

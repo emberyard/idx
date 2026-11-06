@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureShare, takeShareDraft } from './share';
+import { captureShare, stageDraft, takeShareDraft } from './share';
 import { enqueue, readOutbox, writeOutbox } from './outbox';
 
 describe('share into New chat', () => {
@@ -10,6 +10,12 @@ describe('share into New chat', () => {
     expect(body).toContain('https://example.com');
     expect(window.location.search).toBe('');
     expect(takeShareDraft()).toBe(body);
+    expect(takeShareDraft()).toBe('');
+  });
+
+  it('stages a search miss for New chat to read once', () => {
+    stageDraft('  ship the inbox  ');
+    expect(takeShareDraft()).toBe('ship the inbox');
     expect(takeShareDraft()).toBe('');
   });
 });

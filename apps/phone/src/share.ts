@@ -3,6 +3,13 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 const KEY = PHONE_WEB.share.key;
 
 /** Text a share sheet (or a pasted link) handed this phone. Cleared once New chat reads it. */
+/** Park a line for New chat to read once. Used by a share and by a search that found nothing. */
+export function stageDraft(text: string): void {
+  const body = text.trim().slice(0, PHONE_WEB.share.maxChars);
+  if (!body) return;
+  try { window.sessionStorage.setItem(KEY, body); } catch { /* New chat still opens */ }
+}
+
 export function takeShareDraft(): string {
   try {
     const v = window.sessionStorage.getItem(KEY) ?? '';
