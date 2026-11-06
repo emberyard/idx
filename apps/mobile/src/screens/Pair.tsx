@@ -137,10 +137,10 @@ export function PairScreen() {
                   if (link) { setAddress(link.origin); setCode(link.code); return; }
                   setAddress(v);
                 }} placeholder={N.addressPlaceholder} placeholderTextColor={c['subtle-foreground']} maxFontSizeMultiplier={MAX_SCALE}
-                  autoCapitalize="none" autoCorrect={false} keyboardType="url" testID="pair-address" accessibilityLabel={N.addressLabel}
+                  autoCapitalize="none" autoCorrect={false} autoComplete="url" textContentType="URL" keyboardType="url" testID="pair-address" accessibilityLabel={N.addressLabel}
                   returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => codeField.current?.focus()} />
                 <T style={[label, st.gapTop]}>{P.codeLabel}</T>
-                <TextInput ref={codeField} style={field} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} testID="pair-code" accessibilityLabel={P.codeLabel} maxFontSizeMultiplier={MAX_SCALE}
+                <TextInput ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxFontSizeMultiplier={MAX_SCALE}
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && address.trim() && code.trim()) submitTyped(); }} />
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{NS.pasteLink}</T>
               </View>
