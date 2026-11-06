@@ -38,4 +38,12 @@ describe('release step timings (IDX-545)', () => {
     expect(workflow.slice(upload, upload + 220)).toContain("github.event_name != 'workflow_dispatch'");
     expect(workflow).toContain('scripts/release/step-timings.mjs');
   });
+
+  it('one tag cannot run two uploads at once, and the Mac build stops after 90 minutes (IDX-992)', () => {
+    const text = readFileSync(new URL('../../../.github/workflows/release.yml', import.meta.url), 'utf8');
+    expect(text).toContain('group: release-${{ github.ref }}');
+    expect(text).toContain('cancel-in-progress: false');
+    const job = text.slice(text.indexOf('build-mac:'), text.indexOf('steps:'));
+    expect(job).toContain('timeout-minutes: 90');
+  });
 });

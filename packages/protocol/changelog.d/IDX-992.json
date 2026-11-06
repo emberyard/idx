@@ -1,0 +1,8 @@
+{
+  "fixed": [
+    "A release of the same tag waits instead of uploading over a build that is already running, and that build stops if it runs longer than an hour and a half."
+  ],
+  "behind": [
+    "The version bump merges only the commit whose checks passed. If newer commits land first, those checks run again before the tag."
+  ]
+}

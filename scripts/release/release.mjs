@@ -10,7 +10,7 @@
 //   6 wait        the PR's required checks green (RELEASE.requiredChecks: `gate` and `ticket-key`; `gate` already needs every other job). IDX-844: a version-bump PR takes
 //                 the CI fast lane (scripts/ci/classify-changes.mjs), so `check` and the renderer shards show SKIPPED and `release-bump-fast` runs instead. Any failed or cancelled check stops the script.
 //                 IDX-845: the PR's checks ran the same code main will have, so nothing waits for a CI run on main before this step.
-//   7 merge       `gh pr merge --squash --delete-branch` (never --admin, never a bypass). IDX-921: if that call errors (for example a 404 because GitHub already deleted the branch), the PR state is read; merged means go on, anything else stops.
+//   7 merge       `gh pr merge --squash --delete-branch --match-head-commit <sha>` (never --admin, never a bypass). The SHA is the commit the checks just passed on. If the head moved, the checks are polled again and nothing is tagged. IDX-921: if that call errors (for example a 404 because GitHub already deleted the branch), the PR state is read; merged means go on, anything else stops.
 //   7b phone      IDX-866: right after the merge, if phone code changed since the last release (scripts/release/phone-policy.mjs), start the TestFlight build
 //                 in the background (scripts/release/phone-build.sh). Log path is printed. --no-phone or IDX_RELEASE_PHONE=off skips it. A failed phone build never fails the release.
 //   8b regression IDX-961: in the parallel order, right after the tag push, start scripts/release/regression.sh <version> in the background (scripts/release/regression-start.sh,
@@ -339,15 +339,22 @@ export async function main(argv) {
 
     step(6, `wait for ${RELEASE.requiredChecks.length} checks: ${RELEASE.requiredChecks.join(', ')}`);
     timer.start('checks-wait');
-    say(`poll gh pr checks ${pr} every ${o.interval}s until all pass (a failure stops the script; nothing is merged)`);
-    if (!o.dry) await waitForChecks(pr, o.interval, sh);
+    say(`poll gh pr checks ${pr} every ${o.interval}s until all pass on one commit (a failure stops the script; nothing is merged)`);
+    let checkedSha = null;
+    if (!o.dry) checkedSha = await waitForChecks(pr, o.interval, sh);
 
     step(7, 'squash-merge');
     timer.start('merge');
-    say(`gh pr merge ${pr} --squash --delete-branch   (never --admin)`);
+    say(`gh pr merge ${pr} --squash --delete-branch --match-head-commit <sha the checks passed on>   (never --admin)`);
     let sha = '<merge commit>';
     if (!o.dry) {
-      mergePr(pr, sh);
+      let head = checkedSha;
+      for (;;) {
+        const outcome = mergePr(pr, sh, head);
+        if (outcome !== 'mismatch') break;
+        console.log(`PR ${pr} moved after checks on ${head}. Polling checks on the new commit before any tag.`);
+        head = await waitForChecks(pr, o.interval, sh);
+      }
       sha = sh('gh', ['pr', 'view', pr, '--repo', RELEASE.repo, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid']);
       if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not read the merge commit of PR ${pr}`);
     }
@@ -428,28 +435,58 @@ export function checkVerdict(rows, required = RELEASE.requiredChecks) {
 }
 
 /**
+ * Checks are verified only on one commit that did not move during the poll.
+ * `ready` is that SHA. `wait` means keep polling (required checks still open, or the head moved). `fail` means stop.
+ */
+export function pollDecision({ before, after, verdict }) {
+  if (verdict.failed.length > 0) return { action: 'fail' };
+  if (verdict.waiting.length > 0) return { action: 'wait' };
+  if (typeof before === 'string' && before === after && /^[0-9a-f]{40}$/.test(before)) return { action: 'ready', sha: before };
+  return { action: 'wait', reason: 'head-moved' };
+}
+
+/** GitHub refuses --match-head-commit when the PR head is no longer the SHA whose checks passed. */
+export function isStaleHeadMerge(message) {
+  const m = String(message);
+  return /Head branch was modified/i.test(m) || /match-head-commit/i.test(m) || /does not match/i.test(m);
+}
+
+/**
  * IDX-921: squash-merges the PR. `gh pr merge --delete-branch` can fail AFTER the merge went through (a 404 on the branch delete when GitHub already removed it),
  * so a failed call is not the verdict: the PR state is. Merged -> carry on; not merged (or unreadable) -> throw the original error.
+ * IDX-992: when `headSha` is set, the merge is refused unless that commit is still the head. A mismatch returns 'mismatch' so the caller polls checks again.
  */
-export function mergePr(pr, sh) {
-  try { sh('gh', ['pr', 'merge', pr, '--repo', RELEASE.repo, '--squash', '--delete-branch']); return; } catch (e) {
+export function mergePr(pr, sh, headSha) {
+  const args = ['pr', 'merge', pr, '--repo', RELEASE.repo, '--squash', '--delete-branch'];
+  if (headSha) args.push('--match-head-commit', headSha);
+  try { sh('gh', args); return headSha ? 'merged' : undefined; } catch (e) {
+    if (headSha && isStaleHeadMerge(e.message)) return 'mismatch';
     let merged = false;
     try { const v = JSON.parse(sh('gh', ['pr', 'view', pr, '--repo', RELEASE.repo, '--json', 'state,mergedAt'])); merged = v.state === 'MERGED' && Boolean(v.mergedAt); } catch { /* unreadable: treat as not merged */ }
     if (!merged) throw e;
     console.log(`PR ${pr} is merged; the merge command still errored (${String(e.message).split('\n')[0]}), most likely the branch delete. Going on.`);
+    return headSha ? 'merged' : undefined;
   }
 }
 
-/** Polls the PR's checks until every required one passed; throws on a failure or after 90 minutes. */
+function headOid(pr, sh) {
+  try { return JSON.parse(sh('gh', ['pr', 'view', pr, '--repo', RELEASE.repo, '--json', 'headRefOid'])).headRefOid; } catch { return ''; }
+}
+
+/** Polls the PR's checks until every required one passed on one unchanged commit. Returns that SHA. Throws on a failure or after 90 minutes. */
 async function waitForChecks(pr, intervalS, sh) {
   const deadline = Date.now() + 90 * 60_000;
   for (;;) {
+    const before = headOid(pr, sh);
     let rows = [];
     try { rows = JSON.parse(sh('gh', ['pr', 'checks', pr, '--repo', RELEASE.repo, '--json', 'name,bucket'])); } catch { /* none yet, or gh exits non-zero while pending */ }
-    const { failed, waiting } = checkVerdict(rows);
-    if (failed.length > 0) throw new Error(`checks failed on PR ${pr}: ${failed.join(', ')} (nothing merged)`);
-    console.log(`checks: ${RELEASE.requiredChecks.length - waiting.length}/${RELEASE.requiredChecks.length} passed${waiting.length ? `, waiting for ${waiting.join(', ')}` : ''}`);
-    if (waiting.length === 0) return;
+    const after = headOid(pr, sh);
+    const verdict = checkVerdict(rows);
+    const decision = pollDecision({ before, after, verdict });
+    if (decision.action === 'fail') throw new Error(`checks failed on PR ${pr}: ${verdict.failed.join(', ')} (nothing merged)`);
+    const waiting = verdict.waiting;
+    console.log(`checks: ${RELEASE.requiredChecks.length - waiting.length}/${RELEASE.requiredChecks.length} passed${waiting.length ? `, waiting for ${waiting.join(', ')}` : ''}${decision.reason === 'head-moved' ? ' (head moved; polling again)' : ''}`);
+    if (decision.action === 'ready') return decision.sha;
     if (Date.now() > deadline) throw new Error(`timed out waiting for checks on PR ${pr}`);
     await new Promise((r) => setTimeout(r, intervalS * 1000));
   }
