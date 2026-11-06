@@ -72,9 +72,10 @@ type UserItem = Extract<TimelineItem, { kind: 'user' }>;
 /** The drag payload of a queued message: the chat and the message, so a drop on another chat's queue does nothing. */
 const QUEUE_MIME = 'application/x-idx-queued';
 
-function PromptNote({ note }: { note?: string | undefined }) {
+function PromptNote({ note, tone, held }: { note?: string | undefined; tone?: 'info' | 'warning' | 'error' | undefined; held?: boolean | undefined }) {
   if (!note) return null;
-  return <p data-prompt-note className="text-xs text-muted-foreground">{note}</p>;
+  const color = tone === 'error' ? 'text-error-foreground' : tone === 'warning' && !held ? 'text-warning-foreground' : 'text-muted-foreground';
+  return <p data-prompt-note className={`text-xs ${color}`}>{note}</p>;
 }
 
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
@@ -159,7 +160,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
-        <PromptNote note={item.note} />
+        <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
@@ -328,7 +329,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <RewindButton sessionId={sessionId} promptId={item.id} />
           <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
           <SentText text={item.text} />
-          <PromptNote note={item.note} />
+          <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
         </div>
         <span data-origin={item.via ?? 'window'} className={cn('text-xs text-muted-foreground transition-quick', item.via ? undefined : 'opacity-0 group-hover/user:opacity-100')}>
           {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}

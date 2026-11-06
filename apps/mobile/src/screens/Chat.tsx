@@ -199,7 +199,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
         {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
         {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}{held ? <T style={{ color: c['warning-foreground'] }}>{` · ${ACP_TURN.pictureMark}`}</T> : null}</T>)}
-        {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
+        {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: note.tone === 'error' ? c['error-foreground'] : note.tone === 'warning' && !held ? c['warning-foreground'] : c['muted-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
       </View>
     );
   }
