@@ -433,7 +433,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {/* ticket 657: a local file has no word chip; its page icon sits in the field (the words stay for screen readers). */}
         {tag && tag !== 'file' ? (
           <span data-address-tag={tag} title={BROWSER_LOAD.labelHelp[tag]}
-            className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-2xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
+            className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
             {BROWSER_LOAD.labels[tag]}
           </span>
         ) : null}

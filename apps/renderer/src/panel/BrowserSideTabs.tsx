@@ -45,7 +45,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
                 <TabIcon tab={t} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{label}</span>
-                  {detail && detail.replace(/\/$/, '') !== label ? <span className="truncate text-2xs text-muted-foreground">{detail}</span> : null}
+                  {detail && detail.replace(/\/$/, '') !== label ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
                 </span>
               </button>
               <IconButton label={bar.closeTab(label)} tabIndex={-1} size="xs" variant="ghost-muted" data-side-tab-close={t.id}
