@@ -65,7 +65,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <Group testID="settings-mac">
           <Fact label={S.mac} value={host?.label ?? S.unknownValue} testID="mac-name" first />
           <Fact label={S.status} value={status} testID="mac-status" tone={tone} />
-          <Fact label={S.version} value={compat?.hostVersion ?? S.unknownValue} testID="mac-version" />
+          <Fact label={S.version} value={compat?.hostVersion ?? (state === 'online' ? NS.loading : S.unknownValue)} testID="mac-version" />
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{NS.oneMac}</T>
         <SectionTitle plain title={S.appearance} />
