@@ -24,6 +24,7 @@ test('a literal true is a bare check; a real condition is not', () => {
     "check('ready', ready === true);",
     "check('links', has(path, true));",
     "check('draft', (await sleep(1500), true) && surface === 'chat');",
+    '// a comment check (name, true) is not code',
   ].join('\n');
   assert.deepEqual(bareTrueChecks(src).map((h) => h.line), [1, 2]);
   assert.deepEqual(sleepInsideCheck(src).map((h) => h.line), [5]);

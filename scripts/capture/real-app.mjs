@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, livePorts, rendererFor, sleep } from '../live/lib.mjs';
+import { LAUNCH_MS, launch, livePorts, rendererFor, sleep, until } from '../live/lib.mjs';
 
 const outDir = process.argv[2] ?? join(tmpdir(), 'idx-real-app');
 mkdirSync(outDir, { recursive: true });
@@ -14,9 +14,9 @@ mkdirSync(dir, { recursive: true });
 const ports = await livePorts(['cdp', 'inspector']);
 const run = await launch(dir, ports, { IDX_FAKE_DRIVER: '1' });
 try {
-  const first = await run.main.eval('__idxWindows.list()').then((list) => list[0]);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, { x: 0, y: 0, width: 1440, height: 900 })`);
-  const M = await rendererFor(ports, first.id);
+  const M = await rendererFor(ports, first.id, LAUNCH_MS);
   await M.eval(`!!window.idx`);
   const shot = async (name, theme, w, h) => {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, { x: 0, y: 0, width: ${w}, height: ${h} })`);
