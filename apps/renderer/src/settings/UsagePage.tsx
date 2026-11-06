@@ -64,7 +64,7 @@ function WindowRow({ w, accountId, samples, now }: { w: StripWindow; accountId: 
   return (
     <li data-usage-window={w.id} className="flex flex-col gap-1">
       <span className="flex items-center justify-between gap-2 text-sm"><span title={w.tooltip}>{w.label}</span>
-        <span className="tabular-nums">{w.reached ? C.limitReached : w.percent !== undefined ? `${w.percent}%` : C.notReported}</span></span>
+        <span className="tabular-nums">{w.reached ? C.limitReached : w.percent !== undefined && Number.isFinite(w.percent) ? `${w.percent}%` : C.notReported}</span></span>
       <Bar w={w} />
       {w.applies ? <span className="text-xs text-muted-foreground">{w.applies}</span> : null}
       <span className="text-xs text-muted-foreground">{reset} · {paceText(w)}</span>
