@@ -15,7 +15,7 @@ import { fileUrl } from '../lib/fileUrl';
 import type { ToolCall } from './timeline';
 import { toolIcon } from './tools';
 import {
-  bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
+  bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
   closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
@@ -362,7 +362,6 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const rel = useRel();
   const Icon = toolIcon(call.name);
   const elapsed = stepElapsed(call, status, now);
-  const mcp = isPastChatTool(call.name) ? null : mcpName(call.name);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
@@ -377,7 +376,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           <FoldChevron open={open} />
           <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun && !blocked ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-normal">{toolTitle(call.name, call.input)}</span>
-          {mcp ? <span className="shrink-0 text-xs text-subtle-foreground">{mcp}</span> : null}
+
           <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
             {unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
           </span>
