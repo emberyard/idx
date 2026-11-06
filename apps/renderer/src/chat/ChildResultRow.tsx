@@ -20,7 +20,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
   const r = part.childResult;
   const agent = (['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode'] as const).find((k) => k === r.cli);
   return (
-    <div data-child-result={r.childId} data-child-outcome={r.outcome} className="flex min-w-0 flex-col gap-1 rounded-md border border-border px-3 py-2">
+    <div data-child-result={r.childId} data-child-outcome={r.outcome} className="transcript-card flex min-w-0 flex-col gap-1 border-border bg-card px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         <span data-child-title title={part.title} className={cn('min-w-0 flex-1 truncate text-sm font-medium', r.outcome === 'failed' ? 'text-error-foreground' : 'text-foreground')}>{part.title}</span>
