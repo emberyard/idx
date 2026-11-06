@@ -272,7 +272,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
+    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header" accessibilityLabel={count ? `${title}, ${count}` : title}>
       {title.toUpperCase()}{count ? `  ${count}` : ''}
     </T>
   );
