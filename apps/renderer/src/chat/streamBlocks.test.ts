@@ -17,9 +17,10 @@ describe('splitStreamBlocks', () => {
     expect(splitStreamBlocks('~~~\n```\nx\n\n~~~\n\nz').done).toEqual(['~~~\n```\nx\n\n~~~']);
   });
   it('completed blocks are stable as the reply grows (same strings, so memoised renders are reused)', () => {
-    const a = splitStreamBlocks('P1.\n\nP2.\n\nP3 grow');
-    const b = splitStreamBlocks('P1.\n\nP2.\n\nP3 growing more');
-    expect(b.done).toEqual(a.done);
+    const growth = { text: '', done: [] as string[], tail: '', tailInFence: false };
+    const a = splitStreamBlocks('P1.\n\nP2.\n\nP3 grow', growth);
+    const b = splitStreamBlocks('P1.\n\nP2.\n\nP3 growing more', growth);
+    expect(b.done).toBe(a.done);
     expect(b.tail).toBe('P3 growing more');
   });
   it('joining done + tail with blank lines restores the text (nothing dropped)', () => {

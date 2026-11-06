@@ -14,7 +14,23 @@ export interface StreamBlocks {
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
-export function splitStreamBlocks(text: string): StreamBlocks {
+export interface StreamGrowth { text: string; done: string[]; tail: string; tailInFence: boolean }
+
+export function splitStreamBlocks(text: string, growth?: StreamGrowth | null): StreamBlocks {
+  // A token that does not end a line only lengthens the tail. Completed blocks stay the same strings.
+  // `growth` is per reply, so two chats streaming at once do not share a tail.
+  if (growth && text.startsWith(growth.text) && !text.slice(growth.text.length).includes('\n')) {
+    const tail = growth.tail + text.slice(growth.text.length);
+    growth.text = text;
+    growth.tail = tail;
+    return { done: growth.done, tail, tailInFence: growth.tailInFence };
+  }
+  const fresh = splitFresh(text);
+  if (growth) { growth.text = text; growth.done = fresh.done; growth.tail = fresh.tail; growth.tailInFence = fresh.tailInFence; }
+  return fresh;
+}
+
+function splitFresh(text: string): StreamBlocks {
   const done: string[] = [];
   const lines = text.split('\n');
   let start = 0;

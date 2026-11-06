@@ -117,13 +117,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
   // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
   const [tail, setTail] = useState(LONG_CHAT.tailRows);
-  useEffect(() => { setTail(LONG_CHAT.tailRows); }, [sessionId]);
   const start = tailStart(shown.length, tail);
   const windowed = start === 0 ? shown : shown.slice(start);
   const shownLen = useRef(shown.length);
   shownLen.current = shown.length;
   const prevStart = useRef(start);
   const heightBefore = useRef(0);
+  useEffect(() => { setTail(LONG_CHAT.tailRows); heightBefore.current = 0; prevStart.current = 0; }, [sessionId]);
   useLayoutEffect(() => {
     const scroller = scrollParent(logRef.current);
     const before = prevStart.current;
