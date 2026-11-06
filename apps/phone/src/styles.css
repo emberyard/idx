@@ -177,9 +177,9 @@ a { color: inherit; text-decoration: none; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--s) * 1.5);
   min-height: var(--touch); padding: 0 calc(var(--s) * 4.5); border-radius: var(--idx-radius-xl);
-  border: 0; background: var(--idx-secondary); color: var(--idx-foreground); font-weight: 600; font-size: var(--idx-ios-body);
+  border: 0; background: var(--idx-secondary); color: var(--idx-foreground); font-weight: 500; font-size: var(--idx-ios-body);
 }
-.btn:active:not(:disabled) { filter: brightness(0.92); }
+.btn:active:not(:disabled) { opacity: 0.82; }
 .btn:disabled { opacity: var(--idx-effect-disabled-opacity); cursor: default; }
 .btn-primary { background: var(--idx-primary); color: var(--idx-primary-foreground); }
 .btn-quiet { background: none; color: var(--idx-foreground); }

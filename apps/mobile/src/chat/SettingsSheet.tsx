@@ -45,12 +45,12 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
         </View>
       ) : (
         <>
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.model.toUpperCase()}</T>
+          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.model}</T>
           <View style={[st.model, { backgroundColor: c.card }]} testID="sheet-model">
             <T style={[TYPE.body, { color: c.foreground }]}>{modelName ?? session?.model ?? C.modelUnknown}</T>
           </View>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.modelNote}</T>
-          <T style={[TYPE.footnote, st.heading, { color: c['muted-foreground'] }]}>{C.modeHeading.toUpperCase()}</T>
+          <T style={[TYPE.footnote, st.heading, { color: c['muted-foreground'] }]}>{C.modeHeading}</T>
           <View style={st.chips}>
             {PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id)).map((m) => (
               <Chip key={m.id} label={m.label} on={m.id === current} onPress={() => choose(m.id)} testID={`mode-${m.id}`} />
