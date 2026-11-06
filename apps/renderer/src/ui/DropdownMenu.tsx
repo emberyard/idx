@@ -319,7 +319,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   {e.keys ? <Kbd keys={e.keys} /> : null}
                   {e.onRemove ? (
                     <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
-                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover"
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={(ev) => { ev.stopPropagation(); e.onRemove?.(); }}><X aria-hidden /></button>
                   ) : null}
                 </div>

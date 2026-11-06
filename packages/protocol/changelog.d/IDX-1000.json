@@ -23,6 +23,7 @@
     "An empty terminal offers one main action. The Claude terminal is the quieter button under it.",
     "Placeholders in the palette, fields, and menus use the muted text colour.",
     "A dialog title is medium weight at the row size, and the active menu row uses the raised surface.",
-    "A neutral notice uses the main text colour for its mark."
+    "A neutral notice uses the main text colour for its mark.",
+    "Badges and the branch chip use the row text size. A disabled palette row stays readable without fading."
   ]
 }
