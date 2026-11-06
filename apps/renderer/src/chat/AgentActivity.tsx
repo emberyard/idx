@@ -113,7 +113,7 @@ function RewindNotice({ part }: { part: NoticePart }) {
   return (
     <div data-notice="rewind" role="separator" aria-label={part.title} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <Rewind aria-hidden className="size-icon-sm shrink-0" />
-      <span className="min-w-0 truncate font-medium text-foreground" title={part.title}>{part.title}</span>
+      <span className="min-w-0 truncate font-normal text-foreground" title={part.title}>{part.title}</span>
       {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
       {other ? (
         <Button size="xs" variant="ghost-muted" title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.openOther} “{other.title}”</Button>

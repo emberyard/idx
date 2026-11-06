@@ -40,7 +40,7 @@ export function ContextReviewCard({
   return (
     <section role="region" aria-label={kind === 'compaction' ? C.titleCompaction : C.titleFork} data-testid="context-review" data-review-kind={kind}
       className="transcript-card mb-1 flex flex-col gap-1 border-border bg-card px-2.5 py-1.5 text-xs text-foreground">
-      <p className="text-xs font-medium">{kind === 'compaction' ? C.titleCompaction : C.titleFork}</p>
+      <p className="text-xs font-normal text-muted-foreground">{kind === 'compaction' ? C.titleCompaction : C.titleFork}</p>
       {kind === 'compaction' ? <p className="text-xs text-muted-foreground">{C.applied}</p> : null}
       <p data-testid="context-review-summary" className="whitespace-pre-wrap text-xs text-muted-foreground">{shownText(text)}</p>
       {otherFlags.length > 0 ? (

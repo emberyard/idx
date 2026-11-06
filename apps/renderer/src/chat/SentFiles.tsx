@@ -108,7 +108,7 @@ export function SentFilesCard({ call }: { call: ToolCall }) {
   const preview = sent.display !== 'attach';
   return (
     <div data-sent-files={call.id} className="flex min-w-0 flex-col gap-2 py-2">
-      <p className="text-xs font-medium text-muted-foreground">{SENT_FILES.copy.heading(sent.files.length)}</p>
+      <p className="text-xs font-normal text-muted-foreground">{SENT_FILES.copy.heading(sent.files.length)}</p>
       {sent.caption ? <p className="text-sm text-muted-foreground">{sent.caption}</p> : null}
       <ul aria-label="Files sent to you" className="flex min-w-0 flex-wrap items-start gap-3">
         {sent.files.map((f) => {

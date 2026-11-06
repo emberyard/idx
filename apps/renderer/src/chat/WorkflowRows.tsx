@@ -1,5 +1,5 @@
 import { WORKFLOW_ROWS } from '#config';
-import { ChevronDown, ChevronRight, FolderOpen, GitBranch } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -40,14 +40,13 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
     <li data-workflow-row={task.taskId} data-workflow-state={task.status} className="min-w-0">
       <button type="button" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover">
         {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
-        <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         <span data-workflow-name className="min-w-0 truncate text-foreground/90" title={name}>{name}</span>
         <span data-workflow-summary className="ml-auto shrink-0 tabular-nums text-muted-foreground">{workflowSummary(task, now)}</span>
       </button>
       {open ? (
         <dl data-workflow-details className="flex min-w-0 flex-col gap-1 px-2 pb-2 pl-8 text-muted-foreground">
           <div data-workflow-phases className="min-w-0">
-            <dt className="font-medium">{phases.length > 0 ? C.phases(phases.length) : C.noPhases}</dt>
+            <dt className="font-normal">{phases.length > 0 ? C.phases(phases.length) : C.noPhases}</dt>
             {phases.length > 0 ? (
               <dd><ol className="list-decimal pl-4">{phases.map((p, i) => <li key={i} className="min-w-0 truncate" title={p.detail ?? p.title}>{p.title}</li>)}</ol></dd>
             ) : null}
