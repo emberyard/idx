@@ -117,7 +117,7 @@ try {
   await until('a terminal tab opened', async () => (await tabs(proj.id)).length === 1, 15000);
   const t1 = (await tabs(proj.id))[0];
   await seesLine(t1, 'runblock-ok');
-  check('Run opened a terminal in the project folder and the command ran (its output is on screen)', true);
+  check('Run opened a terminal in the project folder and the command ran (its output is on screen)', (await tabs(proj.id)).length === 1 && await hasLine(t1, 'runblock-ok'));
   const cwdOk = await M.eval(`window.__idxTest.getState().projects[${q(proj.id)}].path`);
   check('the terminal belongs to the project (its folder)', cwdOk === path, cwdOk);
   await until('note shown', async () => (await note()).some((n) => /^Sent to Terminal 1\b/.test(n)), 8000).catch(() => null);
@@ -134,7 +134,7 @@ try {
   await blockButton(1, '[data-run-shell]');
   await seesLine(t1, 'multi-one');
   await seesLine(t1, 'multi-two');
-  check('Run on a multi-line block runs it as one pasted block (both lines ran)', true);
+  check('Run on a multi-line block runs it as one pasted block (both lines ran)', (await hasLine(t1, 'multi-one')) && (await hasLine(t1, 'multi-two')));
 
   // ---- 4. a $ prompt is stripped, the output line of the block is not sent ----
   await blockButton(4, '[data-run-shell]');
@@ -174,7 +174,7 @@ try {
   await blockButton(6, '[data-run-shell]');
   check('the same kind is not asked again this session', await hold('long block is not asked again', async () => (await confirmBox()) === null, 500), await confirmBox());
   await seesLine(t1, 'longb-11');
-  check('the second long block ran at once', true);
+  check('the second long block ran at once', await hasLine(t1, 'longb-11'));
 
   // ---- 7. a shell that is busy is never typed into ----
   await blockButton(5, '[data-run-shell]'); // sleep 25
@@ -183,7 +183,7 @@ try {
   await until('second tab', async () => (await tabs(proj.id)).length === 2, 15000);
   const t2 = (await tabs(proj.id))[1];
   await seesLine(t2, 'runblock-ok');
-  check('Terminal 1 was busy (sleep): the command went to a new Terminal 2 and ran there', true);
+  check('Terminal 1 was busy (sleep): the command went to a new Terminal 2 and ran there', (await tabs(proj.id)).length === 2 && await hasLine(t2, 'runblock-ok'));
   check('Terminal 1 got nothing while busy', (await screenLines(t1)).filter((l) => l.trim() === 'runblock-ok').length <= 1, await screenLines(t1));
   await until('note names Terminal 2', async () => (await note()).some((n) => /^Sent to Terminal 2\b/.test(n)), 6000).catch(() => null);
   check('the note names Terminal 2', (await note()).some((n) => /^Sent to Terminal 2 Show$/.test(n)), await note());
@@ -202,7 +202,7 @@ try {
   const before = (await screenLines(t2)).filter((l) => l.trim() === 'longb-11').length;
   await key('r', 'KeyR', 82, 4 | 1); // ⌘ + ⌥
   await until('shortcut ran the last block', async () => (await screenLines(t2)).filter((l) => l.trim() === 'longb-11').length > before || (await screenLines(t1)).some((l) => l.trim() === 'longb-11'), 12000);
-  check('⌥⌘R ran the last shell block (the long kind was confirmed already)', true);
+  check('⌥⌘R ran the last shell block (the long kind was confirmed already)', (await screenLines(t2)).filter((l) => l.trim() === 'longb-11').length > before || (await screenLines(t1)).some((l) => l.trim() === 'longb-11'));
 
   // ---- 10. screenshots of a block with Run ----
   if (SHOTS) {
