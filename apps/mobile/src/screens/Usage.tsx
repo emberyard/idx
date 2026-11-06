@@ -58,7 +58,7 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                         <View key={w.id} style={[st.win, { borderTopWidth: HAIRLINE, borderTopColor: c.separator }]} testID={`usage-window-${i}-${w.id}`}>
                           <View style={st.line}>
                             <T style={[TYPE.body, st.grow, { color: c.foreground }]}>{w.label}</T>
-                            <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : C.left(Math.max(0, 100 - w.percent))}</T>
+                            <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : w.percent > 100 ? C.used(Math.round(w.percent)) : C.left(Math.max(0, Math.round(100 - w.percent)))}</T>
                           </View>
                           {w.percent !== null ? (
                             <View style={[st.track, { backgroundColor: c.muted }]} testID={`usage-meter-${i}-${w.id}`}>

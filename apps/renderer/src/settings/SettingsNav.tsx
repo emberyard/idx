@@ -51,13 +51,13 @@ export function SettingsNav() {
       <div className={cn('flex flex-col pb-1.5', searching && 'min-h-0 flex-1')}><SettingsSearch query={query} onQuery={setQuery} /></div>
       {searching ? null : SIMPLER_SECTIONS.map((s) => (
         <button key={s.id} type="button" aria-current={s.id === current || undefined} onClick={() => actions.openSettings(s.id)}
-          className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick [&_svg]:size-icon',
+          className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon',
             s.id === current ? 'bg-sidebar-row-active font-medium text-sidebar-foreground [&_svg]:text-sidebar-foreground' : 'text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground [&_svg]:text-sidebar-muted-foreground')}>
           <s.icon aria-hidden />{s.label}
         </button>
       ))}
       {searching ? null : <div className="flex-1" />}
-      <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
+      <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ArrowLeft aria-hidden className="size-icon" />{ACTION_COPY.backToChats}
       </button>
     </nav>
