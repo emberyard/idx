@@ -128,7 +128,6 @@ export function PermissionCard({ p, sessionId, dock = false }: { p: Permission; 
   // IDX-922: a tool request in the thread: the full card, for a request that is not the one in the well.
   return (
     <section className={`card card-risk card-${risk}`} data-risk={risk} data-testid="permission">
-      <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></div>
       <h3>{title}</h3>
       <RiskReason p={p} risk={risk} />
       {detail ? <CommandWell text={detail} /> : null}

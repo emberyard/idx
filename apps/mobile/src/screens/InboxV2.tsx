@@ -11,7 +11,7 @@ import { unpairMac } from '../cache';
 import { tapHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
-import { go, useApp } from '../store';
+import { go, goTab, useApp } from '../store';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, Tag, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 
@@ -267,6 +267,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
       <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
         <View style={st.head}>
+          <Btn kind="plain" label={PHONE_V2.tabs.find((t) => t.id === 'activity')?.label ?? 'Activity'} onPress={() => goTab('activity')} testID="open-activity" />
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
           <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
         </View>

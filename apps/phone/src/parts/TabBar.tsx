@@ -5,10 +5,9 @@ import { Icon, type IconName } from './icons';
 
 const T = PHONE_WEB.copy.tabs;
 type Tab = 'home' | 'projects' | 'usage';
-const TABS: ReadonlyArray<{ id: Tab; route: Route; label: string; icon: IconName; v2?: true }> = [
+const TABS: ReadonlyArray<{ id: Tab; route: Route; label: string; icon: IconName }> = [
   { id: 'home', route: { name: 'home' }, label: T.inbox, icon: 'inbox' },
   { id: 'projects', route: { name: 'projects' }, label: T.projects, icon: 'folder' },
-  { id: 'usage', route: { name: 'usage' }, label: T.usage, icon: 'gauge', v2: true },
 ];
 
 /**
@@ -16,11 +15,11 @@ const TABS: ReadonlyArray<{ id: Tab; route: Route; label: string; icon: IconName
  * Needs-you count). Settings opens from the gear on the Inbox, as on the iPhone. Usage needs a Mac with the new phone screens; an older
  * Mac shows Inbox and Projects only.
  */
-export function TabBar({ current, more }: { current: Tab; more: boolean }) {
+export function TabBar({ current }: { current: Tab; more: boolean }) {
   const count = usePhone((s) => needsYou(s).length);
   return (
     <nav className="tabbar" aria-label={PHONE_WEB.copy.title} data-testid="tabbar">
-      {TABS.filter((t) => more || !t.v2).map((t) => {
+      {TABS.map((t) => {
         const on = t.id === current;
         const label = t.id === 'home' && count > 0 ? `${t.label}, ${count}` : t.label;
         return (

@@ -5,9 +5,9 @@ import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 export function RpcNote({ raw, testID = 'chat-error' }: { raw: string; testID?: string }) {
   const said = friendlyRpc(raw);
   return (
-    <p className="error-text" role="alert" data-testid={testID}>
+    <div className="error-text" role="alert" data-testid={testID}>
       {said.text}
       {said.detail !== said.text ? <details><summary>{PHONE_CHAT_V2.copy.details}</summary><span data-testid={`${testID}-raw`}>{raw}</span></details> : null}
-    </p>
+    </div>
   );
 }

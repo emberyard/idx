@@ -150,7 +150,7 @@ export function Home() {
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
           {inbox.needsYou.length > 0 ? (
-            <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
+            <Section title={W.needCount(inbox.needsYou.length)}>
               <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
             </Section>
           ) : (known || fromCache || state === 'offline') ? (
@@ -181,7 +181,7 @@ export function Home() {
             </Section>
           ) : null}
 
-          {inbox.done.length > 0 || known ? (
+          {inbox.done.length > 0 ? (
             <Section title={W.doneToday} tone="quiet">
               {inbox.done.length === 0 ? <p className="empty">{W.doneEmpty}</p> : (
                 <ul className="list" data-testid="done">

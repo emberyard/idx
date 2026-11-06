@@ -144,9 +144,17 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: 
         <>
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}${variant === 'dock' ? ' actions-pair' : ''}`}>
           {variant === 'inbox' && onLater ? <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={busy || !online} onClick={onLater}>{N.later}</button> : null}
-          {high ? <button type="button" className={`btn btn-danger${variant === 'dock' ? ' btn-big' : ''}`} data-testid="review" disabled={busy || (!online && variant !== 'inbox')} onClick={() => request('allow')}>{N.review}</button>
-            : <button type="button" className={`btn btn-primary${variant === 'dock' ? ' btn-big' : ''}`} data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>}
-          <button type="button" className="btn" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
+          {high ? (
+            <>
+              <button type="button" className={`btn btn-primary${variant === 'dock' ? ' btn-big' : ''}`} data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
+              <button type="button" className="btn btn-quiet" data-testid="review" disabled={busy || (!online && variant !== 'inbox')} onClick={() => request('allow')}>{N.review}</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className={`btn btn-primary${variant === 'dock' ? ' btn-big' : ''}`} data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>
+              <button type="button" className="btn" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
+            </>
+          )}
           {variant === 'chat' && p.allowAlways && !high ? <button type="button" className="btn btn-quiet btn-wide" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
         </div>
         {variant === 'dock' ? (
@@ -162,7 +170,6 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: 
           <section className={`sheet sheet-confirm${sheet.kind === 'high' ? ' sheet-high' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={`allow-${p.id}`} data-testid="allow-confirm" onClick={(e) => e.stopPropagation()}>
             {sheet.kind === 'high' ? (
               <>
-                <span className="needs-label needs-label-danger"><i aria-hidden />{C.labelHigh}</span>
                 <h2 id={`allow-${p.id}`}>{W.seriousTitle}</h2>
                 <p className="sheet-sub">{title}</p>
                 <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>

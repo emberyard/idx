@@ -3,7 +3,7 @@ import { ScrollView } from 'react-native';
 import { activityOf, usageGlanceMeter } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { go, useApp } from '../store';
+import { go, goTab, useApp } from '../store';
 import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, UsageGlance, ago, useCompactHeader } from '../ui';
 
 const V = PHONE_V2.copy;
@@ -34,7 +34,7 @@ export function ActivityScreen() {
   );
   return (
     <Screen testID="screen-activity" edges={['top', 'left', 'right']}>
-      <LargeHeader compact={compact.compact} title={V.activityTitle} action={<Btn kind="plain" label={V.results} onPress={() => go({ name: 'results' })} testID="activity-results" />} />
+      <LargeHeader compact={compact.compact} title={V.activityTitle} action={<><Btn kind="plain" label={PHONE_V2.tabs[0].label} onPress={() => goTab('inbox')} testID="activity-back" /><Btn kind="plain" label={V.results} onPress={() => go({ name: 'results' })} testID="activity-results" /></>} />
       <ScrollView testID="activity-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
         {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
         {events.length === 0 ? <EmptyState icon="pulse" title={V.activityEmpty} testID="activity-empty" /> : (

@@ -24,7 +24,7 @@ export function TabBar() {
   const count = badgeCount({ sessions, attention, projects, snoozes });
   return (
     <View style={[st.bar, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: insets.bottom }]} accessibilityRole="tablist" testID="tab-bar">
-      {PHONE_V2.tabs.map((t) => {
+      {PHONE_V2.tabs.filter((t) => t.id !== 'activity').map((t) => {
         const on = tab === t.id;
         const color = on ? c['foreground-strong'] : c['subtle-foreground'];
         const label = t.id === 'inbox' && count > 0 ? `${t.label}, ${count}` : t.label;
