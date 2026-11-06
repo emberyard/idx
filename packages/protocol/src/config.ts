@@ -3613,6 +3613,7 @@ export const COMPOSER = {
   historySearchLimit: 8,
   historySearchPlaceholder: 'Search earlier prompts…',
   historySearchEmpty: 'No earlier prompt matches',
+  historyMoreLines: (n: number) => `+${n} ${n === 1 ? 'line' : 'lines'}`,
   mentionEmpty: 'No matching files',
   mentionNeedsFolder: 'Open a folder to mention its files',
   commandEmpty: 'No matching commands',
