@@ -25,7 +25,7 @@ function Row({ g, item, cli, openFile, toTerminal }: { g: Group; item: Item; cli
         <span className="min-w-0 truncate text-sm text-foreground/90" title={item.path ?? item.name}>{item.name}</span>
         {item.detail && item.detail !== item.name ? <span className="min-w-0 truncate text-xs text-muted-foreground" title={item.detail}>{item.detail}</span> : null}
         {scope || item.source || item.disabled ? (
-          <span className="min-w-0 truncate text-2xs text-subtle-foreground">{[scope, item.source, item.disabled ? CLI_LOADED.disabledHook : undefined].filter(Boolean).join(' · ')}</span>
+          <span className="min-w-0 truncate text-xs text-muted-foreground">{[scope, item.source, item.disabled ? CLI_LOADED.disabledHook : undefined].filter(Boolean).join(' · ')}</span>
         ) : null}
       </div>
       {item.path ? (

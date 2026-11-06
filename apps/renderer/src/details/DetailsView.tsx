@@ -102,7 +102,7 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col gap-1.5">
-      <h3 className="text-xs font-medium text-subtle-foreground">{title}</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   );

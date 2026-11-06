@@ -87,7 +87,7 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
         ) : (
           <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground/90">{e.text}</span>
         )}
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-2xs text-subtle-foreground">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           {detail ? <span>{detail}</span> : null}
           <span data-memory-source={e.source.kind}>{sourceLabel(e)}</span>
           <span title={new Date(e.source.ts).toLocaleString()}>{relativeAge(Date.now() - e.source.ts)}</span>
