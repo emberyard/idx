@@ -157,6 +157,11 @@ function Items({ items, ordered }: { items: Item[]; ordered: boolean }) {
 function CodeFence({ lang, text }: { lang: string; text: string }) {
   const [copied, setCopied] = useState(false);
   const [all, setAll] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [copied]);
   const lines = text.split('\n');
   const max = PHONE_CHAT_V2.diffMaxLines;
   const cut = !all && lines.length > max;
