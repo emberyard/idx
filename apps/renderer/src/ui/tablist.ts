@@ -1,14 +1,18 @@
-/** Horizontal tablist: Left/Right move, Home/End jump. Returns the next index, or null when the key is not a tab key. */
-export function nextTabIndex(count: number, index: number, key: string): number | null {
+export type TabOrientation = 'horizontal' | 'vertical';
+
+/** Left/Right on a horizontal list, Up/Down on a vertical one. Home and End jump. Null when the key is not a tab key. */
+export function nextTabIndex(count: number, index: number, key: string, orientation: TabOrientation = 'horizontal'): number | null {
   if (count <= 0 || index < 0) return null;
-  if (key === 'ArrowRight') return (index + 1) % count;
-  if (key === 'ArrowLeft') return (index - 1 + count) % count;
+  const prev = orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft';
+  const next = orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight';
+  if (key === next) return (index + 1) % count;
+  if (key === prev) return (index - 1 + count) % count;
   if (key === 'Home') return 0;
   if (key === 'End') return count - 1;
   return null;
 }
 
-/** Arrow / Home / End on a horizontal tablist. The caller selects and focuses the returned tab. */
+/** Arrow / Home / End. Vertical lists read `aria-orientation="vertical"`. The caller selects and focuses the returned tab. */
 export function rovingTab(e: KeyboardEvent): HTMLElement | null {
   if (e.altKey || e.metaKey || e.ctrlKey) return null;
   const host = e.currentTarget;
@@ -19,7 +23,8 @@ export function rovingTab(e: KeyboardEvent): HTMLElement | null {
   const fromTarget = hit && tabs.includes(hit) ? hit : null;
   const current = fromFocus ?? fromTarget;
   const i = current ? tabs.indexOf(current) : -1;
-  const n = nextTabIndex(tabs.length, i, e.key);
+  const orientation: TabOrientation = host.getAttribute('aria-orientation') === 'vertical' ? 'vertical' : 'horizontal';
+  const n = nextTabIndex(tabs.length, i, e.key, orientation);
   if (n === null) return null;
   e.preventDefault();
   return tabs[n] ?? null;

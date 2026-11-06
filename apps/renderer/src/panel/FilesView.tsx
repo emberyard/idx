@@ -30,6 +30,9 @@ export function FilesView({ projectId }: { projectId: string }) {
   const [dirTicks, setDirTicks] = useState<Record<string, number>>({});
   const [overlay, setOverlay] = useState<FileList | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [previewGen, setPreviewGen] = useState(0);
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selected;
   const [scanGen, setScanGen] = useState(0);
   const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
   const listed = useRef<FileList | null>(null);
@@ -81,6 +84,7 @@ export function FilesView({ projectId }: { projectId: string }) {
       batch.timer = window.setTimeout(() => {
         const changes = batch.changes.splice(0);
         const { root: rootChanges, dirs } = splitChanges(changes);
+        if (changes.some((c) => c.type === 'change' && c.path === selectedRef.current)) setPreviewGen((n) => n + 1);
         if (dirs.length > 0) {
           setDirTicks((cur) => {
             const next = { ...cur };
@@ -262,7 +266,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   <TruncatePath path={selected} className="flex-1 font-mono text-2xs text-muted-foreground" />
                 </div>
               ) : null}
-              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={abs} root={root} path={abs} /></div>}
+              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} /></div>}
             </>
           ) : (
             <div className="flex flex-1 items-center justify-center p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>

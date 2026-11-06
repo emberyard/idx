@@ -17,6 +17,7 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
 import { Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, menuModel, Tooltip } from '../ui';
+import { rovingTab } from '../ui/tablist';
 import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
 
@@ -140,12 +141,19 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1">
+      <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1"
+        onKeyDown={(e) => {
+          const next = rovingTab(e.nativeEvent);
+          if (!next) return;
+          const id = next.getAttribute('data-tab-id');
+          if (id) setActive(id);
+          next.focus();
+        }}>
         {strip.visible.map(({ tab: t, i }) => (
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
-            <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="inline-flex h-full items-center gap-1 px-2"
+            <button type="button" role="tab" tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="inline-flex h-full items-center gap-1 px-2"
               onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}><BrandIcon id="terminal" size="icon-status" />{labels[i]}</button>
-            <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
+            <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
           </div>
         ))}
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />

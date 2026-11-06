@@ -19,6 +19,7 @@ import type { ContextChangesView } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
 import { useOverlayStore } from '../ui/overlay';
+import { rovingTab } from '../ui/tablist';
 import { FoldScopeContext } from '../ui/Fold';
 import { type AgentItem, agentDurationMs, agentIdentity, agentResultText, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
@@ -68,7 +69,15 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
   const tabs = detailsMemory.tabs(chat);
   if (tabs.length === 0) return null;
   return (
-    <div role="tablist" aria-label="Open items" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1">
+    <div role="tablist" aria-label="Open items" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1"
+      onKeyDown={(e) => {
+        const next = rovingTab(e.nativeEvent);
+        if (!next) return;
+        const key = next.getAttribute('data-details-tab');
+        const ref = tabs.find((t) => itemKey(t) === key);
+        if (ref) detailsMemory.activate(chat, ref);
+        next.focus();
+      }}>
       {tabs.map((ref) => {
         const selected = sameItem(details.active, ref);
         const pinned = details.pinned.some((p) => sameItem(p, ref));
@@ -82,7 +91,7 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
               <span className="min-w-0 truncate">{label}</span>
               {pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-control border border-border px-1 text-2xs not-italic text-subtle-foreground">{DETAILS.copy.previewMarker}</span>}
             </button>
-            <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} size="xs" variant="ghost-muted" onClick={() => closeItem(ref)}><X /></IconButton>
+            <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} tabIndex={-1} size="xs" variant="ghost-muted" onClick={() => closeItem(ref)}><X /></IconButton>
           </div>
         );
       })}

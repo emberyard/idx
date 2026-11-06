@@ -5,6 +5,7 @@ import { useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
 import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { VIEW_WINDOW } from '@idx/protocol/config-desktop';
 import { placeTargets, runProjectRow } from '../shell/placeMenu';
 import { useClosingHelp } from '../chat/stopChat';
 import { openWhatsNew } from '../shell/WhatsNew';
@@ -178,7 +179,16 @@ export function useGlobalShortcuts() {
     palette: () => actions.setPaletteOpen(true),
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
     'attention.next': () => actions.jumpToNextAttention(),
-    'chat.new': () => void actions.newChat(),
+    // A popped-out window is a pinned lens. Replacing its chat here is undone by the view staying in front, so the new chat goes to the project window.
+    'chat.new': () => {
+      const s = store.getState();
+      if (s.windowKind !== 'view') { void actions.newChat(); return; }
+      const projectId = s.activeProjectId;
+      if (!projectId) return;
+      void preload().openPlace(projectId, { newChat: true }).then((r) => {
+        if (r.here) toast({ title: VIEW_WINDOW.newChatStays });
+      });
+    },
     'projects.go': () => actions.openProjects(),
     // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
     'session.new': () => void actions.newInFocus(focusedPaneNow()),
@@ -210,7 +220,8 @@ export function useGlobalShortcuts() {
     // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
     'view.popOut': () => void actions.popOutChat(),
     'view.dockBack': () => void actions.dockBack(),
-    'sidebar.toggle': () => actions.toggleSidebar(),
+    // There is no sidebar in a popped-out window. Flipping the flag would lie about a control that is not on screen.
+    'sidebar.toggle': () => { if (store.getState().windowKind === 'view') return; actions.toggleSidebar(); },
     // ticket 211: Display size for this window.
     'view.zoomIn': () => stepDisplaySize(1),
     'view.zoomOut': () => stepDisplaySize(-1),

@@ -162,8 +162,10 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     return () => { if (openMenu.current === close) openMenu.current = null; };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const priorFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!open) return;
+    priorFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setActive(initial);
     (searchRef.current ?? menu.current)?.focus();
     const onDown = (e: MouseEvent) => {
@@ -214,7 +216,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     else if (e.key === 'Tab') {
       // Tab leaves the menu and continues from the control that opened it, not from the portal at the end of the page.
       e.preventDefault();
-      const trigger = anchor.current;
+      const trigger = anchor.current ?? priorFocus.current;
       const backward = e.shiftKey;
       close(false);
       queueMicrotask(() => focusAfter(trigger, backward));

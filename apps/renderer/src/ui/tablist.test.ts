@@ -7,6 +7,8 @@ it('moves and jumps without wrapping past Home and End', () => {
   expect(nextTabIndex(3, 1, 'Home')).toBe(0);
   expect(nextTabIndex(3, 1, 'End')).toBe(2);
   expect(nextTabIndex(3, 1, 'ArrowDown')).toBeNull();
+  expect(nextTabIndex(3, 0, 'ArrowUp', 'vertical')).toBe(2);
+  expect(nextTabIndex(3, 1, 'ArrowLeft', 'vertical')).toBeNull();
 });
 
 it('roving tabindex follows the focused tab', () => {
@@ -22,5 +24,9 @@ it('roving tabindex follows the focused tab', () => {
   expect(moved).toBe(tabs[2]);
   tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, metaKey: true }));
   expect(moved).toBeNull();
+  host.setAttribute('aria-orientation', 'vertical');
+  tabs[2]!.focus();
+  tabs[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+  expect(moved).toBe(tabs[1]);
   host.remove();
 });

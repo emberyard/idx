@@ -21,6 +21,7 @@ import { FoundFoldersPanel } from './FoundFolders';
 import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuickChat, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import type { ProjectsTab } from '../store/store';
 import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
+import { rovingTab } from '../ui/tablist';
 import { YantraHomeButton } from '../yantra-import/YantraPicker';
 import { CliMark } from '../ui/CliMark';
 
@@ -209,7 +210,7 @@ function Tab({ id, current, count, children }: { id: ProjectsTab; current: Proje
   const store = useIdxStore();
   const on = id === current;
   return (
-    <button type="button" role="tab" aria-selected={on} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
+    <button type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
       className={cn('flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
       {children}{count === null ? null : <span className="tabular-nums text-subtle-foreground">{count}</span>}
     </button>
@@ -259,7 +260,14 @@ export function ProjectsPage() {
         </Tooltip>
         <YantraHomeButton />
       </header>
-      <div role="tablist" aria-label="Projects page" className="flex items-center gap-1">
+      <div role="tablist" aria-label="Projects page" className="flex items-center gap-1"
+        onKeyDown={(e) => {
+          const next = rovingTab(e.nativeEvent);
+          if (!next) return;
+          const id = next.getAttribute('data-projects-tab');
+          if (id === 'projects' || id === 'noProject' || id === 'found') store.setState({ projectsTab: id });
+          next.focus();
+        }}>
         <Tab id="projects" current={shownTab} count={total}>{PROJECTS_PAGE.tabs.projects}</Tab>
         <Tab id="noProject" current={shownTab} count={noProject}>{PROJECTS_PAGE.tabs.noProject}</Tab>
         {foundOn ? <Tab id="found" current={shownTab} count={foundCount}>{FOUND_FOLDERS.copy.tab}</Tab> : null}

@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react';
 import type { BrowserTab } from '../host/preload';
 import { cn } from '../lib/cn';
 import { IconButton, Tooltip } from '../ui';
+import { rovingTab } from '../ui/tablist';
 import { TabIcon } from './BrowserTabPicker';
 import { tabDetail, tabLabel } from './browserTabs';
 
@@ -23,7 +24,14 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
 }) {
   return (
     <div data-testid="browser-side-tabs" className="flex w-reports-list shrink-0 flex-col border-r border-border">
-      <div role="tablist" aria-label={T.sideList} aria-orientation="vertical" className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div role="tablist" aria-label={T.sideList} aria-orientation="vertical" className="min-h-0 flex-1 overflow-y-auto p-1.5"
+        onKeyDown={(e) => {
+          const next = rovingTab(e.nativeEvent);
+          if (!next) return;
+          const id = next.getAttribute('data-tab-id');
+          if (id) onSelect(id);
+          next.focus();
+        }}>
         {tabs.map((t) => {
           const label = tabLabel(t, bar.newTab);
           const detail = tabDetail(t, null);
@@ -32,7 +40,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
               onContextMenu={(e) => { e.preventDefault(); onMenu(e, t.id); }}
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(t); } }}
               className={cn('group flex min-h-control-sm items-center gap-1 rounded-md pr-0.5 text-xs', t.active ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
-              <button type="button" role="tab" aria-selected={t.active} data-tab-id={t.id} onClick={() => onSelect(t.id)}
+              <button type="button" role="tab" aria-selected={t.active} tabIndex={t.active ? 0 : -1} data-tab-id={t.id} onClick={() => onSelect(t.id)}
                 className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <TabIcon tab={t} />
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -40,7 +48,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
                   {detail && detail.replace(/\/$/, '') !== label ? <span className="truncate text-2xs text-muted-foreground">{detail}</span> : null}
                 </span>
               </button>
-              <IconButton label={bar.closeTab(label)} size="xs" variant="ghost-muted" data-side-tab-close={t.id}
+              <IconButton label={bar.closeTab(label)} tabIndex={-1} size="xs" variant="ghost-muted" data-side-tab-close={t.id}
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => onClose(t)}><X /></IconButton>
             </div>
           );

@@ -229,8 +229,9 @@ describe('the view window (ticket 7)', () => {
     expect(store.getState().paletteOpen).toBe(true);
     fireEvent.keyDown(window, { key: ',', metaKey: true });
     expect(store.getState().view).toBe('settings');
+    store.setState({ sidebarOpen: true });
     fireEvent.keyDown(window, { key: 'b', metaKey: true });
-    expect(store.getState().sidebarOpen).toBe(false);
+    expect(store.getState().sidebarOpen).toBe(true);
     fireEvent.keyDown(window, { key: '0', metaKey: true });
     // A pop-out cannot hold the Projects page (its view is put back in front), so this opens the switcher.
     expect(store.getState().paletteOpen).toBe(true);
@@ -239,6 +240,9 @@ describe('the view window (ticket 7)', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.keyDown(window, { key: 'w', metaKey: true });
     expect(getPreloadMock().closeThisWindow).toHaveBeenCalled();
+    const session = store.getState().activeSessionByProject.p1;
     fireEvent.keyDown(window, { key: 'n', metaKey: true });
+    expect(store.getState().activeSessionByProject.p1).toBe(session);
+    expect(getPreloadMock().openPlace).toHaveBeenCalledWith('p1', { newChat: true });
   });
 });

@@ -3,7 +3,10 @@
     "Keyboard shortcuts work in a popped-out window, the same ones the menus show.",
     "The file list waits a moment and updates the rows that changed, instead of re-reading the whole project on every save.",
     "Escape closes the front dialog when one dialog is open on top of another.",
-    "Arrow keys, Home and End move between browser tabs and project tabs.",
-    "Tab from a menu continues from the button that opened it."
+    "Arrow keys, Home and End move between browser tabs, the browser side list, terminal tabs, detail tabs, project tabs, and the projects page.",
+    "Tab from a menu continues from the button that opened it, including a right-click menu.",
+    "A dialog behind another one is left out of the keyboard and the screen reader.",
+    "Saving a file you are previewing reloads that preview.",
+    "In a popped-out window, New chat opens in the project window and this window keeps the chat you opened. The sidebar shortcut does nothing there, because there is no sidebar."
   ]
 }
