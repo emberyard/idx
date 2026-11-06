@@ -9,7 +9,7 @@ export function Kbd({ keys, tone = 'default' }: { keys: string; tone?: 'default'
   return (
     <kbd className={cn(
       'inline-flex h-kbd min-w-kbd items-center justify-center rounded-sm px-1 font-sans text-xs',
-      tone === 'on-primary' ? 'bg-primary-foreground/20 text-primary-foreground' : tone === 'on-inverse' ? 'bg-background/15 text-background' : 'bg-muted text-muted-foreground',
+      tone === 'on-primary' ? 'bg-primary-foreground/20 text-primary-foreground' : tone === 'on-inverse' ? 'bg-background/15 text-background' : 'bg-muted text-foreground',
     )}>
       {formatShortcut(keys)}
     </kbd>
