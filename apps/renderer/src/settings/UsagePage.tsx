@@ -198,8 +198,8 @@ export function UsagePage() {
                       {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
                       {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
                     </ul>
-                  ) : failedWhy ? <p className="text-sm text-attn-needs" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
-                  {hasFigures && failedWhy ? <p className="text-xs text-attn-needs" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
+                  ) : failedWhy ? <p className="text-sm text-error-foreground" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
+                  {hasFigures && failedWhy ? <p className="text-xs text-error-foreground" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
                   {stampAt !== undefined || hasFigures ? (
                     <p className="text-xs text-muted-foreground" data-testid="usage-checked">
                       {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}
