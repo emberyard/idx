@@ -396,8 +396,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               }}
               className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
               <TabIcon tab={t} />
-              <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
-                className="min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
+              <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
+                className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
               <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="ghost-muted" data-tab-close={t.id}
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>

@@ -40,8 +40,8 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
               onContextMenu={(e) => { e.preventDefault(); onMenu(e, t.id); }}
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(t); } }}
               className={cn('group flex min-h-control-sm items-center gap-1 rounded-md pr-0.5 text-xs', t.active ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
-              <button type="button" role="tab" aria-selected={t.active} tabIndex={t.active ? 0 : -1} data-tab-id={t.id} onClick={() => onSelect(t.id)}
-                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" role="tab" id={`side-tab-${t.id}`} aria-selected={t.active} tabIndex={t.active ? 0 : -1} data-tab-id={t.id} onClick={() => onSelect(t.id)}
+                className="idx-tab flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <TabIcon tab={t} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{label}</span>

@@ -226,7 +226,7 @@ export function ProjectStrip() {
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
-              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
+              'idx-tab inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
               // ticket 611: every tab has the same box. The menu button and the close button live in a reserved end slot (the item's right padding),
               // positioned over it, so a tab never changes width or moves its neighbours when it takes or loses focus.
               id === activeId ? 'pr-2.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground',

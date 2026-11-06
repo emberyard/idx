@@ -4412,6 +4412,7 @@ export const FILES_PANEL = {
     /** Shown once, calmly, when the host cannot watch every folder (too many open folders, or the OS ran out of file handles). */
     largeProject: 'Large project: folders refresh when you open them',
     emptyFolder: 'Folder is empty',
+    previewEmpty: 'Choose a file to read it here.',
     slowLoad: 'Still reading this folder. Large folders can take a few seconds.',
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,

@@ -30,6 +30,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const [dirTicks, setDirTicks] = useState<Record<string, number>>({});
   const [overlay, setOverlay] = useState<FileList | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [filterStop, setFilterStop] = useState<string | null>(null);
   const [previewGen, setPreviewGen] = useState(0);
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selected;
@@ -230,14 +231,22 @@ export function FilesView({ projectId }: { projectId: string }) {
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
             skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}
-            empty={<p className="p-3 text-xs text-muted-foreground">{ACTION_COPY.noMatch('files', query)}</p>}>
-            <ul aria-label="Matching files" className="flex flex-col p-1">
+            empty={<p role="status" className="p-3 text-xs text-muted-foreground">{ACTION_COPY.noMatch('files', query)}</p>}>
+            <ul aria-label="Matching files" className="flex flex-col p-1" onKeyDown={(e) => {
+              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+              const buttons = [...e.currentTarget.querySelectorAll('button')];
+              const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+              if (i < 0) return;
+              e.preventDefault();
+              const n = e.key === 'ArrowDown' ? (i + 1) % buttons.length : (i - 1 + buttons.length) % buttons.length;
+              buttons[n]?.focus();
+            }}>
               {matches.map((path) => (
                 <li key={path}>
-                  <button type="button" aria-label={path} aria-current={path === selected || undefined} onClick={(e) => pick(path, e.metaKey)}
+                  <button type="button" aria-label={path} aria-current={path === selected || undefined} tabIndex={path === (matches.includes(filterStop ?? '') ? filterStop : matches[0]) ? 0 : -1} onFocus={() => setFilterStop(path)} onClick={(e) => pick(path, e.metaKey)}
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
-                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-2 text-left text-xs transition-quick hover:bg-hover', path === selected && 'bg-hover text-foreground')}>
+                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-2 text-left text-xs transition-quick hover:bg-hover', path === selected && 'bg-hover text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]')}>
                     <File aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                     <TruncatePath path={path} className="flex-1" />
                   </button>
@@ -269,7 +278,7 @@ export function FilesView({ projectId }: { projectId: string }) {
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} /></div>}
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>
+            <div className="flex flex-1 items-start justify-start p-4"><p className="text-xs text-muted-foreground">{FILES_PANEL.copy.previewEmpty}</p></div>
           )}
         </section>
       )}

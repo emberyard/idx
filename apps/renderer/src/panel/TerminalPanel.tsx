@@ -151,7 +151,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         }}>
         {strip.visible.map(({ tab: t, i }) => (
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
-            <button type="button" role="tab" tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="inline-flex h-full items-center gap-1 px-2"
+            <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2"
               onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}><BrandIcon id="terminal" size="icon-status" />{labels[i]}</button>
             <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
           </div>
@@ -175,7 +175,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           // ticket 69: a tab from before a relaunch never runs its launch again by itself (the host offers it instead).
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
-            <div key={t.id} role="tabpanel" hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
+            <div key={t.id} role="tabpanel" id={`terminal-panel-${t.id}`} aria-labelledby={`terminal-tab-${t.id}`} hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
               {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} />}
             </div>
           );

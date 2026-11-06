@@ -107,16 +107,18 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           className={cn('glass relative flex max-h-full w-full max-w-dialog flex-col overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
           {level.token ? <span aria-hidden data-dialog-bar className={cn('absolute inset-y-0 left-0 w-1.5', BAR[level.token])} /> : null}
-          <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('shrink-0 px-4 pt-4 text-base font-semibold', closeLabel && 'pr-12', level.icon && 'flex items-center gap-2')}>
-            {level.icon && !hideTitle ? <ShieldAlert aria-hidden data-dialog-icon className="size-icon shrink-0 text-error-foreground" /> : null}
-            {title}
-          </h2>
-          {closeLabel ? (
-            <button ref={closeRef} type="button" aria-label={closeLabel} data-dialog-close onClick={() => onOpenChange(false)}
-              className="absolute right-3 top-3 flex size-control items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground">
-              <X aria-hidden className="size-icon" />
-            </button>
-          ) : null}
+          <div className={cn('flex shrink-0 items-start gap-2 px-4 pt-4', hideTitle && !closeLabel && 'sr-only')}>
+            <h2 id={titleId} className={cn('min-w-0 flex-1 text-left text-base font-semibold', hideTitle && 'sr-only', level.icon && !hideTitle && 'flex items-center gap-2')}>
+              {level.icon && !hideTitle ? <ShieldAlert aria-hidden data-dialog-icon className="size-icon shrink-0 text-error-foreground" /> : null}
+              {title}
+            </h2>
+            {closeLabel ? (
+              <button ref={closeRef} type="button" aria-label={closeLabel} data-dialog-close onClick={() => onOpenChange(false)}
+                className="flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground">
+                <X aria-hidden className="size-icon" />
+              </button>
+            ) : null}
+          </div>
           {description ? <p id={descId} className="shrink-0 px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
           {children}
         </div>

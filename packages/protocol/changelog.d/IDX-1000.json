@@ -7,6 +7,9 @@
     "Tab from a menu continues from the button that opened it, including a right-click menu.",
     "A dialog behind another one is left out of the keyboard and the screen reader, and it does not dim the page a second time.",
     "Saving a file you are previewing reloads that preview.",
-    "In a popped-out window, New chat opens in the project window and this window keeps the chat you opened. The sidebar shortcut does nothing there, because there is no sidebar."
+    "In a popped-out window, New chat opens in the project window and this window keeps the chat you opened. The sidebar shortcut does nothing there, because there is no sidebar.",
+    "An empty panel is one icon and one line, not a stack of decorative cards.",
+    "The selected tab is marked with a quiet rule. A dialog's title and close button sit on one row.",
+    "Choosing a file to preview is a short line at the top of the preview, and a disabled palette row cannot be chosen."
   ]
 }

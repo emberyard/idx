@@ -210,8 +210,8 @@ function Tab({ id, current, count, children }: { id: ProjectsTab; current: Proje
   const store = useIdxStore();
   const on = id === current;
   return (
-    <button type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
-      className={cn('flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+    <button type="button" id={`projects-tab-${id}`} role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
+      className={cn('idx-tab flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
       {children}{count === null ? null : <span className="tabular-nums text-subtle-foreground">{count}</span>}
     </button>
   );
@@ -273,7 +273,7 @@ export function ProjectsPage() {
         {foundOn ? <Tab id="found" current={shownTab} count={foundCount}>{FOUND_FOLDERS.copy.tab}</Tab> : null}
       </div>
       <div className="flex min-h-0 flex-1 gap-4">
-        <div role="tabpanel" className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
+        <div role="tabpanel" aria-labelledby={`projects-tab-${shownTab}`} className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
           {shownTab === 'projects' ? <ProjectsTable /> : shownTab === 'found' ? <FoundFoldersPanel onCount={setFoundCount} /> : <ChatBrowserList key="none" projectId={null} onDone={() => undefined} />}
         </div>
         {wide ? <RecentChats /> : null}

@@ -169,6 +169,10 @@
   backdrop-filter: none;
   animation: none;
 }
+/* Selected tab is a quiet rule, not the same fill as hover. Uses the text colour, not an accent. */
+.idx-tab[aria-selected='true'] {
+  box-shadow: inset 0 -2px 0 0 var(--idx-foreground);
+}
 @utility composer-surface {
   background-color: color-mix(in srgb, var(--idx-card) var(--idx-glass-opacity), transparent);
   backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
