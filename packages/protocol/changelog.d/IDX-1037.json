@@ -18,6 +18,7 @@
     "Review on a serious request is the forward button. Red stays on the destructive confirm.",
     "A search with no match offers New chat. On the phone web app that chat starts with the words you searched.",
     "A serious request is marked with a left edge. The card is no longer outlined in red.",
-    "The current phone tab is heavier than the other one."
+    "The current phone tab is heavier than the other one.",
+    "A chat that is still running shows its last line under the title."
   ]
 }

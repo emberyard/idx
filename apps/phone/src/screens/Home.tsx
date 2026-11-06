@@ -185,6 +185,7 @@ export function Home() {
                       <span className="row-dot dot-working" aria-hidden />
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
+                        {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
                         <span className="row-meta">
                           <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
