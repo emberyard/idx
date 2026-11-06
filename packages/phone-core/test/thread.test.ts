@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
 import { foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
@@ -78,5 +78,13 @@ describe('IDX-807 phone chat behaviour', () => {
     const items = threadItems([user, reply], toolCardsOf([user, reply]), [], false);
     expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('shot-1.png')}` });
     expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: PHONE_NATIVE.chat.pictureOnMac('chart.png') }] });
+  });
+
+  it('IDX-999: a picture that was not sent is marked, and a stop says what was kept', () => {
+    const user = { id: 'u', sessionId: 's', role: 'user', parts: [{ type: 'text', text: 'Look' }, { type: 'image', path: '/tmp/pic.png' }, { type: 'notice', kind: 'info', tone: 'warning', title: 'left out' }], ts: 1 } as Message;
+    const stop = msg('a', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }]);
+    const items = threadItems([user, stop], toolCardsOf([user, stop]), [], false);
+    expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('pic.png')} · ${ACP_TURN.pictureMark}\nleft out` });
+    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: `${INTERRUPT.copy.stoppedRow} · ${INTERRUPT.copy.stoppedDetail}`, tone: 'muted' }] });
   });
 });
