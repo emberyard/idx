@@ -223,7 +223,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
                 <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
-                  title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })} />
+                  title={r.session.title || GLOSSARY.newChat} detail={r.session.preview || statusWord('working') || undefined} detailTone={r.session.preview ? undefined : 'running'} onPress={() => go({ name: 'chat', id: r.session.id })} />
               ))}
             </Group>
           </>
