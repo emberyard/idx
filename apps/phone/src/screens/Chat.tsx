@@ -52,6 +52,7 @@ export function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const [earlier, setEarlier] = useState(false);
   const [follow, setFollow] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -157,13 +158,17 @@ export function ChatScreen({ id }: { id: string }) {
     }
     setSending(false);
   };
-  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+  const stop = () => {
+    if (stopping) return;
+    setStopping(true);
+    void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setStopping(false));
+  };
 
   const working = session?.status === 'working';
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!working) return undefined;
-    const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
+    const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 5);
     return () => clearInterval(t);
   }, [working]);
   const agent = useCliName(session);
@@ -212,7 +217,7 @@ export function ChatScreen({ id }: { id: string }) {
         <div className="composer-row">
           <textarea ref={box} aria-label={headPending ? W.composer.afterAnswer : A.messagePlaceholder} placeholder={headPending ? W.composer.afterAnswer : A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             readOnly={!online} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
+          {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} disabled={stopping} onClick={stop}><Icon name="stop" /></button> : null}
           {working && !text.trim() ? null : <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={working ? W.composer.queue : W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>}
         </div>
         )}

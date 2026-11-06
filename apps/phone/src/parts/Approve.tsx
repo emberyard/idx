@@ -130,11 +130,12 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: 
           <button type="button" className="btn btn-small btn-quiet" data-testid="allow-undo-btn" onClick={undo}>{PHONE_V2.copy.undo}</button>
         </div>
       ) : (
+        <>
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}${variant === 'dock' ? ' actions-pair' : ''}`}>
           {variant === 'inbox' && onLater ? <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={busy || !online} onClick={onLater}>{N.later}</button> : null}
-          {high ? <button type="button" className="btn btn-danger" data-testid="review" disabled={busy || (!online && variant !== 'inbox')} onClick={() => request('allow')}>{N.review}</button> : null}
+          {high ? <button type="button" className={`btn btn-danger${variant === 'dock' ? ' btn-big' : ''}`} data-testid="review" disabled={busy || (!online && variant !== 'inbox')} onClick={() => request('allow')}>{N.review}</button> : null}
           <button type="button" className="btn" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
-          {high ? null : <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>}
+          {high ? null : <button type="button" className={`btn btn-primary${variant === 'dock' ? ' btn-big' : ''}`} data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>}
           {variant === 'chat' && p.allowAlways && !high ? <button type="button" className="btn btn-quiet btn-wide" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
         </div>
         {variant === 'dock' ? (
@@ -144,6 +145,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: 
             {p.allowAlways && !high ? <button type="button" className="btn btn-quiet" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
           </details>
         ) : null}
+        </>
       )}
       {sheet ? (
         <div className="sheet-back" role="presentation" onClick={() => setSheet(null)}>

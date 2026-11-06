@@ -143,7 +143,7 @@ export function Home() {
       <MacCard />
       {nothingYet ? null : (
         <div className="search" role="search">
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
           {query ? <button type="button" className="btn btn-quiet search-clear" data-testid="search-clear" onClick={() => setQuery('')}>{W.search.clear}</button> : null}
         </div>
       )}

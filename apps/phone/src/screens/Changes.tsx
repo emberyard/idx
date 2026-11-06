@@ -14,8 +14,11 @@ const MAX = PHONE_REMOTE.results.diffLinesMax;
 
 /** A patch cut to the lines a phone shows; `more` = how many were left for the Mac. Hunk headers stay (they say where a change is). */
 export function phoneLines(patch: string, max = MAX): { lines: string[]; more: number } {
-  const all = patch.replace(/\n$/, '').split('\n').filter((l) => !l.startsWith('diff --git') && !l.startsWith('index ') && !l.startsWith('--- ') && !l.startsWith('+++ '));
-  return { lines: all.slice(0, max), more: Math.max(0, all.length - max) };
+  const raw = patch.replace(/\n$/, '').split('\n');
+  const hunk = raw.findIndex((l) => l.startsWith('@@'));
+  // Headers look like a deleted line that starts with "-- ". Keep every line from the first hunk.
+  const body = hunk >= 0 ? raw.slice(hunk) : raw.filter((l) => !l.startsWith('diff --git') && !l.startsWith('index ') && !l.startsWith('--- ') && !l.startsWith('+++ '));
+  return { lines: body.slice(0, max), more: Math.max(0, body.length - max) };
 }
 
 const lineClass = (l: string): string => (l.startsWith('@@') ? 'diff-hunk' : l.startsWith('+') ? 'diff-add' : l.startsWith('-') ? 'diff-del' : '');

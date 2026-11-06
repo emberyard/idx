@@ -109,7 +109,8 @@ export function prependChat(id: string, older: Message[]): void {
   usePhone.setState((s) => {
     const c = chatOf(s, id);
     const have = new Set(c.messages.map((m) => m.id));
-    return { chats: { ...s.chats, [id]: { ...c, messages: [...older.filter((m) => !have.has(m.id)), ...c.messages] } } };
+    const messages = [...older.filter((m) => !have.has(m.id)), ...c.messages].sort((a, b) => a.ts - b.ts);
+    return { chats: { ...s.chats, [id]: { ...c, messages } } };
   });
 }
 

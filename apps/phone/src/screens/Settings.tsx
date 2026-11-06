@@ -53,7 +53,13 @@ export function SettingsScreen() {
           <li><a className="row" href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><span className="row-main"><span className="row-title">{S.alerts}</span></span><span className="row-value">{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</span><Icon name="chevron" className="chev" /></a></li>
           <li className="row row-column">
             <span className="row-title">{S.appearance}</span>
-            <div className="segmented" role="radiogroup" aria-label={S.appearance}>
+            <div className="segmented" role="radiogroup" aria-label={S.appearance} onKeyDown={(e) => {
+              const i = THEMES.indexOf(theme);
+              const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+              if (!next) return;
+              e.preventDefault();
+              setTheme(THEMES[(i + next + THEMES.length) % THEMES.length]!);
+            }}>
               {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{PHONE_WEB.copy.themes[t]}</button>)}
             </div>
           </li>
