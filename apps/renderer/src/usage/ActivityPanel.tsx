@@ -138,7 +138,7 @@ function SortHead({ col, sort, onSort }: { col: Col; sort: SortState | null; onS
 function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen: (r: ActivityRow) => void; now: number }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-border" data-activity-chats>
-      <table className="w-full text-sm">
+      <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
         <thead><tr className="text-left text-xs text-muted-foreground">
           <th scope="col" className="sticky left-0 bg-background px-3 py-2 font-normal">{C.colName.chat}</th><th scope="col" className="px-3 py-2 font-normal">{C.colState}</th>
           <th scope="col" className="px-3 py-2 text-right font-normal">{C.colOut}</th><th scope="col" className="px-3 py-2 text-right font-normal">{C.colCost}</th>
@@ -150,7 +150,7 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
             const gone = r.label === null && r.status === null;
             const where = [r.projectName ?? C.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
             return (
-              <tr key={r.key} data-activity-chat={r.key} className="group border-t border-border hover:bg-hover">
+              <tr key={r.key} data-activity-chat={r.key} className="group hover:bg-hover">
                 <td className="sticky left-0 max-w-52 bg-background px-3 py-2 group-hover:bg-hover">
                   <div className="truncate" title={name}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
@@ -328,14 +328,14 @@ export function ActivityPanel() {
             <>
               {group === 'chat' ? <ChatRows rows={shown} onOpen={open} now={now} /> : (
                 <div className="overflow-x-auto rounded-xl border border-border" data-activity-table={group}>
-                  <table className="w-full text-sm">
+                  <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
                     <thead><tr className="text-left text-xs text-muted-foreground">{columnsFor(group).map((c) => <SortHead key={c.key} col={c} sort={sort} onSort={onSort} />)}</tr></thead>
                     <tbody>
                       {shown.map((r) => {
                         const name = rowName(group, r);
                         const on = drill?.row.key === r.key;
                         return (
-                          <tr key={r.key} data-activity-row={r.key} className={cn('group border-t border-border hover:bg-hover', on && 'bg-hover')}>
+                          <tr key={r.key} data-activity-row={r.key} className={cn('group hover:bg-hover', on && 'bg-hover')}>
                             <td className={cn('sticky left-0 max-w-80 truncate bg-background px-3 py-2 group-hover:bg-hover', on && 'bg-hover')}>
                               <button type="button" aria-expanded={on} title={name} onClick={() => openBehind(r)}
                                 className="max-w-full truncate rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>

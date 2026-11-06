@@ -238,7 +238,7 @@ export function UsagePage() {
         <p className="text-xs text-muted-foreground">{C.eatLead}</p>
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <EmptyState icon={Gauge} tone="error" title={eaters.error ?? C.loading} /> : rows.length === 0 ? <EmptyState icon={Gauge} title={C.eatEmpty} /> : (
             <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-sm">
+              <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
                 <thead><tr className="text-left text-xs text-muted-foreground">
                   <th className="sticky left-0 bg-background px-3 py-2 font-normal">{C.colChat}</th><th className="px-3 py-2 font-normal">{C.colAccount}</th>
                   <th className="px-3 py-2 text-right font-normal">{C.colShare} <Tag estimated /></th><th className="px-3 py-2 text-right font-normal">{C.colTokens}</th>
@@ -248,7 +248,7 @@ export function UsagePage() {
                     const session = sessions[r.sessionId];
                     const title = session?.title ?? C.deletedChat;
                     return (
-                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group border-t border-border hover:bg-hover">
+                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group hover:bg-hover">
                       <td className="sticky left-0 max-w-72 truncate bg-background px-3 py-2 group-hover:bg-hover" title={title}>
                         {session ? <button type="button" className="max-w-full truncate text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
                       </td>
