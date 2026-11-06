@@ -1,0 +1,7 @@
+{
+  "fixed": [
+    "On the phone, answering one request in a chat leaves the next request on the inbox card.",
+    "When the Mac sends a fresh list, a request it is no longer waiting on leaves the inbox.",
+    "Usage says the limit resets now once that time has passed."
+  ]
+}

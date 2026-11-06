@@ -1396,6 +1396,7 @@ export const PHONE_REMOTE = {
       empty: 'No accounts on this Mac.',
       resetsIn: (t: string): string => `resets in ${t}`,
       resetsOn: (t: string): string => `resets ${t}`,
+      dueNow: 'now',
       reached: 'Limit reached',
       glance: (label: string, pct: number): string => `${label} ${pct}%`,
     },

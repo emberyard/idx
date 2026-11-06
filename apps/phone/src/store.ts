@@ -53,13 +53,20 @@ const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CH
 export interface Lists { projects: Project[]; sessions: Session[]; attention: Attention[]; profiles: Profile[] }
 
 export function setHome(data: Lists, now = Date.now()): void {
-  usePhone.setState({
-    projects: data.projects,
-    sessions: Object.fromEntries(data.sessions.map((x) => [x.id, x])),
-    attention: data.attention,
-    profiles: data.profiles,
-    loadedAt: now,
-    fromCache: false,
+  usePhone.setState((s) => {
+    // The list from the Mac is the source of truth. A request kept from an earlier event
+    // must leave the inbox when that chat is no longer waiting.
+    const live = new Set(data.attention.filter((a) => (URGENT_ATTENTION_KINDS as readonly string[]).includes(a.kind)).map((a) => a.sessionId));
+    const waiting = Object.fromEntries(Object.entries(s.waiting).filter(([id]) => live.has(id)));
+    return {
+      projects: data.projects,
+      sessions: Object.fromEntries(data.sessions.map((x) => [x.id, x])),
+      attention: data.attention,
+      profiles: data.profiles,
+      loadedAt: now,
+      fromCache: false,
+      waiting,
+    };
   });
   keepLists(data, now);
 }
@@ -146,7 +153,10 @@ export function onSessionEvent(sessionId: string, e: SessionEvent): void {
     // IDX-922: the Inbox card follows the request live (answered on the Mac = gone from the card).
     if (e.type !== 'permission') return next;
     const { [sessionId]: _old, ...rest } = s.waiting;
-    return { ...next, waiting: e.permission.resolvedAs ? rest : { ...rest, [sessionId]: s.waiting[sessionId] && s.waiting[sessionId]!.ts < e.permission.ts ? s.waiting[sessionId]! : e.permission } };
+    const pending = (next.chats?.[sessionId] ?? s.chats[sessionId])?.pending ?? [];
+    const open = pending.filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts);
+    const head = open[0];
+    return { ...next, waiting: head ? { ...rest, [sessionId]: head } : rest };
   });
 }
 
