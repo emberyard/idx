@@ -270,7 +270,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <LargeHeader quiet compact={compact.compact} title={N.inbox} detail={inbox.needsYou.length > 1 || inbox.running.length > 1 ? (PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) || undefined) : undefined} action={(
         <View style={st.head}>
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
-          <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
+          {!(online && loaded && total === 0) ? <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" /> : null}
         </View>
       )} />
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
