@@ -114,7 +114,7 @@ export const textV2: Partial<Record<keyof typeof text, readonly [string, string]
 
 /** Spacing (B revised): the 4 px grid is kept; the sidebar is 248 px. The chat lane and row heights move with their phases (P-A, P-D). */
 export const sizeV2: Partial<Record<keyof typeof size, string>> = {
-  sidebar: '248px',
+  sidebar: '220px',
 };
 
 /** Radius (B revised): 6 for controls and small surfaces, 12 for cards and panels, 16 for the composer. */

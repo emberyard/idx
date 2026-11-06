@@ -894,7 +894,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-wrap items-center gap-1 border-t border-border px-2.5 pt-1.5 pb-2">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><EffortPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>
           {/* ticket 368: the shell hint obeys the same measured rule as the queue hint: it shows only while the toolbar can hold it beside the chips and buttons.
               ticket 926: the queue hint obeys it too (at 1440 while working it ran into "Setti…"). */}

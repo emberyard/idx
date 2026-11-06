@@ -130,7 +130,7 @@ export function Sidebar() {
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
-            <div className="flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:border-sidebar-border [&>*+*]:pt-2">
+            <div className="flex flex-col gap-3">
               {/* ticket 564: Chats (no project) sit above Open projects by default; ticket 617: the order is the person's (Move section up / down). */}
               {order.map((id) => (
                 id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)

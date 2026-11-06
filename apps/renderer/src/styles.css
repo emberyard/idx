@@ -399,9 +399,12 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* IDX-962: the message box is an opaque card. An approval is a normal card with a warning rule, not an amber wash. */
 .composer-surface {
-  border-radius: 22px;
+  border-radius: 16px;
   background-color: var(--idx-card);
-  box-shadow: 0 18px 40px -28px rgb(0 0 0 / 40%);
+  /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone (dark-vercel-projects, chat-claude-dark-thread). */
+  backdrop-filter: none;
+  box-shadow: none;
+  border: 1px solid var(--idx-border);
 }
 [data-permission-card] {
   background: var(--idx-card);
@@ -409,7 +412,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-left: 3px solid var(--idx-warning);
   box-shadow: none;
 }
-.bg-sidebar-row-active { box-shadow: none; }
+.bg-sidebar-row-active { box-shadow: none; border-radius: 8px; }
+nav[aria-label='Sidebar'] { padding-top: 4px; }
+[data-settings-layout] { padding-top: 28px; }
 @media (min-width: 1600px) {
   :root { --idx-text-prose: 17px; --idx-leading-prose: 28px; }
 }
