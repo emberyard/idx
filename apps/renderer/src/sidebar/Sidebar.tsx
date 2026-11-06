@@ -43,7 +43,7 @@ function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNo
   return (
     <button type="button" aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
-        current ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
+        current ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')}>
       {icon}
       <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-subtle-foreground">{' '}{count}</span> : null}</span>
       <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{keys ? formatShortcut(keys) : null}</span>
