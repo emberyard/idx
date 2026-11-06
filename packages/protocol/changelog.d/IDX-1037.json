@@ -10,6 +10,7 @@
     "A chat you have scrolled up offers Latest. Dictate stops if you tap the mic again.",
     "A request that needs you leads with what it asks, and the chat name sits under that. The iPhone inbox shows one request at a time, the same way as the phone web app. Section titles are sentence case.",
     "An empty Projects list offers New project. An empty Done list stays hidden while something still needs you, and also when nothing is running. A phone that cannot turn alerts on yet is told in a notice, not an error.",
-    "Usage leads with the fullest window. A chat that is offline does not also show a second offline banner."
+    "Usage leads with the fullest window. A chat that is offline does not also show a second offline banner.",
+    "The command on a needs-you card sits on a raised surface instead of a black slab."
   ]
 }
