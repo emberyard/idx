@@ -122,9 +122,9 @@ function Picker({ onDone }: { onDone(): void }) {
                         {p.missing ? <Badge tone="warning">{C.missing}</Badge> : null}
                         {p.inIdx ? <Badge tone="success">{C.already}</Badge> : null}
                       </span>
-                      <Truncate text={p.path} className="font-mono text-2xs text-muted-foreground" />
+                      <Truncate text={p.path} className="font-mono text-xs text-muted-foreground" />
                     </span>
-                    {p.lastOpenedAt ? <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{formatAge(now - p.lastOpenedAt)}</span> : null}
+                    {p.lastOpenedAt ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatAge(now - p.lastOpenedAt)}</span> : null}
                   </label>
                 </li>
               );

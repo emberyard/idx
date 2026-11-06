@@ -35,7 +35,7 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
           {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
           <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-medium">{PASTE_CHIP.label(block.lines)}</span>
-          {open ? null : <span className="min-w-0 truncate font-mono text-subtle-foreground">{block.preview}</span>}
+          {open ? null : <span className="min-w-0 truncate font-mono text-muted-foreground">{block.preview}</span>}
         </button>
         <CopyButton text={block.text} />
       </div>

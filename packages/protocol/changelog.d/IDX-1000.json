@@ -26,6 +26,7 @@
     "A neutral notice uses the main text colour for its mark.",
     "Badges and the branch chip use the row text size. A disabled palette row stays readable without fading.",
     "Report ages, the CLI mark, project numbers, and annotation notes use the row text size.",
-    "Home ages, usage figures, and the composer hint use the row text size, in the muted colour."
+    "Home ages, usage figures, and the composer hint use the row text size, in the muted colour.",
+    "Code block labels, the browser console, and board headings use the row text size in the muted colour."
   ]
 }

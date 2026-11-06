@@ -29,7 +29,7 @@ function BoardChat({ session, now, report }: { session: Session; now: number; re
     <section data-board-chat={session.id} data-updated-at={at} className="flex min-w-0 flex-col gap-1">
       <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3">
         <MessageSquare aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-        <h3 className="min-w-16 flex-1 truncate text-xs font-medium text-subtle-foreground">{sessionLabel(session)}</h3>
+        <h3 className="min-w-16 flex-1 truncate text-xs font-medium text-muted-foreground">{sessionLabel(session)}</h3>
         <CliMark session={session} always surface="panel" />
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{running > 0 ? SUBAGENT_BOARD.copy.running(running) : `updated ${formatAge(Math.max(0, now - at))}`}</span>
         <Button size="xs" variant="ghost-muted" onClick={() => void actions.openChat(session.projectId, session.id)}>{SUBAGENT_BOARD.copy.openChat}</Button>
@@ -82,7 +82,7 @@ export function SubagentBoard() {
         <section data-board-not-reported className="flex flex-col gap-1 px-3">
           {silent.map(({ session, agent }) => (
             <p key={session.id} data-board-silent={session.id} className="text-xs text-muted-foreground">
-              <span className="font-medium text-subtle-foreground">{sessionLabel(session)}</span> {'·'} {SUBAGENT_BOARD.copy.notReported(SUBAGENT_BOARD.names[agent])}
+              <span className="font-medium text-muted-foreground">{sessionLabel(session)}</span> {'·'} {SUBAGENT_BOARD.copy.notReported(SUBAGENT_BOARD.names[agent])}
             </p>
           ))}
         </section>
