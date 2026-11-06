@@ -172,9 +172,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
       <>
         {plan ? <ScrollView style={[st.plan, { backgroundColor: c.background }]} nestedScrollEnabled><T style={[TYPE.subhead, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null}
         {err}
-        <View style={st.actions}>
-          <Btn big kind="primary" label={A.approvePlan} disabled={off} onPress={() => void answer('allow')} testID="approve-plan" style={s.grow} />
-          <Btn big label={A.keepPlanning} disabled={off} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
+        <View style={st.stack}>
+          <Btn big kind="primary" label={A.approvePlan} disabled={off} onPress={() => void answer('allow')} testID="approve-plan" />
+          <Btn kind="quiet" label={A.keepPlanning} disabled={off} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" />
         </View>
       </>
     );

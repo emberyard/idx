@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { inboxV2Of, searchLocal } from '@idx/phone-core';
-import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
@@ -124,7 +124,7 @@ export function Home() {
   const waitingIds = inbox0Ids(attention);
   useEffect(() => { if (online && waitingIds) void loadWaiting(conn, waitingIds.split(',')); }, [conn, online, waitingIds]);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 30); return () => clearInterval(t); }, []);
   const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);

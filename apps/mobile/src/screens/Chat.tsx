@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
@@ -131,7 +131,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
           {Object.entries(chat?.streaming ?? {}).filter(([, t]) => t.trim()).map(([id, t]) => <View key={id} style={st.agent}><Prose text={t} /></View>)}
           {working && streaming.length === 0 ? (
             <View style={st.working} testID="chat-working">
-              <ActivityIndicator size="small" color={c['muted-foreground']} />
+              <View style={[st.mark, { backgroundColor: c['attn-running'] }]} />
               <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{A.working}</T>
             </View>
           ) : null}
@@ -223,6 +223,7 @@ const st = StyleSheet.create({
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   stepDot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  mark: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   waiting: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   planWell: { padding: SPACE.md, borderRadius: RADIUS.control },
