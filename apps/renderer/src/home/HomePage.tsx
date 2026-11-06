@@ -16,7 +16,7 @@ import { loadAllSessions } from '../store/hydrate';
 import { waitingCount } from '../store/needsYou';
 import { activityAt, isListedProject, isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { StatusGlyph, Truncate } from '../ui';
+import { Button, StatusGlyph, Truncate } from '../ui';
 import { Kbd } from '../ui/Kbd';
 import { ATTENTION_VISUAL, type AttentionLook, lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
@@ -173,18 +173,16 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
 function EmptyNext() {
   const actions = useActions();
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
-  const primary = 'inline-flex h-control items-center gap-2 rounded-md bg-foreground px-3.5 text-sm font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-  const secondary = 'inline-flex h-control items-center gap-2 rounded-md px-1.5 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-16">
       <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-md flex-col items-start gap-2 text-left">
         <h2 className="text-base font-medium text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
-        <div className="flex flex-wrap items-center gap-3 pt-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2">
           {hasProjects
-            ? <button type="button" data-testid="home-projects" onClick={() => actions.openProjects()} className={primary}>{C.openProjects}</button>
-            : <button type="button" data-testid="home-open-folder" onClick={() => void actions.addFolder()} className={primary}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></button>}
-          <button type="button" data-testid="home-new-chat" onClick={() => void actions.newChat()} className={secondary}>{C.newChat}<Kbd keys={keysFor('chat.new')} /></button>
+            ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
+            : <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></Button>}
+          <Button variant="ghost" data-testid="home-new-chat" onClick={() => void actions.newChat()}>{C.newChat}<Kbd keys={keysFor('chat.new')} /></Button>
         </div>
       </div>
     </div>
