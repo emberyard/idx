@@ -109,9 +109,12 @@ function Credit({ p, daily, now }: { p: Profile; daily: ReturnType<typeof spendO
   const credit = usePrefs((s) => s.usageCredit[p.id]);
   const update = usePrefs((s) => s.update);
   const [text, setText] = useState('');
+  const amount = Number(text.replace(/[^0-9.]/g, ''));
+  const amountOk = text.trim() !== '' && Number.isFinite(amount) && amount > 0;
   const set = (): void => {
-    const n = Number(text.replace(/[^0-9.]/g, ''));
-    if (Number.isFinite(n) && n > 0) { update({ usageCredit: { ...usePrefs.getState().usageCredit, [p.id]: { amount: n, since: Date.now() } } }); setText(''); }
+    if (!amountOk) return;
+    update({ usageCredit: { ...usePrefs.getState().usageCredit, [p.id]: { amount, since: Date.now() } } });
+    setText('');
   };
   const clear = (): void => { const { [p.id]: _drop, ...rest } = usePrefs.getState().usageCredit; update({ usageCredit: rest }); };
   const out = credit ? creditOutlook({ start: credit.amount, spent: daily.sinceCredit ?? 0, spentLastDays: daily.sinceDays ?? 0, days: USAGE_PAGE.creditAverageDays, now }) : undefined;
@@ -129,7 +132,7 @@ function Credit({ p, daily, now }: { p: Profile; daily: ReturnType<typeof spendO
           <div className="flex items-center gap-2">
             <input aria-label={C.creditInput} inputMode="decimal" placeholder={C.creditInput} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') set(); }}
               className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            <Button size="xs" variant="outline" disabled={text.trim() === ''} onClick={set}>{C.creditSet}</Button>
+            <Button size="xs" variant="outline" disabled={!amountOk} onClick={set}>{C.creditSet}</Button>
           </div>
         </>
       )}
