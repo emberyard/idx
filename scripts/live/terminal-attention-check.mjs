@@ -164,7 +164,7 @@ try {
   // 3. question, then error
   fire(tA, { hook_event_name: 'Notification', notification_type: 'elicitation_dialog' });
   await until('A question', async () => (await attention()).some((a) => a.sessionId === A.id && a.kind === 'question'), 8000);
-  check('3 question: needs you (question)', true);
+  check('3 question: needs you (question)', (await attention()).some((a) => a.sessionId === A.id && a.kind === 'question'));
   fire(tA, { hook_event_name: 'UserPromptSubmit' });
   await until('A working 3', async () => (await status(A)) === 'working', 8000);
   fire(tA, { hook_event_name: 'StopFailure', message: 'API error' });

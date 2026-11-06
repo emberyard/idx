@@ -188,7 +188,7 @@ try {
     await send(r, 'hello');
     await calm(r);
     repliedAt = Date.now();
-    check('370: setup: the account answered a normal reply', true);
+    check('370: setup: the account answered a normal reply', ['idle', 'done'].includes(await status(r)));
   });
   const rejectedAt = (at) => ({ accountId: 'personal', current: 'seven_day', status: 'rejected',
     windows: [{ id: 'five_hour', percent: 3, status: 'allowed', resetsAt: Date.now() + 3 * 3600_000 }, { id: 'seven_day', percent: 100, status: 'rejected', statusAt: at, resetsAt: Date.now() + 4 * 86400_000 }],

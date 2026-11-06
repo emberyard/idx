@@ -107,8 +107,8 @@ try {
     const idNew = starts().at(-1).sessionId;
     check(`3. ${why}: one click gives the same chat a new id and the CLI starts under it`, idNew !== refusedId && (await providerId()) === idNew, { refusedId, idNew, row: await providerId() });
     check(`3. ${why}: same chat, same title`, (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.title === titleBefore);
-    await until('note gone', async () => (await W.eval(`!!document.querySelector('[data-testid=terminal-start-over]')`)) === false, 15000);
-    check(`3. ${why}: the note is gone and the terminal is running`, true);
+    await until('note gone', async () => ((await W.eval(`!!document.querySelector('[data-testid=terminal-start-over]')`)) === false ? true : null), 15000);
+    check(`3. ${why}: the note is gone and the terminal is running`, (await W.eval(`!!document.querySelector('[data-testid=terminal-start-over]')`)) === false && starts().at(-1)?.sessionId === idNew);
   }
 
   // 4. the chat menu (in the terminal view, where the header is; an empty chat has none in the chat view)
