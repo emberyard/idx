@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, LONG_CHAT, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
@@ -96,6 +96,10 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
+  const [tail, setTail] = useState(LONG_CHAT.tailRows);
+  useEffect(() => { setTail(LONG_CHAT.tailRows); }, [id]);
+  const start = Math.max(0, messages.length - tail);
+  const visible = start === 0 ? messages : messages.slice(start);
   const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
   const replyText = lastReply?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '';
   const repeats = resultRepeats(result?.spokenSummary, replyText);
@@ -167,9 +171,10 @@ export function ChatScreen({ id }: { id: string }) {
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
-        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
+        {start > 0 ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => setTail((t) => Math.min(messages.length, t + LONG_CHAT.tailPage))}>{LONG_CHAT.showEarlier}</button> : null}
+        {chat?.loaded && more && start === 0 && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
-        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {visible.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}

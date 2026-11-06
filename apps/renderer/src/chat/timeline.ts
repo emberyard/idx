@@ -436,7 +436,12 @@ function repairDividerAt(stored: readonly Message[], firstHiddenId: string, show
  * `summaryLimits` (ticket 402): given, a finished turn past them ends with its summary card; left out, no card is built (copy, export, fold-all).
  * `rawTranscript`: rows a CLI replay repeated are shown as stored; by default the chat view shows each once (replayRepair).
  */
+const timelineCache = new WeakMap<object, { key: string; len: number; last: Message | undefined; items: TimelineItem[] }>();
+
 export function buildTimeline(stored: readonly Message[], working: boolean, summaryLimits?: EndOfTurnLimits, rawTranscript = false): TimelineItem[] {
+  const cacheKey = `${working}|${rawTranscript}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
+  const cached = timelineCache.get(stored);
+  if (cached && cached.key === cacheKey && cached.len === stored.length && cached.last === stored[stored.length - 1]) return cached.items;
   const repair = repairReplays(stored);
   const raw = rawTranscript ? stored : repair.messages;
   const dividerAt = repair.firstHiddenId ? repairDividerAt(stored, repair.firstHiddenId, raw) : null;
@@ -515,6 +520,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     if (!item) { item = userItem(m, names); queuedCache.set(m, item); }
     out.push(item);
   }
+  timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: out });
   return out;
 }
 
