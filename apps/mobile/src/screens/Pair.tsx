@@ -195,7 +195,7 @@ export function PairScreen() {
 
 const STROKE = HAIRLINE * 2;
 const st = StyleSheet.create({
-  page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
+  page: { flexGrow: 1, justifyContent: 'center', padding: SPACE.lg, gap: SPACE.lg },
   hero: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.lg, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm },
   heroTyping: { paddingTop: SPACE.lg },
 
