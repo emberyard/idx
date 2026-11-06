@@ -303,7 +303,7 @@ export function ActivityPanel() {
       {ledgerOff ? <p className="text-xs text-muted-foreground" data-testid="activity-ledger-off">{C.ledgerOffTitle}. {C.ledgerOff}</p> : null}
 
       {data.status === 'error' ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-attn-needs" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm text-error-foreground" role="alert" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
       ) : !res ? <p className="text-sm text-muted-foreground">{C.loading}</p> : nothingEver ? (
         <div data-testid="activity-empty"><EmptyState icon={Activity} title={C.emptyTitle} description={C.empty} /></div>
       ) : (
@@ -368,7 +368,7 @@ export function ActivityPanel() {
                 <Button size="xs" variant="ghost" onClick={() => setDrill(null)}><X aria-hidden className="size-icon-sm" />{C.behindClose}</Button>
               </div>
               <p className="text-xs text-muted-foreground" data-testid="activity-filter-used">{C.filterUsed}: {filterText([group === 'day' ? dayLabel(drill.row.key) : `${C.colName[group]}: ${rowName(group, drill.row)}`])}</p>
-              {drilled.status === 'error' ? <p className="text-sm text-attn-needs">{C.failed(drilled.error ?? '')}</p>
+              {drilled.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{C.failed(drilled.error ?? '')}</p>
                 : !drilled.data ? <p className="text-sm text-muted-foreground">{C.loading}</p>
                   : drilled.data.rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.behindEmpty}</p>
                     : <ChatRows rows={drilled.data.rows} onOpen={open} now={now} />}
