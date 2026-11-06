@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS_ONLY = args.includes('--shots-only');
@@ -155,7 +155,7 @@ try {
     check(`${cli}: the live line does not repeat the wait`, c?.live == null, c?.live);
     check(`${cli}: Always allow says what it allows`, ALWAYS[cli].test(c?.always ?? ''), c?.always);
     await M.eval(`[...document.querySelectorAll('[data-permission-card] button')].find((b) => /^Show all/.test(b.innerText))?.click(); 0`);
-    await sleep(300);
+    await until(`${cli} show all`, async () => (await card())?.rows === 6 ? true : null, 4000);
     check(`${cli}: Show all lists every step`, (await card())?.rows === 6);
     if (cli === 'grok') await M.shot(join(OUT, 'grok-real-1440-dark-showall.png'));
     await press('1');
@@ -185,8 +185,7 @@ try {
   await until('gemini always answered', async () => (await pendingOf(g1.id)).length === 0, 15000).catch(() => undefined);
   await sleep(600);
   await host.call('session.send', { id: g1.id, input: { text: '!permission aws ec2 describe-snapshots --region us-east-1' } });
-  await sleep(2500);
-  check('Gemini: after "Always allow aws ec2 describe-*", describe-snapshots asks no second card', (await pendingOf(g1.id)).length === 0);
+  check('Gemini: after "Always allow aws ec2 describe-*", describe-snapshots asks no second card', await hold('describe-snapshots stays quiet', async () => (await pendingOf(g1.id)).length === 0, 2500));
   await host.call('session.send', { id: g1.id, input: { text: '!permission curl https://example.com' } });
   await until('a different command still asks', async () => (await pendingOf(g1.id)).length === 1, 15000).catch(() => undefined);
   check('Gemini: a different command (curl) still asks', (await pendingOf(g1.id)).length === 1);
@@ -198,8 +197,7 @@ try {
   await open(cu);
   await press('2');
   await until('cursor answered', async () => (await pendingOf(cu.id)).length === 0, 15000).catch(() => undefined);
-  await sleep(500);
-  check('Cursor: Always allow is answered with a shape Cursor accepts (never allow-always)', !events('cursor').some((e) => e.event === 'bad_answer'));
+  check('Cursor: Always allow is answered with a shape Cursor accepts (never allow-always)', await hold('cursor answer stays valid', async () => !events('cursor').some((e) => e.event === 'bad_answer'), 500));
 
   // Grok in Bypass that asks anyway: IDX answers it (IDX-660 #427, live:grok covers that), except a secret leaving this Mac,
   // which still waits on the card and says why.

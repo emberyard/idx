@@ -183,7 +183,9 @@ try {
   await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
   await sleep(300);
   { // left edges at 1440: nothing moves when the front tab changes
-    const a = await geo(); await T(C, `return s.actions.openProject(${JSON.stringify(a.it[1][0])})`); await sleep(350); const b = await geo();
+    const a = await geo(); await T(C, `return s.actions.openProject(${JSON.stringify(a.it[1][0])})`);
+    await until('tab geometry settled', async () => sameGeo(a, await geo()) ? true : null, 4000);
+    const b = await geo();
     check('2a at 1440 no tab and not the + moved sideways when focus changed (x and width, whole strip)', sameGeo(a, b), { a, b });
     await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`); await sleep(300);
   }
@@ -196,7 +198,7 @@ try {
   check('2b a project with a working chat asks once, lists the chat, and Keep open has focus', !!dlg && /Fix the login|Write the release|Plan the week|Draft the email|What changed|Review the diff/.test(dlg.text) && /Keep open/.test(dlg.focus ?? ''), dlg);
   check('2b nothing closed while the question is open', (await stripIds(C)).includes(ids.notes));
   await C.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  await sleep(500);
+  await until('close question gone', async () => !(await C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`)) ? true : null, 4000);
   check('2b Esc keeps the project open (Cancel is the default)', (await stripIds(C)).includes(ids.notes) && !(await C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`)));
   await C.eval(`document.querySelector('${closeBtn(ids.notes)}')?.click()`);
   await until('dialog 2', () => C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`), 5000);
@@ -297,7 +299,7 @@ try {
   const rc = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(rowSel(sbc[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(rowSel(sbc.at(-1)))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
   await dragOpen(C, rowSel(sbc[0]), rowItems, 'y', [[0, rc / 2], [0, rc]]);
   await C.eval(`window.dispatchEvent(new Event('dragend'))`);
-  await sleep(450);
+  await until('sidebar drag cancelled', async () => JSON.stringify(await sideIds(C)) === JSON.stringify(sbc) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length`) ? true : null, 4000);
   check('4 a cancelled sidebar drag changes nothing: same order, no line, no lift', JSON.stringify(await sideIds(C)) === JSON.stringify(sbc) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length`));
 
   // 4b. the tab strip (horizontal)
@@ -334,7 +336,7 @@ try {
     // Esc / a drop outside the strip first: the tabs glide home and the order is unchanged
     await C.eval(`window.dispatchEvent(new Event('dragend'))`);
     const midGlide = await C.eval(`[...document.querySelectorAll('[data-strip-item]')].some((e) => e.hasAttribute('data-live-reorder'))`);
-    await sleep(450);
+    await until('tabs glided home', async () => JSON.stringify(await stripIds(C)) === JSON.stringify(st0) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('[data-strip-item]')].some((e) => e.style.transform)`) ? true : null, 4000);
     check('4e a cancelled tab drag glides the tabs back (marks stay for the glide), then nothing is left and the order is unchanged', midGlide && JSON.stringify(await stripIds(C)) === JSON.stringify(st0) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('[data-strip-item]')].some((e) => e.style.transform)`), { midGlide });
     const tm2 = await dragOpen(C, tabSel(st0[0]), '[data-strip-item]', 'x', [[tw / 3, 0], [(tw * 2) / 3, 0], [tw, 0]]);
     await watchFlicker(C, '[data-strip-item]', `(e) => e.dataset.stripItem`, st0);

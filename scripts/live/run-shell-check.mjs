@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, killLeftovers, launch, log, openProject, livePorts, rendererFor, results, sleep, until } from './lib.mjs';
+import { hold, hostRpc, killLeftovers, launch, log, openProject, livePorts, rendererFor, results, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
@@ -127,8 +127,7 @@ try {
   // ticket 639: Paste without running is a button on the block (the one-row ⌄ menu is gone).
   await blockButton(1, '[data-run-paste]');
   await until('pasted', async () => (await screenLines(t1)).some((l) => l.includes('echo multi-two')), 8000);
-  await sleep(700);
-  check('Paste without running: the two lines wait at the prompt and nothing ran', !(await hasLine(t1, 'multi-one')) && !(await hasLine(t1, 'multi-two')), await screenLines(t1));
+  check('Paste without running: the two lines wait at the prompt and nothing ran', await hold('paste does not run', async () => !(await hasLine(t1, 'multi-one')) && !(await hasLine(t1, 'multi-two')), 700), await screenLines(t1));
   check('the note says Pasted', (await note()).some((n) => /^Pasted in Terminal 1\b/.test(n)), await note());
   await host.call('terminal.write', { terminalId: t1, data: '\x03' }); // clear the prompt line (Ctrl-C)
   await sleep(500);
@@ -148,8 +147,7 @@ try {
   let c = await confirmBox();
   check('sudo asks first and shows the exact text', c?.text === 'sudo echo never-confirmed' && /administrator/i.test(c.all), c);
   check('Cancel has the focus (Return does not run it)', c?.focus === true, c);
-  await sleep(600);
-  check('nothing was sent while it asked', !(await hasLine(t1, 'never-confirmed')));
+  check('nothing was sent while it asked', await hold('confirm sends nothing', async () => !(await hasLine(t1, 'never-confirmed')), 600));
   if (SHOTS) {
     await themes(async (theme) => {
       await M.eval(`document.querySelector('[data-run-confirm]')?.scrollIntoView({ block: 'center' })`);
@@ -162,8 +160,8 @@ try {
   await blockButton(2, '[data-run-shell]');
   await until('confirm again', async () => (await confirmBox()) !== null, 5000);
   await key('Escape', 'Escape', 27);
-  await sleep(300);
-  check('Esc closes it and sends nothing', (await confirmBox()) === null && !(await hasLine(t1, 'never-confirmed')));
+  await until('confirm closed', async () => (await confirmBox()) === null ? true : null, 4000);
+  check('Esc closes it and sends nothing', (await confirmBox()) === null && await hold('esc sends nothing', async () => !(await hasLine(t1, 'never-confirmed')), 300));
 
   // ---- 6. a long block asks once; the next long one runs at once ----
   await blockButton(3, '[data-run-shell]');
@@ -174,8 +172,7 @@ try {
   await seesLine(t1, 'longa-11');
   check('Run anyway ran the whole block', (await hasLine(t1, 'longa-1')) && (await hasLine(t1, 'longa-11')));
   await blockButton(6, '[data-run-shell]');
-  await sleep(500);
-  check('the same kind is not asked again this session', (await confirmBox()) === null, await confirmBox());
+  check('the same kind is not asked again this session', await hold('long block is not asked again', async () => (await confirmBox()) === null, 500), await confirmBox());
   await seesLine(t1, 'longb-11');
   check('the second long block ran at once', true);
 
