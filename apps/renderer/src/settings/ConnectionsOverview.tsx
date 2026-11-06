@@ -32,7 +32,7 @@ export function ConnectionsOverview({ reload }: { reload: number }) {
         {data.projects.length === 0 ? <EmptyState compact icon={FolderOpen} title={c.noProjects} /> : data.projects.map((p) => (
           <div key={p.id} data-connection-project={p.id} className="flex flex-col gap-2">
             <p className="text-sm font-medium">{p.name}</p>
-            {p.servers.length === 0 ? <p className="text-sm text-muted-foreground">{c.noServers}</p> : (
+            {p.servers.length === 0 ? <EmptyState compact icon={Unplug} title={c.noServers} /> : (
               <ul className="flex flex-col gap-2">
                 {p.servers.map((s) => (
                   <li key={s.name} data-connection-server={s.name} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">{s.name} · {s.state}</li>

@@ -69,7 +69,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   };
   return (
     <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
-      {/* ticket 589: IMPORTANT level: warning tint, warning icon, dashed left edge. Red is only for danger, so never an error token here. */}
+      {/* ticket 589: IMPORTANT level: warning tint, warning icon, solid warning edge. A dashed edge read as a placeholder. Red stays for a failure. */}
       <div role="status" data-testid="limit-banner" data-limit="rejected" data-level="important"
         className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-l-sm rounded-r-lg border-l-2 border-warning-border bg-warning-surface px-3 py-1.5 text-sm text-foreground">
         <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
