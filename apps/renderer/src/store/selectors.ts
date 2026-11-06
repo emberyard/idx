@@ -26,11 +26,20 @@ export const projectSessions = (sessions: Record<string, Session>, projectId: st
   Object.values(sessions).filter((x) => x.projectId === projectId);
 
 // ticket 410: "waiting on you" is counted in `./needsYou` only (the selector); nothing here decides it.
-export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'working' | 'done' | null {
-  if (waitingCount(s, [projectId]) > 0) return 'needs_you';
-  if (Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working')) return 'working';
-  // ticket 416: a finished reply nobody has looked at yet (the host's `done` attention item).
-  return s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done' : null;
+type Busy = 'needs_you' | 'working' | 'done' | null;
+let busySnap: { sessions: IdxState['sessions']; attention: IdxState['attention']; permissions: IdxState['permissions'] | undefined; map: Map<string, Busy> } | null = null;
+export function isProjectBusy(s: IdxState, projectId: string): Busy {
+  // One answer per project while sessions, attention and permissions are the same objects. A streamed token does not rescan.
+  if (!busySnap || busySnap.sessions !== s.sessions || busySnap.attention !== s.attention || busySnap.permissions !== s.permissions) {
+    busySnap = { sessions: s.sessions, attention: s.attention, permissions: s.permissions, map: new Map() };
+  }
+  if (busySnap.map.has(projectId)) return busySnap.map.get(projectId) ?? null;
+  const value: Busy = waitingCount(s, [projectId]) > 0 ? 'needs_you'
+    : Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working') ? 'working'
+    : s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done'
+    : null;
+  busySnap.map.set(projectId, value);
+  return value;
 }
 
 /** ticket 416: a chat whose last reply has not been looked at (the host keeps a `done` attention item until it has). */

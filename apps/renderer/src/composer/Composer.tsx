@@ -52,7 +52,7 @@ import { useRewind } from '../rewind/rewindStore';
 import { SendChoice, type BlockedChoice } from './SendChoice';
 import { StopConfirm } from './StopConfirm';
 import { parseQuestions } from '../chat/toolSteps';
-import { queuedMessages, useStopConfirm } from './stopState';
+import { queuedCount as countQueued, useStopConfirm } from './stopState';
 import { useAskStop, useRequestStop } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
@@ -206,7 +206,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   }, [pending, focused]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
   const confirmOpen = useStopConfirm((s) => sessionId !== null && s.sessionId === sessionId) && working;
-  const queuedCount = useIdx((s) => (sessionId ? queuedMessages(s.messages[sessionId] ?? EMPTY_MESSAGES).length : 0));
+  const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES) : 0));
   const requestStop = useRequestStop();
   const askStop = useAskStop();
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
