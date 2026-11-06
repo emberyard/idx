@@ -579,6 +579,14 @@ export class SessionStore {
       );
   }
 
+  /** IDX-1002: the CLI sent the real arguments after the card was stored. The id stays; the input is replaced. */
+  replacePermissionInput(id: string, input: unknown): Permission {
+    this.db.prepare('UPDATE permissions SET input = ? WHERE id = ?').run(JSON.stringify(input ?? null), id);
+    const p = this.getPermission(id);
+    if (!p) throw new Error(`Unknown permission ${id}`);
+    return p;
+  }
+
   getPermission(id: string): Permission | undefined {
     const row = this.db.prepare('SELECT * FROM permissions WHERE id = ?').get(id) as PermissionRow | undefined;
     return row ? toPermission(row) : undefined;

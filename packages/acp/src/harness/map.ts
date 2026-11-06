@@ -77,6 +77,33 @@ export const nativeMode = (cfg: AcpHarnessConfig, mode: IdxPermissionMode, offer
 
 const diffOf = (c: AcpToolCallContent[] | undefined) => c?.find((x): x is Extract<AcpToolCallContent, { type: 'diff' }> => x.type === 'diff')
 
+/**
+ * Titles that name the tool, not the command. Kimi 0.20.1 sends `title: "Bash"` with no `rawInput` and only later
+ * `tool_call_update` with `rawInput.command`. OpenCode 2.2.5 sends `title: "shell"` and `rawInput: { cwd }` the same way.
+ * dsh 0.2.2-rc.1's capture has no tool call; the same shape is handled here so a later one cannot become `execute:Bash`.
+ */
+const BARE_TOOL_TITLES = new Set(['bash', 'shell', 'execute', 'tool', 'run', 'command', 'running'])
+
+/** The shell command this call actually carries, or undefined when the CLI has not said it yet. */
+export function shellCommand(t: Pick<AcpToolCall, 'title' | 'rawInput' | 'kind'>): string | undefined {
+  const raw = t.rawInput !== null && typeof t.rawInput === 'object' ? t.rawInput as Record<string, unknown> : undefined
+  if (typeof raw?.command === 'string' && raw.command.trim() !== '') return raw.command
+  if (t.kind !== undefined && t.kind !== 'execute') return undefined
+  const title = (t.title ?? '').trim().replace(/^`|`$/g, '').replace(/^Running:\s*/i, '')
+  if (title === '' || BARE_TOOL_TITLES.has(title.toLowerCase())) return undefined
+  return title
+}
+
+/**
+ * The "Always allow" key for one request. A placeholder (`Bash` / `shell`, no command) has none: remembering `execute:Bash`
+ * would allow every later shell call in the chat. A real command is remembered as that command.
+ */
+export function allowKey(kind: string | undefined, title: string | undefined, command: string | undefined, toolCallId: string): string | null {
+  if (command !== undefined) return `execute:${command}`
+  if (kind === 'execute' || BARE_TOOL_TITLES.has((title ?? '').trim().toLowerCase())) return null
+  return `${kind ?? 'other'}:${title ?? toolCallId}`
+}
+
 /** `{ name, input }` for a tool_use part: the ACP `kind` picks the Claude-style name the chat renders (Bash, Read, Edit, ...). */
 export function presentTool(t: AcpToolCall): { name: string; input: Record<string, unknown> } {
   const diff = diffOf(t.content)
@@ -86,7 +113,13 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
   const input: Record<string, unknown> = { title }
   let name: string
   switch (t.kind) {
-    case 'execute': name = 'Bash'; input.command = typeof raw?.command === 'string' ? raw.command : title.replace(/^`|`$/g, '').replace(/^Running:\s*/, ''); break
+    case 'execute': {
+      name = 'Bash'
+      const command = shellCommand(t)
+      if (command !== undefined) input.command = command
+      else input.commandPending = true
+      break
+    }
     case 'read': name = 'Read'; break
     case 'edit': name = diff && diff.oldText == null ? 'Write' : 'Edit'; break
     case 'delete': case 'move': name = 'Edit'; break

@@ -181,7 +181,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -3367,6 +3367,8 @@ export class SessionService {
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
+    const earlier = this.store.getPermission(permission.id);
+    if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
     this.store.insertPermission(permission);
     // IDX-920: reading past chats only reads (and each read already shows as its own line in the chat): never a card, in any mode.
     if (permission.elicitation === undefined && isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false)) {
@@ -3394,6 +3396,24 @@ export class SessionService {
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
     // IDX-742: a non-critical question or plan may be answered with its recommended option while the person is away (Labs switch); never a form, a tool approval or a held request.
     try { if (permission.elicitation === undefined) this.deps.approvals?.watchAway?.(sessionId, permission); } catch (err) { this.deps.log(`approvals away watch failed for ${sessionId}`, err); }
+  }
+
+  /**
+   * IDX-1002: the same request again, now with the real command. A still-open card is updated. One Bypass already answered
+   * is not asked again; a destructive command raises the usual Bypass notice and the audit row is rewritten.
+   */
+  private onPermissionRevised(sessionId: string, earlier: Permission, next: DriverPermission): void {
+    const stored = this.store.replacePermissionInput(next.id, next.input);
+    const wasPending = earlier.input !== null && typeof earlier.input === 'object' && (earlier.input as { commandPending?: unknown }).commandPending === true;
+    if (earlier.resolvedAs !== undefined) {
+      if (!wasPending) return;
+      let notices: BypassNotice[] | undefined;
+      try { notices = this.deps.approvals?.revealCommand?.(sessionId, next.id, next.tool, next.input); } catch (err) { this.deps.log(`approvals reveal failed for ${sessionId}`, err); }
+      if (notices && notices.length > 0) this.emitBypassLine(sessionId, { ...stored, input: next.input }, notices);
+      return;
+    }
+    try { this.deps.approvals?.rejudge?.(sessionId, next.id, next.tool, next.input); } catch (err) { this.deps.log(`approvals rejudge failed for ${sessionId}`, err); }
+    this.emit(sessionId, { type: 'permission', permission: this.withRisk({ ...stored, input: next.input, ...(next.title === undefined ? {} : { title: next.title }) }) });
   }
 
   /**
