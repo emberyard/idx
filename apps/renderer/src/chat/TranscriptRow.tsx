@@ -183,8 +183,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
           <>
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>Cancel</Button>
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </>
         ) : null}
       </div>

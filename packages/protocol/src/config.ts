@@ -617,6 +617,8 @@ export const SENDING = {
   },
   /** IDX-839: Cancel on a waiting message always answers, including when it is too late. */
   withdraw: {
+    edit: 'Edit',
+    cancel: 'Cancel',
     cancelled: 'Cancelled · not sent',
     tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
