@@ -398,7 +398,7 @@ export function CommandPalette() {
   const settingItems = useMemo(() => settingHits.map((r): PaletteItem => ({
     id: `setting:${r.entry.id}`, group: 'Settings', label: r.entry.title, ...(r.where ? { hint: r.where } : {}), score: r.score, settingIcon: iconOf(r.entry),
     // The value is set apart from the trail, so "Appearance  Auto" never reads as one phrase.
-    ...(r.value ? { meta: <span data-setting-value className="rounded-sm border border-border px-1.5 py-px text-muted-foreground">{r.value}</span> } : {}),
+    ...(r.value ? { meta: <span data-setting-value className="text-muted-foreground">{r.value}</span> } : {}),
     recency: 0, running: false, run: () => openSetting(r.entry),
   })), [settingHits, openSetting]);
   const ranked = useMemo(() => (labelFiltering
