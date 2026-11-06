@@ -1,7 +1,7 @@
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
+import { pairTargetFromTyped, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
@@ -78,8 +78,12 @@ export function PairScreen() {
 
   const onScan = (data: string) => {
     if (handled.current || busy) return;
-    const t = parsePairingUrl(data);
-    if (!t) { setError(problem('notCode', N.notAPairingCode)); return; }
+    const t = targetFromLink(data);
+    if (!t) {
+      if (lastLink.current !== 'bad') setError(problem('notCode', N.notAPairingCode));
+      lastLink.current = 'bad';
+      return;
+    }
     handled.current = true;
     setScanning(false);
     void run(t);

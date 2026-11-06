@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { DESKTOP_BROWSER } from '@idx/protocol/config-desktop-browser';
-import { orderBrowserChats } from '@idx/protocol/config-desktop-browser';
+import { browserChord, orderBrowserChats } from '@idx/protocol/config-desktop-browser';
 import { browserMethodAllowed, browserSocketUrl, isBrowserSurface } from './surface';
 
 describe('IDX-997 browser surface', () => {
@@ -24,5 +24,12 @@ describe('IDX-997 browser surface', () => {
       { id: 'd', status: 'working', updatedAt: 2, archived: false },
     ]);
     expect(rows.map((r) => r.id)).toEqual(['b', 'd', 'a']);
+  });
+
+  it('keeps letters for the message box and still leaves it with Escape', () => {
+    expect(browserChord('j', false)).toBe('down');
+    expect(browserChord('a', true)).toBeNull();
+    expect(browserChord('Escape', true)).toBe('list');
+    expect(browserChord('Enter', false)).toBe('open');
   });
 });

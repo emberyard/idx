@@ -30,8 +30,23 @@ export const DESKTOP_BROWSER = {
     needsPair: 'Pair this browser from Settings on your Mac first.',
     unavailable: 'Browser chat is not available.',
     status: { needs_you: 'Needs you', working: 'Working', error: 'Error', idle: 'Idle', done: 'Done' } as Readonly<Record<string, string>>,
+    keys: 'J and K move. Enter opens. A allows. D denies. Escape leaves the message box.',
   },
 } as const;
+
+export type BrowserChord = 'down' | 'up' | 'open' | 'allow' | 'deny' | 'list';
+
+/** Keys for the browser chat. Typing in the message box keeps letters. Escape always leaves the box. */
+export function browserChord(key: string, inField: boolean): BrowserChord | null {
+  if (key === 'Escape') return 'list';
+  if (inField) return null;
+  if (key === 'j' || key === 'ArrowDown') return 'down';
+  if (key === 'k' || key === 'ArrowUp') return 'up';
+  if (key === 'Enter') return 'open';
+  if (key === 'a') return 'allow';
+  if (key === 'd') return 'deny';
+  return null;
+}
 
 /** Needs you first, then working, then the rest. Archived chats stay on the Mac. */
 export function orderBrowserChats<T extends { status: string; archived?: boolean; updatedAt?: number }>(rows: readonly T[]): T[] {
