@@ -136,7 +136,13 @@ export function originOk(req: IncomingMessage, allowed: ReadonlySet<string>, nat
 export function readCookie(req: IncomingMessage, name: string): string | null {
   for (const part of (header(req, 'cookie') ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        return null;
+      }
+    }
   }
   return null;
 }
@@ -325,20 +331,24 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   };
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
-    if (misdirected(req)) return reject(socket, '421 Misdirected Request');
-    if (pathname !== '/ws') return reject(socket, '404 Not Found');
-    if (!originOk(req, allowed(), readBearer(req) !== null)) return reject(socket, '403 Forbidden');
-    const device = deviceOf(req);
-    if (!device) return reject(socket, '401 Unauthorized');
-    if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');
-    const via = viaOf(req);
-    const origin = header(req, 'origin');
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      // Removed while the upgrade was in flight: the socket never starts.
-      if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-      onPhone(ws, device, via, origin);
-    });
+    try {
+      const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
+      if (misdirected(req)) return reject(socket, '421 Misdirected Request');
+      if (pathname !== '/ws') return reject(socket, '404 Not Found');
+      if (!originOk(req, allowed(), readBearer(req) !== null)) return reject(socket, '403 Forbidden');
+      const device = deviceOf(req);
+      if (!device) return reject(socket, '401 Unauthorized');
+      if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');
+      const via = viaOf(req);
+      const origin = header(req, 'origin');
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        // Removed while the upgrade was in flight: the socket never starts.
+        if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
+        onPhone(ws, device, via, origin);
+      });
+    } catch {
+      socket.destroy();
+    }
   });
 
   function onPhone(ws: WebSocket, device: StoredDevice, via: Via, origin: string | undefined): void {

@@ -37,12 +37,35 @@ export type Route =
   | { name: 'usage' }
   | { name: 'settings' };
 
+function decodePart(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 export function parseRoute(hash: string): Route {
   const [, a, b, c, d] = hash.replace(/^#/, '').split('/');
-  if (a === 'c' && b && c === 'changes' && d) return { name: 'changes', id: decodeURIComponent(b), summaryId: decodeURIComponent(d) };
-  if (a === 'p' && b) return { name: 'project', id: decodeURIComponent(b) };
-  if (a === 'c' && b) return { name: 'chat', id: decodeURIComponent(b) };
-  if (a === 'new-chat') return { name: 'new-chat', projectId: b ? decodeURIComponent(b) : '' };
+  if (a === 'c' && b && c === 'changes' && d) {
+    const id = decodePart(b);
+    const summaryId = decodePart(d);
+    if (id === null || summaryId === null) return { name: 'home' };
+    return { name: 'changes', id, summaryId };
+  }
+  if (a === 'p' && b) {
+    const id = decodePart(b);
+    return id === null ? { name: 'home' } : { name: 'project', id };
+  }
+  if (a === 'c' && b) {
+    const id = decodePart(b);
+    return id === null ? { name: 'home' } : { name: 'chat', id };
+  }
+  if (a === 'new-chat') {
+    if (!b) return { name: 'new-chat', projectId: '' };
+    const projectId = decodePart(b);
+    return projectId === null ? { name: 'home' } : { name: 'new-chat', projectId };
+  }
   if (a === 'projects') return { name: 'projects' };
   if (a === 'usage') return { name: 'usage' };
   if (a === 'settings') return { name: 'settings' };
