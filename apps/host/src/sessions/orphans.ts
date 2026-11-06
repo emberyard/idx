@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { LIFECYCLE } from '@idx/protocol/config';
+import { CHAT_PROCESSES, LIFECYCLE } from '@idx/protocol/config';
 
 /** One row of `ps -axo pid=,ppid=,command=`. */
 export interface ProcRow { pid: number; ppid: number; command: string }
@@ -35,11 +35,40 @@ export interface ReapDeps {
   ps?: () => Promise<string>;
   kill?: (pid: number, signal: NodeJS.Signals) => void;
   log: (msg: string) => void;
+  /** Whether a pid is still running. Default: signal 0. */
+  alive?: (pid: number) => boolean;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
 }
 
 const defaultPs = (): Promise<string> => new Promise((resolve) => {
   execFile('ps', ['-axo', 'pid=,ppid=,command='], { maxBuffer: LIFECYCLE.orphanScanMaxBytes }, (err, stdout) => resolve(err ? '' : stdout));
 });
+
+const pidAlive = (pid: number): boolean => {
+  try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
+};
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/**
+ * After SIGTERM, wait until each pid has exited. Any still alive when the wait ends get SIGKILL.
+ * Eager resume waits on this so the same chat is not started while the old CLI is still up.
+ */
+async function untilExited(pids: readonly number[], kill: (pid: number, signal: NodeJS.Signals) => void, deps: ReapDeps): Promise<void> {
+  const alive = deps.alive ?? pidAlive;
+  const sleep = deps.sleep ?? delay;
+  const now = deps.now ?? Date.now;
+  const deadline = now() + CHAT_PROCESSES.orphanExitWaitMs;
+  let left = pids.filter((pid) => alive(pid));
+  while (left.length > 0 && now() < deadline) {
+    await sleep(CHAT_PROCESSES.killPollMs);
+    left = left.filter((pid) => alive(pid));
+  }
+  for (const pid of left) {
+    try { kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+  }
+}
 
 /** SIGTERMs this data dir's orphaned CLIs (best effort; a failure is logged, never thrown). Returns the pids. */
 export async function reapOrphans(providerSessionIds: ReadonlySet<string>, deps: ReapDeps): Promise<number[]> {
@@ -51,7 +80,10 @@ export async function reapOrphans(providerSessionIds: ReadonlySet<string>, deps:
     for (const o of orphans) {
       try { kill(o.pid, 'SIGTERM'); killed.push(o.pid); } catch { /* already gone */ }
     }
-    if (killed.length > 0) deps.log(`stopped ${killed.length} Claude process(es) left running by a previous host: ${killed.join(', ')}`);
+    if (killed.length > 0) {
+      deps.log(`stopped ${killed.length} Claude process(es) left running by a previous host: ${killed.join(', ')}`);
+      await untilExited(killed, kill, deps);
+    }
     return killed;
   } catch (err) {
     deps.log(`orphan check failed: ${String(err)}`);
