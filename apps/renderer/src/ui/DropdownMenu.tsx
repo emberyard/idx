@@ -258,7 +258,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 value={query}
                 onChange={(ev) => setQuery(ev.target.value)}
                 onKeyDown={onKeyDown}
-                className="sticky top-0 z-10 mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-subtle-foreground"
+                className="sticky top-0 z-10 mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
             ) : null}
             <div className={filtering ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'contents'}>
