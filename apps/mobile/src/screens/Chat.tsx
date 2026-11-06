@@ -163,8 +163,14 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-    if (!text) return null;
-    return <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={text} color={c['foreground-strong']} /></View>;
+    const note = m.parts.find((p) => p.type === 'notice' && (p.kind === 'info' || p.kind === 'stopped'));
+    if (!text && note?.type !== 'notice') return null;
+    return (
+      <View style={st.userWrap}>
+        {text ? <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={text} color={c['foreground-strong']} /></View> : null}
+        {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['warning-foreground'], textAlign: 'right' }]} testID="prompt-note">{note.title}</T> : null}
+      </View>
+    );
   }
   const rows = m.parts.flatMap((p, i) => {
     const muted = [TYPE.footnote, { color: c['muted-foreground'] }];
@@ -197,7 +203,8 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  userWrap: { alignSelf: 'flex-end', maxWidth: '85%', gap: SPACE.xs },
+  user: { alignSelf: 'flex-end', maxWidth: '100%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   stepDot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
