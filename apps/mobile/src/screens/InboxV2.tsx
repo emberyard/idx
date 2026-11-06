@@ -100,6 +100,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
             <T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={CARD_COMMAND_LINES}>{command}</T>
           </View>
         ) : null}
+        {p?.risk?.reason && p.risk.reason !== what ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={3}>{p.risk.reason}</T> : null}
         {serious ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
       </Pressable>
       <View style={[st.actions, { borderTopColor: c.separator }]}>

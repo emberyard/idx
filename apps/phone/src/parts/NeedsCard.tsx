@@ -47,6 +47,7 @@ export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
       <p className={`needs-ask needs-ask-lead${tone === 'danger' ? ' word-danger' : ''}`} dir="auto">{ask}</p>
       <a className="needs-title needs-title-quiet" dir="auto" href={hrefOf({ name: 'chat', id: row.session.id })}><span>{row.session.title || GLOSSARY.newChat}</span></a>
       {command ? <pre className="cmd-text cmd-compact"><code>{command}</code></pre> : null}
+      {p?.risk?.reason && p.risk.reason !== ask ? <p className="notice">{p.risk.reason}</p> : null}
       {p && swipeApprovable(p) ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} />
         : p && kind === 'high' && !p.isQuestion && !p.elicitation ? (
           <>
