@@ -126,7 +126,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
         <div className={cn('flex min-h-control-sm items-center gap-1.5 rounded-md pl-1 transition-quick', active && !activeSession ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
           <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} title={expanded ? 'Hide its chats' : 'Show its chats (→)'}
             onClick={() => actions.toggleExpanded(project.id)}
-            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-subtle-foreground transition-quick hover:text-sidebar-foreground">
+            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', expanded && 'rotate-90')} />
           </button>
           <button type="button" data-project-open aria-current={active || undefined} onClick={open}
