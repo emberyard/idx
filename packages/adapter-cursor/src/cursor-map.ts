@@ -166,7 +166,7 @@ const diffOf = (c: AcpToolCallContent[] | undefined) => c?.find((x): x is Extrac
 function bashCommand(command: unknown, title: string): string {
   if (typeof command === 'string' && command !== '') return command
   if (Array.isArray(command) && command.length > 0 && command.every((part) => typeof part === 'string')) {
-    return command.map((part) => (/[\s"'\\]/.test(part) ? `'${part.replaceAll("'", "'\\''")}'` : part)).join(' ')
+    return command.map((part) => (part === '' || /[\s"'\\]/.test(part) ? `'${part.replaceAll("'", "'\\''")}'` : part)).join(' ')
   }
   return title.replace(/^`|`$/g, '')
 }

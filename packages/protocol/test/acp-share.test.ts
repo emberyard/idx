@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { pickPermissionOption, resolvedChangePath, takeFileMentions, unreadablePictures } from '../src/acp-share.js'
+import { picturesLeftOut, pickPermissionOption, resolvedChangePath, takeFileMentions, unreadablePictures } from '../src/acp-share.js'
 
 describe('shared ACP paths', () => {
   it('resolves a relative change once and keeps an absolute path', () => {
@@ -14,6 +14,8 @@ describe('shared ACP paths', () => {
     const options = [{ optionId: 'y', name: 'Allow this once', kind: 'other' }]
     expect(pickPermissionOption(options, 'allow')?.optionId).toBe('y')
     expect(pickPermissionOption([], 'allow')).toBeUndefined()
+    expect(picturesLeftOut('Sample', ['/tmp/shot.png'])).toContain('shot.png')
+    expect(picturesLeftOut('Sample', ['/a.png', '/b.png'])).toContain('pictures')
     expect(unreadablePictures(['/tmp/shot.png'])).toContain('shot.png')
     expect(unreadablePictures(['/a.png', '/b.png'])).toContain('2')
   })
