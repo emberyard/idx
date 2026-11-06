@@ -206,6 +206,18 @@ export function App({ conn }: { conn: Connection }) {
   const v2On = useV2((s) => s.on);
   const v2Checked = useV2((s) => s.checked);
   useEffect(() => { applyTheme(useV2.getState().theme); }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'n' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (route.name !== 'home' && route.name !== 'projects') return;
+      e.preventDefault();
+      window.location.hash = '#/new-chat';
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [route.name]);
 
   const screen = route.name === 'projects' ? <ProjectsScreen />
     : route.name === 'project' ? <ProjectScreen id={route.id} />

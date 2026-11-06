@@ -12,6 +12,7 @@
     "An empty Projects list offers New project. An empty Done list stays hidden while something still needs you, and also when nothing is running. A phone that cannot turn alerts on yet is told in a notice, not an error.",
     "Usage leads with the fullest window. A chat that is offline does not also show a second offline banner.",
     "The command on a needs-you card sits on a raised surface instead of a black slab.",
-    "New chat hides the model and the permission mode under How it runs. The message, the project, and the CLI stay in front."
+    "New chat hides the model and the permission mode under How it runs. The message, the project, and the CLI stay in front.",
+    "On Inbox or Projects, the N key starts a new chat when you are not typing in a field."
   ]
 }
