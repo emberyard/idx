@@ -240,7 +240,8 @@ try {
   process.kill(cl(h).filter((x) => x.event === 'start').at(-1).pid, 'SIGKILL');
   const back = await until('handed back', () => events.seen.find((p) => p.sessionId === h.id && p.event?.type === 'message_returned'), 15000);
   check('the CLI died with a message unread: the host hands it back with the text and a reason, not drops it', back.event.message.text === 'IMPORTANT: use staging' && /stopped|closed|exited/.test(back.event.message.reason), back.event);
-  await sleep(800);
+  // takeReturned consumes. Poll the draft the window writes, then ask once.
+  await until('window saved the handed-back draft', () => M.eval(`Object.values(localStorage).some((v) => String(v).includes('IMPORTANT: use staging'))`), 8000);
   check('...and the host forgot it once a window took it (handed back once)', (await host.call('session.takeReturned', { id: h.id })).length === 0 && (await queued(h)).length === 0);
   await openChat(h.id);
   check('...and it is in that chat\'s message box when the chat is opened', await until('draft', async () => (await draftText()) === 'IMPORTANT: use staging', 6000).then(() => true, async () => false), await draftText());
@@ -322,7 +323,7 @@ try {
   await typeInto('use staging please');
   await press('Enter');
   await until('choice bar', () => M.eval(`!!document.querySelector('[data-testid=send-choice]')`), 5000);
-  await sleep(500);
+  await until('keyboard stayed in the box', () => M.eval(`document.activeElement === document.querySelector('textarea[aria-label=Message]') && document.querySelector('textarea[aria-label=Message]').value === 'use staging please'`), 4000);
   check('window: Enter with a card waiting asks first; nothing was sent, the text and the keyboard stay in the box', !userLog(ask, 'use staging') && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === 'use staging please' && (await M.eval(`document.activeElement === document.querySelector('textarea[aria-label=Message]')`)));
   await press('Enter');
   await until('queued behind the card', () => userLog(ask, 'use staging'), 8000);
@@ -357,8 +358,14 @@ try {
     await until('reached the CLI', () => userLog(k, 'status and eta'), 8000);
     const got = userLog(k, 'status and eta');
     check('IDX-689 fact: IDX holds nothing; the message reaches the CLI at once (priority next, origin human)', got.t - tk < 3000 && got.priority === 'next' && got.origin === 'human' && got.turnRunning === true, { ms: got.t - tk, got });
-    await sleep(4000);
-    check('IDX-689 fact (CLI rule, documented): a Send message is not read while the one shell command runs', !replayLog(k, 'status and eta'));
+    // Fail as soon as the CLI reads it. A fixed 4 s both waits when it already leaked and misses a late read.
+    let heldQuiet = 0;
+    const held = await until('send stays unread while the shell runs', () => {
+      if (replayLog(k, 'status and eta')) return 'read';
+      heldQuiet += 1;
+      return heldQuiet >= 6 ? 'unread' : null;
+    }, 8000, 200);
+    check('IDX-689 fact (CLI rule, documented): a Send message is not read while the one shell command runs', held === 'unread' && !replayLog(k, 'status and eta'));
     const line = await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000);
     check('IDX-689 window: the queued line names the step it waits for and its time', /^Queued · waits for the current step: Install local Kokoro TTS into a venv and retry the test line · \d+s$/.test(line), line);
     const card = await M.eval(`(() => { const c = document.querySelector('[data-status-answer]'); return c ? { text: c.innerText, step: c.querySelector('[data-status-row="Current step"]')?.innerText ?? null } : null; })()`);

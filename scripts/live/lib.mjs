@@ -64,6 +64,18 @@ export async function until(what, fn, ms = 20000, every = 250) {
   throw new Error(`timeout waiting for ${what}: ${JSON.stringify(last)?.slice(0, 300)}`);
 }
 
+/**
+ * Wait until `fn` is missing (null, false, 0, '').
+ * `until` returns on the first truthy value, so `until(() => !node)` never finishes: false is not an answer.
+ * Playwright and Cypress retry the assertion. This is the same idea for "it went away".
+ */
+export async function untilGone(what, fn, ms = 8000, every = 100) {
+  return until(what, async () => {
+    const value = await fn();
+    return value ? null : true;
+  }, ms, every);
+}
+
 const json = async (url) => (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
 
 export class Cdp {

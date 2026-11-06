@@ -34,6 +34,17 @@ describe('HookSignals settle', () => {
     expect(seen).toEqual(['t:working']);
   });
 
+  it('Esc during a settled prompt clears it and, with no later hook, marks the turn interrupted', () => {
+    const { hooks, seen } = arm();
+    hooks.event({ terminalId: 't', event: 'PermissionRequest' });
+    vi.advanceTimersByTime(1500);
+    hooks.input('t', '\x1b');
+    vi.advanceTimersByTime(2499);
+    expect(seen).toEqual(['t:permission', 't:working']);
+    vi.advanceTimersByTime(1);
+    expect(seen).toEqual(['t:permission', 't:working', 't:interrupted']);
+  });
+
   it('idle_prompt notifications never need you, even after the settle time', () => {
     const { hooks, seen } = arm();
     hooks.event({ terminalId: 't', event: 'Notification', notificationType: 'idle_prompt' });

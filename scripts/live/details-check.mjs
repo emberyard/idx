@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, step, until, untilGone, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-details-'));
 mkdirSync(OUT, { recursive: true });
@@ -220,12 +220,12 @@ try {
   const view = await M.eval(`(() => { const v = document.querySelector('[data-testid=agent-view]'); return { tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim(), prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText, head: document.querySelector('[data-testid=agent-title]')?.innerText }; })()`);
   check('2 Details tab (selected, no count badge) shows the prompt, six steps and the result of the run', /^Details$/.test(view.tab) && /Find every caller/.test(view.prompt) && view.steps === 6 && /Two callers swallow/.test(view.result) && view.head === 'Explore', view);
   await clickChip('ag1');
-  await sleep(300);
+  await untilGone('details panel', () => M.eval(`document.querySelector('aside[aria-label=Panel]')`));
   check('2 a second click on the same chip closes the item and the empty panel', await M.eval(`!document.querySelector('aside[aria-label=Panel]')`));
   await M.eval(`document.querySelector('${chipSel('ag1')}')?.focus()`);
   await key('o');
   await until('keyboard open', () => M.eval(`!!document.querySelector('[data-testid=agent-view]')`));
-  await sleep(300);
+  await until('focus on the item header', async () => (await M.eval(active)).header ? true : null, 4000);
   check('2 O on a focused chip opens it and focus moves to the item header', (await M.eval(active)).header, await M.eval(active));
   await shotThread('details-2-open-finished-2560x1440@2x.png').catch(() => {});
 

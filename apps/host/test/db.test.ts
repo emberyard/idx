@@ -182,6 +182,11 @@ describe('database', () => {
       db.exec(migrations[v]!);
       db.pragma(`user_version = ${v + 1}`);
       expect(db.pragma('foreign_key_check')).toEqual([]);
+      // IDX-1030: a column is real at the version that adds it. Checking only the final schema hides a migration that forgets it when a later one adds the same name.
+      const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
+      for (const match of migrations[v]!.matchAll(/ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)/gi)) {
+        expect(cols(match[1]!), `v${v + 1} ${match[1]}.${match[2]}`).toContain(match[2]);
+      }
     }
     expect(migrate(db)).toBe(migrations.length);
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
