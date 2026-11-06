@@ -9,7 +9,7 @@ import { resetData, setHome, useApp } from './store';
  * time (the Mac card says "Lists below are from 12:11"). Titles and states only, never messages or tokens. In the app's cache
  * folder (iOS may clear it; nothing depends on it), one file per paired Mac, removed with Forget this Mac.
  */
-const VERSION = 1;
+const VERSION = 2;
 type Saved = { v: number; origin: string; at: number; v2: boolean; labs: CoreLabs } & Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] };
 type CoreLabs = Array<{ id: string; state: string; projects: string[] }> | null;
 
@@ -33,7 +33,11 @@ export async function restoreLists(origin: string): Promise<boolean> {
     const d = JSON.parse(await f.text()) as Partial<Saved>;
     if (d.v !== VERSION || d.origin !== origin || typeof d.at !== 'number' || !Array.isArray(d.sessions) || !Array.isArray(d.projects)) return false;
     if (useApp.getState().homeLoaded) return false;
-    setHome({ projects: d.projects, attention: d.attention ?? [], profiles: d.profiles ?? [], snoozes: d.snoozes ?? [], sessions: d.sessions }, d.at);
+    const sessions = d.sessions.filter((s): s is Session => !!s && typeof s === 'object' && typeof (s as Session).id === 'string' && (s as Session).id.length > 0);
+    const projects = d.projects.filter((p) => !!p && typeof p === 'object' && typeof (p as { id?: unknown }).id === 'string');
+    if ((d.sessions.length > 0 && sessions.length === 0) || (d.projects.length > 0 && projects.length === 0)) return false;
+    const attention = (d.attention ?? []).filter((a) => !!a && typeof a === 'object' && typeof (a as { sessionId?: unknown }).sessionId === 'string' && typeof (a as { kind?: unknown }).kind === 'string');
+    setHome({ projects, attention, profiles: d.profiles ?? [], snoozes: d.snoozes ?? [], sessions }, d.at);
     useApp.setState({ v2: !!d.v2, labs: d.labs ?? null });
     return true;
   } catch {

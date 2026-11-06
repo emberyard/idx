@@ -177,7 +177,7 @@ const Empty = z.object({});
 /** IDX-549: one backup of idx.db (a file in the backups folder). */
 export const BackupInfoSchema = z.object({
   name: z.string(), bytes: z.number().int().nonnegative(), createdAt: z.number(),
-  reason: z.enum(['pre-migration', 'daily', 'manual', 'before-restore', 'unknown']),
+  reason: z.enum(['pre-migration', 'daily', 'manual', 'before-restore', 'maintenance', 'unknown']),
   schema: z.number().int().nullable(), usable: z.boolean(),
 });
 export const DbBackupStatus = z.object({

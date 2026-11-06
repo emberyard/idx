@@ -282,11 +282,11 @@ export class BackupService {
   async maintainIfDue(): Promise<void> {
     if (this.stopped) return;
     const now = this.deps.now();
-    if (!hostIsQuiet(this.deps.db)) return;
+    if (!hostIsQuiet(this.deps.db, now)) return;
     if (!maintenanceIsDue(this.deps.dataDir, now)) return;
     try {
       const newest = listBackups(this.deps.dataDir)[0];
-      if (!newest || now - newest.createdAt > 60 * 60 * 1000) await this.backupNow('manual');
+      if (!newest || now - newest.createdAt > 60 * 60 * 1000) await this.backupNow('maintenance');
       const trimmed = trimLargeBlobs(this.deps.db, { now });
       incrementalVacuum(this.deps.db);
       const copy = vacuumInto(this.deps.db, this.deps.dataDir);

@@ -27,6 +27,10 @@ function shortenParts(raw: string, minBytes: number): string | null {
       changed = true;
       return { ...p, output: R.placeholder };
     }
+    if (p.type === 'tool_use' && p.input !== undefined && JSON.stringify(p.input).length >= minBytes) {
+      changed = true;
+      return { ...p, input: { shortened: true, note: R.placeholder } };
+    }
     return part;
   });
   return changed ? JSON.stringify(next) : null;
@@ -39,8 +43,15 @@ export function trimLargeBlobs(db: Db, o: { now: number; ageMs?: number; minByte
   const cutoff = o.now - ageMs;
   let messages = 0;
   let permissions = 0;
+  // The newest tool row in each chat stays whole (you may still be looking at it). Older large ones shorten.
   const msgRows = db.prepare(
-    `SELECT id, parts FROM messages WHERE ts < ? AND length(parts) >= ? AND parts LIKE '%"tool_result"%'`,
+    `SELECT id, parts FROM messages WHERE ts < ? AND length(parts) >= ? AND (parts LIKE '%"tool_result"%' OR parts LIKE '%"tool_use"%')
+       AND id NOT IN (
+         SELECT id FROM (
+           SELECT id, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY ts DESC, rowid DESC) AS n
+           FROM messages WHERE parts LIKE '%"tool_result"%' OR parts LIKE '%"tool_use"%'
+         ) WHERE n = 1
+       )`,
   ).all(cutoff, minBytes) as Array<{ id: string; parts: string }>;
   const upd = db.prepare('UPDATE messages SET parts = ? WHERE id = ?');
   const permRows = db.prepare(
@@ -63,9 +74,12 @@ export function trimLargeBlobs(db: Db, o: { now: number; ageMs?: number; minByte
 }
 
 /** True when no chat is in the middle of a turn. A quiet host may compact. */
-export function hostIsQuiet(db: Db): boolean {
-  const row = db.prepare(`SELECT 1 AS n FROM sessions WHERE status = 'working' LIMIT 1`).get() as { n: number } | undefined;
-  return row === undefined;
+export function hostIsQuiet(db: Db, now = Date.now()): boolean {
+  const working = db.prepare(`SELECT 1 AS n FROM sessions WHERE status = 'working' LIMIT 1`).get() as { n: number } | undefined;
+  if (working) return false;
+  const recent = db.prepare(`SELECT MAX(last_event_at) AS t FROM sessions`).get() as { t: number | null };
+  if (recent.t != null && now - recent.t < R.quietMs) return false;
+  return true;
 }
 
 /**

@@ -64,6 +64,7 @@ describe('IDX-1001 phone', () => {
     expect(pairingBase(base, 'tailscale', false)).toBeUndefined();
     const ip = (address: string) => ({ address, family: 'IPv4' as const, internal: false, netmask: '', mac: '', cidr: null });
     expect(lanAddresses({ interfaces: { en1: [ip('10.1.1.1')], en0: [ip('10.0.0.8')] }, defaultInterface: 'en0' })[0]).toBe('10.0.0.8');
+    expect(lanAddresses({ interfaces: { utun0: [ip('1.2.3.4')], en0: [ip('192.168.1.9')] }, defaultInterface: 'utun0' })[0]).toBe('192.168.1.9');
   });
 
   it('counts the badge the way the phone does', () => {

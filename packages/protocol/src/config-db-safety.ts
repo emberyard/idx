@@ -16,7 +16,7 @@ export type DbProblemKind =
 export type RecoveryAction = 'restoreLatest' | 'chooseBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'copy' | 'quit';
 
 /** Why a backup was taken. */
-export type BackupReason = 'pre-migration' | 'daily' | 'manual' | 'before-restore';
+export type BackupReason = 'pre-migration' | 'daily' | 'manual' | 'before-restore' | 'maintenance';
 
 export interface BackupInfo {
   /** File name inside the backups folder (also the id the restore actions take). */
@@ -112,13 +112,15 @@ export const DB_SAFETY = {
     minBytes: 32 * 1024,
     /** Placeholder left in place of a shortened tool output or permission input. */
     placeholder: '[Earlier tool output was shortened to save space. The conversation text is unchanged.]',
+    /** Do not compact while a chat changed this recently. A quiet Mac, the way Time Machine waits. */
+    quietMs: 10 * 60 * 1000,
     /** How often a quiet host may compact a copy (VACUUM INTO). The live file is not replaced. */
     vacuumGapMs: 7 * 24 * 60 * 60 * 1000,
     maintenanceFile: 'idx-maintenance.db',
   },
   sqliteHeader: 'SQLite format 3\u0000',
   /** Backup file name: idx-<UTC stamp>-<reason>-v<schema>.db */
-  reasons: ['pre-migration', 'daily', 'manual', 'before-restore'] as readonly BackupReason[],
+  reasons: ['pre-migration', 'daily', 'manual', 'before-restore', 'maintenance'] as readonly BackupReason[],
 } as const;
 
 const exit = (label: string, hint = '') => ({ label, hint });
@@ -183,7 +185,7 @@ export const DB_RECOVERY = {
     last: (age: string, size: string) => `Last backup ${age} ago, ${size}.`,
     done: 'Backup saved',
     failed: 'Backup failed',
-    reason: { 'pre-migration': 'before an upgrade', daily: 'daily', manual: 'by you', 'before-restore': 'before a restore', unknown: '' } as Readonly<Record<BackupReason | 'unknown', string>>,
+    reason: { 'pre-migration': 'before an upgrade', daily: 'daily', manual: 'by you', 'before-restore': 'before a restore', maintenance: 'before shortening old tool output', unknown: '' } as Readonly<Record<BackupReason | 'unknown', string>>,
     restoreTitle: 'Restore a backup',
     restoreBody: (when: string) => `Restore the backup from ${when}? ${PRODUCT_NAME} restarts, and your current data is kept next to it as idx.db.replaced-…, not deleted.`,
     restoreButton: 'Restore and restart',

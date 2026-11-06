@@ -77,14 +77,16 @@ export function keepLists(data: Lists, now = Date.now()): void {
   } catch { /* private mode or full: nothing kept */ }
 }
 
-function rowsOk<T>(value: unknown, schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }, max: number): T[] | null {
-  if (!Array.isArray(value) || value.length > max) return null;
+/** Keep rows that still match the schema. A blob that is not a list is refused. A list of only broken rows is refused. */
+function salvage<T>(value: unknown, schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }, max: number): T[] | null {
+  if (!Array.isArray(value)) return null;
   const out: T[] = [];
   for (const row of value) {
+    if (out.length >= max) break;
     const parsed = schema.safeParse(row);
-    if (!parsed.success || parsed.data === undefined) return null;
-    out.push(parsed.data);
+    if (parsed.success && parsed.data !== undefined) out.push(parsed.data);
   }
+  if (value.length > 0 && out.length === 0) return null;
   return out;
 }
 
@@ -97,10 +99,10 @@ export function restoreLists(now = Date.now()): boolean {
   const k = kept as Partial<Lists> & { at?: unknown; v?: unknown };
   if (k.v !== PHONE_WEB.cache.version) return false;
   if (typeof k.at !== 'number' || now - k.at > PHONE_WEB.cache.maxAgeMs || now < k.at) return false;
-  const projects = rowsOk(k.projects, Project, PHONE_WEB.cache.maxSessions);
-  const sessions = rowsOk(k.sessions, Session, PHONE_WEB.cache.maxSessions);
-  const attention = rowsOk(k.attention, Attention, PHONE_WEB.cache.maxSessions);
-  const profiles = rowsOk(k.profiles, Profile, 50);
+  const projects = salvage(k.projects, Project, PHONE_WEB.cache.maxSessions);
+  const sessions = salvage(k.sessions, Session, PHONE_WEB.cache.maxSessions);
+  const attention = salvage(k.attention, Attention, PHONE_WEB.cache.maxSessions);
+  const profiles = salvage(k.profiles, Profile, 50);
   if (!projects || !sessions || !attention || !profiles) return false;
   usePhone.setState({
     projects, sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), attention, profiles,
@@ -192,7 +194,7 @@ export function needsYou(s: Pick<PhoneState, 'attention' | 'sessions' | 'project
   for (const item of [...s.attention].sort((a, b) => a.since - b.since)) {
     if (!urgent.has(item.kind) || seen.has(item.sessionId)) continue;
     const session = s.sessions[item.sessionId];
-    if (!session || session.archived) continue;
+    if (!session || session.archived || session.kind === 'shell') continue;
     seen.add(item.sessionId);
     rows.push({ session, project: s.projects.find((p) => p.id === item.projectId), item });
   }
@@ -214,7 +216,7 @@ export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'> & Partia
   for (const a of s.attention) {
     const x = s.sessions[a.sessionId];
     // IDX-698: a snoozed chat's reply waits for its wake-up (the Mac shows no dot for it either).
-    if (a.kind === 'done' && x && !x.archived && !snoozed.has(a.sessionId)) out.add(a.sessionId);
+    if (a.kind === 'done' && x && !x.archived && x.kind !== 'shell' && !snoozed.has(a.sessionId)) out.add(a.sessionId);
   }
   return out;
 }

@@ -74,7 +74,7 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
   for (const item of [...s.attention].sort((a, b) => a.since - b.since)) {
     if (!urgent.has(item.kind) || seen.has(item.sessionId)) continue;
     const session = s.sessions[item.sessionId];
-    if (!session || session.archived) continue;
+    if (!session || session.archived || session.kind === 'shell') continue;
     seen.add(item.sessionId);
     rows.push({ session, project: s.projects.find((p) => p.id === item.projectId), item });
   }
@@ -87,7 +87,7 @@ export function unreadIds(s: Pick<CoreState, 'attention' | 'sessions'> & Partial
   const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
   for (const a of s.attention) {
     const x = s.sessions[a.sessionId];
-    if (a.kind === 'done' && x && !x.archived && !snoozed.has(a.sessionId)) out.add(a.sessionId);
+    if (a.kind === 'done' && x && !x.archived && x.kind !== 'shell' && !snoozed.has(a.sessionId)) out.add(a.sessionId);
   }
   return out;
 }

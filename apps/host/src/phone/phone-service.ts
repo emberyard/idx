@@ -74,10 +74,14 @@ export function lanAddresses(opts?: { interfaces?: NodeJS.Dict<NetworkInterfaceI
       if (a.family !== 'IPv4' && a.family !== 4) continue;
       if (a.internal) continue;
       if (isTailscaleIPv4(a.address)) continue;
-      (name === preferred ? first : rest).push(a.address);
+      const bucket = name === preferred ? first : rest;
+      bucket.push(a.address);
     }
   }
-  return [...first, ...rest];
+  // A phone on Wi-Fi can open a private address. A public or VPN address on the default route is a worse QR target.
+  const privateEnough = (ip: string): boolean => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(ip);
+  const ordered = [...first, ...rest];
+  return [...ordered.filter(privateEnough), ...ordered.filter((ip) => !privateEnough(ip))];
 }
 
 /** The address a pairing QR opens. HTTPS Tailscale only when `serve` is already forwarding that port. */
