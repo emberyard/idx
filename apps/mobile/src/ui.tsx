@@ -377,16 +377,16 @@ export function markText(text: string, mark: string | undefined, color: string):
     : part);
 }
 
-/** A calm centred state: an icon, a title, one line, and at most one action. */
+/** A calm left state: one icon, a title, one line, and at most one action. */
 export function EmptyState({ title, hint, busy, testID, actionLabel, onAction, icon = 'inbox' }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void; icon?: IconName }) {
   const { c } = useTheme();
   return (
     <View style={s.emptyState} testID={testID}>
-      <View style={[s.emptyIcon, { backgroundColor: c.muted }]} accessibilityElementsHidden>
-        {busy ? <ActivityIndicator color={c['muted-foreground']} /> : <Icon name={icon} color={c['muted-foreground']} size={SPACE.xl + SPACE.xs} />}
+      <View style={s.emptyIcon} accessibilityElementsHidden>
+        {busy ? <ActivityIndicator color={c['muted-foreground']} /> : <Icon name={icon} color={c['muted-foreground']} size={SPACE.lg} />}
       </View>
-      <T style={[TYPE.title3, s.center, { color: c['foreground-strong'] }]}>{title}</T>
-      {hint ? <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]}>{hint}</T> : null}
+      <T style={[TYPE.title3, { color: c['foreground-strong'], textAlign: 'left' }]}>{title}</T>
+      {hint ? <T style={[TYPE.subhead, { color: c['muted-foreground'], textAlign: 'left' }]}>{hint}</T> : null}
       {actionLabel && onAction ? <Btn kind="primary" label={actionLabel} onPress={onAction} testID={`${testID}-action`} style={s.emptyAction} /> : null}
     </View>
   );
@@ -572,8 +572,8 @@ export const s = StyleSheet.create({
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'center', marginTop: SPACE.sm, marginHorizontal: SPACE.lg, paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
-  emptyState: { alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.xxl },
-  emptyIcon: { width: HIT + SPACE.lg, height: HIT + SPACE.lg, borderRadius: (HIT + SPACE.lg) / 2, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.xs },
+  emptyState: { alignItems: 'flex-start', justifyContent: 'flex-start', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.xl },
+  emptyIcon: { alignItems: 'flex-start', justifyContent: 'center', marginBottom: SPACE.xs },
   emptyAction: { marginTop: SPACE.sm, minWidth: HIT * 3 },
   bone: { height: SPACE.md, borderRadius: RADIUS.control },
   boneShort: { width: '40%', height: SPACE.sm + SPACE.xs / 2 },
