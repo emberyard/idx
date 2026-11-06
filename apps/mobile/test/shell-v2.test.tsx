@@ -91,7 +91,8 @@ describe('v2 Inbox', () => {
     expect(screen.getByText(PHONE_V2.copy.risk.low)).toBeTruthy();
     await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
     await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
-    expect(await screen.findByText(PHONE_V2.copy.risk.high)).toBeTruthy();
+    expect(screen.queryByText(PHONE_V2.copy.risk.high)).toBeNull();
+    expect(screen.getByTestId('review-a')).toBeTruthy();
     expect(screen.getByTestId('review-a')).toBeTruthy();
   });
   it('Allow on a low risk row waits for Undo, then answers', async () => {
@@ -214,12 +215,14 @@ describe('the switch', () => {
 });
 
 describe('tabs and Activity', () => {
-  it('has the four tabs and switches', async () => {
+  it('has Inbox and Projects, the same two tabs as the phone web app', async () => {
     await render(wrap(<TabBar />));
     for (const t of PHONE_V2.tabs) expect(screen.getByTestId(`tab-${t.id}`)).toBeTruthy();
-    await act(async () => { fireEvent.press(screen.getByTestId('tab-activity')); });
-    expect(useApp.getState().tab).toBe('activity');
-    await waitFor(() => expect(screen.getByTestId('tab-activity').props.accessibilityState.selected).toBe(true));
+    expect(screen.queryByTestId('tab-activity')).toBeNull();
+    expect(screen.queryByTestId('tab-search')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId('tab-projects')); });
+    expect(useApp.getState().tab).toBe('projects');
+    await waitFor(() => expect(screen.getByTestId('tab-projects').props.accessibilityState.selected).toBe(true));
     expect(screen.getByTestId('tab-inbox-count')).toBeTruthy();
   });
   it('Activity lists the chats newest first', async () => {

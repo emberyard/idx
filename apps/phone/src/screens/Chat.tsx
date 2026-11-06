@@ -214,7 +214,7 @@ export function ChatScreen({ id }: { id: string }) {
   const word = session ? statusWord(session.status) : null;
 
   return (
-    <main className="screen screen-chat">
+    <main className={`screen screen-chat${messages.length <= 2 && streaming.length === 0 ? ' chat-short' : ''}`}>
       <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')}
         action={session ? (
           <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
@@ -235,6 +235,7 @@ export function ChatScreen({ id }: { id: string }) {
         </div>
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
+      <div className="chat-body">
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
@@ -259,6 +260,7 @@ export function ChatScreen({ id }: { id: string }) {
           {text.trim() || sending ? <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={sending}><Icon name="up" /></button> : null}
         </div>
       </form>
+      </div>
     </main>
   );
 }

@@ -84,7 +84,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const what = error ? (r.item.summary ?? ND.stopped) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
-  const pill = risk && risk !== 'unknown' ? <Tag text={V.risk[risk]} tone={risk === 'high' ? 'danger' : risk === 'medium' ? 'needs' : 'quiet'} testID={`risk-${id}`} /> : null;
+  const pill = risk && risk !== 'unknown' && risk !== 'high' ? <Tag text={V.risk[risk]} tone={risk === 'medium' ? 'needs' : 'quiet'} testID={`risk-${id}`} /> : null;
   return (
     <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.separator : c['warning-border'] }, serious || error ? { borderLeftColor: c.error, borderLeftWidth: 3 } : null]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
