@@ -54,11 +54,16 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
 
   const options = useMemo<ListboxOption[]>(() => {
     if (isAt) {
-      return rankPaths(files.data ?? [], trigger.query, COMPOSER.mentionLimit, (e) => e.path).map((e) => ({
-        id: e.kind === 'dir' ? `${e.path}/` : e.path,
-        label: e.kind === 'dir' ? `${e.path}/` : e.path,
-        icon: e.kind === 'dir' ? <Folder aria-hidden /> : <File aria-hidden />,
-      }));
+      return rankPaths(files.data ?? [], trigger.query, COMPOSER.mentionLimit, (e) => e.path).map((e) => {
+        const base = e.path.split('/').pop() || e.path;
+        const dir = e.path.slice(0, Math.max(0, e.path.length - base.length)).replace(/\/$/, '');
+        return {
+          id: e.kind === 'dir' ? `${e.path}/` : e.path,
+          label: e.kind === 'dir' ? `${base}/` : base,
+          ...(dir ? { description: dir } : {}),
+          icon: e.kind === 'dir' ? <Folder aria-hidden /> : <File aria-hidden />,
+        };
+      });
     }
     return rankCommands(withRewind ?? [], trigger.query, COMPOSER.commandLimit).map((c) => {
       const terminal = isTerminalOnly(c);
