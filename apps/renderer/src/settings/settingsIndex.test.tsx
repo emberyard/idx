@@ -58,8 +58,8 @@ describe('ticket 935: searching settings', () => {
     expect(top('display size')[0]).toBe('Display size');
     expect(top('zoom')[0]).toBe('Display size');
     expect(top('font size')).toContain('Display size');
-    expect(top('dark mode')[0]).toBe('Color scheme');
-    expect(top('theme')[0]).toBe('Color scheme');
+    expect(top('dark mode')[0]).toBe('Colour scheme');
+    expect(top('theme')[0]).toBe('Colour scheme');
     expect(top('sound')[0]).toBe('Play a sound with notifications');
     expect(top('sleep')[0]).toBe('Keep the Mac awake while chats work');
     expect(top('appearance')[0]).toBe('Appearance');

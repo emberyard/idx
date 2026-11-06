@@ -76,7 +76,7 @@ export const PHONE_V2 = {
     /** Date filter presets, in days (null = any time). */
     dates: [{ id: 'today', days: 1 }, { id: 'week', days: 7 }, { id: 'month', days: 30 }] as const,
     states: ['needs', 'running', 'done', 'stopped'] as const,
-    clis: ['claude', 'gemini', 'grok', 'cursor'] as const,
+    clis: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
   },
   /** Project detail: results listed. */
   projectResultsMax: 5,

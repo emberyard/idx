@@ -342,10 +342,8 @@ function Permissions() {
 /** ticket 471 (D4): the CLI a new chat opens on: the one last used (default), or always one CLI. A project can pin its own from its menu. */
 function NewChatCli() {
   const prefs = usePrefs();
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), []);
-  // Kimi Code, OpenCode and DeepSeek Harness are offered only while their Settings switch is on.
-  const offered = NEW_CHAT_CLI.ids.filter((id) => (id === 'kimi' ? settings.data?.kimiEnabled === true : id === 'opencode' ? settings.data?.opencodeEnabled === true : id === 'dsh' ? settings.data?.dshEnabled === true : true) || id === prefs.newChatCli);
+  // One catalogue: every tool the app can run, including Kimi, OpenCode and DeepSeek Harness. The account switch still decides whether a chat can start.
+  const offered = NEW_CHAT_CLI.ids;
   const label = (id: typeof NEW_CHAT_CLI.ids[number]) => (id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id]);
   return (
     <Row label={NEW_CHAT_CLI.label} description={NEW_CHAT_CLI.hint}>
@@ -694,9 +692,9 @@ function ColorScheme() {
   const newLook = useNewLook();
   const schemes = newLook || pref === 'balanced' ? [...SCHEMES, BALANCED_SCHEME] : SCHEMES;
   return (
-    <section aria-label="Color scheme" className="flex flex-col gap-2">
-    <h2 className="section-title">Color scheme</h2>
-    <div role="radiogroup" aria-label="Color scheme" className={cn('grid gap-3', schemes.length > 3 ? 'grid-cols-4' : 'grid-cols-3')}>
+    <section aria-label="Colour scheme" className="flex flex-col gap-2">
+    <h2 className="section-title">Colour scheme</h2>
+    <div role="radiogroup" aria-label="Colour scheme" className={cn('grid gap-3', schemes.length > 3 ? 'grid-cols-4' : 'grid-cols-3')}>
       {schemes.map((s) => (
         <label key={s.value} title={s.title} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
           <div data-theme={s.preview ?? undefined} data-tone={s.tone} className="flex h-session-card overflow-hidden rounded-lg border border-border bg-background">

@@ -1,9 +1,12 @@
 import { type CliId, cursorBuildIsOld } from '#config';
-import type { ClaudeCheck, CursorCheck, GeminiCheck, GrokCheck } from '../host/rpc';
+import type { ClaudeCheck, CursorCheck, DshCheck, GeminiCheck, GrokCheck, KimiCheck, OpenCodeCheck } from '../host/rpc';
 
 /** ticket 517: what the first-run card says about one CLI. `unknown` = the check itself failed (never read as "not installed"). */
 export type FirstRunState = 'ok' | 'missing' | 'signed-out' | 'old-build' | 'unknown';
-export interface FirstRunChecks { claude: ClaudeCheck | null; gemini: GeminiCheck | null; grok: GrokCheck | null; cursor: CursorCheck | null }
+export interface FirstRunChecks {
+  claude: ClaudeCheck | null; gemini: GeminiCheck | null; grok: GrokCheck | null; cursor: CursorCheck | null;
+  kimi: KimiCheck | null; opencode: OpenCodeCheck | null; dsh: DshCheck | null;
+}
 export interface FirstRunCli { id: CliId; state: FirstRunState; version?: string | undefined }
 
 /** A null check = the host could not answer: `unknown`, never `missing`. Reads only what the checks already report; nothing is run here. */
@@ -16,6 +19,10 @@ export function cliStates(c: FirstRunChecks): FirstRunCli[] {
   out.push(!c.gemini ? { id: 'antigravity', state: 'unknown' } : !c.gemini.agyFound ? { id: 'antigravity', state: 'missing' } : { id: 'antigravity', state: agy?.signedIn === false ? 'signed-out' : agy?.signedIn === true ? 'ok' : 'unknown', version: agy?.version ?? undefined });
   out.push(c.grok ? { id: 'grok', state: !c.grok.found ? 'missing' : c.grok.auth === 'none' ? 'signed-out' : 'ok', version: c.grok.version ?? undefined } : { id: 'grok', state: 'unknown' });
   out.push(c.cursor ? { id: 'cursor', state: !c.cursor.found ? 'missing' : cursorBuildIsOld(c.cursor.version) ? 'old-build' : c.cursor.signedIn === false ? 'signed-out' : c.cursor.signedIn === true ? 'ok' : 'unknown', version: c.cursor.version ?? undefined } : { id: 'cursor', state: 'unknown' });
+  const signed = (found: boolean, signedIn: boolean | null | undefined): FirstRunState => (!found ? 'missing' : signedIn === false ? 'signed-out' : signedIn === true ? 'ok' : 'unknown');
+  out.push(c.kimi ? { id: 'kimi', state: signed(c.kimi.found, c.kimi.signedIn), version: c.kimi.version ?? undefined } : { id: 'kimi', state: 'unknown' });
+  out.push(c.opencode ? { id: 'opencode', state: c.opencode.found ? 'ok' : 'missing', version: c.opencode.version ?? undefined } : { id: 'opencode', state: 'unknown' });
+  out.push(c.dsh ? { id: 'dsh', state: !c.dsh.found ? 'missing' : c.dsh.keyFound ? 'ok' : 'signed-out', version: c.dsh.version ?? undefined } : { id: 'dsh', state: 'unknown' });
   return out;
 }
 

@@ -40,7 +40,7 @@ describe('IDX-589: the Reset model', () => {
   });
   it('the defaults come from DEFAULT_PREFS, the theme is System and no hint is muted', () => {
     expect(DEFAULT_RESET_VALUES).toMatchObject({ ...DEFAULT_PREFS, theme: 'system', mutedShortcuts: [] });
-    expect(pendingResets('appearance', values({ theme: 'dark', displaySize: 'large' })).map((c) => c.label)).toContain('Color scheme');
+    expect(pendingResets('appearance', values({ theme: 'dark', displaySize: 'large' })).map((c) => c.label)).toContain('Colour scheme');
     expect(pendingResets('shortcuts', values({ mutedShortcuts: ['sidebar.toggle'] }))[0]).toMatchObject({ from: '1 muted', to: SETTINGS_RESET.copy.kept ? 'None muted' : '' });
   });
   it('no entry names a key the exclusions protect, and the sections without a Reset say why', () => {

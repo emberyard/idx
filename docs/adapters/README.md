@@ -1,4 +1,4 @@
-# Adapters: one table for six CLIs
+# Adapters: one table for the tools the app can run
 
 IDX drives six agent CLIs (the big feature table below covers the first five; Kimi's column is in [kimi.md](kimi.md)). This page is the index and the CLI by feature table. Facts come from `packages/protocol/src/config.ts` (`CLI_FEATURES`, `PERMISSION_MODES`, `GEMINI_CLI`, `GROK_CLI`, `CURSOR_CLI`, `TERMINAL_START`), the adapter notes below and the changelog. Tags: V = read in code or the adapter notes, U = unverified. Last checked against `main` after v0.1.39 plus the two v0.1.40 changes already merged (IDX-473, IDX-476).
 

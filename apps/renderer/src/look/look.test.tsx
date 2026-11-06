@@ -105,7 +105,7 @@ describe('Settings ▸ Appearance: Balanced (ticket 670 P0)', () => {
   it('offers Balanced because the new look is on', async () => {
     const { SettingsView } = await import('../settings/SettingsView');
     renderWithIdx(<><LookRoot /><SettingsView /></>, { client: createFakeHost({}), state: { view: 'settings', settingsSection: 'appearance' } });
-    const group = await screen.findByRole('radiogroup', { name: 'Color scheme' });
+    const group = await screen.findByRole('radiogroup', { name: 'Colour scheme' });
     expect(group.querySelectorAll('input[type=radio]')).toHaveLength(4);
     expect(screen.getByRole('radio', { name: NEW_LOOK.balancedLabel })).toBeTruthy();
   });
