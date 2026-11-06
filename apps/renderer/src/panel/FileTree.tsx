@@ -28,7 +28,17 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
       {list.slice(0, shown).map(render)}
       {left > 0 ? (
         <li role="none"><button type="button" tabIndex={-1} data-show-more style={pad} className="h-control-xs w-full rounded-sm text-left text-xs text-muted-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => setShown((n) => n + FILES_PANEL.rowChunk)}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</button></li>
+          onClick={(e) => {
+            const btn = e.currentTarget;
+            const tree = btn.closest('[role="tree"]');
+            const before = tree ? tree.querySelectorAll('[role="treeitem"]').length : 0;
+            setShown((n) => n + FILES_PANEL.rowChunk);
+            queueMicrotask(() => {
+              if (btn.isConnected) { btn.focus(); return; }
+              const rows = tree ? [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')] : [];
+              (rows[before] ?? rows.at(-1))?.focus();
+            });
+          }}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</button></li>
       ) : null}
       {list.truncated && left <= 0 ? <li role="none"><p role="note" style={pad} className="py-1 pr-2 text-xs text-muted-foreground">{FILES_PANEL.copy.capped(list.length, list.truncated)}</p></li> : null}
     </>

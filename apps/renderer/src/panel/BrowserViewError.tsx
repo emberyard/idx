@@ -29,7 +29,7 @@ export function BrowserViewError({ error, onRetry, onOpenExternal, onCopy, onRev
             </div>
           )} />
         <p data-testid="browser-error-url" className="max-w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">{error.url}</p>
-        {error.detail ? <p className="text-2xs text-subtle-foreground" title={copy.technical}>{error.detail}</p> : null}
+        {error.detail ? <p className="text-xs text-muted-foreground" title={copy.technical}>{error.detail}</p> : null}
       </div>
     </div>
   );
