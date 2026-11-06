@@ -809,12 +809,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
         }}
         className={cn(
-          'composer-surface relative flex flex-col rounded-3xl transition-quick',
+          'composer-surface relative flex flex-col transition-quick',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
         {dragging ? (
-          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-muted text-sm font-medium text-foreground">
+          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[inherit] bg-muted text-sm font-medium text-foreground">
             {COMPOSER.dropToAttach}
           </div>
         ) : null}
