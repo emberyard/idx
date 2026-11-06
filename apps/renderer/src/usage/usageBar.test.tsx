@@ -178,8 +178,7 @@ describe('IDX-747: the usage bar', () => {
   it('before anything is read it says so plainly', () => {
     setLab('on');
     renderWithIdx(<UsageBar />, { state: { profiles } });
-    expect(screen.getByTestId('thin-usage-bar')).toHaveTextContent(USAGE_BAR.copy.nothingYet);
-    expect(screen.getByTestId('thin-usage-bar')).not.toHaveTextContent('gemini');
+    expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
     expect(screen.queryByTestId('usage-bar-checked')).toBeNull(); // said once, by "Usage not read yet"
   });
   it('ticket 925: a failed check names the account once ("Personal unavailable"), never "Personal Usage unavailable for Personal"', () => {

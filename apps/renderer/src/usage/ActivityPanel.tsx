@@ -241,9 +241,9 @@ export function ActivityPanel() {
         <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('csv')}><Download aria-hidden className="size-icon-sm" />{C.exportCsv}</Button>
         <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('json')}>{C.exportJson}</Button>
       </div>
-      <p className="text-xs text-muted-foreground">{C.lead}</p>
+      {nothingEver ? null : <p className="text-xs text-muted-foreground">{C.lead}</p>}
 
-      <div className="flex flex-wrap items-center gap-2">
+      {nothingEver ? null : <div className="flex flex-wrap items-center gap-2">
         <Segmented label={C.viewsLabel} value={filters.view} onValueChange={(v) => set({ view: v })} options={A.views.map((v) => ({ value: v.id, label: v.label }))} />
         {rangeEditable ? <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{C.rangeLabel}</span> : null}
         {rangeEditable ? <Segmented label={C.rangeLabel} value={filters.range} onValueChange={(v) => set({ range: v })} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} /> : null}
@@ -253,9 +253,9 @@ export function ActivityPanel() {
             <label className="flex items-center gap-1 text-xs text-muted-foreground">{C.to}<input type="date" value={filters.to} max={dayString(now)} onChange={(e) => set({ to: e.target.value })} className={SELECT} aria-label={C.to} /></label>
           </span>
         ) : null}
-      </div>
+      </div>}
 
-      <details className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-filters>
+      {nothingEver ? null : <details className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-filters>
         <summary className="cursor-pointer rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.filters}{hasFilters(filters) ? <span className="ml-2 text-xs text-muted-foreground">On</span> : null}</summary>
         <div className="mt-2 flex flex-col gap-2">
         {clis.length > 0 ? (
@@ -298,7 +298,7 @@ export function ActivityPanel() {
           {hasFilters(filters) ? <Button size="xs" variant="ghost" onClick={reset}><X aria-hidden className="size-icon-sm" />{C.clear}</Button> : null}
         </div>
         </div>
-      </details>
+      </details>}
 
       {ledgerOff ? <p className="text-xs text-muted-foreground" data-testid="activity-ledger-off">{C.ledgerOffTitle}. {C.ledgerOff}</p> : null}
 

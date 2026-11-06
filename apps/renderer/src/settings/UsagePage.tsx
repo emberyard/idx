@@ -194,8 +194,8 @@ export function UsagePage() {
             const stampAt = check?.at ?? u?.updatedAt;
             if (caps.usageStyle === 'plan-windows') {
               return (
-                <section key={p.id} data-usage-card={p.id} data-kind="plan" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                  <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={() => void recheck(p.id)} />
+                <section key={p.id} data-usage-card={p.id} data-kind="plan" className={hasFigures || failedWhy ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-xl border border-border px-3 py-2'}>
+                  <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={hasFigures || failedWhy ? () => void recheck(p.id) : undefined} />
                   {hasFigures ? (
                     <ul className="flex flex-col gap-3">
                       {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
@@ -214,7 +214,7 @@ export function UsagePage() {
             const spend = spendOf(daily.data ?? [], p.id, now, usePrefs.getState().usageCredit[p.id]?.since);
             const metered = caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token';
             return (
-              <section key={p.id} data-usage-card={p.id} data-kind={metered ? 'api' : 'other'} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+              <section key={p.id} data-usage-card={p.id} data-kind={metered ? 'api' : 'other'} className={metered ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-xl border border-border px-3 py-2'}>
                 <Header a={a} p={p} kind={a?.cli ?? ''} busy={false} />
                 {metered ? (
                   <>

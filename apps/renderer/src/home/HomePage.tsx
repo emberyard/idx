@@ -169,13 +169,14 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
 
 /**
  * ticket 790 / ticket 925: nothing listed and no project open. A first run gets the one next step (open a folder, or a chat with no project),
- * centred on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
+ * at the top of a reading column in the middle of the pane (a 4K window does not pin it to the sidebar);
+ * someone whose projects are only closed gets the way back to them instead of "open a folder".
  */
 function EmptyNext() {
   const actions = useActions();
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-16">
+    <div className="flex min-h-0 flex-1 justify-center px-6 pt-16">
       <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-md flex-col items-start gap-2 text-left">
         <h2 className="text-base font-medium text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>

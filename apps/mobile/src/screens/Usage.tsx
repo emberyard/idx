@@ -33,8 +33,8 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
     await loadUsage(conn);
     setRefreshing(false);
   };
-  const fill = (s: UsageState): string => (s === 'limited' ? c.error : s === 'near' ? c['attn-needs'] : c.accent);
-  const tone = (s: UsageState): string => (s === 'limited' ? c['error-foreground'] : s === 'near' ? c['attn-needs-foreground'] : c.foreground);
+  const fill = (s: UsageState): string => (s === 'limited' || s === 'near' ? c['attn-needs'] : c.accent);
+  const tone = (s: UsageState): string => (s === 'limited' || s === 'near' ? c['attn-needs-foreground'] : c.foreground);
   return (
     <Screen testID="screen-usage">
       <Bar title={C.title} onBack={back} />
