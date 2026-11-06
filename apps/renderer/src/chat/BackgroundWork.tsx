@@ -232,7 +232,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   const oldest = jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0);
   const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDuration(oldest) : null, failed.length);
   return (
-    <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="min-w-0 rounded-md border border-border/60 text-xs">
+    <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="transcript-card min-w-0 border-border bg-card text-xs">
       <button type="button" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left font-medium text-muted-foreground">
         {/* ticket 630: one slow spinner per chat, in its header; lists are static. */}
         <Layers aria-hidden className="size-icon-sm shrink-0" />

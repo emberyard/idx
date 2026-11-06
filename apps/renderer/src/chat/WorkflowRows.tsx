@@ -77,7 +77,7 @@ export function WorkflowRows({ sessionId }: { sessionId: string }) {
   const now = useNow(running ? WORKFLOW_ROWS.clockTickMs : WORKFLOW_ROWS.idleTickMs);
   if (rows.length === 0) return null;
   return (
-    <section data-testid="workflow-rows" aria-label={C.section} className="min-w-0 rounded-md border border-border/60 text-xs">
+    <section data-testid="workflow-rows" aria-label={C.section} className="transcript-card min-w-0 border-border bg-card text-xs">
       <ul>{rows.map((t) => <Row key={t.taskId} task={t} now={now} />)}</ul>
     </section>
   );
