@@ -4,6 +4,7 @@ import { BrandIcon } from '../parts/ui';
 import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
+import { RpcNote } from '../parts/RpcNote';
 import { BypassSheet, Header } from '../parts/ui';
 import { useV2 } from '../v2';
 import { NewChatSheet } from './NewChatSheet';
@@ -101,7 +102,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
           ))}
           <small className="notice pick-note">{permissionModeInfo(mode).description}</small>
         </fieldset>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
       </form>
       <div className="dock">
         <button type="submit" form="new-chat" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={!online || busy || !agent || !text.trim()}>{busy ? A.starting : A.start}</button>

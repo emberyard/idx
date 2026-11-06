@@ -5,6 +5,7 @@
     "Usage says the limit resets now once that time has passed.",
     "A failed send on the phone is a plain sentence, with the raw words behind Details.",
     "A summary the phone could not read says so and can be tried again. The last good card stays on screen.",
+    "A failed new chat, new project, or alert on the phone is a plain sentence, with the raw words behind Details.",
     "Escape closes the allow sheet and the Bypass sheet. Alerts says when the Mac has not answered yet. A new project or a new chat waits until the Mac can take it. Another request in the same chat is described as in this chat. Command-Enter sends the message. Search says when it is still looking. A summary that could not be read can be tried again.",
     "On the phone, a message still waiting in the queue no longer hides what the running turn is doing.",
     "Loading earlier messages on the phone shows the reason when that page fails.",

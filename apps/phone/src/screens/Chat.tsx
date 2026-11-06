@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { friendlyRpc } from '@idx/phone-core';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
 import { loadChat, loadResult, loadSafety, useConn } from '../app';
@@ -11,6 +10,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
+import { RpcNote } from '../parts/RpcNote';
 import { BypassSheet, Header, ModeBadge, ago, startOf, statusWord, useCliName } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
@@ -38,16 +38,6 @@ export function workingLine(messages: readonly Message[], now: number): string {
     if (m.role === 'user') { since = m.ts; break; }
   }
   return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
-}
-
-function ChatError({ raw }: { raw: string }) {
-  const said = friendlyRpc(raw);
-  return (
-    <p className="error-text" role="alert" data-testid="chat-error">
-      {said.text}
-      {said.detail !== said.text ? <details><summary>{PHONE_CHAT_V2.copy.details}</summary><span data-testid="chat-error-raw">{raw}</span></details> : null}
-    </p>
-  );
 }
 
 /** One chat: its messages (live), what it waits on, and the message box (Stop while it works). */
@@ -230,7 +220,7 @@ export function ChatScreen({ id }: { id: string }) {
       </div>
       {working ? <p className="working working-pin" role="status" data-testid="working"><span className="status-mark" aria-hidden />{workingLine(messages, now)}</p> : null}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {error ? <ChatError raw={error} /> : null}
+        {error ? <RpcNote raw={error} /> : null}
         {headPending ? <div className="composer-decision" data-testid="composer-decision"><PermissionCard p={headPending} sessionId={id} dock /></div> : null}
         {restPending.length > 0 ? <p className="composer-note" data-testid="more-below">{W.composer.moreBelow(restPending.length)}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}

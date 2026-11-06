@@ -4,6 +4,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { PhoneFolder, Project } from '@idx/protocol/schemas';
 import { go, useConn } from '../app';
 import { onProject, usePhone } from '../store';
+import { RpcNote } from '../parts/RpcNote';
 import { Header, ago } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
@@ -65,7 +66,7 @@ export function NewProject() {
           <input className="field" type="search" aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
           {query ? <button type="button" className="btn btn-quiet search-clear" data-testid="folder-clear" onClick={() => setQuery('')}>{PHONE_WEB.copy.search.clear}</button> : null}
         </div>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {error ? <RpcNote raw={error} testID="project-error" /> : null}
         {failed ? <p className="error-text" role="alert" data-testid="folders-failed">{F.failed}</p>
           : folders === null ? (online ? <Skeleton label={F.loading} /> : <p className="empty">{F.offline}</p>) : null}
         {folders && shown.length === 0 ? <p className="empty">{q ? PHONE_WEB.copy.search.none : A.noFolders}</p> : null}

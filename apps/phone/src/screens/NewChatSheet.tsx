@@ -6,6 +6,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
+import { RpcNote } from '../parts/RpcNote';
 import { BypassSheet } from '../parts/ui';
 import { accountFor, agentsOf } from './NewChat';
 
@@ -134,7 +135,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           ))}
           <small className="notice pick-note" data-testid="mode-note">{permissionModeInfo(mode).description}</small>
         </fieldset>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
       </form>
       <div className="dock">
         <button type="submit" form="new-chat-sheet" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={!ready}>{busy ? N.starting : N.start}</button>
