@@ -121,7 +121,7 @@ function Fact({ label, value, testID, first, small, tone }: { label: string; val
     <View testID={testID} style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: stack ? SPACE.xs / 2 : SPACE.md, borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator }}>
       <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>
-        {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} accessibilityLabel={tone === 'ok' ? NS.statusHint.online : tone === 'bad' ? NS.statusHint.offline : NS.statusHint.connecting} /> : null}
+        {dot ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
         <T style={[small ? TYPE.footnote : TYPE.body, { color: tone === 'bad' ? c['error-foreground'] : c['muted-foreground'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable>{value}</T>
       </View>
     </View>
