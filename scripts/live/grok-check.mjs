@@ -24,7 +24,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { press, pressNamed } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
@@ -124,7 +124,7 @@ try {
   const listed = await host.call('account.models', { id: grok.id });
   check('IDX-532: account.models answers the real list with no chat ever started (promptless probe)', listed.source === 'acp' && listed.models.map((m) => m.value).includes('fake-grok-a') && !listed.stale && !listed.refreshing, listed);
   check('IDX-532: the probe sent no prompt, no model switch and no authenticate; it created no chat', events().every((e) => !['prompt', 'set_model', 'set_config_option', 'authenticate'].includes(e.event)) && (await host.call('session.list', {})).length === 0, events().map((e) => e.event));
-  await sleep(1200);
+  await until('probe gone', async () => grokProcs().length === 0 ? true : null, 8000);
   check('IDX-532: the probe process is gone (killed by its own handle)', grokProcs().length === 0, grokProcs());
 
   const proj = join(DIR, 'projects', 'alpha');
@@ -326,8 +326,9 @@ try {
     // Stop button: asks; Esc keeps going; Enter stops.
     await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
     check('4c: the Stop button asks "Stop this turn?" and nothing is stopped yet', await until('confirm', () => confirmShown(), 5000).then(() => true, () => false) && (await statusOf()) === 'working');
-    await pressNamed(M, 'Escape'); await sleep(300);
-    check('4c: Esc on the question is Keep going (a second Esc never confirms a stop)', !(await confirmShown()) && (await statusOf()) === 'working');
+    await pressNamed(M, 'Escape');
+    await until('confirm gone', async () => !(await confirmShown()) ? true : null, 4000);
+    check('4c: Esc on the question is Keep going (a second Esc never confirms a stop)', await hold('esc does not stop', async () => !(await confirmShown()) && (await statusOf()) === 'working', 400));
     await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
     await until('confirm again', () => confirmShown(), 5000);
     await press(M, 'Enter', { vk: 13, text: '\r' }); // a real Enter (keydown with text) activates the focused Stop button
@@ -492,8 +493,7 @@ try {
   }
   const spawnsBefore = events().filter((e) => e.event === 'spawn').length;
   await host.call('session.send', { id: s.id, input: { text: 'is it there?' } }).catch(() => undefined);
-  await sleep(1500);
-  check('missing: nothing was started and nothing was run', events().filter((e) => e.event === 'spawn').length === spawnsBefore && grokProcs().length === 0);
+  check('missing: nothing was started and nothing was run', await hold('missing grok starts nothing', async () => events().filter((e) => e.event === 'spawn').length === spawnsBefore && grokProcs().length === 0, 1500));
   renameSync(join(BIN, 'grok.off'), join(BIN, 'grok'));
   const back = await host.call('grok.check', {});
   check('putting it back is picked up by the next check', back.found === true, back);
@@ -566,7 +566,7 @@ try {
   // ---------- 8. quit ----------
   await run.close();
   run = null;
-  await sleep(1000);
+  await until('grok processes gone', async () => grokProcs().length === 0 ? true : null, 8000);
   check('after quit no fake grok process remains', grokProcs().length === 0, grokProcs());
 } catch (err) {
   log('FAILED', err.stack ?? err);

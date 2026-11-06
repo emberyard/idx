@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-draft-'));
 mkdirSync(OUT, { recursive: true });
@@ -109,13 +109,12 @@ try {
   const baseStarts = chatStarts().length;
 
   await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
-  await sleep(400);
+  await until('alpha new chat', () => M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 4000);
 
   // ---------- 1. New chat = a draft ----------
   check('New chat: the sidebar button exists', await newChatIn(M, alpha.id));
   await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
-  await sleep(1500);
-  check('draft: no session on the host', (await allSessions()).length === 0, await allSessions());
+  check('draft: no session on the host', await hold('draft creates nothing', async () => (await allSessions()).length === 0, 1500), await allSessions());
   check('draft: no chat CLI process and no fake-CLI start', cliProcs().length === 0 && chatStarts().length === baseStarts, { procs: cliProcs(), starts: chatStarts().length - baseStarts });
   check('draft: account, model and mode chips are all editable', (await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')), await Promise.all(['profile', 'model', 'mode'].map((k) => chip(M, k))));
 
@@ -141,10 +140,9 @@ try {
 
   // ---------- 3. abandon ----------
   await clickButton(M, '^Expand beta$');
-  await sleep(300);
-  check('abandon: New chat in another project, then back', (await newChatIn(M, beta.id)) && (await sleep(600), await newChatIn(M, alpha.id)));
-  await sleep(1500);
-  check('abandon: nothing on the host, no process, no fake-CLI start', (await allSessions()).length === 0 && cliProcs().length === 0 && chatStarts().length === baseStarts, { sessions: await allSessions() });
+  await until('beta new chat', () => M.eval(`!!document.querySelector('[data-new-chat-in="${beta.id}"]')`), 4000);
+  check('abandon: New chat in another project, then back', (await newChatIn(M, beta.id)) && (await until('back on alpha', () => M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 4000).catch(() => false)) && (await newChatIn(M, alpha.id)));
+  check('abandon: nothing on the host, no process, no fake-CLI start', await hold('abandon creates nothing', async () => (await allSessions()).length === 0 && cliProcs().length === 0 && chatStarts().length === baseStarts, 1500), { sessions: await allSessions() });
   check('abandon: the sidebar lists no chat rows', await M.eval(`document.querySelectorAll('[data-chat-row]').length === 0`));
 
   // ---------- 4. Gemini + an early model + Plan, then send ----------

@@ -20,7 +20,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-history-'));
 mkdirSync(OUT, { recursive: true });
@@ -107,8 +107,7 @@ try {
   const atStart = { back: await btn('back'), fwd: await btn('forward') };
   check('⌘[ again reaches alpha one; Back is dimmed there and Forward lit', atStart.back?.disabled === 'true' && atStart.fwd?.disabled === 'false', atStart);
   await cmdBack();
-  await sleep(500);
-  check('⌘[ at the start does nothing', /Alpha chat one/.test(await shown()), await shown());
+  check('⌘[ at the start does nothing', await hold('history stays on the first chat', async () => /Alpha chat one/.test(await shown()), 500), await shown());
   await cmdFwd();
   await front('Alpha chat two');
   check('⌘] goes forward to alpha two', /Alpha chat two/.test(await shown()), await shown());
@@ -195,8 +194,7 @@ try {
   await sleep(500);
   const beforeBrowser = await here();
   await cmdBack();
-  await sleep(700);
-  check('7. ⌘[ with the Browser panel in focus leaves the chat alone', (await here()) === beforeBrowser, { beforeBrowser, now: await here() });
+  check('7. ⌘[ with the Browser panel in focus leaves the chat alone', await hold('browser keeps the chat', async () => (await here()) === beforeBrowser, 700), { beforeBrowser, now: await here() });
 
   // 9. IDX-731: numbered window-state pushes.
   if (await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`)) { await key('j', 'KeyJ', 74, META); await sleep(500); } // step 7 opened the Browser panel: close it
@@ -231,16 +229,14 @@ try {
   const stale = { id: winId, projectIds, activeProjectId: other, layout: base?.layout ?? null, seq: (nums.seq ?? 0) + 100, rev: Math.max(0, (nums.rev ?? 0) - 1) };
   await M.eval(`window.__fronts = [window.__idxTest.getState().activeProjectId]`);
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(stale)})`);
-  await sleep(600);
-  check('a push made before main applied the window\'s latest change (older rev) is ignored', (await activeNow()) === here0 && (await fronts()).length === 1, { here0, now: await activeNow(), fronts: await fronts() });
+  check('a push made before main applied the window\'s latest change (older rev) is ignored', await hold('stale push ignored', async () => (await activeNow()) === here0 && (await fronts()).length === 1, 600), { here0, now: await activeNow(), fronts: await fronts() });
   const current = { ...stale, seq: (nums.seq ?? 0) + 101, rev: nums.rev ?? 0 };
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(current)})`);
   await until('a current push is applied', async () => (await activeNow()) === other, 4000).catch(() => null);
   check('a current push (it includes the window\'s latest change) is applied', (await activeNow()) === other, { other, now: await activeNow() });
   const replay = { ...current, seq: (nums.seq ?? 0) + 50, activeProjectId: here0 };
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(replay)})`);
-  await sleep(600);
-  check('a push with an older number than one already received is ignored', (await activeNow()) === other, { other, now: await activeNow() });
+  check('a push with an older number than one already received is ignored', await hold('old push ignored', async () => (await activeNow()) === other, 600), { other, now: await activeNow() });
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify({ ...current, seq: (nums.seq ?? 0) + 102, activeProjectId: here0 })})`);
   await until('window back on its project', async () => (await activeNow()) === here0, 4000).catch(() => null);
 

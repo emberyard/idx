@@ -18,7 +18,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
 mkdirSync(OUT, { recursive: true });
@@ -165,8 +165,7 @@ try {
   check('project window: not Home, shows the stub', !pwSt.home && pwSt.stub, pwSt);
   await moveAndResize(run.main, first.id)();
   await moveAndResize(run.main, pwId)();
-  await sleep(1200);
-  check('main window stays on its project after its own move/resize', !(await M.eval(STATE)).home);
+  check('main window stays on its project after its own move/resize', await hold('main stays off Home', async () => !(await M.eval(STATE)).home, 1200));
   check('project window stays on its project after its own move/resize', !(await PW.eval(STATE)).home);
 
   // ---------- Dock back + close-to-dock ----------
@@ -224,7 +223,7 @@ try {
     const ask = await until('close terminal confirm', () => dialogText(M), 6000).catch(() => null);
     check('⌘W on a Terminal tab running a command asks first (names the command)', !!ask && /sleep/.test(ask), ask);
     await clickButton(M, '^Cancel$');
-    await sleep(400);
+    await until('terminal tabs kept', async () => (await termTabs(M)) === 2 ? true : null, 4000);
     check('⌘W confirm: Cancel keeps the tab', (await termTabs(M)) === 2, await termTabs(M));
     await focusTerm(M);
     await cmdW(M);
@@ -364,9 +363,9 @@ try {
 
     // A main window never closes on ⌘W: at Home it stops.
     await key(M, '0', 'Digit0', 48, 4);
-    await sleep(500);
-    for (let i = 0; i < 3; i++) { await cmdW(M); await sleep(300); }
-    check('⌘W at Home in a main window does nothing (the window stays, the app keeps running)', (await windowIds(run.main)).has(first.id) && (await M.eval(STATE)).home);
+    await until('home', async () => (await M.eval(STATE)).home ? true : null, 4000);
+    for (let i = 0; i < 3; i++) await cmdW(M);
+    check('⌘W at Home in a main window does nothing (the window stays, the app keeps running)', await hold('main window stays', async () => (await windowIds(run.main)).has(first.id) && (await M.eval(STATE)).home, 900));
     await M.shot(join(OUT, 'cmd-w-home.png'));
   }
 
@@ -396,7 +395,7 @@ try {
     check('sandbox: holds 3 chats (unlimited, like any project)', (await host.call('session.list', { projectId: sb.id })).filter((x) => x.kind !== 'shell').length === 3, { rows });
     // Terminal (⌃\`): the drawer opens in the sandbox folder.
     await inPage(M, { key: '`', code: 'Backquote', ctrlKey: true });
-    await sleep(1500);
+    await until('sandbox terminal', () => M.eval(`!!document.querySelector('.xterm, [data-terminal]')`), 8000);
     check('sandbox: the terminal drawer opens', await M.eval(`!!document.querySelector('.xterm, [data-terminal]')`));
     await inPage(M, { key: '`', code: 'Backquote', ctrlKey: true });
     // Keep as project: a Claude transcript for the sandbox folder (scratch HOME) moves with it; the chat resumes after.
@@ -489,7 +488,7 @@ try {
     const st5 = await wins();
     check('placement: Move to Window and Bring Here MOVE (one holder each); the emptied-and-left window stays open',
       r5.here === false && (await holders(pd.id)).join() === first.id && (await holders(pc.id)).join() === w3 && Object.keys(st5).includes(w3), st5);
-    await sleep(500);
+    await until('brought tab', async () => (await tabNames(M)).some((n) => /place-d/.test(n)) ? true : null, 4000);
     check('placement: the group window now shows the brought tab', (await tabNames(M)).some((n) => /place-d/.test(n)), await tabNames(M));
     // 6. lock the window that holds place-c; everything is recorded for the relaunch check.
     await W(`__idxWindows.setLocked(${JSON.stringify(w3)}, true)`);
