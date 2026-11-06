@@ -71,7 +71,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <SectionTitle plain title={S.appearance} />
         <Group>
           <View style={{ padding: SPACE.lg, gap: SPACE.md }} testID="settings-appearance">
-            <View style={{ flexDirection: 'row', gap: SPACE.lg }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.lg }}>
               <LookSwatch name="dark" on={look === 'dark'} pinned={theme === 'dark'} onPress={() => setThemeChoice('dark')} />
               <LookSwatch name="light" on={look === 'light'} pinned={theme === 'light'} onPress={() => setThemeChoice('light')} />
             </View>
