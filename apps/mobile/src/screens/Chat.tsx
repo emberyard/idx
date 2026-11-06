@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
-import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { ACP_TURN, GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { Approval } from '../chat/Approval';
@@ -179,7 +179,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
     return (
       <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
         {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
-        {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}</T>)}
+        {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}{note ? <T style={{ color: c['warning-foreground'] }}>{` · ${ACP_TURN.pictureMark}`}</T> : null}</T>)}
         {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['warning-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
       </View>
     );
@@ -199,7 +199,21 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       }
       case 'files_changed': return [<T key={i} style={muted}>{A.changedFiles(p.files.length)}</T>];
       case 'worked': return [<T key={i} style={muted}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</T>];
-      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : p.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]}>{p.kind === 'stopped' ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title}</T>];
+      case 'notice':
+        if (p.kind === 'stopped') {
+          return [(
+            <View key={i} style={st.follow}>
+              <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]}>{p.title}<T style={{ color: c['subtle-foreground'] }}>{` · ${INTERRUPT.copy.stoppedDetail}`}</T></T>
+              {followUp ? (
+                <>
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
+                  {followUp.onRetry ? <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [st.followBtn, { opacity: pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable> : null}
+                </>
+              ) : null}
+            </View>
+          )];
+        }
+        return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : p.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]}>{p.title}</T>];
       default: return [];
     }
   });
@@ -207,12 +221,6 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
   return (
     <View style={st.agent} testID="msg-agent">
       {rows}
-      {followUp ? (
-        <View style={st.follow}>
-          <Pressable accessibilityRole="button" onPress={followUp.onContinue} style={[st.followBtn, { borderColor: c.border }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.continue}</T></Pressable>
-          {followUp.onRetry ? <Pressable accessibilityRole="button" onPress={followUp.onRetry} style={[st.followBtn, { borderColor: c.border }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable> : null}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -227,7 +235,7 @@ const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   follow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
-  followBtn: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, borderWidth: HAIRLINE, borderRadius: RADIUS.bubble },
+  followBtn: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, borderRadius: RADIUS.bubble },
   agent: { gap: SPACE.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   stepDot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },

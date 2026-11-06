@@ -10,6 +10,7 @@
     "A picture that cannot be read stays on the message and is not pasted into the text.",
     "The same note shows under the message on the phone.",
     "After Stop, the phone and the iPhone app can continue or send the last prompt again.",
+    "A picture that was not sent is marked on the picture itself, and Continue sits on the stop row.",
     "A file you attach is sent with its name encoded, including spaces.",
     "Stop on Gemini ends the turn if Gemini never answers.",
     "Undo can see a relative file change from Grok and Gemini too."

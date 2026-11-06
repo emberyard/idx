@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from 'react';
 import { tail } from '@idx/phone-core';
-import { INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
@@ -40,7 +40,7 @@ export function FailedOutput({ output }: { output: string }) {
   );
 }
 
-function partView(p: Part, results: Map<string, StepResult>, key: number): ReactNode {
+function partView(p: Part, results: Map<string, StepResult>, key: number, followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined }): ReactNode {
   switch (p.type) {
     case 'text':
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
@@ -57,7 +57,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
     }
     case 'notice':
       return p.kind === 'stopped'
-        ? <p key={key} className="notice notice-stopped">{p.title}<span className="notice-detail"> · {INTERRUPT.copy.stoppedDetail}</span></p>
+        ? <div key={key} className="notice notice-stopped" data-notice="stopped"><span className="notice-title">{p.title}</span><span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span>{followUp ? <span className="notice-actions"><button type="button" className="btn btn-small btn-quiet" data-action="continue" onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button>{followUp.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}</span> : null}</div>
         : <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
     case 'files_changed':
       return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;
@@ -81,13 +81,13 @@ export const MessageView = memo(function MessageView({ m, results, followUp }: {
     return (
       <div className="msg msg-user" data-testid="msg-user">
         {text ? <RichText text={text} /> : null}
-        {images.map((path) => <p key={path} className="msg-file" data-attachment>{path.split(/[/\\]/).pop() || path}</p>)}
+        {images.map((path) => <p key={path} className="msg-file" data-attachment data-held={note ? '' : undefined}>{path.split(/[/\\]/).pop() || path}{note ? <span className="msg-held"> · {ACP_TURN.pictureMark}</span> : null}</p>)}
         {note?.type === 'notice' ? <p className="msg-note" data-prompt-note>{note.title}</p> : null}
         {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
       </div>
     );
   }
-  const body = m.parts.map((p, i) => partView(p, results, i)).filter(Boolean);
+  const body = m.parts.map((p, i) => partView(p, results, i, p.type === 'notice' && p.kind === 'stopped' ? followUp : undefined)).filter(Boolean);
   if (body.length === 0 && !followUp) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (
@@ -109,12 +109,7 @@ export const MessageView = memo(function MessageView({ m, results, followUp }: {
       document.body.append(menu);
       const close = () => { menu.remove(); document.removeEventListener('pointerdown', close); };
       setTimeout(() => document.addEventListener('pointerdown', close), 0);
-    }}>{body}{followUp ? (
-      <p className="notice-actions">
-        <button type="button" className="btn btn-small btn-quiet" data-action="continue" onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button>
-        {followUp.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}
-      </p>
-    ) : null}</div>
+    }}>{body}</div>
   );
 });
 

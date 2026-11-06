@@ -5444,6 +5444,8 @@ export const ACP_TURN = {
   imageUnreadable: 'Could not read {name}, so it stayed on the message and was not sent.',
   /** Several pictures stayed because they could not be read. `{n}` is how many. */
   imageUnreadableMany: 'Could not read {n} pictures, so they stayed on the message and were not sent.',
+  /** Short mark on a picture that stayed on the message. The sentence above says why. */
+  pictureMark: 'Not sent',
 } as const
 
 export const GROK_CLI = {
