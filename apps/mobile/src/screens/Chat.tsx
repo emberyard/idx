@@ -140,8 +140,8 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
               maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             {working ? (
               <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                <View style={[st.stopSquare, { backgroundColor: c['error-foreground'] }]} />
+                style={({ pressed }) => [st.round, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
+                <View style={[st.stopSquare, { backgroundColor: c.foreground }]} />
               </Pressable>
             ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel={offline ? PHONE_CHAT_V2.copy.macUnreachable : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled} onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
