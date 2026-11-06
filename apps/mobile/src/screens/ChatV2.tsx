@@ -265,7 +265,7 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  user: { alignSelf: 'flex-start', maxWidth: '85%', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   pinned: { flexGrow: 0 },

@@ -219,7 +219,7 @@
 @utility section-title {
   font-size: var(--idx-text-sm);
   line-height: var(--idx-leading-sm);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--idx-foreground-strong);
 }
 /* ticket 211 / ticket 424: a group label in the sidebar (layer 1 of section > project > chat): small, sentence case, widely tracked and in the

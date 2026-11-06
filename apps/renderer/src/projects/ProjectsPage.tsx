@@ -250,7 +250,7 @@ export function ProjectsPage() {
   return (
     <section ref={root} aria-label={PROJECTS_PAGE.title} data-projects-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-base font-semibold text-foreground">{PROJECTS_PAGE.title}</h1>
+        <h1 className="mr-auto text-sm font-medium text-foreground">{PROJECTS_PAGE.title}</h1>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
           <Button size="xs" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
         </Tooltip>

@@ -197,7 +197,7 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  user: { alignSelf: 'flex-start', maxWidth: '85%', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   stepDot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },

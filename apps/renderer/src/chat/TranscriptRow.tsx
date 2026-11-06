@@ -316,9 +316,9 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
   // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.
   return (
-    <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
-      <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
+    <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-start not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
+      <div className="flex min-w-0 max-w-bubble-max flex-col items-start gap-1">
+        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 rounded-lg bg-message px-3 py-2 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />

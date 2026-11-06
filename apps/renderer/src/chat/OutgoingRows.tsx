@@ -35,14 +35,14 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
   }, [failed, out.at]);
   const images = out.attachments.filter((a) => a.kind === 'image').map((a) => a.path);
   return (
-    <div data-outgoing={out.state} data-outgoing-id={out.id} className="flex items-center justify-end not-first:mt-4 animate-message-in">
-      <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-        <div data-bubble className={cn('relative flex min-w-0 max-w-full flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose', failed && 'border border-error')}>
+    <div data-outgoing={out.state} data-outgoing-id={out.id} className="flex items-center justify-start not-first:mt-4 animate-message-in">
+      <div className="flex min-w-0 max-w-bubble-max flex-col items-start gap-1">
+        <div data-bubble className={cn('relative flex min-w-0 max-w-full flex-col gap-2 rounded-lg bg-message px-3 py-2 text-prose', failed && 'border border-error')}>
           <BubbleAttachments paths={images} />
           <SentText text={out.text} />
         </div>
         {failed ? (
-          <div role="status" className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-error-foreground">
+          <div role="status" className="flex flex-wrap items-center justify-start gap-1 px-1 text-xs text-error-foreground">
             <span data-outgoing-error className="min-w-0" title={out.error}>{SEND_LATENCY.copy.failed}{out.error ? ` · ${out.error}` : ''}</span>
             {retry ? <Tooltip label={SEND_LATENCY.copy.retryHint}>
               <Button data-outgoing-retry size="xs" variant="outline" onClick={() => void actions.retryOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.retry}</Button>
