@@ -3633,6 +3633,7 @@ export const PASTE_CHIP = {
   show: 'Show text',
   hide: 'Hide text',
   copy: 'Copy full text',
+  copyShort: 'Copy',
   copied: 'Copied',
   inline: 'Paste as text instead',
   /** A sent message that is long but carries no marked paste (a prompt read back from a terminal chat, an older version) folds past these. */
