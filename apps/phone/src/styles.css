@@ -111,7 +111,7 @@ a { color: inherit; text-decoration: none; }
 .muted { color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
 .lede { margin: 0; padding: 0 var(--pad-x-right) 0 var(--pad-x-left); color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); }
 
-.list { list-style: none; margin: 0; padding: 0; border-radius: var(--idx-radius-xl); background: var(--idx-card); border: var(--line); overflow: hidden; }
+.list { list-style: none; margin: 0; padding: 0; border-radius: 0; background: transparent; border: 0; overflow: hidden; }
 .list li + li { border-top: var(--line); }
 .row { display: flex; align-items: center; gap: calc(var(--s) * 3); min-height: max(52px, var(--idx-size-phone-row)); padding: calc(var(--s) * 3) calc(var(--s) * 3) calc(var(--s) * 3) calc(var(--s) * 4); width: var(--full); border: 0; background: none; text-align: left; color: inherit; }
 .row-two { align-items: flex-start; padding-top: calc(var(--s) * 3); padding-bottom: calc(var(--s) * 3); }

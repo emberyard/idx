@@ -250,7 +250,7 @@ export function HomePage() {
   return (
     <SidebarHold.Provider value={hold}>
       <section ref={root} aria-label={C.title} data-home-page className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-6">
-        <h1 className="text-xs font-medium tracking-wide text-muted-foreground">{C.title}</h1>
+        <h1 className="text-xs font-medium text-muted-foreground">{C.title}</h1>
         <Body width={width} />
       </section>
     </SidebarHold.Provider>
