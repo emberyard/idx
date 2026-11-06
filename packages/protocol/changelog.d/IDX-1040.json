@@ -1,5 +1,5 @@
 {
   "improved": [
-    "Work in a chat sits in the page without a line under every group. A message you sent from this window no longer leaves a blank line under it. A message still waiting uses a quiet fill. A code block with no language says Code. Open and copy controls stay out of the way until you point at the row. A stopped chat is a card with a side rule, not a red wash. Jump to latest and the status list are solid, not glass."
+    "Work in a chat sits in the page without a line under every group. A message you sent from this window no longer leaves a blank line under it. A message still waiting uses a quiet fill. A code block with no language says Code. Open and copy controls stay out of the way until you point at the row. A stopped chat is a card with a side rule, not a red wash. Jump to latest and the status list are solid, not glass. A workflow run no longer lists phase, agents, and cost as Unknown."
   ]
 }

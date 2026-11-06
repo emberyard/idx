@@ -38,7 +38,7 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
   const folder = wf?.transcriptDir;
   return (
     <li data-workflow-row={task.taskId} data-workflow-state={task.status} className="min-w-0">
-      <button type="button" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left">
+      <button type="button" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover">
         {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         <span data-workflow-name className="min-w-0 truncate text-foreground/90" title={name}>{name}</span>
@@ -52,10 +52,6 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
               <dd><ol className="list-decimal pl-4">{phases.map((p, i) => <li key={i} className="min-w-0 truncate" title={p.detail ?? p.title}>{p.title}</li>)}</ol></dd>
             ) : null}
           </div>
-          {/* None of these three is in any Claude Code event: said so, never guessed. */}
-          <div data-workflow-current className="flex gap-2"><dt className="font-medium">{C.currentPhase}</dt><dd>{C.unknown}</dd></div>
-          <div data-workflow-agents className="flex gap-2"><dt className="font-medium">{C.agents}</dt><dd>{C.unknown}</dd></div>
-          <div data-workflow-cost className="flex gap-2"><dt className="font-medium">{C.cost}</dt><dd>{C.unknown}</dd></div>
           {task.summary ? <p data-workflow-line className="min-w-0 truncate" title={task.summary}>{task.summary}</p> : null}
           {folder ? (
             <Button size="xs" variant="ghost-muted" data-workflow-folder className="self-start" onClick={() => { void preload().revealInFinder(folder).catch(() => undefined); }}>
