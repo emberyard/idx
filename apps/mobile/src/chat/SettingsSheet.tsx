@@ -14,7 +14,7 @@ const C = PHONE_CHAT_V2.copy;
  * `session.setModel` is not a phone call). Mode uses the same call and the same Bypass confirmation as the web phone app; Auto and
  * Don't ask are not offered.
  */
-export function SettingsSheet({ visible, onClose, session, safety, working, online = true, onMode, onStop, onContinue, error, modelName }: {
+export function SettingsSheet({ visible, onClose, session, safety, working, online = false, onMode, onStop, onContinue, error, modelName }: {
   visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts; working: boolean; online?: boolean;
   onMode: (mode: PermissionModeId, confirmBypass: boolean) => void; onStop: () => void; onContinue: () => void; error: string | null;
   /** The human name from the Mac's model list. Absent = the id the session stored. */
