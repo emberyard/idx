@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>IDX capture</title>
+    <script>
+      const q = new URLSearchParams(location.search);
+      const theme = q.get('theme') === 'light' ? 'light' : 'dark';
+      localStorage.setItem('idx.theme', theme);
+      document.documentElement.dataset.theme = theme;
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/capture/main.tsx"></script>
+  </body>
+</html>
