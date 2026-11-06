@@ -174,7 +174,7 @@ export function ChatScreen({ id }: { id: string }) {
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {messages.map((m, i) => {
           const stopped = m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped');
-          const later = messages.slice(i + 1).some((x) => x.parts.some((p) => p.type !== 'notice' || p.kind !== 'stopped'));
+          const later = messages.slice(i + 1).some((x) => x.parts.some((p) => !((p.type === 'notice' && p.kind === 'stopped') || (INTERRUPT.quietParts as readonly string[]).includes(p.type))));
           const prior = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user' && !x.queued);
           const priorText = prior?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
           const followUp = !working && !sending && stopped && !later ? {

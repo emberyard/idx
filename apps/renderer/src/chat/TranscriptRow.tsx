@@ -74,7 +74,7 @@ const QUEUE_MIME = 'application/x-idx-queued';
 
 function PromptNote({ note }: { note?: string | undefined }) {
   if (!note) return null;
-  return <p data-prompt-note className="text-xs text-warning-foreground">{note}</p>;
+  return <p data-prompt-note className="text-xs text-muted-foreground">{note}</p>;
 }
 
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {

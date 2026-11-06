@@ -116,7 +116,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
           }} testID="chat-thread">
           {messages.map((m, i) => {
             const stopped = m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped');
-            const later = messages.slice(i + 1).some((x) => x.parts.some((p) => p.type !== 'notice' || p.kind !== 'stopped'));
+            const later = messages.slice(i + 1).some((x) => x.parts.some((p) => !((p.type === 'notice' && p.kind === 'stopped') || (INTERRUPT.quietParts as readonly string[]).includes(p.type))));
             const prior = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user' && !x.queued);
             const priorText = prior?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
             const followUp = !working && !sending && stopped && !later ? {
@@ -180,7 +180,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
         {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
         {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}{note ? <T style={{ color: c['warning-foreground'] }}>{` · ${ACP_TURN.pictureMark}`}</T> : null}</T>)}
-        {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['warning-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
+        {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
       </View>
     );
   }

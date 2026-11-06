@@ -7,7 +7,7 @@ import { Button } from '../ui';
 import type { Message } from '../host/rpc';
 
 /** Messages that carry state, not conversation: they do not count as "something came after the stop". */
-const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) => ['context', 'task', 'worked', 'usage', 'files_changed'].includes(p.type));
+const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) => (INTERRUPT.quietParts as readonly string[]).includes(p.type));
 
 /**
  * ticket 221: a turn the user stopped: one quiet row ("Stopped by you"), never the CLI's raw "[Request interrupted by user]".

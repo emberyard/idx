@@ -8286,6 +8286,11 @@ export const INTERRUPT = {
     sendQueuedFailed: "Couldn't send the queued messages",
     continue: 'Continue', retry: 'Retry last prompt',
   },
+  /**
+   * A message made only of these parts is bookkeeping (how long it ran, which files changed).
+   * It does not count as a reply, so Continue stays.
+   */
+  quietParts: ['context', 'task', 'worked', 'usage', 'files_changed'] as const,
   /** The plain prompt Continue sends in the same chat. */
   continuePrompt: 'Continue',
   /** The note the claude CLI writes into its transcript when a turn is stopped (user rows). */
