@@ -232,9 +232,11 @@ describe('the view window (ticket 7)', () => {
     fireEvent.keyDown(window, { key: 'b', metaKey: true });
     expect(store.getState().sidebarOpen).toBe(false);
     fireEvent.keyDown(window, { key: '0', metaKey: true });
-    // A window that already has a project opens the project switcher (the menu's Projects chord).
+    // A pop-out cannot hold the Projects page (its view is put back in front), so this opens the switcher.
     expect(store.getState().paletteOpen).toBe(true);
     expect(store.getState().paletteScope).toBe('recent');
+    expect(screen.getByRole('dialog', { name: /palette|command|search/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.keyDown(window, { key: 'w', metaKey: true });
     expect(getPreloadMock().closeThisWindow).toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'n', metaKey: true });

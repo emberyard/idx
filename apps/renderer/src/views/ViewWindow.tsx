@@ -9,6 +9,8 @@ import { ChatView } from '../app/ChatView';
 import { SessionHeader } from '../chat/SessionHeader';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
+import { CommandPalette } from '../palette/CommandPalette';
+import { SettingsView } from '../settings/SettingsView';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { FileView } from '../details/FileView';
@@ -96,6 +98,7 @@ export function ViewWindow() {
   // useShortcuts would run every chord twice.
   useGlobalShortcuts();
   const chatLoaded = useIdx((s) => view?.kind === 'session' && !!s.sessions[view.ref.sessionId ?? '']);
+  const showSettings = useIdx((s) => s.view === 'settings');
   const g = status ? glyphFor(status) : null;
   return (
     <div data-testid="view-window" data-view-kind={view?.kind} className="flex h-full flex-col bg-background text-foreground">
@@ -118,7 +121,9 @@ export function ViewWindow() {
         </Tooltip>
       </header>
       <main className="flex min-h-0 flex-1 flex-col">
-        {view ? (
+        {showSettings ? (
+          <SettingsView />
+        ) : view ? (
           <ErrorBoundary label="This view"><ViewBody view={view} /></ErrorBoundary>
         ) : (
           <div className="flex flex-1 items-center justify-center">
@@ -126,6 +131,7 @@ export function ViewWindow() {
           </div>
         )}
       </main>
+      <CommandPalette />
       <ToastViewport />
     </div>
   );
