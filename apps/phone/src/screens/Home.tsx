@@ -163,7 +163,7 @@ export function Home() {
                 {running.map(({ session, project }) => (
                   <li key={session.id}>
                     <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
-                      <span className="row-dot dot-working" aria-hidden />
+                      <span className="status-mark" aria-hidden />
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                         <span className="row-meta">

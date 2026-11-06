@@ -225,11 +225,11 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     );
     footer = (
       <>
-        <View style={st.actions}>
+        <View style={st.stack}>
           {serious
-            ? <Btn big kind="danger" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={st.answer} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
-            : <Btn big kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" style={st.answer} />}
-          <Btn big label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={st.answer} />
+            ? <Btn big kind="danger" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
+            : <Btn big kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" />}
+          <Btn kind="quiet" label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" />
         </View>
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="allow-undo" />
       </>
@@ -252,6 +252,7 @@ const st = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
+  stack: { gap: SPACE.sm },
   /** Side by side; each wraps to its own line once large text makes them too wide. */
   answer: { flexGrow: 1, flexBasis: SPACE.xxl * 3 },
   scrollInner: { gap: SPACE.md },
