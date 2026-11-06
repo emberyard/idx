@@ -128,6 +128,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   }
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
   useEffect(() => { setTail(LONG_CHAT.tailRows); heightBefore.current = 0; prevStart.current = 0; }, [sessionId]);
+  // Show raw mounts every stored row. The tail is for the repaired view; the repeats the user asked to see are older than that tail.
+  useEffect(() => { setTail(rawView ? shownLen.current : LONG_CHAT.tailRows); }, [rawView]);
   useLayoutEffect(() => {
     const scroller = scrollParent(logRef.current);
     const before = prevStart.current;
@@ -206,7 +208,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       {start > 0 ? (
         <div className={cn('mx-auto flex w-full justify-center px-gutter pt-4', width)}>
-          <button type="button" className="rounded-full px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))}>
+          <button type="button" className="rounded-full px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))}>
             {LONG_CHAT.showEarlier}
           </button>
         </div>
@@ -216,7 +218,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
           {windowed.map((item, i) => (
-            <div key={item.id} data-row-id={item.id} className={i < windowed.length - 8 ? 'cv-row' : undefined}>
+            <div key={item.id} data-row-id={item.id} className={i > 1 && i < windowed.length - 12 ? 'cv-row' : undefined}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
               {item.kind === 'finished-agents'
                 ? <FinishedAgentsRow group={item} sessionId={sessionId} />

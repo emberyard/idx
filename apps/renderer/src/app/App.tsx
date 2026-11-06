@@ -17,6 +17,10 @@ import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
+function RouteFallback() {
+  return <div role="status" aria-label="Loading" className="flex h-full items-center justify-center bg-background"><div className="h-4 w-24 animate-pulse rounded-full bg-muted" /></div>;
+}
+
 const ArchivePage = lazy(() => import('../archive/ArchivePage').then((m) => ({ default: m.ArchivePage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default: m.ChatsPage })));
@@ -213,7 +217,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <Suspense fallback={null}><SettingsView /></Suspense> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'chats' ? <Suspense fallback={null}><ChatsPage /></Suspense> : view === 'archive' ? <Suspense fallback={null}><ArchivePage /></Suspense> : view === 'tiles' ? <Suspense fallback={null}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'archive' ? <Suspense fallback={<RouteFallback />}><ArchivePage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (

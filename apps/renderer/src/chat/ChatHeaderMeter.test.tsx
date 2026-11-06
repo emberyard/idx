@@ -79,7 +79,8 @@ describe('ticket 798: meter beside the chat title', () => {
     expect(screen.getByTestId('chat-header-context-gap')).toHaveTextContent(CHAT_HEADER_METER.none);
     unmount();
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages: { s1: asked }, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
-    expect(screen.getByTestId('chat-header-context-gap')).toHaveTextContent(CHAT_HEADER_METER.waiting);
+    expect(screen.getByTestId('chat-header-context-gap')).toHaveTextContent(CHAT_HEADER_METER.context);
+    expect(screen.getByTestId('chat-header-context-gap')).toHaveAttribute('title', CHAT_HEADER_METER.waiting);
   });
 
   it('IDX-941: a Gemini chat shows its context once the CLI reports it, with no plan window', () => {

@@ -29,8 +29,10 @@ export function workingLine(messages: readonly Message[], now: number): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (step === null && m.role === 'assistant') {
-      const last = [...m.parts].reverse().find((x) => x.type === 'tool_use');
-      if (last && last.type === 'tool_use') step = stepTitle(last.name, last.input);
+      for (let j = m.parts.length - 1; j >= 0 && step === null; j--) {
+        const part = m.parts[j]!;
+        if (part.type === 'tool_use') step = stepTitle(part.name, part.input);
+      }
     }
     if (m.role === 'user') { since = m.ts; break; }
   }

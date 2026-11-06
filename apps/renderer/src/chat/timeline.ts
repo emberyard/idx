@@ -284,7 +284,21 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
  * ticket 148: what each image in the chat is called: its file name when it has a real one (a file dropped in), else
  * "Screenshot N", numbered through the chat in the order they were sent (stable: earlier rows never renumber).
  */
+const namesCache = new WeakMap<Message, { len: number; last: Message; msgs: readonly Message[]; names: Map<string, string> }>();
+
+function hasImage(m: Message | undefined): boolean {
+  return !!m && m.role === 'user' && m.parts.some((p) => p.type === 'image');
+}
+
 export function imageNames(messages: readonly Message[]): Map<string, string> {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const hit = head && last ? namesCache.get(head) : undefined;
+  const prefixSame = !!hit && !!last && hit.len === messages.length && messages.every((m, i) => i === messages.length - 1 || m === hit.msgs[i]);
+  if (hit && last && prefixSame && (hit.last === last || (!hasImage(hit.last) && !hasImage(last)))) {
+    if (hit.last !== last) namesCache.set(head!, { len: messages.length, last, msgs: messages, names: hit.names });
+    return hit.names;
+  }
   const names = new Map<string, string>();
   let n = 0;
   for (const m of messages) {
@@ -295,6 +309,7 @@ export function imageNames(messages: readonly Message[]): Map<string, string> {
       names.set(p.path, GENERATED_NAME.test(base) ? `Screenshot ${++n}` : base);
     }
   }
+  if (head && last) namesCache.set(head, { len: messages.length, last, msgs: messages, names });
   return names;
 }
 

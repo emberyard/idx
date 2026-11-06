@@ -143,7 +143,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={s.fill}>
           <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
-            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={3} removeClippedSubviews
             onScroll={(e) => {
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;

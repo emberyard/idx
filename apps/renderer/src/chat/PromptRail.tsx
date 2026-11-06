@@ -18,7 +18,10 @@ export function PromptRail({ scroller }: { scroller: RefObject<HTMLElement | nul
       setActive(at);
     };
     read();
-    const mo = new MutationObserver(read);
+    // A streamed token mutates text inside a row. Only a new row on the log changes the ticks, so the rail does not measure layout on every token.
+    const mo = new MutationObserver((records) => {
+      if (records.some((r) => r.type === 'childList' && r.target instanceof Element && r.target.getAttribute('role') === 'log')) read();
+    });
     mo.observe(el, { childList: true, subtree: true });
     el.addEventListener('scroll', read, { passive: true });
     return () => { mo.disconnect(); el.removeEventListener('scroll', read); };
