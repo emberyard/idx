@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE, UNITS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { BrandMark, isBrandIcon } from './BrandMark';
@@ -465,7 +465,7 @@ export function statusWord(st: Session['status']): string | null {
   return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? A.failed : null;
 }
 
-const SEC = 1000;
+const SEC = UNITS.secondMs;
 const MIN = 60;
 const HOUR = 3600;
 const DAY = 86400;

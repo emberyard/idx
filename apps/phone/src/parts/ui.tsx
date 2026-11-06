@@ -1,5 +1,5 @@
 import { useEffect, useId, type ReactNode } from 'react';
-import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, UNITS, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CLI_MARK, SNOOZE, type AgentChoice } from '@idx/protocol/config';
@@ -81,11 +81,11 @@ export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { on
 
 /** IDX-922: a time on its own in a row ("now", "5m"): under ten seconds is "now", since "0s" reads like a glitch. */
 export function when(ms: number, now = Date.now()): string {
-  return now - ms < 10_000 ? PHONE_WEB.copy.now : ago(ms, now);
+  return now - ms < UNITS.secondMs * 10 ? PHONE_WEB.copy.now : ago(ms, now);
 }
 
 export function ago(ms: number, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - ms) / 1000));
+  const s = Math.max(0, Math.round((now - ms) / UNITS.secondMs));
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.round(s / 60)}m`;
   if (s < 86400) return `${Math.round(s / 3600)}h`;
