@@ -151,6 +151,7 @@ export function themeChoice(): ThemeChoice {
 
 /** System default follows the iPhone. Light and Dark stay put. Saved on this phone only. */
 export function setThemeChoice(next: ThemeChoice): void {
+  if (choice === next) return;
   choice = next;
   for (const fn of choiceSubs) fn();
   const write = next === 'system' ? SecureStore.deleteItemAsync(THEME_KEY) : SecureStore.setItemAsync(THEME_KEY, next);
