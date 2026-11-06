@@ -105,7 +105,7 @@ export function boardRows(input: {
 export function handoffText(row: BoardRow): string {
   const who = [row.cli, row.model].filter(Boolean).join(' ');
   const where = row.branch ? `${row.project} on ${row.branch}` : row.project;
-  const files = row.files ? ` It touched ${row.files} files (+${row.add} −${row.del}).` : '';
+  const files = row.files ? ` It touched ${row.files} ${row.files === 1 ? 'file' : 'files'} (+${row.add} −${row.del}).` : '';
   const note = row.preview && row.preview !== row.title ? row.preview.trim().replace(/[.]+$/, '') : '';
   const ask = note ? ` ${note}.` : '';
   return `Continue "${row.title}" in ${where} with ${who}.${files}${ask}`;
@@ -117,8 +117,9 @@ export function isGenericStatus(row: BoardRow, line: string): boolean {
 }
 
 export function summaryText(row: BoardRow): string {
+  if (row.error && row.preview && row.preview !== row.title) return row.preview;
   if (row.lane === 'needs') return row.reason && row.reason !== row.title ? row.reason : `Waiting on you in ${row.project}.`;
   if (row.lane === 'working') return `${row.cli} is still on this.`;
-  if (row.files) return `${row.files} files changed (+${row.add} −${row.del}).`;
+  if (row.files) return `${row.files} ${row.files === 1 ? 'file' : 'files'} changed (+${row.add} −${row.del}).`;
   return `Last movement ${row.age}.`;
 }

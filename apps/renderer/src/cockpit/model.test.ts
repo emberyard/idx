@@ -66,4 +66,19 @@ describe('board', () => {
     expect(laneOf('error', false)).toBe('needs');
     expect(laneOf('working', false)).toBe('working');
   });
+
+  it('shows the error preview and a singular file count', () => {
+    const failed = boardRows({
+      now: 10_000, waiting: new Set(), projectName: () => 'IDX',
+      sessions: [session({ status: 'error', title: 'Lint the tokens', preview: 'The check failed on the colour step.' })],
+    })[0]!;
+    expect(summaryText(failed)).toBe('The check failed on the colour step.');
+    const one = boardRows({
+      now: 10_000, waiting: new Set(), projectName: () => 'IDX',
+      sessions: [session({ status: 'done', title: 'Rename the copy', labels: { did: { files: 1, add: 4, del: 4 } } })],
+    })[0]!;
+    expect(summaryText(one)).toBe('1 file changed (+4 −4).');
+    expect(handoffText(one)).toContain('1 file');
+    expect(handoffText(one)).not.toContain('1 files');
+  });
 });

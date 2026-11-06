@@ -19,7 +19,9 @@ const SCOPES: { id: Scope; key: string }[] = [
 ];
 
 function statusLine(row: BoardRow, activity: { kind: string; text?: string } | undefined): string {
-  return liveNote(activity) ?? summaryText(row);
+  const note = liveNote(activity);
+  if (note && row.lane === 'working') return note;
+  return summaryText(row);
 }
 
 export function CockpitPage() {
@@ -133,7 +135,7 @@ export function CockpitPage() {
               const on = r.id === row?.id;
               const line = statusLine(r, activity[r.id]);
               const letter = handoffText(r);
-              const showLine = !isGenericStatus(r, line) && !letter.includes(line);
+              const showLine = !isGenericStatus(r, line) && !(on && letter.includes(line));
               const mixed = list.some((item) => item.lane !== list[0]?.lane);
               const group = mixed && (i === 0 || list[i - 1]?.lane !== r.lane);
               return (
@@ -183,7 +185,7 @@ function RowButton({ row, on, index, total, snippet, onPick }: { row: BoardRow; 
     <button ref={ref} type="button" aria-current={on || undefined} aria-expanded={on} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
       className={`flex w-full items-start gap-2 px-5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? '' : 'hover:bg-hover'}`}>
       <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${row.error ? 'bg-status-error' : row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 w-full max-w-xl">
         <span className="flex items-baseline gap-2">
           <span className={`min-w-0 flex-1 truncate text-sm text-foreground ${on ? 'font-medium' : ''}`}>{row.title}</span>
           <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>
