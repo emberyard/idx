@@ -167,13 +167,13 @@ export function Home() {
       )}
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
-          {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
+          {inbox.needsYou.length > 0 ? (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
-              {inbox.needsYou.length === 0
-                ? <p className="empty" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
-                : <div className="cards" data-testid="needs-you">{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}
-                  {needsRest > 0 ? <button type="button" className="btn btn-quiet btn-wide" data-testid="needs-more" onClick={() => setAllNeeds(true)}>{W.showMoreWaiting(needsRest)}</button> : null}</div>}
+              <div className="cards" data-testid="needs-you">{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}
+                {needsRest > 0 ? <button type="button" className="btn btn-quiet btn-wide" data-testid="needs-more" onClick={() => setAllNeeds(true)}>{W.showMoreWaiting(needsRest)}</button> : null}</div>
             </Section>
+          ) : known || fromCache || state === 'offline' ? (
+            <p className="empty empty-pad" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
           ) : null}
 
           {inbox.running.length > 0 ? (
