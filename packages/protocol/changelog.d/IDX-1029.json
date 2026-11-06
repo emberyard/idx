@@ -3,7 +3,7 @@
     "On the phone, answering one request in a chat leaves the next request on the inbox card.",
     "When the Mac sends a fresh list, a request it is no longer waiting on leaves the inbox.",
     "Usage says the limit resets now once that time has passed.",
-    "Escape closes the allow sheet and the Bypass sheet. Alerts says when the Mac has not answered yet. A new project or a new chat waits until the Mac can take it. Another request in the same chat is described as in this chat.",
+    "Escape closes the allow sheet and the Bypass sheet. Alerts says when the Mac has not answered yet. A new project or a new chat waits until the Mac can take it. Another request in the same chat is described as in this chat. Command-Enter sends the message.",
     "On the phone, a message still waiting in the queue no longer hides what the running turn is doing.",
     "Loading earlier messages on the phone shows the reason when that page fails.",
     "On the phone and the iPhone, Allow is the one filled action and Deny sits under it. While that request is open, the message box stays hidden until you add a follow-up, and the reason sits in the open. A follow-up typed during a turn waits its turn. A plan approves the same way. Working is a still mark. The older iPhone chat keeps the oldest request above the box. A usage meter stays inside its track. A connected Mac no longer takes a row on the inbox. Search clears with Escape. Appearance moves with the arrow keys."

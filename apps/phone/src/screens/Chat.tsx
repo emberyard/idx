@@ -220,7 +220,8 @@ export function ChatScreen({ id }: { id: string }) {
         ) : headPending && !follow && !text && !working ? null : (
         <div className="composer-row">
           <textarea ref={box} aria-label={headPending ? W.composer.afterAnswer : A.messagePlaceholder} placeholder={headPending ? W.composer.afterAnswer : A.messagePlaceholder} rows={1} value={text} data-testid="composer"
-            readOnly={!online} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+            readOnly={!online} onChange={(e) => setText(e.target.value)} enterKeyHint="send"
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && online && !sending && text.trim()) { e.preventDefault(); void send(); } }} />
           {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} disabled={stopping} onClick={stop}><Icon name="stop" /></button> : null}
           {working && !text.trim() ? null : <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={working ? W.composer.queue : W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>}
         </div>
