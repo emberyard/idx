@@ -125,9 +125,9 @@ export async function loadResult(conn: Connection, id: string, detail = false): 
   try {
     const r = await conn.call('session.result', detail ? { id, detail: true } : { id });
     const result = r && typeof r === 'object' && 'files' in r ? r : null;
-    usePhone.setState((s) => ({ results: { ...s.results, [id]: result }, resultFailed: { ...s.resultFailed, [id]: false } }));
+    usePhone.setState((s) => ({ results: { ...s.results, [id]: result }, resultFailed: { ...(s.resultFailed ?? {}), [id]: false } }));
   } catch {
-    usePhone.setState((s) => ({ resultFailed: { ...s.resultFailed, [id]: true } }));
+    usePhone.setState((s) => ({ resultFailed: { ...(s.resultFailed ?? {}), [id]: true } }));
   }
 }
 

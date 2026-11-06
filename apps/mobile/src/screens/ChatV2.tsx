@@ -128,9 +128,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     flushing.current = true;
     setQueued((q) => q.slice(1));
     void submit(next).finally(() => { flushing.current = false; });
-    // submit is recreated each render; the queue length is the trigger.
+    // submit is recreated each render. The queue length, the turn, and the open request are the triggers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, queued.length]);
+  }, [online, queued.length, working, pendingId]);
   const stop = () => {
     if (stopping) return;
     setStopping(true);
