@@ -18,7 +18,7 @@ function TagChip({ step }: { step: CommandStep }) {
   return (
     <span data-step-tag={step.tag} title={t.hint}
       className={cn('inline-flex h-fit shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 font-sans text-xs leading-5',
-        t.danger ? 'border-attn-error/60 text-attn-error-foreground' : step.tag === 'unknown' ? 'border-attn-needs/60 text-attn-needs-foreground' : 'border-border text-muted-foreground')}>
+        t.danger ? 'border-attn-error/60 text-attn-error-foreground' : 'border-border text-muted-foreground')}>
       {step.provider ? `${step.provider} · ${t.label}` : t.label}
     </span>
   );

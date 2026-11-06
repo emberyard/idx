@@ -96,7 +96,7 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
   return (
     <div data-notice="hook" data-hook-group={parts.length} className="text-xs text-muted-foreground">
       <button {...fold.buttonProps}
-        className={cn(FOLD_HEADER, 'min-h-control-xs text-xs hover:text-foreground')}>
+        className={cn(FOLD_HEADER, 'min-h-control-xs rounded-md px-1 text-xs hover:bg-hover hover:text-foreground')}>
         <FoldChevron open={open} />
         <Webhook aria-hidden className="size-icon-sm shrink-0" />
         <span className="min-w-0 truncate">{label}</span>
@@ -137,7 +137,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
   return (
     <div data-notice="hook" data-hook-block data-repeat={repeat > 1 ? repeat : undefined} className="text-xs text-muted-foreground">
       <div className="flex min-w-0 items-center gap-1">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-xs w-auto flex-1 text-xs hover:text-foreground')}>
+        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-xs w-auto flex-1 rounded-md px-1 text-xs hover:bg-hover hover:text-foreground')}>
           <FoldChevron open={open} />
           <Webhook aria-hidden className="size-icon-sm shrink-0" />
           <span className="shrink-0">{HOOK_BLOCK.copy.title}{repeat > 1 ? ` \u00b7 ${HOOK_BLOCK.copy.times(repeat)}` : ''}</span>
