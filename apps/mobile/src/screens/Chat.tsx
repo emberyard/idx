@@ -43,6 +43,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const box = useRef<TextInput>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const [queued, setQueued] = useState<readonly string[]>([]);
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
@@ -73,12 +74,13 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
 
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    if (!t || sendingRef.current) return;
     if (!online) {
       setQueued((q) => queueSend(q, t));
       setText('');
       return;
     }
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
@@ -90,6 +92,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
       if (isReachabilityError(raw)) setQueued((q) => queueSend(q, t));
       else setError(raw);
     }
+    sendingRef.current = false;
     setSending(false);
   };
   const flushing = useRef(false);

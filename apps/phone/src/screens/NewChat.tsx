@@ -55,12 +55,14 @@ function NewChatV1({ projectId }: { projectId: string }) {
   };
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const agent = kind ?? agents[0] ?? null;
 
   const start = async () => {
-    if (!agent || !text.trim()) return;
+    if (!online || !agent || !text.trim() || busyRef.current) return;
     const account = accountFor(profiles, agent);
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -70,6 +72,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
       go({ name: 'chat', id: session.id }, true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      busyRef.current = false;
       setBusy(false);
     }
   };

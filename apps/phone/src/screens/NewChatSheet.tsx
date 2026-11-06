@@ -43,6 +43,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { void loadSafety(conn); }, [conn]);
@@ -63,7 +64,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const ready = online && !busy && !!agent && !!pid && text.trim() !== '' && !needsConfirm(mode);
 
   const start = async () => {
-    if (!ready || !agent) return;
+    if (!ready || !agent || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -78,6 +80,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
       go({ name: 'chat', id: session.id }, true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      busyRef.current = false;
       setBusy(false);
     }
   };

@@ -50,6 +50,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
   const flushing = useRef(false);
+  const sendingRef = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
 
   useEffect(() => {
@@ -93,6 +94,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   }, []);
 
   const submit = async (t: string) => {
+    if (sendingRef.current) return false;
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
@@ -105,12 +108,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       else setError(raw);
       return false;
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    if (!t || sendingRef.current) return;
     if (!online) {
       setQueued((q) => queueSend(q, t));
       setText('');

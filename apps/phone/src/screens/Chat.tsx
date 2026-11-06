@@ -48,6 +48,7 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(true);
   const [earlier, setEarlier] = useState(false);
@@ -150,7 +151,8 @@ export function ChatScreen({ id }: { id: string }) {
 
   const send = async () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
@@ -160,6 +162,7 @@ export function ChatScreen({ id }: { id: string }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+    sendingRef.current = false;
     setSending(false);
   };
   const stop = () => {
