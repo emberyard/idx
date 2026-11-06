@@ -13,7 +13,7 @@ import { WebLink } from './ChatLinks';
 import { projectRelative } from './paths';
 import { fileUrl } from '../lib/fileUrl';
 import type { ToolCall } from './timeline';
-import { toolIcon } from './tools';
+
 import {
   bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
   closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
@@ -28,7 +28,7 @@ import { outputFacts } from '../details/outputFacts';
 
 
 /*
- * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (icon, tool, what it
+ * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (tool, what it
  * worked on, a fact such as exit code / match count / +N −M, elapsed time, status), and a detail that opens on click:
  * output with "Show more", an inline diff for edits, key/value arguments for MCP and unknown tools (raw JSON one click
  * away). Errors open by default and read in the error colour.
@@ -260,7 +260,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
       <div className="flex flex-col gap-2">
         {/* ticket 392: the title is in the header; the command is behind "Command" (never printed twice) and a one-line command that IS the header is not repeated. */}
         {title.showCommand ? <CommandSection command={str(input, 'command') ?? ''} /> : null}
-        {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : undefined} chipFor={call} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
+        {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : undefined} chipFor={call} /> : null}
       </div>
     );
   }
@@ -360,7 +360,6 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
   const open = fold.open;
   const rel = useRel();
-  const Icon = toolIcon(call.name);
   const elapsed = stepElapsed(call, status, now);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
@@ -374,8 +373,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
         <button {...fold.buttonProps}
           className={cn(FOLD_HEADER, 'w-auto flex-1 gap-2 rounded-md px-1 py-1 hover:text-foreground', SOFT)}>
           <FoldChevron open={open} />
-          <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun && !blocked ? 'text-error-foreground' : 'text-muted-foreground')} />
-          <span className="shrink-0 font-normal">{toolTitle(call.name, call.input)}</span>
+          <span className={cn('shrink-0 font-normal', status === 'error' && !unrun && !blocked && 'text-error-foreground')}>{toolTitle(call.name, call.input)}</span>
           <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
             {unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
           </span>

@@ -1,4 +1,4 @@
-import { Brain } from 'lucide-react';
+
 import { TURN_ACTUALS, WORK_ROW } from '#config';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
@@ -33,8 +33,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
       <button {...fold.buttonProps} disabled={empty}
         className={cn(FOLD_HEADER, 'rounded-md px-1 py-1 text-foreground/80 hover:bg-hover hover:text-foreground disabled:hover:text-foreground/80')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
-        <Brain aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate font-medium">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
+        <span className="min-w-0 truncate font-normal">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
       </button>
       {fold.open ? <div {...fold.panelProps} className="mb-2 ml-6 text-sm text-muted-foreground"><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
     </div>
@@ -65,11 +64,13 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   // ticket 942: a live run with no step yet is only the word "Working" above an answer that is already streaming, beside the live line
   // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
   if (empty && item.live && !exp) return null;
+  const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   return (
     <div className="py-0.5" data-fold={item.id} data-work-row>
+      <div className="flex min-w-0 items-center gap-2">
       <button {...fold.buttonProps} disabled={empty}
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
-        className={cn(FOLD_HEADER, 'h-control-sm rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
+        className={cn(FOLD_HEADER, 'h-control-sm min-w-0 flex-1 rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
@@ -79,16 +80,18 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
           {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
           {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
           {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
-          {exp ? (
+        </span>
+        {exp ? (
             // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.
             <span data-expected={exp.live ? 'running' : exp.over ? 'over' : 'within'} title={exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)}
               className={cn('ml-2 inline-block rounded-full border px-2 text-xs align-middle', exp.over ? 'border-warning-foreground/40 text-warning-foreground' : 'border-border')}>
               {`${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
             </span>
-          ) : null}
-        </span>
+        ) : null}
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
       </button>
+      {took ? <span data-work-time className="shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground">{took}</span> : null}
+      </div>
       {fold.open ? <div {...fold.panelProps} data-steps className="pb-2 pl-6">{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}

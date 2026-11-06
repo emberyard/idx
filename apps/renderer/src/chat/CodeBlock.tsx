@@ -69,9 +69,9 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     el.scrollIntoView({ block: 'center' });
   }, [html, targetLine, targetNonce]);
   return (
-    <div data-testid="code-block" data-block data-folded={folded || undefined} className="group/code overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
-      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well pl-3 pr-1 font-mono text-2xs text-well-muted">
-        <span className="flex-1">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+    <div data-testid="code-block" data-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
+      <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 font-mono text-2xs text-well-muted">
+        <span>{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
         {run ? <RunButtons run={run} /> : null}
         <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="ghost-muted"
           className="text-well-muted opacity-0 hover:bg-well-border hover:text-well-foreground focus-visible:opacity-100 group-hover/code:opacity-100 aria-pressed:text-well-foreground aria-pressed:opacity-100"

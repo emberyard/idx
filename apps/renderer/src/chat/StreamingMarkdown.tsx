@@ -43,9 +43,9 @@ function openFence(tail: string): { lang: string | undefined; code: string } | n
  */
 function CodeShell({ lang, code }: { lang: string | undefined; code: string }) {
   return (
-    <div data-testid="code-block-streaming" data-block className="overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
-      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
-        <span className="flex-1">{lang ? lang : 'Code'}</span>
+    <div data-testid="code-block-streaming" data-block className="relative overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
+      <div data-code-header className="absolute right-1.5 top-1.5 z-10 rounded-md bg-well-raised px-1 font-mono text-2xs text-well-muted">
+        <span>{lang ? lang : 'Code'}</span>
       </div>
       <pre className="code-scroll p-3 font-mono text-code"><code>{code}</code></pre>
     </div>
