@@ -99,14 +99,14 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
       <>
         {moreCount > 0 ? (
           <button type="button" data-see-more-chats={projectId ?? 'quick'} onClick={() => setExtra(extra + CHAT_LIST.pageSize)}
-            className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', pad)}>
+            className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
             {C.seeMore(Math.min(CHAT_LIST.pageSize, moreCount))}
           </button>
         ) : null}
         {away.length > 0 ? (
           <>
             <button type="button" data-put-away-chats={projectId ?? 'quick'} aria-expanded={snoozedOpen} title={PUT_AWAY.copy.rowHint} onClick={() => setSnoozedOpen(!snoozedOpen)}
-              className={cn('flex items-center gap-1 self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', pad)}>
+              className={cn('flex items-center gap-1 self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
               <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', snoozedOpen && 'rotate-90')} />
               {PUT_AWAY.copy.row(away.length)}
             </button>
