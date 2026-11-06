@@ -2,7 +2,8 @@ import { CONNECTIONS } from '#config';
 import type { ConnectionsOverview as Overview } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
 import { useActions, useClient } from '../store/context';
-import { Button } from '../ui';
+import { Button, EmptyState } from '../ui';
+import { Unplug } from 'lucide-react';
 
 /**
  * Ticket 203: the read-only half of Settings > Connections. It shows the last known state and one next step.
@@ -23,7 +24,7 @@ export function ConnectionsOverview({ reload }: { reload: number }) {
     return () => { alive = false; };
   }, [client, reload]);
   if (data === undefined) return <p className="text-sm text-muted-foreground">{c.reading}</p>;
-  if (!data) return <p className="text-sm text-muted-foreground">{c.unread}</p>;
+  if (!data) return <EmptyState tone="error" icon={Unplug} title={c.unread} />;
   return (
     <div data-connections-overview className="flex flex-col gap-4">
       <section aria-label={c.projects} className="flex flex-col gap-2">

@@ -5,7 +5,8 @@ import { preload } from '../host/preload';
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Input, toast } from '../ui';
+import { ClipboardList } from 'lucide-react';
+import { Button, EmptyState, Input, toast } from '../ui';
 import { Card } from './parts';
 
 const C = TIME_LEDGER.copy;
@@ -44,7 +45,7 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
         <Button size="sm" variant="ghost" onClick={() => setAsking({ open: null })}>{base ? C.trackerChange : C.trackerSave}</Button>
       </div>
       {asking ? <TrackerPrompt initial={base} onSave={(a) => save(a, asking.open)} onCancel={() => setAsking(null)} /> : null}
-      {cards.length === 0 ? <p className="text-sm text-muted-foreground" data-worklog-none>{C.worklogNone}</p> : (
+      {cards.length === 0 ? <div data-worklog-none><EmptyState compact icon={ClipboardList} title={C.worklogNone} /></div> : (
         <div className="grid grid-cols-1 gap-2 @3xl:grid-cols-2 @6xl:grid-cols-3">
           {cards.map((c) => (
             <Card key={`${c.day}:${c.ticketKey}`}>
