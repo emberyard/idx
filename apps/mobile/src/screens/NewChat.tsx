@@ -75,7 +75,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline autoFocus value={text} onChangeText={setText}
-            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
+            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['muted-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           <SectionTitle title={A.agent} inset={false} />
           <View style={st.chips}>
             {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
