@@ -173,7 +173,7 @@ try {
   check('6 an unsupported scheme (smb://) is explained too', /not supported/.test((await panel()).text), (await panel()).text.slice(0, 120));
   await nav(`${FIX}/page`);
   await until('good after blocked', async () => (await panel()) === null && (await attached()).length === 1, WAIT);
-  check('6 a good address after an error brings the page back', true);
+  check('6 a good address after an error brings the page back', (await panel()) === null && (await attached()).length === 1);
 
   // ---- IDX-527: origin label, decoded file address, one-row toolbar, loading/Stop, console copy, tooltips ----
   step('states and toolbar');
@@ -247,7 +247,7 @@ try {
   check('13 text that is not an address is searched with the configured engine (Chrome omnibox)', (await activeUrl()) === `${FIX}/search?q=how%20to%20center%20a%20div`, await activeUrl());
   await typeAddress(`localhost:${fixture.address().port}/page`);
   await until('url navigates', async () => (await activeUrl()) === `http://localhost:${fixture.address().port}/page`, WAIT);
-  check('13 an address-like entry navigates instead of searching', true);
+  check('13 an address-like entry navigates instead of searching', (await activeUrl()) === `http://localhost:${fixture.address().port}/page`);
   await typeAddress('javascript:alert(1)');
   await until('js refused', async () => (await panel())?.kind === 'blocked', WAIT);
   check('13 javascript: is refused and never turned into a search', (await panel())?.kind === 'blocked' && !(await activeUrl())?.includes('/search?q='), await activeUrl());
@@ -255,7 +255,7 @@ try {
   await until('good again 2', async () => (await panel()) === null, WAIT);
   await click('button[aria-label="New tab"]');
   await until('new tab opens the start page setting', async () => (await activeUrl()) === `${FIX}/page` && (await tabs()).length >= 2, WAIT);
-  check('14 a new tab opens the start page setting', true);
+  check('14 a new tab opens the start page setting', (await activeUrl()) === `${FIX}/page` && (await tabs()).length >= 2);
   await M.eval(`window.idx.browser.setPrefs(null, '')`);
   await sleep(300);
   await click('button[aria-label="New tab"]');
