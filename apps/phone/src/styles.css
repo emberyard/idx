@@ -285,6 +285,7 @@ a { color: inherit; text-decoration: none; }
 .actions-pair .btn:not(.btn-primary):not(.btn-danger) { flex: none; background: transparent; color: var(--idx-muted-foreground); }
 .quiet-line { margin: calc(var(--s) * 2) var(--pad-x-left); color: var(--idx-muted-foreground); }
 .search { display: flex; align-items: center; gap: calc(var(--s) * 2); }
+.search .field { flex: 1; min-width: 0; }
 .search-clear { flex: none; }
 
 /* Requests: a card above the message box. The risk is a word on a tinted pill; high risk has a red edge. */

@@ -61,7 +61,10 @@ export function NewProject() {
       </section>
       <section className="section">
         <div className="section-head"><h2>{A.fromFolder}</h2></div>
-        <input className="field" type="search" aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
+        <div className="search" role="search">
+          <input className="field" type="search" aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
+          {query ? <button type="button" className="btn btn-quiet search-clear" data-testid="folder-clear" onClick={() => setQuery('')}>{PHONE_WEB.copy.search.clear}</button> : null}
+        </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {failed ? <p className="error-text" role="alert" data-testid="folders-failed">{F.failed}</p>
           : folders === null ? (online ? <Skeleton label={F.loading} /> : <p className="empty">{F.offline}</p>) : null}
