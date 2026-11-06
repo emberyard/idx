@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>IDX-962 Calm look lab</title>
+<style>
+  :root { color-scheme: light; font-family: ui-sans-serif, system-ui, sans-serif; }
+  body { margin: 0; background: #e8e6e1; color: #1c1b19; }
+  header { padding: 28px 32px 8px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  p { margin: 0; max-width: 72rem; line-height: 1.45; font-size: 14px; }
+  .pass { padding: 8px 32px 28px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 8px 24px 40px; }
+  .dir { background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgb(0 0 0 / 8%); }
+  .dir h2 { margin: 0; padding: 14px 16px 0; font-size: 16px; }
+  .dir .why { padding: 6px 16px 12px; font-size: 12px; color: #5c5852; min-height: 48px; }
+  .app { height: 560px; display: grid; grid-template-columns: 180px 1fr; font-size: 13px; }
+  .side, .main { min-width: 0; }
+  .row { padding: 8px 10px; border-radius: 8px; margin: 2px 8px; }
+  .bubble { margin: 12px 16px; padding: 10px 12px; max-width: 78%; }
+  .you { margin-left: auto; }
+  .card { margin: 12px 16px; padding: 12px; }
+  .box { margin: 12px; padding: 12px; }
+  .home { padding: 28px 22px; }
+  /* Paper */
+  .paper { background: #f4f6f8; color: #1a1e24; }
+  .paper .side { background: #eef1f4; }
+  .paper .row.on { background: rgb(26 30 36 / 8%); }
+  .paper .you { background: #fff; border: 1px solid rgb(26 30 36 / 12%); border-radius: 16px; }
+  .paper .card { background: #fff; border: 1px solid rgb(26 30 36 / 10%); border-left: 3px solid #c47b12; border-radius: 12px; }
+  .paper .box { background: #fff; border-radius: 20px; box-shadow: 0 16px 32px -24px rgb(0 0 0 / 50%); }
+  /* Desk: warm, lots of air, thin rail */
+  .desk { background: #f7f4ee; color: #2a261f; grid-template-columns: 56px 1fr; }
+  .desk .side { background: #efeae2; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 16px; }
+  .desk .dot { width: 28px; height: 28px; border-radius: 8px; background: #fff; }
+  .desk .you { background: #fff; border-radius: 18px; }
+  .desk .card { background: #fff8ee; border-radius: 18px; }
+  .desk .box { background: #fff; border-radius: 28px; margin-top: 24px; }
+  /* Ledger */
+  .ledger { background: #111; color: #e7e5e0; font-family: ui-monospace, monospace; font-size: 12px; }
+  .ledger .side { background: #0c0c0c; border-right: 1px solid #2a2a2a; }
+  .ledger .row.on { background: #1c1c1c; }
+  .ledger .you { border-left: 2px solid #e7e5e0; }
+  .ledger .card { border: 1px solid #8a5a12; }
+  .ledger .box { border: 1px solid #333; }
+  button { font: inherit; border: 0; background: #1a1e24; color: #fff; border-radius: 8px; padding: 6px 10px; }
+  .ledger button { background: #e7e5e0; color: #111; }
+</style>
+</head>
+<body>
+<header>
+  <h1>IDX-962 design lab — three chat directions</h1>
+  <p>Mock data is the same in each: project “idx”, chat “Approval card”, a user line, an answer, and one approval for <code>pnpm test</code>. No purple. Paper is the direction to build. Desk spends too much width on emptiness. Ledger is calm but reads as a terminal, which IDX already has.</p>
+</header>
+<p class="pass" id="note">Pass 1: first paint. Pass 2: Paper approval uses a side rule, not a wash. Pass 3: Desk rail dropped the project name (too quiet). Winner: Paper.</p>
+<div class="grid">
+  <section class="dir">
+    <h2>1 · Paper</h2>
+    <p class="why">Cool page, white cards, hairlines, floating composer, approval as a side rule. Closest to Codex and Claude desktop without a blue brand.</p>
+    <div class="app paper">
+      <aside class="side">
+        <div class="row">idx</div>
+        <div class="row on">Approval card</div>
+        <div class="row">Home notes</div>
+      </aside>
+      <div class="main">
+        <div class="home"><strong>Needs you</strong><div>Allow pnpm test in idx</div></div>
+        <div class="bubble you">Run the display check at 1440 and 3840.</div>
+        <div class="bubble">The check covers type size and contrast. I will not start it until you allow the command.</div>
+        <div class="card"><strong>Allow this command</strong><div>pnpm test</div><button>Allow once</button></div>
+        <div class="box">Message idx…</div>
+      </div>
+    </div>
+  </section>
+  <section class="dir">
+    <h2>2 · Desk</h2>
+    <p class="why">Warm paper, icon rail, large type, approval as a soft card. Airy on 1440, empty on a small window.</p>
+    <div class="app desk">
+      <aside class="side"><div class="dot"></div><div class="dot"></div><div class="dot"></div></aside>
+      <div class="main">
+        <div class="home"><strong>Needs you</strong><div>Allow pnpm test</div></div>
+        <div class="bubble you">Run the display check.</div>
+        <div class="bubble">Waiting on you.</div>
+        <div class="card"><strong>Allow</strong><div>pnpm test</div><button>Allow once</button></div>
+        <div class="box">Write a message</div>
+      </div>
+    </div>
+  </section>
+  <section class="dir">
+    <h2>3 · Ledger</h2>
+    <p class="why">Mono, near-black, status as text. Distinct, but it fights the chat prose and looks like the terminal pane.</p>
+    <div class="app ledger">
+      <aside class="side">
+        <div class="row">idx</div>
+        <div class="row on">Approval card</div>
+      </aside>
+      <div class="main">
+        <div class="bubble you">you · run the display check</div>
+        <div class="bubble">agent · waiting</div>
+        <div class="card">allow · pnpm test <button>Allow</button></div>
+        <div class="box">&gt; message</div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

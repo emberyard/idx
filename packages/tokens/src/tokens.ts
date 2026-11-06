@@ -17,8 +17,8 @@ export const NO_PURPLE = { from: 270, to: 320, maxChroma: 0.05 } as const;
 const oklch = (l: number, c: number, h: number, a?: number) => `oklch(${l} ${c} ${h}${a === undefined ? '' : ` / ${a}`})`;
 const tint = (role: string, pct: number) => `color-mix(in srgb, var(--idx-${role}) ${pct}%, transparent)`;
 
-/** Warm neutral (Proposal A): hue 85, a hair of chroma so greys read as paper/charcoal, not blue-black. */
-const NH = 85;
+/** IDX-962: cool ink (hue 250), a hair of chroma. Was warm hue 85. Status hues stay. Not purple, not a blue button. */
+const NH = 250;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
 export const COLOR_ROLES = [
@@ -213,8 +213,8 @@ export const text = {
   'code-inline': ['13px', '18px'],
   code: ['13px', '20px'],
   sm: ['14px', '20px'],
-  prompt: ['15px', '24px'],
-  prose: ['15px', '24px'],
+  prompt: ['16px', '26px'],
+  prose: ['16px', '26px'],
   base: ['16px', '24px'],
   lg: ['18px', '26px'],
   xl: ['22px', '30px'],

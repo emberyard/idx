@@ -28,7 +28,7 @@ export const LOOK_THEMES: readonly LookTheme[] = ['light', 'dark', 'balanced'];
 export const lookBase: Record<LookTheme, ThemeName> = { light: 'light', dark: 'dark', balanced: 'dark' };
 
 const oklch = (l: number, c: number, h: number, a?: number) => `oklch(${l} ${c} ${h}${a === undefined ? '' : ` / ${a}`})`;
-const NH = 85;
+const NH = 250;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
 /** Working moves to blue (hue 230); chroma kept at today's .11 so it stays a calm signal, not an alert. */
@@ -108,8 +108,8 @@ export const fontV2 = {
  */
 export const textV2: Partial<Record<keyof typeof text, readonly [string, string]>> = {
   '3xs': ['12px', '16px'],
-  prose: ['14px', '23px'],
-  prompt: ['14px', '23px'],
+  prose: ['16px', '26px'],
+  prompt: ['16px', '26px'],
 };
 
 /** Spacing (B revised): the 4 px grid is kept; the sidebar is 248 px. The chat lane and row heights move with their phases (P-A, P-D). */
