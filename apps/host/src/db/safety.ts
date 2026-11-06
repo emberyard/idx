@@ -4,12 +4,12 @@ import Database from 'better-sqlite3';
 import { DATA_PERMISSIONS } from '@idx/protocol/config';
 import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { Log } from '../context.js';
-import type { Db } from './database.js';
+import { migrations, type Db } from './database.js';
 import {
   backupFileName, backupsDir, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
   readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest,
 } from './recovery-files.js';
-import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, trimLargeBlobs, vacuumInto } from './retention.js';
+import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, readMaintenanceNote, trimLargeBlobs, vacuumInto, writeMaintenanceNote, type MaintenanceNote } from './retention.js';
 
 /**
  * IDX-549: the SQLite half of database safety. Reads the file the way the host will (read-only, so a damaged file is
@@ -185,7 +185,7 @@ export async function preflightDatabase(dataDir: string, o: { appSchema: number;
   if (request) {
     clearRestoreRequest(dataDir); // asked once: a failing restore must not loop
     try {
-      const r = restoreBackup(dataDir, request.name, o.now());
+      const r = restoreBackup(dataDir, request.name, o.now(), o.appSchema);
       o.log(`restored backup ${request.name}; previous file kept at ${r.aside ?? '(none)'}`);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -228,6 +228,10 @@ export interface BackupStatus {
   /** Files kept aside by earlier recoveries. */
   asides: number;
   dbBytes: number;
+  /** Newest schema this build can open. A backup above this is listed and refused. */
+  appSchema: number;
+  /** The last quiet shorten, or null when it has never run. */
+  maintenance: MaintenanceNote | null;
 }
 
 /** What the running host does about backups: the daily one, Backup now, the keep setting, and a requested restore. */
@@ -244,7 +248,8 @@ export class BackupService {
     try { dbBytes = statSync(dbFile(dataDir)).size; } catch { /* none */ }
     return {
       dir: backupsDir(dataDir), keep: readBackupKeep(dataDir), keepDefault: DB_SAFETY.keep.default, keepMin: DB_SAFETY.keep.min, keepMax: DB_SAFETY.keep.max,
-      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes,
+      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, appSchema: migrations.length,
+      maintenance: readMaintenanceNote(dataDir),
     };
   }
 
@@ -289,8 +294,10 @@ export class BackupService {
       if (!newest || now - newest.createdAt > 60 * 60 * 1000) await this.backupNow('maintenance');
       const trimmed = trimLargeBlobs(this.deps.db, { now });
       incrementalVacuum(this.deps.db);
-      const copy = vacuumInto(this.deps.db, this.deps.dataDir);
-      this.deps.log(`maintenance: shortened ${trimmed.messages} tool outputs and ${trimmed.permissions} permission inputs${copy ? '' : ' (compact copy failed)'}`);
+      const freelist = this.deps.db.pragma('freelist_count', { simple: true }) as number;
+      const copy = trimmed.messages + trimmed.permissions === 0 && freelist === 0 ? null : vacuumInto(this.deps.db, this.deps.dataDir);
+      writeMaintenanceNote(this.deps.dataDir, { at: now, messages: trimmed.messages, permissions: trimmed.permissions, compact: copy !== null });
+      this.deps.log(`maintenance: shortened ${trimmed.messages} tool outputs and ${trimmed.permissions} permission inputs${copy ? '' : ' (no compact copy)'}`);
     } catch (err) {
       this.deps.log('maintenance skipped', err);
     }

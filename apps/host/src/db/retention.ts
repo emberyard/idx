@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { DATA_PERMISSIONS } from '@idx/protocol/config';
@@ -23,6 +23,7 @@ function shortenParts(raw: string, minBytes: number): string | null {
   const next = parts.map((part) => {
     if (!part || typeof part !== 'object') return part;
     const p = part as { type?: string; output?: unknown; input?: unknown };
+    if (p.type === 'tool_result' && (p as { isError?: boolean }).isError === true) return part;
     if (p.type === 'tool_result' && typeof p.output === 'string' && p.output.length >= minBytes) {
       changed = true;
       return { ...p, output: R.placeholder };
@@ -117,6 +118,26 @@ export function vacuumInto(db: Db, dataDir: string): string | null {
 export function incrementalVacuum(db: Db): void {
   const mode = db.pragma('auto_vacuum', { simple: true }) as number;
   if (mode === 2) db.pragma('incremental_vacuum(64)');
+}
+
+export interface MaintenanceNote { at: number; messages: number; permissions: number; compact: boolean }
+
+const noteFile = (dataDir: string): string => join(dataDir, 'db-maintenance.json');
+
+export function readMaintenanceNote(dataDir: string): MaintenanceNote | null {
+  try {
+    const v = JSON.parse(readFileSync(noteFile(dataDir), 'utf8')) as Partial<MaintenanceNote>;
+    if (typeof v.at !== 'number' || typeof v.messages !== 'number' || typeof v.permissions !== 'number' || typeof v.compact !== 'boolean') return null;
+    return { at: v.at, messages: v.messages, permissions: v.permissions, compact: v.compact };
+  } catch {
+    return null;
+  }
+}
+
+export function writeMaintenanceNote(dataDir: string, note: MaintenanceNote): void {
+  const file = noteFile(dataDir);
+  writeFileSync(file, `${JSON.stringify(note)}\n`, { mode: DATA_PERMISSIONS.fileMode });
+  try { chmodSync(file, DATA_PERMISSIONS.fileMode); } catch { /* the write mode is enough */ }
 }
 
 export function maintenanceIsDue(dataDir: string, now: number, gapMs = R.vacuumGapMs): boolean {

@@ -1204,6 +1204,7 @@ export const PHONE_REMOTE = {
     pairViaTailscale: 'Show QR code (Tailscale)',
     pairViaLan: 'Show QR code (home Wi-Fi)',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
+    pairPlainHttp: 'This address is not encrypted. Anyone on this Wi-Fi who has the code can open it. Prefer Tailscale once it is serving.',
     pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',
     logFromPhone: 'from phone',
     logAlways: 'always',

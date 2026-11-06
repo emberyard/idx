@@ -4,7 +4,8 @@
     "A phone pairing code uses the private Tailscale address only when Tailscale is already serving this Mac.",
     "The number on the phone icon matches the chats that need you and the unread replies.",
     "Pairing over Tailscale stays off until Tailscale is actually serving this Mac. Settings says so.",
-    "Settings says your messages are never deleted, and that an old large tool result may be shortened only after a backup."
+    "Settings says your messages are never deleted, and that an old large tool result may be shortened only after a backup.",
+    "A backup from a newer version of the app is listed and cannot be restored. Each backup names its database version."
   ],
   "behind": [
     "Backups keep the newest copy of each database version and the copy taken before an upgrade. A restore saves the current file first."

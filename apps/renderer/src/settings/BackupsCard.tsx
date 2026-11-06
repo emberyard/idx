@@ -9,6 +9,7 @@ import { Button, Dialog, IconButton, Input, toast } from '../ui';
 import { Card, Row } from './parts';
 
 const C = DB_RECOVERY.settings;
+const openable = (schema: number | null, appSchema: number | undefined, usable: boolean): boolean => usable && (appSchema == null || schema == null || schema <= appSchema);
 
 /** ticket 549 Settings ▸ Data ▸ Backups: when the last copy was made, Back up now, Restore…, how many to keep (with Reset), and where they live. */
 export function BackupsCard() {
@@ -20,8 +21,9 @@ export function BackupsCard() {
   const cancel = useRef<HTMLButtonElement>(null);
   const s = status.data;
   const all = s?.backups ?? [];
-  const usable = all.filter((b) => b.usable);
-  const newest = usable[0];
+  const usable = all.filter((b) => openable(b.schema, s?.appSchema, b.usable));
+  const history = usable.filter((b) => b.reason !== 'before-restore');
+  const newest = (history[0] ?? usable[0]);
 
   const backupNow = async () => {
     setBusy(true);
@@ -46,10 +48,13 @@ export function BackupsCard() {
       <Row label={C.cardTitle} description={s ? (newest ? C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : C.cardIntro}>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{busy ? C.backingUp : C.backupNow}</Button>
-          <Button size="sm" variant="outline" disabled={usable.length === 0} data-testid="backup-restore" onClick={() => { setPicked(usable[0]?.name ?? null); setOpen(true); }}>{C.restore}</Button>
+          <Button size="sm" variant="outline" disabled={usable.length === 0} data-testid="backup-restore" onClick={() => { setPicked((history[0] ?? usable[0])?.name ?? null); setOpen(true); }}>{C.restore}</Button>
         </div>
       </Row>
       <Row label={C.messagesLabel} description={C.chatsStay} compact><span /></Row>
+      {s?.maintenance ? (
+        <Row label={C.maintenanceLabel} description={C.maintenanceLine(formatAge(Date.now() - s.maintenance.at), s.maintenance.messages, s.maintenance.permissions, s.maintenance.compact)} compact><span /></Row>
+      ) : null}
       {s ? (
         <Row label={C.keepLabel} description={C.keepHint} compact>
           <div className="flex items-center gap-2">
@@ -70,8 +75,8 @@ export function BackupsCard() {
             {all.map((b) => (
               <li key={b.name}>
                 <label className={`flex items-center gap-2 text-xs ${b.usable ? '' : 'text-muted-foreground'}`}>
-                  <input type="radio" name="backup" disabled={!b.usable} checked={picked === b.name} onChange={() => setPicked(b.name)} />
-                  <span>{new Date(b.createdAt).toLocaleString()} · {formatBytes(b.bytes)}{reasonOf(b.reason) ? ` · ${reasonOf(b.reason)}` : ''}{b.usable ? '' : ` · ${C.unusableBackup}`}</span>
+                  <input type="radio" name="backup" disabled={!openable(b.schema, s?.appSchema, b.usable)} checked={picked === b.name} onChange={() => setPicked(b.name)} />
+                  <span>{new Date(b.createdAt).toLocaleString()} · {formatBytes(b.bytes)}{b.schema != null ? ` · ${C.schemaOf(b.schema)}` : ''}{reasonOf(b.reason) ? ` · ${reasonOf(b.reason)}` : ''}{b.usable ? '' : ` · ${C.unusableBackup}`}{b.usable && s?.appSchema != null && b.schema != null && b.schema > s.appSchema ? ` · ${DB_RECOVERY.screen.newerBackup}` : ''}</span>
                 </label>
               </li>
             ))}

@@ -214,6 +214,7 @@ export function PhoneSettings() {
               <div className="flex min-w-0 flex-col gap-2">
                 <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
                 <p className="text-xs break-all text-muted-foreground">{pairing.url}</p>
+                {pairing.url.startsWith('http://') ? <p className="text-xs text-warning-foreground" data-testid="phone-pair-plain">{C.pairPlainHttp}</p> : null}
                 <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
               </div>
             </div>

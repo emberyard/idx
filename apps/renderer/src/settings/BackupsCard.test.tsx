@@ -9,7 +9,7 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 
 const b = (n: number) => ({ name: `idx-2026102${n}T000000000Z-daily-v24.db`, bytes: 1_500_000 * n, createdAt: Date.now() - n * 3_600_000, reason: 'daily' as const, schema: 24, usable: true });
-const status = (over: object = {}) => ({ dir: '/Users/r/Library/Application Support/IDX/backups', keep: 7, keepDefault: 7, keepMin: 1, keepMax: 60, backups: [b(1), b(2)], asides: 0, dbBytes: 3_000_000, ...over });
+const status = (over: object = {}) => ({ dir: '/Users/r/Library/Application Support/IDX/backups', keep: 7, keepDefault: 7, keepMin: 1, keepMax: 60, backups: [b(1), b(2)], asides: 0, dbBytes: 3_000_000, maintenance: { at: Date.now() - 2 * 24 * 3_600_000, messages: 3, permissions: 1, compact: true }, ...over });
 const ui = <><SettingsNav /><SettingsView /><ToastViewport /></>;
 const data = { state: { view: 'settings' as const, settingsSection: 'data' as const } };
 const C = DB_RECOVERY.settings;
@@ -21,6 +21,7 @@ describe('Settings > Data > Backups (ticket 549)', () => {
     expect(await screen.findByText(/Last backup 1h ago/)).toBeInTheDocument();
     expect(screen.getByText('/Users/r/Library/Application Support/IDX/backups')).toBeInTheDocument();
     expect(screen.getByText(C.chatsStay)).toBeInTheDocument();
+    expect(screen.getByText(C.maintenanceLine('2d', 3, 1))).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: C.keepLabel })).toHaveValue(7);
   });
 

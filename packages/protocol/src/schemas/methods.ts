@@ -183,6 +183,8 @@ export const BackupInfoSchema = z.object({
 export const DbBackupStatus = z.object({
   dir: z.string(), keep: z.number().int(), keepDefault: z.number().int(), keepMin: z.number().int(), keepMax: z.number().int(),
   backups: z.array(BackupInfoSchema), asides: z.number().int().nonnegative(), dbBytes: z.number().int().nonnegative(),
+  appSchema: z.number().int().nonnegative().optional(),
+  maintenance: z.object({ at: z.number(), messages: z.number().int().nonnegative(), permissions: z.number().int().nonnegative(), compact: z.boolean() }).nullable().optional(),
 });
 export type DbBackupStatus = z.output<typeof DbBackupStatus>;
 const ById = z.object({ id: Id });

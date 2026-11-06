@@ -36,7 +36,8 @@ export async function restoreLists(origin: string): Promise<boolean> {
     const sessions = d.sessions.filter((s): s is Session => !!s && typeof s === 'object' && typeof (s as Session).id === 'string' && (s as Session).id.length > 0);
     const projects = d.projects.filter((p) => !!p && typeof p === 'object' && typeof (p as { id?: unknown }).id === 'string');
     if ((d.sessions.length > 0 && sessions.length === 0) || (d.projects.length > 0 && projects.length === 0)) return false;
-    const attention = (d.attention ?? []).filter((a) => !!a && typeof a === 'object' && typeof (a as { sessionId?: unknown }).sessionId === 'string' && typeof (a as { kind?: unknown }).kind === 'string');
+    const ids = new Set(sessions.map((s) => s.id));
+    const attention = (d.attention ?? []).filter((a) => !!a && typeof a === 'object' && typeof (a as { sessionId?: unknown }).sessionId === 'string' && ids.has((a as { sessionId: string }).sessionId) && typeof (a as { kind?: unknown }).kind === 'string');
     setHome({ projects, attention, profiles: d.profiles ?? [], snoozes: d.snoozes ?? [], sessions }, d.at);
     useApp.setState({ v2: !!d.v2, labs: d.labs ?? null });
     return true;

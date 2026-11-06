@@ -31,15 +31,16 @@ export class SettingsService {
   /** IDX-192: true the first time it is asked for `name`, false ever after (a one-time migration marker in the settings table). */
   firstTime(name: string): boolean {
     const key = `once:${name}`;
-    if (this.deps.db.prepare('SELECT 1 FROM settings WHERE key = ?').get(key) !== undefined) return false;
-    this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(key, 'true');
-    return true;
+    const inserted = this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').run(key, 'true');
+    return inserted.changes === 1;
   }
 
   /** IDX-932: back to the default: the stored rows go, so `get` falls back to DEFAULTS or "absent". */
   reset(keys: readonly Key[]): HostSettings {
     const del = this.deps.db.prepare('DELETE FROM settings WHERE key = ?');
-    for (const key of keys) if (Object.hasOwn(HostSettings.shape, key)) del.run(key);
+    this.deps.db.transaction(() => {
+      for (const key of keys) if (Object.hasOwn(HostSettings.shape, key)) del.run(key);
+    })();
     return this.get();
   }
 

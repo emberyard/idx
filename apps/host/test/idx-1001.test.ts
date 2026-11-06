@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { openDatabase } from '../src/db/database.js';
-import { backupFileName, listAsides, listBackups, pruneBackups } from '../src/db/recovery-files.js';
+import { backupFileName, listAsides, listBackups, pruneBackups, restoreBackup } from '../src/db/recovery-files.js';
 import { trimLargeBlobs } from '../src/db/retention.js';
 import { phonePushBadge } from '../src/phone/phone-badge.js';
 import { lanAddresses, pairingBase } from '../src/phone/phone-service.js';
@@ -22,8 +22,10 @@ describe('IDX-1001 retention and backups', () => {
     db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('s', 'p', 'personal', 'claude', 't', 'idle', 1, 1, 1)").run();
     const text = JSON.stringify([{ type: 'text', text: 'keep this sentence' }]);
     const tool = JSON.stringify([{ type: 'tool_result', id: 't1', output: 'Z'.repeat(400), isError: false }]);
+    const failed = JSON.stringify([{ type: 'tool_result', id: 't2', output: 'E'.repeat(400), isError: true }]);
     db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m1', 's', 'user', text, 1);
     db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m2', 's', 'assistant', tool, 1);
+    db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m4', 's', 'assistant', failed, 1);
     db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m3', 's', 'assistant', tool, Date.now());
     db.prepare('INSERT INTO permissions (id, session_id, tool, input, ts, resolved_as) VALUES (?, ?, ?, ?, ?, ?)').run('perm', 's', 'Bash', 'Y'.repeat(400), 1, 'allow');
     db.prepare('INSERT INTO permissions (id, session_id, tool, input, ts) VALUES (?, ?, ?, ?, ?)').run('open', 's', 'Bash', 'Y'.repeat(400), 1);
@@ -33,9 +35,16 @@ describe('IDX-1001 retention and backups', () => {
     const shortened = JSON.parse((db.prepare('SELECT parts FROM messages WHERE id = ?').get('m2') as { parts: string }).parts) as Array<{ output: string }>;
     expect(shortened[0]!.output).toBe(DB_SAFETY.retention.placeholder);
     expect(JSON.parse((db.prepare('SELECT parts FROM messages WHERE id = ?').get('m3') as { parts: string }).parts)[0].output).toContain('ZZZ');
+    expect(JSON.parse((db.prepare('SELECT parts FROM messages WHERE id = ?').get('m4') as { parts: string }).parts)[0].output).toContain('EEE');
     expect(JSON.parse((db.prepare('SELECT input FROM permissions WHERE id = ?').get('perm') as { input: string }).input).note).toBe(DB_SAFETY.retention.placeholder);
     expect((db.prepare('SELECT input FROM permissions WHERE id = ?').get('open') as { input: string }).input.startsWith('YYY')).toBe(true);
     db.close();
+  });
+
+  it('refuses a backup from a newer schema before it touches the live file', () => {
+    const dir = scratch();
+    const name = backupFileName(1_700_000_000_000, 'daily', 9999);
+    expect(() => restoreBackup(dir, name, 2, 24)).toThrow(/newer version/);
   });
 
   it('keeps the newest backup of each schema and every pre-migration backup, and drops old asides', () => {

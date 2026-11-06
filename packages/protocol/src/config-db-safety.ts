@@ -169,12 +169,16 @@ export const DB_RECOVERY = {
     startFreshButton: 'Start fresh',
     failed: (msg: string) => `That did not work: ${msg}`,
     unusableBackup: 'Not readable',
+    newerBackup: 'From a newer version of this app',
     keys: 'Enter restores the latest backup when there is one.',
   },
   settings: {
     cardTitle: 'Backups',
     cardIntro: `${PRODUCT_NAME} copies your chats file before every upgrade of it and at most once a day, and keeps the newest few.`,
     /** What maintenance will never do. Shown under Backups so the quiet job is not a surprise. */
+    maintenanceLabel: 'Old tool output',
+    maintenanceLine: (when: string, messages: number, permissions: number, compact = true): string => `Last quiet pass ${when}: ${messages} tool result${messages === 1 ? '' : 's'} and ${permissions} approval${permissions === 1 ? '' : 's'} shortened. Messages were not touched.${compact ? '' : ' The chats file itself was not rewritten.'}`,
+    schemaOf: (n: number): string => `database version ${n}`,
     messagesLabel: 'Messages',
     chatsStay: 'Never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
     folderLabel: 'Backups folder',

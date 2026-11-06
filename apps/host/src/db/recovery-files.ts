@@ -206,8 +206,10 @@ function backupBeforeRestore(dataDir: string, now: number): void {
 }
 
 /** Puts a backup in place. The current file is kept aside as idx.db.replaced-<time>; a bad backup name or file changes nothing. A readable current file is also copied into backups as before-restore first. */
-export function restoreBackup(dataDir: string, name: string, now: number): { aside: string | null } {
-  if (parseBackupName(name) === null) throw new Error('That is not a backup file name.');
+export function restoreBackup(dataDir: string, name: string, now: number, maxSchema?: number): { aside: string | null } {
+  const parsed = parseBackupName(name);
+  if (parsed === null) throw new Error('That is not a backup file name.');
+  if (maxSchema !== undefined && parsed.schema > maxSchema) throw new Error('That backup is from a newer version of this app.');
   const src = join(backupsDir(dataDir), name);
   if (!existsSync(src)) throw new Error('That backup is no longer in the backups folder.');
   if (!hasSqliteHeader(src)) throw new Error('That backup is not a readable database.');

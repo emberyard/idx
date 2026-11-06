@@ -33,7 +33,7 @@ const when = (ms: number): string => new Date(ms).toLocaleString();
 
 export const detailsText = (r: RecoveryReport): string => r.kind === 'host-silent' ? [C.kinds[r.kind].title, C.kinds[r.kind].reason, `Reported: ${r.detail}`, `Data folder: ${r.dataDir}`].join('\n') : [
   C.kinds[r.kind].title, C.kinds[r.kind].reason, `Check: ${r.detail}`, `File: ${r.file} (${r.bytes} bytes, schema ${r.schema ?? 'unknown'}, this build knows ${r.appSchema})`,
-  `Backups: ${r.backups.length === 0 ? 'none' : r.backups.map((b) => `${b.name} (${b.bytes} bytes${b.usable ? '' : ', not readable'})`).join('; ')}`,
+  `Backups: ${r.backups.length === 0 ? 'none' : r.backups.map((b) => `${b.name} (${b.bytes} bytes, ${b.schema == null ? 'version unknown' : C.settings.schemaOf(b.schema)}${b.usable ? '' : ', not readable'})`).join('; ')}`,
 ].join('\n');
 
 /** The Recovery screen: the host refused idx.db and says why in plain words, with every way out. Nothing it does deletes data. */
@@ -78,10 +78,10 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
       <ul className="flex flex-col gap-1">
         {report.backups.map((b) => (
           <li key={b.name} className="flex items-center justify-between gap-2 text-left">
-            <span className="min-w-0 truncate">{when(b.createdAt)} · {formatBytes(b.bytes)}{C.settings.reason[b.reason] ? ` · ${C.settings.reason[b.reason]}` : ''}</span>
+            <span className="min-w-0 truncate">{when(b.createdAt)} · {formatBytes(b.bytes)}{b.schema != null ? ` · ${C.settings.schemaOf(b.schema)}` : ''}{C.settings.reason[b.reason] ? ` · ${C.settings.reason[b.reason]}` : ''}</span>
             {b.usable && (b.schema === null || b.schema <= report.appSchema)
               ? <Button size="xs" variant="outline" disabled={busy} data-testid="recovery-pick" onClick={() => void run('restoreBackup', b.name)}>{C.screen.pickerRestore}</Button>
-              : <span className="text-2xs text-subtle-foreground">{C.screen.unusableBackup}</span>}
+              : <span className="text-2xs text-subtle-foreground">{b.usable ? C.screen.newerBackup : C.screen.unusableBackup}</span>}
           </li>
         ))}
       </ul>
@@ -115,7 +115,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
           fixBody={sub}
           extra={(
             <>
-              {report.kind === 'host-silent' ? null : <p data-testid="recovery-backup" className="text-xs text-muted-foreground">{newest ? C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes)) : C.screen.noBackups}</p>}
+              {report.kind === 'host-silent' ? null : <p data-testid="recovery-backup" className="text-xs text-muted-foreground">{newest ? `${C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes))}${newest.schema != null ? ` · ${C.settings.schemaOf(newest.schema)}` : ''}` : C.screen.noBackups}</p>}
               {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
               <p className="text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
             </>
