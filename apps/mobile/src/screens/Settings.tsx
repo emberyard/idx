@@ -99,9 +99,11 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
           <Fact label={NS.address} value={host?.origin ?? S.unknownValue} testID="mac-address" small />
         </Group>
-        <Group>
-          <PressRemove label={NS.removeRow} onPress={remove} />
-        </Group>
+        <View style={{ marginTop: SPACE.xl }}>
+          <Group>
+            <PressRemove label={NS.removeRow} onPress={remove} />
+          </Group>
+        </View>
       </ScrollView>
     </Screen>
   );

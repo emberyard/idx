@@ -209,7 +209,7 @@ function MacAndPhone() {
 const STROKE = HAIRLINE * 2;
 const st = StyleSheet.create({
   page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
-  hero: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.xxl, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm },
+  hero: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.lg, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm },
   heroTyping: { paddingTop: SPACE.lg },
   art: { width: SPACE.xxl * 3, height: SPACE.xxl * 2, marginBottom: SPACE.md },
   mac: { position: 'absolute', left: 0, top: SPACE.xs, alignItems: 'center' },

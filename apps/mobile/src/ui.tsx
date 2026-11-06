@@ -574,8 +574,6 @@ export const s = StyleSheet.create({
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
-  switchTrack: { width: 51, height: 31, borderRadius: 16, padding: 2, justifyContent: 'center' },
-  switchThumb: { width: 27, height: 27, borderRadius: 14 },
   rowLine: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
   rowMain: { flex: 1, gap: SPACE.xs },
   rowTitle: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
