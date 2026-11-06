@@ -1,19 +1,22 @@
 import { COCKPIT } from '@idx/protocol/config-cockpit';
 import { useEffect, useMemo, useState } from 'react';
 import { useActions, useIdx } from '../store/context';
-import { beats, boardRows, handoffText, summaryText, type BoardRow, type Lane } from './model';
+import { boardRows, defaultScope, handoffText, summaryText, visibleRows, type BoardRow, type Scope } from './model';
 
-const LANES: Lane[] = ['needs', 'working', 'quiet'];
+const SCOPES: { id: Scope; key: string }[] = [
+  { id: 'needs', key: '1' },
+  { id: 'working', key: '2' },
+  { id: 'quiet', key: '3' },
+  { id: 'all', key: '0' },
+];
 
-function RowButton({ row, on, onPick }: { row: BoardRow; on: boolean; onPick: () => void }) {
+function RowButton({ row, on, index, total, onPick }: { row: BoardRow; on: boolean; index: number; total: number; onPick: () => void }) {
   return (
-    <button type="button" aria-current={on || undefined} onClick={onPick}
-      className={`flex w-full flex-col gap-0.5 rounded-md border-l-2 px-2.5 py-1.5 text-left outline-none transition-quick focus-visible:ring-2 focus-visible:ring-ring ${on ? 'border-foreground bg-card' : 'border-transparent hover:bg-hover'} ${row.lane === 'needs' ? 'border-attn-needs' : ''}`}>
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="truncate text-sm font-medium text-foreground">{row.title}</span>
-        <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>
-      </span>
-      <span className="truncate text-xs text-muted-foreground">{row.project} · {row.cli}{row.model ? ` · ${row.model}` : ''}</span>
+    <button type="button" aria-current={on || undefined} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
+      className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-quick focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-card' : 'hover:bg-hover'}`}>
+      <span className={`size-1.5 shrink-0 rounded-full ${row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{row.title}</span>
+      <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>
     </button>
   );
 }
@@ -22,114 +25,109 @@ export function CockpitPage() {
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
   const attention = useIdx((s) => s.attention);
+  const paletteOpen = useIdx((s) => s.paletteOpen);
   const live = useIdx((s) => s.liveUsage);
   const actions = useActions();
   const rows = useMemo(() => boardRows({
     now: Date.now(),
     waiting: new Set(attention.map((a) => a.sessionId)),
+    reasons: Object.fromEntries(attention.filter((a) => a.summary).map((a) => [a.sessionId, a.summary!])),
     projectName: (id) => projects[id]?.name ?? '',
     sessions: Object.values(sessions),
   }), [sessions, projects, attention]);
+  const [scope, setScope] = useState<Scope | null>(null);
+  const active = scope ?? defaultScope(rows);
+  const list = useMemo(() => visibleRows(rows, active), [rows, active]);
   const [cursor, setCursor] = useState(0);
-  const [showSummary, setShowSummary] = useState(true);
-  const [copied, setCopied] = useState(false);
-  const index = rows.length === 0 ? 0 : Math.min(cursor, rows.length - 1);
-  const row = rows[index];
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
+  const index = list.length === 0 ? 0 : Math.min(cursor, list.length - 1);
+  const row = list[index];
+
+  useEffect(() => { setCopied(null); }, [row?.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (paletteOpen || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); setCursor((c) => Math.min(rows.length - 1, c + 1)); }
+      const hit = SCOPES.find((s) => s.key === e.key);
+      if (hit) { e.preventDefault(); setScope(hit.id); setCursor(0); return; }
+      if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); setCursor((c) => Math.min(list.length - 1, c + 1)); }
       if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); setCursor((c) => Math.max(0, c - 1)); }
       if (e.key === 'Enter' && row) { e.preventDefault(); void actions.openChat(row.projectId, row.id); }
       if ((e.key === 'h' || e.key === 'H') && row) {
         e.preventDefault();
-        void navigator.clipboard?.writeText(handoffText(row)).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1600); });
+        const text = handoffText(row);
+        const done = (ok: boolean) => { setCopied(ok ? 'ok' : 'fail'); window.setTimeout(() => setCopied(null), 1600); };
+        if (!navigator.clipboard?.writeText) { done(false); return; }
+        void navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
       }
-      if (e.key === 's' || e.key === 'S') { e.preventDefault(); setShowSummary((v) => !v); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [actions, row, rows.length]);
+  }, [actions, list.length, paletteOpen, row]);
 
   const counts = {
     needs: rows.filter((r) => r.lane === 'needs').length,
     working: rows.filter((r) => r.lane === 'working').length,
     quiet: rows.filter((r) => r.lane === 'quiet').length,
+    all: rows.length,
   };
   const tokens = row ? live[row.id] : undefined;
+  const letter = row ? handoffText(row) : '';
 
   return (
     <div data-cockpit className="flex h-full min-h-0 flex-col bg-background text-foreground">
-      <header className="flex items-end justify-between gap-6 border-b border-border px-5 py-3">
-        <div>
-          <h1 className="text-base font-medium tracking-tight">{COCKPIT.title}</h1>
-          <p className="text-sm text-muted-foreground">{COCKPIT.lead}</p>
-        </div>
-        <p role="status" className="flex gap-3 text-xs text-muted-foreground">
-          {LANES.map((lane) => (
-            <span key={lane}><span className="tabular-nums text-foreground">{counts[lane]}</span> {COCKPIT.ambient[lane]}</span>
+      <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-2">
+        <h1 className="text-sm font-medium">{COCKPIT.title}</h1>
+        <div role="tablist" aria-label={COCKPIT.title} className="flex gap-1">
+          {SCOPES.map((s) => (
+            <button key={s.id} type="button" role="tab" aria-selected={active === s.id} onClick={() => { setScope(s.id); setCursor(0); }}
+              className={`rounded-md px-2 py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === s.id ? 'bg-card text-foreground' : 'text-muted-foreground hover:bg-hover'}`}>
+              {COCKPIT.scopes[s.id]} <span className="tabular-nums">{counts[s.id]}</span>
+            </button>
           ))}
-        </p>
+        </div>
       </header>
       {rows.length === 0 ? (
         <div className="flex flex-1 items-center justify-center px-6">
           <p className="max-w-sm text-center text-sm text-muted-foreground">No chats yet. Start one in a project and it will show up here while it works or waits.</p>
         </div>
       ) : (
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,22rem)_1fr]">
-        <div className="min-h-0 overflow-auto border-b border-border lg:border-b-0 lg:border-r">
-          {LANES.map((lane) => {
-            const list = rows.filter((r) => r.lane === lane);
-            if (list.length === 0) return null;
-            return (
-              <section key={lane} aria-label={COCKPIT.lanes[lane]} className="px-2 py-2">
-                <h2 className="px-2 pb-1 text-xs font-medium text-subtle-foreground">{COCKPIT.lanes[lane]}</h2>
-                {list.map((r) => (
-                  <RowButton key={r.id} row={r} on={r.id === row?.id} onPick={() => setCursor(rows.findIndex((x) => x.id === r.id))} />
-                ))}
-              </section>
-            );
-          })}
+        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[16rem_minmax(0,1fr)]">
+          <div className="min-h-0 overflow-auto border-b border-border p-2 md:border-b-0 md:border-r" role="listbox" aria-label={COCKPIT.scopes[active]}>
+            {list.length === 0 ? null : list.map((r, i) => (
+              <RowButton key={r.id} row={r} on={r.id === row?.id} index={i} total={list.length} onPick={() => setCursor(i)} />
+            ))}
+          </div>
+          <article className="min-h-0 overflow-auto px-6 py-5 md:px-10">
+            {!row ? (
+              <div className="mx-auto max-w-xl pt-16">
+                <h2 className="text-xl font-medium tracking-tight">{COCKPIT.caughtUp}</h2>
+                <p className="mt-2 text-sm text-muted-foreground">{COCKPIT.caughtUpMore}</p>
+              </div>
+            ) : (
+              <div className="mx-auto flex max-w-xl flex-col gap-4">
+                <p className="text-xs text-muted-foreground">{index + 1} of {list.length} · {row.project} · {row.cli}{row.model ? ` · ${row.model}` : ''}{row.branch ? ` · ${row.branch}` : ''}</p>
+                <h2 className="text-xl font-medium tracking-tight">{row.title}</h2>
+                <p className="text-sm text-foreground">{summaryText(row)}</p>
+                <h3 className="text-xs text-subtle-foreground">{COCKPIT.letter}</h3>
+                <p className="whitespace-pre-wrap rounded-md bg-card p-4 text-sm leading-relaxed text-foreground">{letter}</p>
+                {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
+                {list[index + 1] ? <p className="text-xs text-subtle-foreground">Next · {list[index + 1].title}</p> : null}
+                <div className="flex gap-2">
+                  <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(row.projectId, row.id)}>{COCKPIT.open}</button>
+                  <button type="button" className="rounded-md px-3 py-1.5 text-sm text-muted-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {
+                    if (!navigator.clipboard?.writeText) { setCopied('fail'); return; }
+                    void navigator.clipboard.writeText(letter).then(() => setCopied('ok'), () => setCopied('fail'));
+                  }}>{copied === 'ok' ? COCKPIT.handoffDone : copied === 'fail' ? COCKPIT.handoffFail : COCKPIT.handoff}</button>
+                </div>
+              </div>
+            )}
+          </article>
         </div>
-        <aside className="min-h-0 overflow-auto p-5">
-          {row ? (
-            <div className="flex flex-col gap-4">
-              <div>
-                <p className="text-sm font-medium">{row.title}</p>
-                <p className="text-xs text-muted-foreground">{row.project}</p>
-              </div>
-              {showSummary ? <p className="text-sm leading-relaxed text-foreground">{summaryText(row)}</p> : null}
-              <div>
-                <h3 className="text-xs font-medium text-subtle-foreground">{COCKPIT.timeline}</h3>
-                <ol className="mt-2 flex flex-col gap-1">
-                  {beats(row).map((b) => (
-                    <li key={b.label} className={`text-sm ${b.on ? 'text-foreground' : 'text-subtle-foreground'}`}>{b.on ? '●' : '○'} {b.label}</li>
-                  ))}
-                </ol>
-              </div>
-              <div>
-                <h3 className="text-xs font-medium text-subtle-foreground">{COCKPIT.context}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{[row.cli, row.model, row.branch].filter(Boolean).join(' · ') || 'No extra context yet.'}</p>
-              </div>
-              <div>
-                <h3 className="text-xs font-medium text-subtle-foreground">{COCKPIT.usage}</h3>
-                <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-                  {row.files ? `${row.files} files  +${row.add}  −${row.del}` : 'No file counts yet.'}
-                  {tokens?.inputTokens || tokens?.outputTokens ? ` · ${tokens.inputTokens ?? 0} in / ${tokens.outputTokens ?? 0} out` : ''}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground" onClick={() => void actions.openChat(row.projectId, row.id)}>{COCKPIT.open}</button>
-                <button type="button" className="rounded-md border border-border px-3 py-1.5 text-sm" onClick={() => { void navigator.clipboard?.writeText(handoffText(row)); setCopied(true); }}>{copied ? COCKPIT.handoffDone : COCKPIT.handoff}</button>
-              </div>
-            </div>
-          ) : null}
-        </aside>
-      </div>
       )}
-      <p className="border-t border-border px-5 py-2 text-xs text-subtle-foreground">{COCKPIT.keys}</p>
+      <p className="border-t border-border px-4 py-1.5 text-xs text-subtle-foreground">{COCKPIT.keys}</p>
     </div>
   );
 }

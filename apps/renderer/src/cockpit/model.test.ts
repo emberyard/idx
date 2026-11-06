@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Session } from '@idx/protocol/schemas';
-import { boardRows, handoffText, laneOf, summaryText } from './model';
+import { boardRows, defaultScope, handoffText, laneOf, summaryText, visibleRows } from './model';
 
 const session = (over: Partial<Session>): Session => ({
   id: 's', projectId: 'p', profileId: 'a', kind: 'claude', title: 'Fix the board', status: 'idle',
@@ -35,6 +35,23 @@ describe('board', () => {
     expect(text).toContain('Branch: feat/board');
     expect(text).not.toMatch(/Users\//);
     expect(summaryText(rows[0]!)).toContain('2 files');
+    expect(defaultScope(rows)).toBe('all');
+  });
+
+  it('opens on waiting when anything needs you, and hides a long settled tail', () => {
+    const rows = boardRows({
+      now: 10_000, waiting: new Set(['n']), projectName: () => 'P',
+      reasons: { n: 'Allow the migration' },
+      sessions: [
+        session({ id: 'n', status: 'needs_you', title: 'Ask' }),
+        session({ id: 'g', status: 'working', title: 'Run' }),
+        ...Array.from({ length: 12 }, (_, i) => session({ id: `q${i}`, status: 'done', title: `Old ${i}`, updatedAt: i })),
+      ],
+    });
+    expect(defaultScope(rows)).toBe('needs');
+    expect(summaryText(rows[0]!)).toBe('Allow the migration');
+    expect(visibleRows(rows, 'all').filter((r) => r.lane === 'quiet')).toHaveLength(8);
+    expect(visibleRows(rows, 'needs').map((r) => r.id)).toEqual(['n']);
   });
 
   it('treats an error as needs you', () => {

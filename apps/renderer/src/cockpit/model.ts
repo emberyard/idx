@@ -17,7 +17,27 @@ export type BoardRow = {
   del: number;
   updatedAt: number;
   age: string;
+  /** Why it needs you, when the host said so. */
+  reason: string;
 };
+
+export type Scope = 'needs' | 'working' | 'quiet' | 'all';
+
+/** Waiting first. A quiet board falls through to what is still running. */
+export function defaultScope(rows: BoardRow[]): Scope {
+  if (rows.some((r) => r.lane === 'needs')) return 'needs';
+  if (rows.some((r) => r.lane === 'working')) return 'working';
+  return 'all';
+}
+
+const QUIET_CAP = 8;
+
+export function visibleRows(rows: BoardRow[], scope: Scope): BoardRow[] {
+  const list = scope === 'all' ? rows : rows.filter((r) => r.lane === scope);
+  const loud = list.filter((r) => r.lane !== 'quiet');
+  const quiet = list.filter((r) => r.lane === 'quiet').slice(0, QUIET_CAP);
+  return [...loud, ...quiet];
+}
 
 const LANE: Record<SessionStatus, Lane> = {
   needs_you: 'needs',
@@ -47,6 +67,7 @@ export function boardRows(input: {
   projectName: (id: string) => string;
   waiting: Set<string>;
   now: number;
+  reasons?: Record<string, string>;
 }): BoardRow[] {
   return input.sessions
     .filter((s) => !s.archived)
@@ -67,6 +88,7 @@ export function boardRows(input: {
         del: did?.del ?? 0,
         updatedAt: s.lastActivityAt ?? s.updatedAt,
         age: ageLabel(s.lastActivityAt ?? s.updatedAt, input.now),
+        reason: (input.reasons?.[s.id] ?? '').slice(0, 180),
       };
     })
     .sort((a, b) => {
@@ -90,18 +112,8 @@ export function handoffText(row: BoardRow): string {
 }
 
 export function summaryText(row: BoardRow): string {
-  if (row.lane === 'needs') return `${row.title} is waiting in ${row.project}.`;
-  if (row.lane === 'working') return `${row.cli} is still working on ${row.title}.`;
-  if (row.files) return `${row.title} settled after ${row.files} files (+${row.add} −${row.del}).`;
-  return `${row.title} is quiet. Last movement ${row.age}.`;
-}
-
-/** Four beats we can show without opening the transcript. */
-export function beats(row: BoardRow): { label: string; on: boolean }[] {
-  return [
-    { label: 'Asked', on: true },
-    { label: 'Working', on: row.lane !== 'quiet' || row.files > 0 },
-    { label: 'Waiting', on: row.lane === 'needs' },
-    { label: 'Settled', on: row.lane === 'quiet' },
-  ];
+  if (row.lane === 'needs') return row.reason && row.reason !== row.title ? row.reason : `Waiting on you in ${row.project}.`;
+  if (row.lane === 'working') return `${row.cli} is still on this.`;
+  if (row.files) return `${row.files} files changed (+${row.add} −${row.del}).`;
+  return `Last movement ${row.age}.`;
 }
