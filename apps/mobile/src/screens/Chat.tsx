@@ -136,7 +136,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
             const later = messages.slice(i + 1).some((x) => x.parts.some((p) => !((p.type === 'notice' && p.kind === 'stopped') || (INTERRUPT.quietParts as readonly string[]).includes(p.type))));
             const prior = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user' && !x.queued);
             const priorText = prior?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
-            const followUp = !working && !sending && stopped && !later ? {
+            const followUp = online && !working && !sending && stopped && !later ? {
               onContinue: () => { void sendRaw(INTERRUPT.continuePrompt); },
               ...(priorText ? { onRetry: () => { void sendRaw(priorText); } } : {}),
             } : undefined;
