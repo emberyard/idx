@@ -1,10 +1,12 @@
-import { useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
+import { keyboardBehavior } from '../keyboard';
+import { targetFromLink } from '../links';
 import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -35,6 +37,18 @@ export function PairScreen() {
   const [error, setError] = useState<Problem | null>(null);
   const handled = useRef(false);
   const codeField = useRef<ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    let live = true;
+    const open = (url: string | null) => {
+      if (!live || !url) return;
+      const t = targetFromLink(url);
+      if (t) void run(t);
+    };
+    void Linking.getInitialURL().then(open);
+    const sub = Linking.addEventListener('url', (e) => open(e.url));
+    return () => { live = false; sub.remove(); };
+  }, []);
 
   const run = async (t: PairTarget) => {
     setBusy(true);
@@ -87,7 +101,7 @@ export function PairScreen() {
   const label = [TYPE.footnote, { color: c['muted-foreground'] }];
   return (
     <Screen testID="screen-pair">
-      <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={s.fill} behavior={keyboardBehavior()}>
         <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
           <View style={[st.hero, typing ? st.heroTyping : null]}>
             {typing ? null : <MacAndPhone />}

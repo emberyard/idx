@@ -3,6 +3,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { PhoneStore, StoredAlerts, StoredDevice } from './phone-store.js';
+import { FcmChannel } from './fcm.js';
 import { type ChannelAlert, type PushChannel, WebPushChannel } from './push-channels.js';
 import { type PushTransport, accepted, generateVapidKeys, vapidKeysValid } from './web-push.js';
 
@@ -93,7 +94,10 @@ export class PhonePush {
     this.webpush = new WebPushChannel({
       keys: () => (keys ??= deps.store.vapid(generateVapidKeys, vapidKeysValid)), now: deps.now, transport: deps.transport, testOrigin: deps.testOrigin,
     });
-    this.channels = new Map<PhonePushChannel, PushChannel>([['webpush', this.webpush as PushChannel]]);
+    this.channels = new Map<PhonePushChannel, PushChannel>([
+      ['webpush', this.webpush as PushChannel],
+      ['fcm', new FcmChannel()],
+    ]);
   }
 
   /** The VAPID public key a browser subscribes with (made and stored on first use). */
@@ -285,7 +289,9 @@ export class PhonePush {
           const res = await c.send(target, payload, { urgency: P.urgency[kind] ?? 'normal' });
           status = res.status;
           const ok = accepted(status);
-          if (!ok) this.deps.log(`phone alert refused (${d.id}, ${c.id}, ${c.label(target)}, ${status}${res.body ? `: ${res.body}` : ''})`);
+          if (res.deferred) {
+            this.deps.log(`phone alert held (${d.id}, ${c.id}, ${c.label(target)}): not sent to a push service`);
+          } else if (!ok) this.deps.log(`phone alert refused (${d.id}, ${c.id}, ${c.label(target)}, ${status}${res.body ? `: ${res.body}` : ''})`);
           // Still paired and still the same subscription on this channel (removed or replaced meanwhile = leave it alone).
           this.deps.store.updateAlerts(d.id, (a) => {
             const now = c.read(a.subscriptions?.[c.id]);
@@ -294,6 +300,7 @@ export class PhonePush {
               const { [c.id]: _gone, ...rest } = a.subscriptions ?? {};
               return { ...a, subscriptions: rest, problem: 'gone' };
             }
+            if (res.deferred) return a;
             return ok ? { ...a, problem: undefined, lastSentAt: this.deps.now() } : { ...a, problem: status };
           });
         } catch (err) {

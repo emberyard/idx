@@ -9,6 +9,7 @@
     "test": "jest --ci",
     "start": "expo start",
     "prebuild:ios": "expo prebuild --platform ios --no-install",
+    "prebuild:android": "expo prebuild --platform android --no-install",
     "smoke:ios": "node scripts/sim-smoke.mjs"
   },
   "dependencies": {

@@ -96,7 +96,7 @@ export function endpointAllowed(endpoint: string, testOrigin?: string | undefine
 export const topicFor = (key: string): string => createHash('sha256').update(key).digest('base64url').slice(0, K.topicChars);
 
 export interface PushRequest { url: string; headers: Record<string, string>; body: Buffer }
-export interface PushResponse { status: number; body: string }
+export interface PushResponse { status: number; body: string; /** Stored, not handed to a push service. Do not mark the phone as failed. */ deferred?: boolean }
 export type PushTransport = (req: PushRequest) => Promise<PushResponse>;
 
 /** The real transport: one HTTPS POST (Node's fetch), with a time limit. */

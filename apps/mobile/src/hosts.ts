@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { secureStoreOptions } from './secure';
 
 /** A Mac this phone is paired with. The token is the device token the Mac made at pairing (it keeps only its SHA-256). */
 export interface PairedHost {
@@ -12,8 +13,8 @@ export interface PairedHost {
 }
 
 const KEY = PHONE_REMOTE.native.secureKeys.hosts;
-/** Keychain, this device only, readable only while unlocked: never in iCloud Keychain, never in a backup to another phone. */
-export const KEYCHAIN_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+/** iOS Keychain or the Android Keystore. See secureStoreOptions. */
+export const KEYCHAIN_OPTIONS: SecureStore.SecureStoreOptions = secureStoreOptions();
 
 const valid = (h: unknown): h is PairedHost => {
   if (typeof h !== 'object' || h === null) return false;
