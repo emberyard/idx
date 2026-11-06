@@ -37,7 +37,7 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     void go().finally(() => { busyRef.current = false; setBusy(false); });
   };
   return (
-    <div role="status" data-notice="stopped" className="flex min-w-0 items-start gap-2 text-xs text-muted-foreground">
+    <div role={state !== null ? 'status' : undefined} data-notice="stopped" className="flex min-w-0 items-start gap-2 text-xs text-muted-foreground">
       <CircleStop aria-hidden className="mt-1 size-icon-sm shrink-0" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
