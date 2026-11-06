@@ -8,7 +8,7 @@ const LANES: Lane[] = ['needs', 'working', 'quiet'];
 function RowButton({ row, on, onPick }: { row: BoardRow; on: boolean; onPick: () => void }) {
   return (
     <button type="button" aria-current={on || undefined} onClick={onPick}
-      className={`flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-quick ${on ? 'bg-card shadow-xs' : 'hover:bg-hover'}`}>
+      className={`flex w-full flex-col gap-0.5 rounded-md border-l-2 px-2.5 py-1.5 text-left outline-none transition-quick focus-visible:ring-2 focus-visible:ring-ring ${on ? 'border-foreground bg-card' : 'border-transparent hover:bg-hover'} ${row.lane === 'needs' ? 'border-attn-needs' : ''}`}>
       <span className="flex items-baseline justify-between gap-2">
         <span className="truncate text-sm font-medium text-foreground">{row.title}</span>
         <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>
@@ -62,31 +62,38 @@ export function CockpitPage() {
 
   return (
     <div data-cockpit className="flex h-full min-h-0 flex-col bg-background text-foreground">
-      <header className="flex items-end justify-between gap-6 border-b border-border px-6 py-4">
+      <header className="flex items-end justify-between gap-6 border-b border-border px-5 py-3">
         <div>
-          <h1 className="text-lg font-medium tracking-tight">{COCKPIT.title}</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{COCKPIT.lead}</p>
+          <h1 className="text-base font-medium tracking-tight">{COCKPIT.title}</h1>
+          <p className="text-sm text-muted-foreground">{COCKPIT.lead}</p>
         </div>
-        <p className="hidden text-xs text-subtle-foreground md:block">{COCKPIT.keys}</p>
+        <p role="status" className="flex gap-3 text-xs text-muted-foreground">
+          {LANES.map((lane) => (
+            <span key={lane}><span className="tabular-nums text-foreground">{counts[lane]}</span> {COCKPIT.ambient[lane]}</span>
+          ))}
+        </p>
       </header>
-      <div role="status" className="flex gap-4 border-b border-border px-6 py-2 text-xs text-muted-foreground">
-        {LANES.map((lane) => (
-          <span key={lane}><span className="tabular-nums text-foreground">{counts[lane]}</span> {COCKPIT.ambient[lane]}</span>
-        ))}
-      </div>
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_1fr_1fr_18rem]">
-        {LANES.map((lane) => {
-          const list = rows.filter((r) => r.lane === lane);
-          return (
-            <section key={lane} aria-label={COCKPIT.lanes[lane]} className="min-h-0 overflow-auto border-b border-border p-3 lg:border-b-0 lg:border-r">
-              <h2 className="px-2 pb-2 text-xs font-medium uppercase tracking-wide text-subtle-foreground">{COCKPIT.lanes[lane]}</h2>
-              {list.length === 0 ? <p className="px-2 text-sm text-muted-foreground">{COCKPIT.empty[lane]}</p> : list.map((r) => (
-                <RowButton key={r.id} row={r} on={r.id === row?.id} onPick={() => setCursor(rows.findIndex((x) => x.id === r.id))} />
-              ))}
-            </section>
-          );
-        })}
-        <aside className="min-h-0 overflow-auto p-4">
+      {rows.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center px-6">
+          <p className="max-w-sm text-center text-sm text-muted-foreground">No chats yet. Start one in a project and it will show up here while it works or waits.</p>
+        </div>
+      ) : (
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,22rem)_1fr]">
+        <div className="min-h-0 overflow-auto border-b border-border lg:border-b-0 lg:border-r">
+          {LANES.map((lane) => {
+            const list = rows.filter((r) => r.lane === lane);
+            if (list.length === 0) return null;
+            return (
+              <section key={lane} aria-label={COCKPIT.lanes[lane]} className="px-2 py-2">
+                <h2 className="px-2 pb-1 text-xs font-medium text-subtle-foreground">{COCKPIT.lanes[lane]}</h2>
+                {list.map((r) => (
+                  <RowButton key={r.id} row={r} on={r.id === row?.id} onPick={() => setCursor(rows.findIndex((x) => x.id === r.id))} />
+                ))}
+              </section>
+            );
+          })}
+        </div>
+        <aside className="min-h-0 overflow-auto p-5">
           {row ? (
             <div className="flex flex-col gap-4">
               <div>
@@ -118,9 +125,11 @@ export function CockpitPage() {
                 <button type="button" className="rounded-md border border-border px-3 py-1.5 text-sm" onClick={() => { void navigator.clipboard?.writeText(handoffText(row)); setCopied(true); }}>{copied ? COCKPIT.handoffDone : COCKPIT.handoff}</button>
               </div>
             </div>
-          ) : <p className="text-sm text-muted-foreground">No chats yet.</p>}
+          ) : null}
         </aside>
       </div>
+      )}
+      <p className="border-t border-border px-5 py-2 text-xs text-subtle-foreground">{COCKPIT.keys}</p>
     </div>
   );
 }
