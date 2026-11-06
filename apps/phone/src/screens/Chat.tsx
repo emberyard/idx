@@ -105,12 +105,14 @@ export function ChatScreen({ id }: { id: string }) {
   const repeats = resultRepeats(result?.spokenSummary, replyText);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
+  let streamChars = 0;
+  for (const part of streaming) streamChars += part.length;
   const pending = chat?.pending ?? [];
 
   useLayoutEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt]);
+  }, [messages.length, streamChars, pending.length, result?.finishedAt]);
 
   const loadEarlier = async () => {
     const oldest = messages[0];
