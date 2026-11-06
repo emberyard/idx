@@ -92,7 +92,7 @@ try {
 
   await host.call('terminal.write', { terminalId: `gemini-${ca.s.id}`, data: 'bye\r' });
   await until('agy exited -> done', async () => (await getSession(ca.s.id))?.status === 'done', 15_000);
-  check('an exited agy shows done', true);
+  check('an exited agy shows done', (await getSession(ca.s.id))?.status === 'done');
   const before = calls().length;
   check('nothing restarts agy by itself', await hold('agy stays stopped', () => calls().length === before, 1500));
   await host.call('session.resume', { id: ca.s.id });

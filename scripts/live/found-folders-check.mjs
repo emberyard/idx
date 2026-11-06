@@ -205,21 +205,21 @@ try {
   const scratchy = join(HOME, 'scratchy');
   await C.eval(`document.querySelector('[data-found-ignore="${scratchy}"]').click()`);
   await until('ignored row gone', () => C.eval(`!document.querySelector('[data-found-row="${scratchy}"]')`), 10000)
-    .then(() => check('Ignore hides the row and the page says how many are ignored', true))
+    .then(async () => check('Ignore hides the row and the page says how many are ignored', await C.eval(`!document.querySelector('[data-found-row="${scratchy}"]') && !!document.querySelector('[data-found-ignored]')`)))
     .catch((e) => check('Ignore hides the row and the page says how many are ignored', false, String(e)));
   check('the ignored count and Restore are shown', await C.eval(`!!document.querySelector('[data-found-ignored="1"] [data-found-restore]')`), null);
   await C.eval(`document.querySelector('[data-found-restore]').click()`);
   await until('restored', () => C.eval(`!!document.querySelector('[data-found-row="${scratchy}"]')`), 10000)
-    .then(() => check('Restore brings it back', true))
+    .then(async () => check('Restore brings it back', await C.eval(`!!document.querySelector('[data-found-row="${scratchy}"]')`)))
     .catch((e) => check('Restore brings it back', false, String(e)));
   // Add as project
   const gammaPath = join(HOME, 'code', 'gamma');
   await C.eval(`document.querySelector('[data-found-add="${gammaPath}"]').click()`);
   await until('project made', () => C.eval(`Object.values(window.__idxTest.getState().projects).some((p) => p.path === ${JSON.stringify(gammaPath)})`), 15000)
-    .then(() => check('Add as project makes the project (the same project.create as Add folder)', true))
+    .then(async () => check('Add as project makes the project (the same project.create as Add folder)', await C.eval(`Object.values(window.__idxTest.getState().projects).some((p) => p.path === ${JSON.stringify(gammaPath)})`)))
     .catch((e) => check('Add as project makes the project (the same project.create as Add folder)', false, String(e)));
   await until('row gone after add', () => C.eval(`!document.querySelector('[data-found-row="${gammaPath}"]')`), 15000)
-    .then(() => check('the added folder leaves the Found list', true))
+    .then(async () => check('the added folder leaves the Found list', await C.eval(`!document.querySelector('[data-found-row="${gammaPath}"]')`)))
     .catch((e) => check('the added folder leaves the Found list', false, String(e)));
   await until('found settings', () => C.eval(`!!document.querySelector('[data-found-roots]')`), 15000)
     .then(async () => {
