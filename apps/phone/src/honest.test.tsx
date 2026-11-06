@@ -272,7 +272,8 @@ describe('app shell', () => {
     const c = { ...conn(), start: vi.fn(), stop: vi.fn(), resume: vi.fn(), on: () => () => undefined, onState: () => () => undefined, onOnline: () => () => undefined } as unknown as Connection;
     render(<App conn={c} />);
     expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe(`${W.tabs.inbox}, 1`);
-    expect(screen.getByTestId('tab-usage')).toBeInTheDocument();
+    expect(screen.queryByTestId('tab-usage')).toBeNull();
+    expect(screen.getByTestId('tab-projects')).toBeInTheDocument();
     expect(screen.getByTestId('open-settings').getAttribute('href')).toBe('#/settings');
     act(() => { window.location.hash = '#/c/a'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await waitFor(() => expect(screen.queryByTestId('tabbar')).toBeNull());

@@ -5,6 +5,9 @@
  * rest. Every control is at least 44 px tall. Code and commands wrap; nothing asks you to scroll sideways. Safe areas keep clear of
  * the notch and the home bar.
  */
+/* Forced Light or Dark must also paint scrollbars and form controls. System leaves this to the OS. */
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="light"] { color-scheme: light; }
 :root {
   --s: var(--idx-size-spacing);
   --gap: calc(var(--s) * 4);
@@ -267,6 +270,9 @@ a { color: inherit; text-decoration: none; }
 .step-wrap { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); min-width: 0; }
 .step { margin: 0; font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); color: var(--idx-muted-foreground); display: flex; align-items: center; gap: calc(var(--s) * 2); min-width: 0; }
 .step-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work { margin: calc(var(--s) * 1) 0; }
+.work summary { min-height: var(--touch); display: flex; align-items: center; font-size: var(--idx-ios-subhead); color: var(--idx-muted-foreground); cursor: pointer; }
+.work summary::-webkit-details-marker { display: none; }
 .step-dot { flex: none; width: var(--idx-size-phone-dot); height: var(--idx-size-phone-dot); border-radius: var(--idx-size-phone-round); background: currentColor; opacity: 0.7; }
 .step-failed { color: var(--idx-error-foreground); }
 .step-failed .step-dot { opacity: 1; }

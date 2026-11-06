@@ -19,6 +19,7 @@ export function SettingsScreen() {
   const state = usePhone((s) => s.conn);
   const host = useV2((s) => s.host);
   const theme = useV2((s) => s.theme);
+  const more = useV2((s) => s.on || !s.checked);
   const [alerts, setAlerts] = useState<boolean | null>(null);
   useEffect(() => {
     if (state !== 'online') return;
@@ -51,6 +52,7 @@ export function SettingsScreen() {
       <Section title={S.thisPhone}>
         <ul className="list">
           <li><a className="row" href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><span className="row-main"><span className="row-title">{S.alerts}</span></span><span className="row-value">{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</span><Icon name="chevron" className="chev" /></a></li>
+          {more ? <li><a className="row" href={hrefOf({ name: 'usage' })} data-testid="settings-usage"><span className="row-main"><span className="row-title">{PHONE_WEB.copy.tabs.usage}</span></span><Icon name="chevron" className="chev" /></a></li> : null}
           <li className="row row-column">
             <span className="row-title">{S.appearance}</span>
             <div className="segmented" role="radiogroup" aria-label={S.appearance}>

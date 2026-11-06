@@ -108,6 +108,8 @@ export const PHONE_WEB = {
       queueFull: 'This chat is already holding as many waiting messages as it can.',
     },
     /** One quiet line under Inbox: what is moving, said only when there is something to say. */
+    /** Folded tool steps in a chat. The answer stays outside the fold. */
+    work: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
     glance: (needs: number, running: number): string => {
       const parts = [
         needs > 0 ? `${needs} need${needs === 1 ? 's' : ''} you` : '',
