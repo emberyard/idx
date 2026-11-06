@@ -240,7 +240,7 @@ export function UsagePage() {
             <div className="overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-xs text-muted-foreground">
-                  <th className="px-3 py-2 font-normal">{C.colChat}</th><th className="px-3 py-2 font-normal">{C.colAccount}</th>
+                  <th className="sticky left-0 bg-background px-3 py-2 font-normal">{C.colChat}</th><th className="px-3 py-2 font-normal">{C.colAccount}</th>
                   <th className="px-3 py-2 text-right font-normal">{C.colShare} <Tag estimated /></th><th className="px-3 py-2 text-right font-normal">{C.colTokens}</th>
                   <th className="px-3 py-2 text-right font-normal">{C.colTime}</th><th className="px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
                 <tbody>
@@ -248,8 +248,8 @@ export function UsagePage() {
                     const session = sessions[r.sessionId];
                     const title = session?.title ?? C.deletedChat;
                     return (
-                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="border-t border-border hover:bg-hover">
-                      <td className="max-w-72 truncate px-3 py-2" title={title}>
+                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group border-t border-border hover:bg-hover">
+                      <td className="sticky left-0 max-w-72 truncate bg-background px-3 py-2 group-hover:bg-hover" title={title}>
                         {session ? <button type="button" className="max-w-full truncate text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
                       </td>
                       <td className="px-3 py-2 text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>

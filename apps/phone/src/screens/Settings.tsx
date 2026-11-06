@@ -58,7 +58,7 @@ export function SettingsScreen() {
         <ul className="list">
           <li className="row row-column">
             <div className="segmented" role="radiogroup" aria-label={S.appearance}>
-              {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{PHONE_WEB.copy.themes[t]}</button>)}
+              {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{PHONE_WEB.copy.themes[t]}</button>)}
             </div>
           </li>
         </ul>
