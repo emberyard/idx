@@ -153,7 +153,7 @@ try {
   await P.send('Page.navigate', { url: 'about:blank' }); // a scanned QR opens a fresh page
   await P.send('Page.navigate', { url: `${pairing.url}#${pairing.code}` });
   await until('paired and on Home', async () => (await P.eval('location.pathname')) === '/' && /Needs you/i.test(await text()), 20000);
-  check('scanning the QR pairs the phone and opens Home', true);
+  check('scanning the QR pairs the phone and opens Home', (await P.eval('location.pathname')) === '/' && /Needs you/i.test(await text()));
   const st = await until('device listed', async () => { const s = await host.call('phone.status', {}); return s.devices.length === 1 && s.devices[0].connected > 0 ? s : null; }, 10000).catch(() => null);
   check('the Mac lists the phone as connected', !!st, st?.devices);
   // IDX-746: a phone of this version is compatible, so Settings ▸ Phone shows no update notice for it.
@@ -204,7 +204,7 @@ try {
   // IDX-922: anything above low risk asks once more in a sheet that shows the whole command.
   if (await until('confirm sheet', () => has('[data-testid=allow-confirm-send]'), 3000).catch(() => false)) await tap('[data-testid=allow-confirm-send]');
   await until('approval gone, answer in', async () => !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0, 20000);
-  check('Allow on the phone answers the request and the reply arrives live', true);
+  check('Allow on the phone answers the request and the reply arrives live', !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0);
   check('chat markdown styles are on the page (code block, sticky table column)', await P.eval(`!![...document.styleSheets].some((s) => { try { return [...s.cssRules].some((r) => (r.selectorText || '').includes('.md-code') && [...s.cssRules].some((q) => (q.selectorText || '').includes('.md-sticky'))); } catch { return false; } })`));
   const logged = await until('approvals log', async () => (await host.call('approvals.log', {})).entries.find((e) => e.id === permId && e.outcome === 'you-allowed') ?? null, 10000).catch(() => null);
   check('the approvals log records the answer as from the phone', !!logged && logged.via === 'phone', logged);
@@ -292,7 +292,7 @@ try {
   await tap('[data-testid=alerts-kind-finished]');
   await until('finished off on the Mac', async () => (await host.call('phone.status', {})).devices[0]?.alerts?.kinds.finished === false, 10000);
   await until('reset shown', () => has('[data-testid=alerts-reset]'), 10000);
-  check('S2: a switched-off kind shows Reset', true);
+  check('S2: a switched-off kind shows Reset', await has('[data-testid=alerts-reset]'));
   const before2 = pushSvc.pushes.length;
   const sB = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Quiet one' });
   await host.call('session.send', { id: sB.id, input: { text: 'hello' } });
@@ -406,7 +406,7 @@ try {
   const before = (await host.call('project.list', {})).length;
   await tap('[data-testid=new-sandbox]');
   await until('sandbox made', async () => (await host.call('project.list', {})).length === before + 1, 15000);
-  check('New sandbox makes a project', true);
+  check('New sandbox makes a project', (await host.call('project.list', {})).length === before + 1);
 
   // 6. Layout at three iPhone widths.
   for (const [w, h] of [[375, 667], [390, 844], [430, 932]]) {
@@ -494,7 +494,7 @@ try {
   // IDX-955: IDX-922 (#744) the Mac card on a tab screen says unpaired (Settings shows no banner), so look at the Inbox.
   await P.eval(`location.hash = '#/'`);
   await until('unpaired banner', () => has('[data-testid=mac-card][data-state=unpaired]'), 20000);
-  check('Remove on the Mac: the phone shows it is not paired any more', true);
+  check('Remove on the Mac: the phone shows it is not paired any more', await has('[data-testid=mac-card][data-state=unpaired]'));
   await shot('10-unpaired');
   check('a removed phone gets only the pairing page again', (await P.eval(`fetch('/', { cache: 'no-store' }).then((r) => r.status)`)) === 401);
 
