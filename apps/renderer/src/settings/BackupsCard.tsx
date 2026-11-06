@@ -42,7 +42,7 @@ export function BackupsCard() {
 
   return (
     <Card>
-      <Row label={C.cardTitle} description={s ? (newest ? `${C.cardIntro} ${C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes))}` : `${C.cardIntro} ${C.none}`) : C.cardIntro}>
+      <Row label={C.cardTitle} description={`${s ? (newest ? `${C.cardIntro} ${C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes))}` : `${C.cardIntro} ${C.none}`) : C.cardIntro} ${C.chatsStay}`}>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{busy ? C.backingUp : C.backupNow}</Button>
           <Button size="sm" variant="outline" disabled={usable.length === 0} data-testid="backup-restore" onClick={() => { setPicked(usable[0]?.name ?? null); setOpen(true); }}>{C.restore}</Button>

@@ -174,9 +174,11 @@ export const DB_RECOVERY = {
   settings: {
     cardTitle: 'Backups',
     cardIntro: `${PRODUCT_NAME} copies your chats file before every upgrade of it and at most once a day, and keeps the newest few.`,
+    /** What maintenance will never do. Shown under Backups so the quiet job is not a surprise. */
+    chatsStay: 'Your messages are never deleted. Only a large old tool result may be shortened, and only after a backup. The newest tool result in each chat stays whole.',
     where: (dir: string) => `Backups live in ${dir}.`,
     keepLabel: 'Backups to keep',
-    keepHint: 'The oldest copy beyond this number is removed after a new one is made.',
+    keepHint: 'Older daily copies beyond this number are removed. The newest copy of each database version, and every copy taken before an upgrade, stay.',
     reset: 'Reset',
     backupNow: 'Back up now',
     backingUp: 'Backing up…',

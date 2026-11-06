@@ -104,8 +104,9 @@ export function restoreLists(now = Date.now()): boolean {
   const attention = salvage(k.attention, Attention, PHONE_WEB.cache.maxSessions);
   const profiles = salvage(k.profiles, Profile, 50);
   if (!projects || !sessions || !attention || !profiles) return false;
+  const known = new Set(sessions.map((x) => x.id));
   usePhone.setState({
-    projects, sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), attention, profiles,
+    projects, sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), attention: attention.filter((a) => known.has(a.sessionId)), profiles,
     loadedAt: k.at, fromCache: true,
   });
   return true;

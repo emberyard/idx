@@ -86,6 +86,7 @@ function PhoneAlertsRows({ device, onChange }: { device: PhoneDevice; onChange: 
 function tailscaleLine(s: PhoneRemoteStatus): string {
   if (!s.tailscale.installed) return C.tailscaleMissing;
   if (!s.tailscale.running) return C.tailscaleStopped;
+  if (s.tailscale.serving !== true) return C.tailscaleNeedsServe(s.tailscale.dnsName ?? '');
   return C.tailscaleReady(s.tailscale.dnsName ?? '');
 }
 
@@ -140,7 +141,7 @@ export function PhoneSettings() {
 
   if (!s) return <Card><Row label={C.enable} description={loaded.error ?? C.enableHelp}><span /></Row></Card>;
   const listeningLine = s.error ?? (s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening);
-  const tailscaleReady = s.tailscale.running && Boolean(s.tailscale.dnsName);
+  const tailscaleReady = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
   // One place: the pair card (title, QR actions, live code) exists only while the paired list is empty.
   const offerPair = s.enabled && s.devices.length === 0;
   const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
@@ -187,7 +188,7 @@ export function PhoneSettings() {
               try {
                 const next = await client.call('phone.configure', { enabled: true });
                 setStatus(next);
-                const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
+                const via = next.tailscale.running && next.tailscale.serving === true && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
                 if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
               } catch (e) {
                 toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });

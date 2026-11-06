@@ -1186,6 +1186,8 @@ export const PHONE_REMOTE = {
     tailscaleMissing: 'Tailscale is not installed on this Mac.',
     tailscaleStopped: 'Tailscale is installed but not connected.',
     tailscaleReady: (name: string): string => `Tailscale is connected as ${name}.`,
+    /** Connected, but `tailscale serve` is not forwarding the phone port, so a QR must not use the https name yet. */
+    tailscaleNeedsServe: (name: string): string => `Tailscale knows this Mac as ${name}. Pairing over Tailscale waits until the command below is running.`,
     tailscaleSteps: [
       'Install Tailscale on this Mac and on your iPhone, and sign in to the same account on both.',
       'In the Tailscale admin console, open DNS and turn on HTTPS certificates.',
