@@ -73,4 +73,21 @@ describe('CockpitPage', () => {
     await user.click(screen.getByRole('button', { name: 'Show what is still running' }));
     expect(screen.getByRole('button', { current: true, name: /Typecheck/ })).toBeInTheDocument();
   });
+
+  it('names each lane when All mixes them', async () => {
+    const { user } = renderWithIdx(<CockpitPage />, {
+      state: {
+        view: 'cockpit',
+        projects: { p1: makeProject({ id: 'p1', name: 'IDX' }) },
+        sessions: {
+          w: makeSession({ id: 'w', projectId: 'p1', title: 'Allow the migration', status: 'needs_you' }),
+          g: makeSession({ id: 'g', projectId: 'p1', title: 'Typecheck', status: 'working' }),
+        },
+        attention: [makeAttention({ sessionId: 'w', projectId: 'p1' })],
+      },
+    });
+    await user.click(screen.getByRole('tab', { name: /^All/ }));
+    expect(screen.getByText('Waiting', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Working', { selector: 'p' })).toBeInTheDocument();
+  });
 });

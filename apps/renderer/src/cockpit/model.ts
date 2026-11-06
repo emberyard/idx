@@ -106,7 +106,8 @@ export function handoffText(row: BoardRow): string {
   const who = [row.cli, row.model].filter(Boolean).join(' ');
   const where = row.branch ? `${row.project} on ${row.branch}` : row.project;
   const files = row.files ? ` It touched ${row.files} files (+${row.add} −${row.del}).` : '';
-  const ask = row.preview && row.preview !== row.title ? ` Last ask: ${row.preview}` : '';
+  const note = row.preview && row.preview !== row.title ? row.preview.trim().replace(/[.]+$/, '') : '';
+  const ask = note ? ` ${note}.` : '';
   return `Continue "${row.title}" in ${where} with ${who}.${files}${ask}`;
 }
 

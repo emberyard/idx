@@ -35,11 +35,12 @@ describe('board', () => {
     expect(text).toContain('feat/board');
     expect(text).not.toMatch(/Users\//);
     expect(text).not.toMatch(/^Branch:/m);
+    expect(text).not.toMatch(/Last ask/);
     expect(summaryText(rows[0]!)).toContain('2 files');
     expect(defaultScope(rows)).toBe('all');
   });
 
-  it('opens on waiting when anything needs you, and hides a long settled tail', () => {
+  it('opens on waiting when anything needs you, and keeps every settled chat', () => {
     const rows = boardRows({
       now: 10_000, waiting: new Set(['n']), projectName: () => 'P',
       reasons: { n: 'Allow the migration' },
