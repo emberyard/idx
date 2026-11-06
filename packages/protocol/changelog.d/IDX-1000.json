@@ -21,6 +21,8 @@
     "A dialog behind another one is hidden, so only the front sheet is on screen.",
     "The open file is a raised row with a bar, not the same fill as hover. Dotfiles stay readable.",
     "An empty terminal offers one main action. The Claude terminal is the quieter button under it.",
-    "Placeholders in the palette, fields, and menus use the muted text colour."
+    "Placeholders in the palette, fields, and menus use the muted text colour.",
+    "A dialog title is medium weight at the row size, and the active menu row uses the raised surface.",
+    "A neutral notice uses the main text colour for its mark."
   ]
 }

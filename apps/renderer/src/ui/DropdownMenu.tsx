@@ -302,7 +302,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
-                    'data-[active]:bg-hover [&_svg]:size-icon',
+                    'data-[active]:bg-tab-active [&_svg]:size-icon',
                     e.destructive ? 'text-error-foreground [&_svg]:text-error-foreground' : e.caution ? 'text-warning-foreground [&_svg]:text-warning-foreground' : '[&_svg]:text-muted-foreground',
                   )}
                 >
@@ -312,7 +312,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
-                    {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-pretty', e.quietDescription ? 'text-subtle-foreground' : 'text-muted-foreground')}><InlineCode text={e.description} /></span> : null}
+                    {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-pretty', 'text-muted-foreground')}><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden /> : null}
@@ -342,7 +342,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                       data-pin="end"
                       onMouseEnter={() => idx >= 0 && setActive(idx)}
                       onClick={() => choose(e)}
-                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-hover"
+                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-tab-active"
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
                       {e.submenu ? <ChevronRight aria-hidden /> : null}

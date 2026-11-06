@@ -109,7 +109,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         >
           {level.token ? <span aria-hidden data-dialog-bar className={cn('absolute inset-y-0 left-0 w-1.5', BAR[level.token])} /> : null}
           <div className={cn('flex shrink-0 items-start gap-2 px-4 pt-4', hideTitle && !closeLabel && 'sr-only')}>
-            <h2 id={titleId} className={cn('min-w-0 flex-1 text-left text-base font-semibold', hideTitle && 'sr-only', level.icon && !hideTitle && 'flex items-center gap-2')}>
+            <h2 id={titleId} className={cn('min-w-0 flex-1 text-left text-sm font-medium', hideTitle && 'sr-only', level.icon && !hideTitle && 'flex items-center gap-2')}>
               {level.icon && !hideTitle ? <ShieldAlert aria-hidden data-dialog-icon className="size-icon shrink-0 text-error-foreground" /> : null}
               {title}
             </h2>

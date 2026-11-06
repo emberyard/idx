@@ -64,7 +64,7 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
 export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 
 const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert } as const;
-const TINT = { neutral: 'text-muted-foreground', success: 'text-success-foreground', warning: 'text-warning-foreground', error: 'text-error-foreground' } as const;
+const TINT = { neutral: 'text-foreground', success: 'text-success-foreground', warning: 'text-warning-foreground', error: 'text-error-foreground' } as const;
 
 /**
  * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
