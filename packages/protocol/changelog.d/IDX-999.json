@@ -13,6 +13,7 @@
     "A picture that was not sent is marked on the picture itself, and Continue sits on the stop row.",
     "Continue stays after Stop when the only later line is how long the turn ran or which files changed.",
     "When Cursor asks the app to draw a picture, the chat says that was not done.",
+    "A second tap on Continue, while the first is still sending, does nothing.",
     "A file you attach is sent with its name encoded, including spaces.",
     "Stop on Gemini ends the turn if Gemini never answers.",
     "Undo can see a relative file change from Grok and Gemini too."

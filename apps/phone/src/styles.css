@@ -282,7 +282,7 @@ a { color: inherit; text-decoration: none; }
 .notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 1); margin: 0; }
 .notice-actions .btn { min-height: var(--touch); }
 .notice-actions [data-action='continue'] { font-weight: 600; color: var(--idx-foreground); }
-.notice-actions [data-action='retry'] { color: var(--idx-muted-foreground); }
+.notice-actions [data-action='retry'] { color: var(--idx-muted-foreground); font-weight: 400; }
 .notice-error { color: var(--idx-error-foreground); font-weight: 600; }
 .working { display: flex; align-items: center; gap: calc(var(--s) * 2.5); margin: 0; font-size: var(--idx-ios-subhead); color: var(--idx-muted-foreground); }
 .pulse { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-foreground); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }

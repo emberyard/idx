@@ -39,6 +39,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const [queued, setQueued] = useState<readonly string[]>([]);
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
@@ -64,12 +65,13 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
 
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    if (!t || sendingRef.current) return;
     if (!online) {
       setQueued((q) => queueSend(q, t));
       setText('');
       return;
     }
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
@@ -80,6 +82,20 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
       if (isReachabilityError(raw)) setQueued((q) => queueSend(q, t));
       else setError(raw);
     }
+    sendingRef.current = false;
+    setSending(false);
+  };
+  const sendRaw = async (t: string) => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    setError(null);
+    try {
+      await conn.call('session.send', { id, input: { text: t } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    sendingRef.current = false;
     setSending(false);
   };
   const flushing = useRef(false);
@@ -120,8 +136,8 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
             const prior = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user' && !x.queued);
             const priorText = prior?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
             const followUp = !working && !sending && stopped && !later ? {
-              onContinue: () => { void conn.call('session.send', { id, input: { text: INTERRUPT.continuePrompt } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); },
-              ...(priorText ? { onRetry: () => { void conn.call('session.send', { id, input: { text: priorText } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); } } : {}),
+              onContinue: () => { void sendRaw(INTERRUPT.continuePrompt); },
+              ...(priorText ? { onRetry: () => { void sendRaw(priorText); } } : {}),
             } : undefined;
             return <MessageView key={m.id} m={m} failed={failed} followUp={followUp} />;
           })}
