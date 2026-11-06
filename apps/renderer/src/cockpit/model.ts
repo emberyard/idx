@@ -24,6 +24,8 @@ export type BoardRow = {
   age: string;
   /** Why it needs you, when the host said so. */
   reason: string;
+  /** The chat ended in an error, so the waiting lane is not an ask. */
+  error: boolean;
 };
 
 export type Scope = 'needs' | 'working' | 'quiet' | 'all';
@@ -89,6 +91,7 @@ export function boardRows(input: {
         updatedAt: s.lastActivityAt ?? s.updatedAt,
         age: ageLabel(s.lastActivityAt ?? s.updatedAt, input.now),
         reason: (input.reasons?.[s.id] ?? '').slice(0, 180),
+        error: s.status === 'error',
       };
     })
     .sort((a, b) => {

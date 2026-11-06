@@ -18,7 +18,7 @@ describe('CockpitPage', () => {
       },
     });
     expect(screen.getByRole('tab', { name: /Waiting/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('heading', { level: 2, name: 'Allow the migration' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toBeInTheDocument();
     expect(screen.getByText(/Writes the new table/)).toBeInTheDocument();
     expect(screen.getByText(/Continue "Allow the migration" in IDX with Claude/)).toBeInTheDocument();
     expect(screen.queryByText('Typecheck')).not.toBeInTheDocument();
@@ -52,8 +52,12 @@ describe('CockpitPage', () => {
         ],
       },
     });
+    await user.keyboard('j');
+    expect(screen.getByRole('button', { current: true, name: /Which port/ })).toBeInTheDocument();
+    await user.keyboard('k');
+    expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Next/ }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Which port' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { current: true, name: /Which port/ })).toBeInTheDocument();
   });
 
   it('says nothing is waiting when that list is empty', async () => {
@@ -66,5 +70,7 @@ describe('CockpitPage', () => {
     });
     await user.click(screen.getByRole('tab', { name: /Waiting/ }));
     expect(screen.getByRole('heading', { name: 'Nothing is waiting.' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show what is still running' }));
+    expect(screen.getByRole('button', { current: true, name: /Typecheck/ })).toBeInTheDocument();
   });
 });

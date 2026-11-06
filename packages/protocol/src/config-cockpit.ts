@@ -11,6 +11,8 @@ export const COCKPIT = {
   retrying: 'Retrying.',
   caughtUp: 'Nothing is waiting.',
   caughtUpMore: 'Working and settled chats are the other tabs.',
+  jumpWorking: 'Show what is still running',
+  jumpSettled: 'Show settled chats',
   letter: 'Handoff',
   scopes: { needs: 'Waiting', working: 'Working', quiet: 'Settled', all: 'All' },
   open: 'Open chat',
