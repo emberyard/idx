@@ -321,9 +321,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return fallback;
     }
   };
+  let reserved = false;
   try {
     // Claim the data dir only inside this block: a throw before the claim used to leave the reservation held.
+    // A claim that fails because this process already holds the dir must not drop that other hold.
     reserveLock(paths.lockfile);
+    reserved = true;
     // IDX-549: apply a requested restore, check the file, and take the backup before a pending migration. Throws DbProblemError
     // when idx.db must not be opened as it is (the desktop shows the Recovery screen); a zero-byte file is never a clean install.
     await preflightDatabase(paths.root, { appSchema: migrations.length, now, log, appVersion: HOST_VERSION });
@@ -333,7 +336,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     recordCleanState(paths.root, migrations.length, now());
     recordVersionSchema(paths.root, HOST_VERSION, migrations.length);
   } catch (err) {
-    releaseLock(paths.lockfile);
+    if (reserved) releaseLock(paths.lockfile);
     throw problemFromOpenError(paths.root, err, { appSchema: migrations.length, now: now(), appVersion: HOST_VERSION }) ?? err;
   }
   const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
