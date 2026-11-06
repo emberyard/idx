@@ -56,7 +56,9 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
       );
     }
     case 'notice':
-      return <p key={key} className={p.kind === 'stopped' ? 'notice notice-stopped' : `notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
+      return p.kind === 'stopped'
+        ? <p key={key} className="notice notice-stopped">{p.title}<span className="notice-detail"> · {INTERRUPT.copy.stoppedDetail}</span></p>
+        : <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
     case 'files_changed':
       return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;
     case 'worked':

@@ -197,7 +197,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       }
       case 'files_changed': return [<T key={i} style={muted}>{A.changedFiles(p.files.length)}</T>];
       case 'worked': return [<T key={i} style={muted}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</T>];
-      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : p.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]}>{p.title}</T>];
+      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : p.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]}>{p.kind === 'stopped' ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title}</T>];
       default: return [];
     }
   });
