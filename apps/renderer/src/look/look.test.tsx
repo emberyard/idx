@@ -101,15 +101,13 @@ describe('bundled fonts (ticket 670 P0): local files only, licences beside them'
   });
 });
 
-describe('Settings ▸ Appearance (IDX-962)', () => {
-  it('offers System, Light and Dark and nothing else', async () => {
+describe('Settings ▸ Appearance (IDX-1042)', () => {
+  it('offers System, Light and Dark, and nothing else', async () => {
     const { SettingsView } = await import('../settings/SettingsView');
     renderWithIdx(<><LookRoot /><SettingsView /></>, { client: createFakeHost({}), state: { view: 'settings', settingsSection: 'appearance' } });
     const group = await screen.findByRole('radiogroup', { name: 'Color scheme' });
-    expect(group.querySelectorAll('input[type=radio]')).toHaveLength(3);
-    expect(screen.getByRole('radio', { name: 'System' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Light' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Dark' })).toBeTruthy();
+    const names = [...group.querySelectorAll('[role=radio]')].map((el) => el.textContent);
+    expect(names).toEqual(['System', 'Light', 'Dark']);
     expect(screen.queryByRole('radio', { name: 'Balanced' })).toBeNull();
   });
 });
