@@ -223,7 +223,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
     return (
       <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
         {item.text ? <Prose text={item.text} color={c['foreground-strong']} /> : null}
-        {item.note ? <T style={[TYPE.footnote, { color: noteColor }]}>{item.note}</T> : null}
+        {item.note ? <T style={[TYPE.footnote, { color: noteColor }]} testID="prompt-note">{item.note}</T> : null}
       </View>
     );
   }
