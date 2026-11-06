@@ -32,8 +32,9 @@ describe('board', () => {
     });
     expect(rows).toHaveLength(1);
     const text = handoffText(rows[0]!);
-    expect(text).toContain('Branch: feat/board');
+    expect(text).toContain('feat/board');
     expect(text).not.toMatch(/Users\//);
+    expect(text).not.toMatch(/^Branch:/m);
     expect(summaryText(rows[0]!)).toContain('2 files');
     expect(defaultScope(rows)).toBe('all');
   });

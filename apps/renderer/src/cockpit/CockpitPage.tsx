@@ -1,7 +1,15 @@
 import { COCKPIT } from '@idx/protocol/config-cockpit';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useIdx } from '../store/context';
 import { boardRows, defaultScope, handoffText, summaryText, visibleRows, type BoardRow, type Scope } from './model';
+
+function liveNote(act: { kind: string; text?: string } | undefined): string | null {
+  if (!act || act.kind === 'none') return null;
+  if (act.kind === 'note' && act.text) return act.text;
+  if (act.kind === 'compacting') return COCKPIT.compacting;
+  if (act.kind === 'retry') return COCKPIT.retrying;
+  return null;
+}
 
 const SCOPES: { id: Scope; key: string }[] = [
   { id: 'needs', key: '1' },
@@ -11,11 +19,13 @@ const SCOPES: { id: Scope; key: string }[] = [
 ];
 
 function RowButton({ row, on, index, total, onPick }: { row: BoardRow; on: boolean; index: number; total: number; onPick: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (on) ref.current?.scrollIntoView({ block: 'nearest' }); }, [on]);
   return (
-    <button type="button" aria-current={on || undefined} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
+    <button ref={ref} type="button" aria-current={on || undefined} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
       className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-quick focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-card' : 'hover:bg-hover'}`}>
       <span className={`size-1.5 shrink-0 rounded-full ${row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
-      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{row.title}</span>
+      <span className={`min-w-0 flex-1 truncate text-sm text-foreground ${on ? 'font-medium' : ''}`}>{row.title}</span>
       <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>
     </button>
   );
@@ -27,6 +37,7 @@ export function CockpitPage() {
   const attention = useIdx((s) => s.attention);
   const paletteOpen = useIdx((s) => s.paletteOpen);
   const live = useIdx((s) => s.liveUsage);
+  const activity = useIdx((s) => s.activity);
   const actions = useActions();
   const rows = useMemo(() => boardRows({
     now: Date.now(),
@@ -48,6 +59,7 @@ export function CockpitPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (paletteOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape') { e.preventDefault(); setScope('needs'); setCursor(0); return; }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const hit = SCOPES.find((s) => s.key === e.key);
@@ -94,12 +106,12 @@ export function CockpitPage() {
           <p className="max-w-sm text-center text-sm text-muted-foreground">No chats yet. Start one in a project and it will show up here while it works or waits.</p>
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[16rem_minmax(0,1fr)]">
-          <div className="min-h-0 overflow-auto border-b border-border p-2 md:border-b-0 md:border-r" role="listbox" aria-label={COCKPIT.scopes[active]}>
-            {list.length === 0 ? null : list.map((r, i) => (
+        <div className={`grid min-h-0 flex-1 grid-cols-1 ${list.length === 0 ? '' : 'md:grid-cols-[16rem_minmax(0,1fr)]'}`}>
+          <nav className={`min-h-0 overflow-auto p-2 ${list.length === 0 ? 'hidden' : 'border-b border-border md:border-b-0 md:border-r'}`} aria-label={COCKPIT.scopes[active]}>
+            {list.map((r, i) => (
               <RowButton key={r.id} row={r} on={r.id === row?.id} index={i} total={list.length} onPick={() => setCursor(i)} />
             ))}
-          </div>
+          </nav>
           <article className="min-h-0 overflow-auto px-6 py-5 md:px-10">
             {!row ? (
               <div className="mx-auto max-w-xl pt-16">
@@ -110,8 +122,7 @@ export function CockpitPage() {
               <div className="mx-auto flex max-w-xl flex-col gap-4">
                 <p className="text-xs text-muted-foreground">{index + 1} of {list.length} · {row.project} · {row.cli}{row.model ? ` · ${row.model}` : ''}{row.branch ? ` · ${row.branch}` : ''}</p>
                 <h2 className="text-xl font-medium tracking-tight">{row.title}</h2>
-                <p className="text-sm text-foreground">{summaryText(row)}</p>
-                <h3 className="text-xs text-subtle-foreground">{COCKPIT.letter}</h3>
+                <p className="text-sm text-foreground">{liveNote(activity[row.id]) ?? summaryText(row)}</p>
                 <p className="whitespace-pre-wrap rounded-md bg-card p-4 text-sm leading-relaxed text-foreground">{letter}</p>
                 {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
                 {list[index + 1] ? <p className="text-xs text-subtle-foreground">Next · {list[index + 1].title}</p> : null}

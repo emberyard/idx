@@ -1,4 +1,9 @@
 import type { Session, SessionStatus } from '@idx/protocol/schemas';
+import { CLI_MARK } from '#config';
+
+function cliName(raw: string): string {
+  return (CLI_MARK.names as Record<string, string>)[raw] ?? raw;
+}
 
 export type Lane = 'needs' | 'working' | 'quiet';
 
@@ -79,7 +84,7 @@ export function boardRows(input: {
         title: s.title || 'Untitled chat',
         project: input.projectName(s.projectId) || 'No project',
         lane: laneOf(s.status, input.waiting.has(s.id)),
-        cli: s.labels?.cli || s.kind,
+        cli: cliName(s.labels?.cli || s.kind),
         model: s.labels?.model || s.model || '',
         preview: s.preview || s.titleFull || '',
         branch: s.labels?.branch || '',
@@ -98,17 +103,13 @@ export function boardRows(input: {
 }
 
 /** A short brief another CLI can read. No paths from the machine, no secrets. */
+/** One paragraph another CLI can read. No paths, no secrets, no field labels. */
 export function handoffText(row: BoardRow): string {
-  const bits = [
-    `Continue this chat: ${row.title}`,
-    `Project: ${row.project}`,
-    `CLI: ${row.cli}`,
-    row.model ? `Model: ${row.model}` : '',
-    row.branch ? `Branch: ${row.branch}` : '',
-    row.preview ? `Last ask: ${row.preview}` : '',
-    row.files ? `Files touched: ${row.files} (+${row.add} −${row.del})` : '',
-  ];
-  return bits.filter(Boolean).join('\n');
+  const who = [row.cli, row.model].filter(Boolean).join(' ');
+  const where = row.branch ? `${row.project} on ${row.branch}` : row.project;
+  const files = row.files ? ` It touched ${row.files} files (+${row.add} −${row.del}).` : '';
+  const ask = row.preview && row.preview !== row.title ? ` Last ask: ${row.preview}` : '';
+  return `Continue "${row.title}" in ${where} with ${who}.${files}${ask}`;
 }
 
 export function summaryText(row: BoardRow): string {

@@ -225,6 +225,8 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
       </button>
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
+      <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={false}
+        onClick={() => actions.openCockpit()} />
     </div>
   );
 }
