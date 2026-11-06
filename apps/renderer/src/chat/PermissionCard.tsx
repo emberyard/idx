@@ -153,7 +153,7 @@ function PermissionBody({ permission }: { permission: Permission }) {
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       {/* The whole command is what is being approved: it wraps (never truncates) at any width; very long input scrolls. */}
-      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
+      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-1.5 font-mono text-code text-well-foreground">
         {toolSummary(tool, input)}
       </div>
     </>

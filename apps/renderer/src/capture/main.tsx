@@ -29,6 +29,7 @@ const project = makeProject({ id: 'p1', name: 'IDX', path: '/Users/rahul/idx', k
 const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude' });
 const session = makeSession({
   id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',
+  permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
   status: 'idle', createdAt: now - 3_600_000, updatedAt: now - 60_000, lastEventAt: now - 60_000,
 });
 const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - 120_000 });
@@ -59,7 +60,7 @@ const host = createFakeHost({
     layout: { sidebarOpen: true, activeSessionByProject: scene === 'empty' ? {} : { p1: 's1' }, rightPanel: 'closed' },
   } as never],
   'session.list': () => scene === 'empty' ? [] : [session],
-  'session.messages': () => ({ messages, pendingPermissions: scene === 'approval' || scene === 'bypass' ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - 45_000 })] : [] }),
+  'session.messages': () => ({ messages, pendingPermissions: scene === 'approval' ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - 45_000 })] : [] }),
   'attention.list': () => scene === 'approval' ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: now - 45_000 }] as never : [],
 });
 
@@ -73,7 +74,7 @@ const store = createIdxStore('w1', {
   activeSessionByProject: scene === 'empty' ? {} : { p1: 's1' },
   messages: scene === 'empty' ? {} : { s1: messages },
   messagesLoad: scene === 'empty' ? {} : { s1: { status: 'ready', error: null } },
-  permissions: scene === 'approval' || scene === 'bypass' ? { s1: [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - 45_000 })] } : {},
+  permissions: scene === 'approval' ? { s1: [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - 45_000 })] } : {},
   sidebarOpen: true,
   view: 'chat',
   draft: scene === 'bypass' ? { model: null, mode: 'bypass', profileId: 'personal' } : { model: null, mode: 'ask', profileId: 'personal' },

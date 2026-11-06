@@ -61,7 +61,7 @@ describe('transcript rhythm (IDX-27)', () => {
     const msgs = [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('look'), { type: 'image', path: '/Users/r/Shots/a b.png' }], ts: 1 })];
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
     const bubble = log().querySelector('[data-bubble]') as HTMLElement;
-    expect(bubble).toHaveClass('rounded-lg', 'text-prose');
+    expect(bubble).toHaveClass('border-l-2', 'text-prose');
     expect(bubble.parentElement).toHaveClass('max-w-bubble-max'); // ticket 326: the cap is on the column
     const chips = within(bubble).getByRole('list', { name: 'Attached images' });
     const thumb = chips.querySelector('img') as HTMLImageElement;

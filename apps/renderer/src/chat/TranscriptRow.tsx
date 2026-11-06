@@ -151,7 +151,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-prose text-muted-foreground">
+      <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 border-l-2 border-dashed border-border pl-3 text-prose text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
       </div>
@@ -318,7 +318,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   return (
     <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-start not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
       <div className="flex min-w-0 max-w-bubble-max flex-col items-start gap-1">
-        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 rounded-lg bg-message px-3 py-2 text-prose">
+        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 border-l-2 border-border pl-3 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
@@ -327,7 +327,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
         </span>
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
-          : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
+          : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
       </div>
     </div>
   );

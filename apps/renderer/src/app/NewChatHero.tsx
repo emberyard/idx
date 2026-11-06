@@ -1,10 +1,9 @@
 import { NEW_CHAT_TERMINAL_LINK, PRODUCT_NAME, START_OVER } from '#config';
-import { Ellipsis } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
-import { DropdownMenu, IconButton } from '../ui';
+import { DropdownMenu } from '../ui';
 
 /**
  * Title over the centred composer of an empty chat. A quick chat's folder name is generated, so it is never shown.
@@ -30,7 +29,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
           kind: 'item', id: 'claude-terminal',
           label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
           onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
-        }]} trigger={(p) => <IconButton {...p} label={NEW_CHAT_TERMINAL_LINK.menu} size="sm" variant="ghost-muted" data-testid="empty-chat-menu"><Ellipsis /></IconButton>} />
+        }]} trigger={(p) => <button type="button" {...p} data-testid="empty-chat-menu" className="mt-1 text-left text-xs text-muted-foreground underline-offset-2 hover:underline">{draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open}</button>} />
       ) : null}
     </div>
   );
