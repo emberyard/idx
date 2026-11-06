@@ -169,7 +169,7 @@ export function Home() {
                         <span className="row-meta">
                           <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
-                          <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
+                          <span>{W.runningFor(now - session.lastEventAt < UNITS.secondMs * 10 ? null : ago(session.lastEventAt, now))}</span>
                         </span>
                       </span>
                       <Icon name="chevron" className="chev" />
