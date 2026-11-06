@@ -94,7 +94,7 @@ export function CockpitPage() {
   const nextJump = jump();
 
   const head = (
-    <header className="flex w-full max-w-xl items-center justify-between gap-3 px-5 py-3">
+    <header className="flex w-full items-center justify-between gap-3 border-b border-border px-5 py-2.5">
       <h1 className="text-sm font-medium">{COCKPIT.title}</h1>
       <div role="tablist" aria-label={COCKPIT.title} className="flex flex-wrap justify-end gap-1">
         {SCOPES.map((s) => (
@@ -128,17 +128,17 @@ export function CockpitPage() {
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
-          <div className="flex w-full max-w-xl flex-col gap-1 px-5 pb-8" role="list" aria-label={COCKPIT.scopes[active]}>
+          <div className="flex w-full flex-col pb-8" role="list" aria-label={COCKPIT.scopes[active]}>
             {list.map((r, i) => {
               const on = r.id === row?.id;
               const line = statusLine(r, activity[r.id]);
               const letter = handoffText(r);
               const showLine = !isGenericStatus(r, line) && !letter.includes(line);
               return (
-                <div key={r.id} role="listitem" className={on ? 'rounded-lg bg-card' : ''}>
+                <div key={r.id} role="listitem" className={on ? 'bg-card' : 'border-b border-border'}>
                   <RowButton row={r} on={on} index={i} total={list.length} snippet={on ? '' : showLine ? line : ''} onPick={() => setCursor(i)} />
                   {on ? (
-                    <div className="flex flex-col gap-3 px-3 pb-3">
+                    <div className="flex max-w-xl flex-col gap-3 pb-4 pl-9 pr-5">
                       {showLine ? <p className="text-sm text-foreground">{line}</p> : null}
                       <p className="max-w-prose text-base leading-relaxed">{letter}</p>
                       {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
@@ -176,7 +176,7 @@ function RowButton({ row, on, index, total, snippet, onPick }: { row: BoardRow; 
   const where = `${row.project}${row.error ? ' · Error' : ''} · ${row.cli}`;
   return (
     <button ref={ref} type="button" aria-current={on || undefined} aria-expanded={on} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
-      className={`flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? '' : 'hover:bg-hover'}`}>
+      className={`flex w-full items-start gap-2 px-5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? '' : 'hover:bg-hover'}`}>
       <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${row.error ? 'bg-status-error' : row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
