@@ -1374,6 +1374,7 @@ export const PHONE_REMOTE = {
       moreFiles: (n: number): string => `${n} more`,
       detailsLoading: 'Reading the full summary…',
       detailsMissing: 'The full summary is not available from this Mac.',
+      detailsFailed: 'Could not read this summary.',
       /** The one action at the bottom: reply when it asked something, else review the changes, else mark it read. */
       nextReply: (q: string): string => `Next: answer its question. “${q}”`,
       nextReview: 'Next: look through the changes',
