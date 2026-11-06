@@ -135,6 +135,17 @@ describe('pairing camera', () => {
     await act(async () => { press(); });
     expect(view.getByTestId('pair-torch')).toHaveTextContent(new RegExp(PHONE_REMOTE.native.copy.torchOn));
   });
+  it('Pair stays off until the address and code are a real target', async () => {
+    const view = await render(wrap(<PairScreen />, 0));
+    await act(async () => { fireEvent.press(view.getByTestId('pair-type')); });
+    await act(async () => { fireEvent.changeText(await view.findByTestId('pair-address'), 'studio.tail1.ts.net'); });
+    await act(async () => { fireEvent.changeText(view.getByTestId('pair-code'), 'A'); });
+    expect(view.getByTestId('pair-submit').props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => { fireEvent.changeText(view.getByTestId('pair-code'), 'ABCD2346'); });
+    expect(view.getByTestId('pair-address').props.value).toBe('studio.tail1.ts.net');
+    expect(view.getByTestId('pair-code').props.value).toBe('ABCD2346');
+    expect(view.getByTestId('pair-submit').props.accessibilityState).toMatchObject({ disabled: false });
+  });
   it('a denied camera offers Settings', async () => {
     mockGranted = false;
     const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue();

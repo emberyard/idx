@@ -141,7 +141,7 @@ export function PairScreen() {
                   returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => codeField.current?.focus()} />
                 <T style={[label, st.gapTop]}>{P.codeLabel}</T>
                 <TextInput ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxFontSizeMultiplier={MAX_SCALE}
-                  returnKeyType="go" onSubmitEditing={() => { if (!busy && address.trim() && code.trim()) submitTyped(); }} />
+                  returnKeyType="go" onSubmitEditing={() => { if (!busy && pairTargetFromTyped(address, code)) submitTyped(); }} />
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{NS.pasteLink}</T>
               </View>
             </Group>
@@ -175,7 +175,7 @@ export function PairScreen() {
             {scanning || denied ? <Btn big label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
               : typing ? (
                 <>
-                  <Btn big kind="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !address.trim() || !code.trim()} testID="pair-submit" />
+                  <Btn big kind="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
                   <Btn kind="plain" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
                 </>
               ) : (
