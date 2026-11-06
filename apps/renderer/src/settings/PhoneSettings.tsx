@@ -161,6 +161,29 @@ export function PhoneSettings() {
         ) : null}
       </Card>
 
+      {offerPair ? (
+        <Card>
+          <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
+              <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
+            </div>
+          </Row>
+          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
+          {pairing ? (
+            <div className={`flex flex-wrap items-center gap-4 px-4 py-4 ${pairing.url.startsWith('http://') ? 'mx-4 mb-4 rounded-xl border border-warning-border bg-warning-surface' : ''}`} data-testid="phone-pairing">
+              <PairingQr matrix={pairing.qr} label={C.pairTitle} />
+              <div className="flex min-w-0 flex-col gap-2">
+                <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                <p className="text-xs break-all text-muted-foreground">{pairing.url}</p>
+                {pairing.url.startsWith('http://') ? <p className="text-xs text-warning-foreground" data-testid="phone-pair-plain">{C.pairPlainHttp}</p> : null}
+                <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+              </div>
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+
       {s.enabled ? (
         <Card>
           <Row label={C.tailscaleTitle} description={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
@@ -196,29 +219,6 @@ export function PhoneSettings() {
               setBusy(false);
             })()}>{C.pairButton}</Button>
           </Row>
-        </Card>
-      ) : null}
-
-      {offerPair ? (
-        <Card>
-          <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
-              <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
-            </div>
-          </Row>
-          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
-          {pairing ? (
-            <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
-              <PairingQr matrix={pairing.qr} label={C.pairTitle} />
-              <div className="flex min-w-0 flex-col gap-2">
-                <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
-                <p className="text-xs break-all text-muted-foreground">{pairing.url}</p>
-                {pairing.url.startsWith('http://') ? <p className="text-xs text-warning-foreground" data-testid="phone-pair-plain">{C.pairPlainHttp}</p> : null}
-                <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
-              </div>
-            </div>
-          ) : null}
         </Card>
       ) : null}
 

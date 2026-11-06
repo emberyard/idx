@@ -115,6 +115,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
           fixBody={sub}
           extra={(
             <>
+              <p data-testid="recovery-promise" className="text-xs text-muted-foreground">{C.screen.kept}</p>
               {report.kind === 'host-silent' ? null : <p data-testid="recovery-backup" className="text-xs text-muted-foreground">{newest ? `${C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes))}${newest.schema != null ? ` · ${C.settings.schemaOf(newest.schema)}` : ''}` : C.screen.noBackups}</p>}
               {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
               <p className="text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>

@@ -19,7 +19,8 @@ describe('Settings > Data > Backups (ticket 549)', () => {
     const client = createFakeHost({ 'db.status': () => status() });
     renderWithIdx(ui, { ...data, client });
     expect(await screen.findByText(/Last backup 1h ago/)).toBeInTheDocument();
-    expect(screen.getByText('/Users/r/Library/Application Support/IDX/backups')).toBeInTheDocument();
+    expect(screen.getByText(C.onThisMac)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: C.openFolder })).toHaveAttribute('title', '/Users/r/Library/Application Support/IDX/backups');
     expect(screen.getByText(C.chatsStay)).toBeInTheDocument();
     expect(screen.getByText(C.maintenanceLine('2d', 3, 1))).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: C.keepLabel })).toHaveValue(7);
@@ -43,11 +44,11 @@ describe('Settings > Data > Backups (ticket 549)', () => {
   it('Restore… confirms, then asks main to restart onto the picked backup; nothing runs on Cancel', async () => {
     const client = createFakeHost({ 'db.status': () => status(), 'session.list': () => [] });
     const { user } = renderWithIdx(ui, { ...data, client });
-    await user.click(await screen.findByTestId('backup-restore'));
+    await user.click((await screen.findAllByTestId('backup-restore'))[0]!);
     const dialog = screen.getByRole('dialog', { name: C.restoreTitle });
     await user.click(within(dialog).getByRole('button', { name: C.restoreCancel }));
     expect(pm().restoreBackup).not.toHaveBeenCalled();
-    await user.click(await screen.findByTestId('backup-restore'));
+    await user.click((await screen.findAllByTestId('backup-restore'))[0]!);
     await user.click(screen.getByTestId('backup-restore-confirm'));
     await waitFor(() => expect(pm().restoreBackup).toHaveBeenCalledWith(b(1).name));
   });
@@ -55,7 +56,7 @@ describe('Settings > Data > Backups (ticket 549)', () => {
   it('Restore… refuses while a chat is working', async () => {
     const client = createFakeHost({ 'db.status': () => status(), 'session.list': () => [{ id: 's', status: 'working', archived: false } as never] });
     const { user } = renderWithIdx(ui, { ...data, client });
-    await user.click(await screen.findByTestId('backup-restore'));
+    await user.click((await screen.findAllByTestId('backup-restore'))[0]!);
     await user.click(screen.getByTestId('backup-restore-confirm'));
     expect(await screen.findByText(C.restoreStopFirst(1))).toBeInTheDocument();
     expect(pm().restoreBackup).not.toHaveBeenCalled();
