@@ -1,16 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { CLI_BRIDGE, ENV_DATA_DIR, hostUrl, idxPaths, idxPathsFromRoot } from '@idx/protocol/config';
+import { CLI_BRIDGE, ENV_DATA_DIR, hostDataPaths, hostUrl, idxPathsFromRoot } from '@idx/protocol/config';
 import { createRpcClient } from '@idx/protocol/rpc';
 import { HostLock } from '@idx/protocol/schemas';
 import { WebSocket } from 'ws';
 import type { BridgeCall } from './server.js';
 
 /** The data folder: `--data-dir`, else the app's env override, else the default one. */
-export function dataRoot(argv: readonly string[], env: Record<string, string | undefined>): string {
+export function dataRoot(argv: readonly string[], env: Record<string, string | undefined>, platform = 'darwin'): string {
   const flag = argv.indexOf(CLI_BRIDGE.dataDirFlag);
   const given = flag >= 0 ? argv[flag + 1] : undefined;
-  return given ?? env[ENV_DATA_DIR] ?? idxPaths(homedir()).root;
+  return given ?? env[ENV_DATA_DIR] ?? hostDataPaths(homedir(), platform, env).root;
 }
 
 /** Reads the running app's lockfile (owner-only) for its port and token. Throws a plain sentence when the app is not running. */

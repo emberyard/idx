@@ -9,6 +9,9 @@ const ev = (key: string, mods: Partial<Record<'metaKey' | 'shiftKey' | 'altKey' 
 
 it('matches modifier combos exactly', () => {
   expect(matchShortcut(ev('k', { metaKey: true }), 'mod+k')).toBe(true);
+  expect(matchShortcut(ev('k', { ctrlKey: true }), 'mod+k', 'linux')).toBe(true);
+  expect(matchShortcut(ev('k', { metaKey: true }), 'mod+k', 'linux')).toBe(false);
+  expect(matchProjectDigit(ev('1', { ctrlKey: true }), 'win32')).toBe(0);
   expect(matchShortcut(ev('K', { metaKey: true, shiftKey: true }), 'mod+k')).toBe(false);
   expect(matchShortcut(ev('U', { metaKey: true, shiftKey: true }), 'mod+shift+u')).toBe(true);
   expect(matchShortcut(ev(',', { metaKey: true }), 'mod+,')).toBe(true);

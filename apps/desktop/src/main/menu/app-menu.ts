@@ -23,6 +23,8 @@ export interface AppMenuDeps {
   update?: UpdateStatus;
   installUpdate?(): void;
   openExternal(url: string): void;
+  /** Accelerator spelling. Omitted means macOS (`Cmd`). The running app passes `process.platform`. */
+  platform?: string;
 }
 
 /** IDX-226: the app-menu item follows the update state, so the menu says the same as the sidebar footer and About. */
@@ -42,7 +44,7 @@ export function updateMenuItem(s: UpdateStatus | undefined): { label: string; en
 const SLOTS: readonly ProjectSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const sep: MenuItemConstructorOptions = { type: 'separator' };
 /** Accelerator of a `SHORTCUTS` row (config.ts): the menu never spells a key itself. */
-const accel = (id: ShortcutId): string => shortcutAccelerator(shortcutInfo(id).keys[0] ?? '');
+const accel = (id: ShortcutId, platform = 'darwin'): string => shortcutAccelerator(shortcutInfo(id).keys[0] ?? '', platform);
 
 /** IDX-529: Chat-menu items for the chat actions on the menu bar that have no shortcut (Retry last answer, Rewind…, Stop chat). */
 function keylessChatItems(d: AppMenuDeps): MenuItemConstructorOptions[] {
@@ -51,11 +53,13 @@ function keylessChatItems(d: AppMenuDeps): MenuItemConstructorOptions[] {
 }
 
 export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions[] {
+  const platform = d.platform ?? 'darwin';
+  const scAccel = (id: ShortcutId): string => accel(id, platform);
   /** A renderer shortcut: label, accelerator and command all come from the shortcut table. */
   const sc = (id: ShortcutId): MenuItemConstructorOptions => {
     const s = shortcutInfo(id);
     const command = s.command as MenuCommand | undefined;
-    return { label: s.menuLabel ?? s.label, accelerator: accel(id), ...(command ? { click: () => d.send(command) } : {}) };
+    return { label: s.menuLabel ?? s.label, accelerator: scAccel(id), ...(command ? { click: () => d.send(command) } : {}) };
   };
   return [
     {
@@ -92,7 +96,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('tab.reopen'),
         sep,
         sc('close.focused'),
-        { role: 'close', accelerator: accel('window.close') },
+        { role: 'close', accelerator: scAccel('window.close') },
       ],
     },
     {
@@ -105,7 +109,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         { role: 'copy' },
         { role: 'paste' },
         // Pinned (the role's macOS default) so it can never drift onto ⌘⇧V, which pastes the last screenshot.
-        { role: 'pasteAndMatchStyle', accelerator: accel('edit.pasteMatchStyle') },
+        { role: 'pasteAndMatchStyle', accelerator: scAccel('edit.pasteMatchStyle') },
         sc('composer.pasteScreenshot'),
         sc('terminal.copyOutput'),
         sc('terminal.clear'),
@@ -141,10 +145,10 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('terminal.fontReset'),
         sc('view.zoomIn'),
         // ⌘= is the unshifted twin of ⌘+ (US layouts): a hidden item keeps it working while a native view has focus.
-        { label: 'Zoom In', accelerator: shortcutAccelerator(shortcutInfo('view.zoomIn').keys[1] ?? ''), visible: false, click: () => d.send('display-bigger') },
+        { label: 'Zoom In', accelerator: shortcutAccelerator(shortcutInfo('view.zoomIn').keys[1] ?? '', platform), visible: false, click: () => d.send('display-bigger') },
         sc('view.zoomOut'),
         sep,
-        { role: 'togglefullscreen', accelerator: accel('view.fullscreen') },
+        { role: 'togglefullscreen', accelerator: scAccel('view.fullscreen') },
         ...(d.isDev ? [sep, { role: 'reload' } as MenuItemConstructorOptions, { role: 'toggleDevTools' } as MenuItemConstructorOptions] : []),
       ],
     },
@@ -204,7 +208,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('tab.moveLeft'),
         sc('tab.moveRight'),
         sep,
-        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n)), click: () => d.send(`select-project-${n}`) })),
+        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n), platform), click: () => d.send(`select-project-${n}`) })),
       ],
     },
     {

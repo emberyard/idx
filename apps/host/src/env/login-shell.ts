@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { LOGIN_ENV } from '@idx/protocol/config';
+import { LOGIN_ENV, loginShellInvocation } from '@idx/protocol/config';
 
 export type LoginEnv = Record<string, string>;
 /** What the login shell answered: its whole env, or `null` with the reason (`timedOut` when it was killed). */
@@ -63,7 +63,11 @@ export const realLoginShellEnv: LoginEnvProbe = (shell, timeoutMs, env = process
     };
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(shell, ['-ilc', loginEnvCommand(mark)], {
+      const command = process.platform === 'win32'
+        ? `Write-Output '${mark}'; Get-ChildItem Env: | ForEach-Object { \"$($_.Name)=$($_.Value)\" }; Write-Output '${mark}'`
+        : loginEnvCommand(mark);
+      const inv = loginShellInvocation(process.platform, shell, command);
+      child = spawn(inv.file, [...inv.args], {
         stdio: ['ignore', 'pipe', 'ignore'], detached: true, env: { ...env, TERM: 'dumb' },
       });
     } catch (err) {

@@ -431,13 +431,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, allowed: (pid) => labs.allows(LESSONS.labId, { projectId: pid }),
     changed: (lesson) => deps.broadcast('lessons.changed', { lesson }),
   });
-  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
-  const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
-  const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
-  const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
-  const kimiCli = options.kimiCli ?? new KimiCliService({ setting: () => settings.get().kimiPath, log });
-  const opencodeCli = options.opencodeCli ?? new OpenCodeCliService({ setting: () => settings.get().opencodePath, log });
-  const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => settings.get().dshEnabled === true, log });
+  const cliPlatform = process.platform;
+  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log, platform: cliPlatform });
+  const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log, platform: cliPlatform });
+  const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log, platform: cliPlatform });
+  const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log, platform: cliPlatform });
+  const kimiCli = options.kimiCli ?? new KimiCliService({ setting: () => settings.get().kimiPath, log, platform: cliPlatform });
+  const opencodeCli = options.opencodeCli ?? new OpenCodeCliService({ setting: () => settings.get().opencodePath, log, platform: cliPlatform });
+  const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => settings.get().dshEnabled === true, log, platform: cliPlatform });
   profiles.dshEnabled = () => settings.get().dshEnabled === true;
   if (settings.get().dshEnabled === true) profiles.ensureDshDefault();
   const accountProbe = options.accountProbe?.({ claudeCli, paths });

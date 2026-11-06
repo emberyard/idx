@@ -387,6 +387,64 @@ export function idxPaths(home: string): IdxPaths {
   return idxPathsFromRoot(joinPath(home, 'Library', 'Application Support', DATA_DIR_NAME));
 }
 
+/**
+ * Data folder for a desktop host. macOS stays `~/Library/Application Support/<DATA_DIR_NAME>` (the same string
+ * `idxPaths` returns). Linux uses `$XDG_DATA_HOME` or `~/.local/share`. Windows uses `%APPDATA%` or
+ * `~/AppData/Roaming`. `IDX_DATA_DIR` is applied by the caller, not here.
+ */
+export function desktopDataRoot(home: string, platform: string, env: { APPDATA?: string | undefined; XDG_DATA_HOME?: string | undefined } = {}): string {
+  if (platform === 'darwin') return idxPaths(home).root;
+  if (platform === 'win32') {
+    const raw = env.APPDATA ?? '';
+    const base = /^[A-Za-z]:[\\/]/.test(raw)
+      ? raw.replace(/\\/g, '/').replace(/\/+$/, '')
+      : joinPath(home.replace(/\\/g, '/'), 'AppData/Roaming');
+    return joinPath(base, DATA_DIR_NAME);
+  }
+  const xdg = env.XDG_DATA_HOME && env.XDG_DATA_HOME.startsWith('/') ? env.XDG_DATA_HOME.replace(/\/+$/, '') : joinPath(home, '.local/share');
+  return joinPath(xdg, DATA_DIR_NAME);
+}
+
+/** `idxPaths` on macOS; `desktopDataRoot` elsewhere. Passing `darwin` matches `idxPaths(home)` exactly. */
+export function hostDataPaths(home: string, platform: string, env: { APPDATA?: string | undefined; XDG_DATA_HOME?: string | undefined } = {}): IdxPaths {
+  if (platform === 'darwin') return idxPaths(home);
+  return idxPathsFromRoot(desktopDataRoot(home, platform, env));
+}
+
+/** A directory taken from PATH is usable: POSIX absolute, or a Windows drive path when `platform` is `win32`. */
+export function isCliPathDir(dir: string, platform: string): boolean {
+  if (platform === 'win32') return /^[A-Za-z]:[\\/]/.test(dir);
+  return dir.startsWith('/');
+}
+
+/**
+ * Install folders searched after the login shell. macOS and Linux keep `base` (Homebrew included; a missing
+ * folder is skipped). Linux adds the distro locations after that list. Windows replaces it: there is no
+ * `/opt/homebrew`.
+ */
+export function cliSearchDirs(platform: string, base: readonly string[]): readonly string[] {
+  if (platform === 'win32') {
+    return ['~/AppData/Local/Programs', '~/.local/bin', '~/AppData/Roaming/npm', '~/.volta/bin', '~/.bun/bin'];
+  }
+  if (platform === 'linux') return [...base, '/usr/bin', '~/.local/share/fnm'];
+  return base;
+}
+
+/** `claude` on macOS and Linux; `claude.exe` first on Windows. */
+export function cliBinaryNames(name: string, platform: string): readonly string[] {
+  if (platform === 'win32' && !name.toLowerCase().endsWith('.exe')) return [`${name}.exe`, name];
+  return [name];
+}
+
+/** How to ask a shell for its environment. macOS and Linux stay `$SHELL -ilc`. Windows uses PowerShell. */
+export function loginShellInvocation(platform: string, shell: string, command: string): { file: string; args: readonly string[] } {
+  if (platform === 'win32') {
+    const file = /powershell|pwsh/i.test(shell) ? shell : 'powershell.exe';
+    return { file, args: ['-NoProfile', '-NonInteractive', '-Command', command] };
+  }
+  return { file: shell, args: ['-ilc', command] };
+}
+
 /** The host's WebSocket URL. `address` is the address it listens on (IDX-701: a headless host may bind a Tailscale address). */
 export function hostUrl(port: number, token: string, address: string = HOST_BIND_ADDRESS): string {
   const host = address.includes(':') ? `[${address}]` : address;
@@ -7039,9 +7097,12 @@ export function projectSlotKeys(n: number): string {
   return keysFor('project.switch').replace('1…9', String(n));
 }
 
-/** Electron accelerator for a `mod+shift+k` combo (`mod` → Cmd, `alt` → Alt as Electron recommends). */
-export function shortcutAccelerator(keys: string): string {
-  const MOD: Record<string, string> = { mod: 'Cmd', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };
+/**
+ * Electron accelerator for a `mod+shift+k` combo. `mod` is Cmd on macOS (the historical spelling) and
+ * CmdOrCtrl elsewhere, which Electron maps to Ctrl. Omitting `platform` stays Cmd so existing menus match.
+ */
+export function shortcutAccelerator(keys: string, platform = 'darwin'): string {
+  const MOD: Record<string, string> = { mod: platform === 'darwin' ? 'Cmd' : 'CmdOrCtrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };
   const KEY: Record<string, string> = { esc: 'Escape', enter: 'Return', up: 'Up', down: 'Down', left: 'Left', right: 'Right', plus: 'Plus', tab: 'Tab', backspace: 'Backspace' };
   const parts = keys.split('+');
   const key = parts.at(-1) ?? '';
@@ -12776,9 +12837,11 @@ export const ROLLBACK = {
   },
 } as const;
 
-/** IDX-701: the shell to use when `$SHELL` is unset: zsh on macOS, POSIX sh elsewhere (Linux boxes may have no zsh). */
+/** The shell when `$SHELL` is unset: zsh on macOS, PowerShell on Windows, POSIX sh elsewhere. */
 export function fallbackShellFor(platform: string): string {
-  return platform === 'darwin' ? CLAUDE_CLI.fallbackShell : CLAUDE_CLI.fallbackShellOther;
+  if (platform === 'darwin') return CLAUDE_CLI.fallbackShell;
+  if (platform === 'win32') return 'powershell.exe';
+  return CLAUDE_CLI.fallbackShellOther;
 }
 
 /**

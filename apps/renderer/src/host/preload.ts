@@ -53,6 +53,8 @@ export interface IdxPreload {
   windowId: string;
   /** ticket 7: 'view' = this window shows one popped-out view (slim chrome); else a project window. */
   windowKind: 'project' | 'view';
+  /** `process.platform` from the preload. Shortcuts treat Command as the modifier only on `darwin`. */
+  platform?: string;
   /** ticket 7: pop out / dock back. Main owns the windows; the host owns the views (one window per view). */
   views: {
     popOut(spec: ViewSpec): Promise<PopOutOutcome>;
@@ -280,6 +282,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
   return {
     windowId: b.windowId,
     windowKind: b.windowKind ?? 'project',
+    platform: b.platform,
     views: {
       popOut: (spec) => b.views.popOut(spec),
       dock: (viewId) => b.views.dock(viewId),

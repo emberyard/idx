@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { access, readdir, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
-import { CLAUDE_CLI, ENV_CLAUDE_PATH, expandHome, fallbackShellFor } from '@idx/protocol/config';
+import { CLAUDE_CLI, ENV_CLAUDE_PATH, cliBinaryNames, cliSearchDirs, expandHome, fallbackShellFor, isCliPathDir } from '@idx/protocol/config';
 import { cachedLoginShell, loginEnvReady, realLoginShellEnv } from '../env/login-shell.js';
 
 /** What differs between the CLIs IDX looks for (claude, gemini): the binary, its env override and fixed dirs. */
@@ -24,6 +24,11 @@ export interface ResolveInput {
   env: Readonly<Record<string, string | undefined>>;
   /** Settings ▸ Claude Code path; empty = automatic. */
   setting?: string | undefined;
+  /**
+   * Which OS the search is for. Omitted means the Mac search (so unit tests stay stable on Linux CI).
+   * The desktop host passes `process.platform`.
+   */
+  platform?: string | undefined;
   io: ResolverIo;
 }
 
@@ -104,9 +109,10 @@ export async function resolveClaudeCli(input: ResolveInput): Promise<Resolution>
 export async function resolveCli(input: ResolveInput, spec: CliSpec): Promise<Resolution> {
   await loginEnvReady(); // IDX-96: PATH and $SHELL are the merged login env, never launchd's
   const { home, env, io } = input;
+  const platform = input.platform ?? 'darwin';
   const tried: string[] = [];
   let ignoredPath: string | undefined;
-  const bin = spec.binaryName;
+  const bins = cliBinaryNames(spec.binaryName, platform);
   const hit = (path: string, source: ClaudeCliSource): Resolution => ({ found: true, path, source, tried, ...(ignoredPath ? { ignoredPath } : {}) });
 
   const explicit: Array<[string | undefined, ClaudeCliSource]> = [[input.setting?.trim(), 'setting'], [env[spec.envPath]?.trim(), 'env']];
@@ -118,24 +124,29 @@ export async function resolveCli(input: ResolveInput, spec: CliSpec): Promise<Re
     ignoredPath ??= path;
   }
 
-  const shell = env.SHELL || fallbackShellFor(process.platform);
+  const shell = env.SHELL || fallbackShellFor(input.platform ?? process.platform);
   const login = await io.loginShellPath(shell, CLAUDE_CLI.loginShellTimeoutMs);
+  const sep = platform === 'win32' ? ';' : delimiter;
   if (login.path === null) {
     tried.push(`${shell} -ilc (login shell PATH${login.timedOut ? ` timed out after ${CLAUDE_CLI.loginShellTimeoutMs} ms` : ' unavailable'})`);
   } else {
-    for (const dir of login.path.split(delimiter).filter((d) => d.startsWith('/'))) {
-      const path = join(dir, bin);
-      if (tried.includes(path)) continue;
-      tried.push(path);
-      if (await io.isExecutable(path)) return hit(path, 'login-shell');
+    for (const dir of login.path.split(sep).filter((d) => isCliPathDir(d, platform))) {
+      for (const name of bins) {
+        const path = join(dir, name);
+        if (tried.includes(path)) continue;
+        tried.push(path);
+        if (await io.isExecutable(path)) return hit(path, 'login-shell');
+      }
     }
   }
 
-  for (const dir of await candidateDirs(home, env, io, spec.candidateDirs)) {
-    const path = join(dir, bin);
-    if (tried.includes(path)) continue;
-    tried.push(path);
-    if (await io.isExecutable(path)) return hit(path, 'common');
+  for (const dir of await candidateDirs(home, env, io, cliSearchDirs(platform, spec.candidateDirs))) {
+    for (const name of bins) {
+      const path = join(dir, name);
+      if (tried.includes(path)) continue;
+      tried.push(path);
+      if (await io.isExecutable(path)) return hit(path, 'common');
+    }
   }
   return { found: false, tried, ...(ignoredPath ? { ignoredPath } : {}) };
 }

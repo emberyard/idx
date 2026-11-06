@@ -55,6 +55,8 @@ export interface GeminiCliServiceDeps {
   io?: ResolverIo | undefined;
   run?: Run | undefined;
   log?: Log | undefined;
+  /** OS for the CLI search. Omitted keeps the Mac search. The host passes `process.platform`. */
+  platform?: string | undefined;
   /** Reads Gemini's settings.json (selected auth type only); injectable for tests. */
   readText?: ((path: string) => Promise<string>) | undefined;
   /** IDX-70: one-shot agy runs (`--version`, `models`); injectable for tests. */
@@ -109,10 +111,11 @@ export class GeminiCliService {
 
   resolve(opts: { ignoreSetting?: boolean | undefined; fresh?: boolean | undefined } = {}): Promise<Resolution> {
     const setting = opts.ignoreSetting ? undefined : this.deps.setting()?.trim() || undefined;
-    if (opts.ignoreSetting) return resolveCli({ home: this.home, env: this.env, setting, io: this.io }, GEMINI_SPEC);
+    const platform = this.deps.platform;
+    if (opts.ignoreSetting) return resolveCli({ home: this.home, env: this.env, setting, io: this.io, ...(platform ? { platform } : {}) }, GEMINI_SPEC);
     const key = setting ?? '';
     if (opts.fresh || !this.cached || this.cached.key !== key) {
-      const resolution = resolveCli({ home: this.home, env: this.env, setting, io: this.io }, GEMINI_SPEC);
+      const resolution = resolveCli({ home: this.home, env: this.env, setting, io: this.io, ...(platform ? { platform } : {}) }, GEMINI_SPEC);
       this.cached = { key, resolution };
       void resolution.then((r) => { if (!r.found && this.cached?.resolution === resolution) this.cached = null; },
         () => { if (this.cached?.resolution === resolution) this.cached = null; });
@@ -121,12 +124,12 @@ export class GeminiCliService {
   }
 
   async agyFound(): Promise<boolean> {
-    return (await resolveCli({ home: this.home, env: this.env, io: this.io }, AGY_SPEC)).found;
+    return (await resolveCli({ home: this.home, env: this.env, io: this.io, ...(this.deps.platform ? { platform: this.deps.platform } : {}) }, AGY_SPEC)).found;
   }
 
   /** IDX-70: the `agy` to spawn for a chat-view Antigravity session. */
   async agyPath(): Promise<string> {
-    const r = await resolveCli({ home: this.home, env: this.env, io: this.io }, AGY_SPEC);
+    const r = await resolveCli({ home: this.home, env: this.env, io: this.io, ...(this.deps.platform ? { platform: this.deps.platform } : {}) }, AGY_SPEC);
     if (r.found) return r.path;
     throw geminiNotFoundError(await this.check({ profileEnv: {} }));
   }
@@ -181,7 +184,7 @@ export class GeminiCliService {
 
   /** IDX-70 pre-flight for `agy`: version and sign-in (`agy models` says "Please sign in" without starting one). */
   async agyCheck(profileEnv: Record<string, string>): Promise<GeminiCheck['agy']> {
-    const r = await resolveCli({ home: this.home, env: this.env, io: this.io }, AGY_SPEC);
+    const r = await resolveCli({ home: this.home, env: this.env, io: this.io, ...(this.deps.platform ? { platform: this.deps.platform } : {}) }, AGY_SPEC);
     if (!r.found) return undefined;
     const run = this.deps.agyRun ?? agyRun;
     const where = agyChatAllowed(profileEnv) ? 'chat' as const : 'terminal' as const;

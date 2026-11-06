@@ -41,6 +41,8 @@ export interface GrokCliServiceDeps {
   io?: ResolverIo | undefined;
   run?: Run | undefined;
   log?: Log | undefined;
+  /** OS for the CLI search. Omitted keeps the Mac search. The host passes `process.platform`. */
+  platform?: string | undefined;
   /** Presence check for the saved login (never opens it); injectable for tests. */
   exists?: ((path: string) => Promise<boolean>) | undefined;
 }
@@ -69,10 +71,11 @@ export class GrokCliService {
 
   resolve(opts: { ignoreSetting?: boolean | undefined; fresh?: boolean | undefined } = {}): Promise<Resolution> {
     const setting = opts.ignoreSetting ? undefined : this.deps.setting()?.trim() || undefined;
-    if (opts.ignoreSetting) return resolveCli({ home: this.home, env: this.env, setting, io: this.io }, GROK_SPEC);
+    const platform = this.deps.platform;
+    if (opts.ignoreSetting) return resolveCli({ home: this.home, env: this.env, setting, io: this.io, ...(platform ? { platform } : {}) }, GROK_SPEC);
     const key = setting ?? '';
     if (opts.fresh || !this.cached || this.cached.key !== key) {
-      const resolution = resolveCli({ home: this.home, env: this.env, setting, io: this.io }, GROK_SPEC);
+      const resolution = resolveCli({ home: this.home, env: this.env, setting, io: this.io, ...(platform ? { platform } : {}) }, GROK_SPEC);
       this.cached = { key, resolution };
       void resolution.then((r) => { if (!r.found && this.cached?.resolution === resolution) this.cached = null; },
         () => { if (this.cached?.resolution === resolution) this.cached = null; });

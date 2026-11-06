@@ -34,28 +34,39 @@ const CODE_FOR: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRigh
 const DOM_KEY: Record<string, string> = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright', esc: 'escape' };
 
 /** The app-scope shortcut a key event means (⌘1–9 included), or null. Used where no handlers are mounted yet. */
-export function shortcutForKey(e: KeyLike): { id: ShortcutId; index?: number } | null {
-  const digit = matchProjectDigit(e);
+export function shortcutForKey(e: KeyLike, platform = 'darwin'): { id: ShortcutId; index?: number } | null {
+  const digit = matchProjectDigit(e, platform);
   if (digit !== null) return { id: 'project.switch', index: digit };
-  const hit = SHORTCUTS.find((s) => s.scope === 'app' && s.id !== 'project.switch' && s.keys.some((k) => isChord(k) && matchShortcut(e, k)));
+  const hit = SHORTCUTS.find((s) => s.scope === 'app' && s.id !== 'project.switch' && s.keys.some((k) => isChord(k) && matchShortcut(e, k, platform)));
   return hit ? { id: hit.id } : null;
 }
 
-export function matchShortcut(e: KeyLike, keys: string): boolean {
+function keyMatches(e: KeyLike, key: string, mods: Set<string>): boolean {
+  return e.key.toLowerCase() === (DOM_KEY[key] ?? key.toLowerCase()) || (CODE_FOR[key] !== undefined && e.code === CODE_FOR[key])
+    // ⌥ turns a letter into another character on macOS (⌥⌘N reports "˜"): match the physical key instead.
+    || (mods.has('alt') && /^[a-z]$/.test(key) && e.code === `Key${key.toUpperCase()}`);
+}
+
+/**
+ * `mod` is the Command key on macOS and the Control key on Linux and Windows.
+ * The default platform is macOS so existing tests (and any caller that omits it) keep Command.
+ */
+export function matchShortcut(e: KeyLike, keys: string, platform = 'darwin'): boolean {
   const parts = keys.split('+');
   const key = parts.at(-1) ?? '';
   const mods = new Set(parts.slice(0, -1));
-  return (
-    e.metaKey === mods.has('mod') && e.shiftKey === mods.has('shift') &&
-    e.altKey === mods.has('alt') && e.ctrlKey === mods.has('ctrl') &&
-    (e.key.toLowerCase() === (DOM_KEY[key] ?? key.toLowerCase()) || (CODE_FOR[key] !== undefined && e.code === CODE_FOR[key])
-      // ⌥ turns a letter into another character on macOS (⌥⌘N reports "˜"): match the physical key instead.
-      || (mods.has('alt') && /^[a-z]$/.test(key) && e.code === `Key${key.toUpperCase()}`))
-  );
+  if (!keyMatches(e, key, mods)) return false;
+  if (e.shiftKey !== mods.has('shift') || e.altKey !== mods.has('alt')) return false;
+  if (platform === 'darwin') return e.metaKey === mods.has('mod') && e.ctrlKey === mods.has('ctrl');
+  // On Linux and Windows, `mod` and `ctrl` are the same physical key.
+  const wantCtrl = mods.has('mod') || mods.has('ctrl');
+  return e.ctrlKey === wantCtrl && e.metaKey === false;
 }
 
-export function matchProjectDigit(e: KeyLike): number | null {
-  if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return null;
+export function matchProjectDigit(e: KeyLike, platform = 'darwin'): number | null {
+  const primary = platform === 'darwin' ? e.metaKey : e.ctrlKey;
+  const other = platform === 'darwin' ? e.ctrlKey : e.metaKey;
+  if (!primary || e.shiftKey || e.altKey || other) return null;
   return /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;
 }
 
@@ -85,9 +96,10 @@ export function useShortcuts(handlers: Handlers, enabled = true): void {
   ref.current = enabled ? handlers : NO_HANDLERS;
   useEffect(() => {
     mounted.push(ref);
+    const platform = (() => { try { return preload().platform ?? 'darwin'; } catch { return 'darwin'; } })();
     const onKey = (e: KeyboardEvent) => {
       const h = ref.current;
-      const digit = matchProjectDigit(e);
+      const digit = matchProjectDigit(e, platform);
       if (digit !== null && h['project.switch']) {
         e.preventDefault();
         recordKeyUse('project.switch');
@@ -97,7 +109,7 @@ export function useShortcuts(handlers: Handlers, enabled = true): void {
       for (const s of SHORTCUTS) {
         const fn = h[s.id];
         if (!fn || s.scope !== 'app' || s.id === 'project.switch') continue;
-        const hit = s.keys.find((k) => isChord(k) && matchShortcut(e, k));
+        const hit = s.keys.find((k) => isChord(k) && matchShortcut(e, k, platform));
         if (hit && !promptJumpBlocked(s, hit)) {
           e.preventDefault();
           recordKeyUse(s.id);

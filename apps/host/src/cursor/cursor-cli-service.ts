@@ -38,6 +38,8 @@ export interface CursorCliServiceDeps {
   io?: ResolverIo | undefined;
   run?: CursorRun | undefined;
   log?: Log | undefined;
+  /** OS for the CLI search. Omitted keeps the Mac search. The host passes `process.platform`. */
+  platform?: string | undefined;
 }
 
 export function cursorNotFoundError(check: CursorCheck): RpcError {
@@ -79,7 +81,7 @@ export class CursorCliService {
     for (const binaryName of CURSOR_CLI.binaryNames) {
       const spec: CliSpec = { binaryName, envPath: CURSOR_CLI.envPath, candidateDirs: CURSOR_CLI.candidateDirs };
       // The explicit setting / env override names one file: only the first spec may use it.
-      const r = await resolveCli({ home: this.home, env: this.env, setting: binaryName === CURSOR_CLI.binaryNames[0] ? setting : undefined, io: this.io }, spec);
+      const r = await resolveCli({ home: this.home, env: this.env, setting: binaryName === CURSOR_CLI.binaryNames[0] ? setting : undefined, io: this.io, ...(this.deps.platform ? { platform: this.deps.platform } : {}) }, spec);
       tried.push(...r.tried);
       if (r.ignoredPath) ignoredPath = r.ignoredPath;
       if (!r.found) continue;

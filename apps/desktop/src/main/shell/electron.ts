@@ -110,12 +110,12 @@ const isExecutable = (p: string): boolean => {
 
 export function openPathInEditor(absPath: string, editor: EditorChoice): Promise<boolean> {
   return openInEditor(editor, absPath, {
-    findOnPath: (name) => findOnPath(name, process.env['PATH'] ?? '', homedir(), isExecutable),
+    findOnPath: (name) => findOnPath(name, process.env['PATH'] ?? '', homedir(), isExecutable, process.platform),
     exec: async (command, args) => {
       try { await run(command, args, { timeout: SHELL_TIMEOUT_MS.openEditor }); return true; } catch { return false; }
     },
     openPath: async (p) => (await shell.openPath(p)) === '',
-  });
+  }, process.platform);
 }
 
 let installed: Promise<EditorId[]> | null = null;
@@ -124,7 +124,7 @@ export function listInstalledEditors(): Promise<EditorId[]> {
   installed ??= detectEditors({
     mdfind: async (id) => (await run('mdfind', [`kMDItemCFBundleIdentifier == '${id}'`], { timeout: SHELL_TIMEOUT_MS.mdfind })).stdout.split('\n').filter(Boolean),
     exists: existsSync,
-  });
+  }, process.platform);
   return installed;
 }
 
