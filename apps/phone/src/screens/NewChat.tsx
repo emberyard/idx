@@ -37,6 +37,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const known = useListsKnown();
   const project = usePhone((s) => s.projects.find((p) => p.id === projectId));
   const profiles = usePhone((s) => s.profiles);
+  const online = usePhone((s) => s.conn === 'online');
   const agents = useMemo(() => agentsOf(profiles), [profiles]);
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const safety = usePhone((s) => s.safety);
@@ -76,7 +77,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
   return (
     <main className="screen screen-form">
       <Header back title={GLOSSARY.newChat} subtitle={project?.name} />
-      <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+      <form id="new-chat" className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         <textarea className="field field-tall field-prompt" aria-label={A.firstMessagePlaceholder} placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
           onChange={(e) => setText(e.target.value)} autoFocus />
         {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : <p className="empty">{PHONE_WEB.copy.newChatEmpty.unknownYet}</p>) : (
@@ -99,7 +100,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
       <div className="dock">
-        <button type="button" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={busy || !agent || !text.trim()} onClick={() => void start()}>{busy ? A.starting : A.start}</button>
+        <button type="submit" form="new-chat" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={!online || busy || !agent || !text.trim()}>{busy ? A.starting : A.start}</button>
       </div>
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setConfirmed(true); setMode('bypass'); }} /> : null}
     </main>

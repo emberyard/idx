@@ -26,6 +26,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const projects = usePhone((s) => s.projects);
   const profiles = usePhone((s) => s.profiles);
   const safety = usePhone((s) => s.safety);
+  const online = usePhone((s) => s.conn === 'online');
   const choices = useMemo(() => projects.filter((p) => !p.archived && !p.quick).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [projects]);
   const [projectId, setProjectId] = useState(initialProject);
   const project = choices.find((p) => p.id === projectId) ?? (initialProject ? undefined : choices[0]);
@@ -59,7 +60,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
     setProjectId(id);
     if (mode === 'bypass' && !bypassConfirmedFor(safety, id) && !confirmed[id]) { touched.current = false; setMode(phoneStartMode(safety, id, PHONE_REMOTE.modes) as PhoneMode); }
   };
-  const ready = !busy && !!agent && !!pid && text.trim() !== '' && !needsConfirm(mode);
+  const ready = online && !busy && !!agent && !!pid && text.trim() !== '' && !needsConfirm(mode);
 
   const start = async () => {
     if (!ready || !agent) return;
@@ -88,7 +89,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         <div className="bar-title bar-title-center"><h1>{N.title}</h1></div>
         <span />
       </header>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+      <form id="new-chat-sheet" className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
         <textarea className="field field-tall field-prompt" aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} autoFocus />
         <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
@@ -132,7 +133,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
       <div className="dock">
-        <button type="button" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={!ready} onClick={() => void start()}>{busy ? N.starting : N.start}</button>
+        <button type="submit" form="new-chat-sheet" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={!ready}>{busy ? N.starting : N.start}</button>
       </div>
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setConfirmed((c) => ({ ...c, [pid]: true })); setMode('bypass'); }} /> : null}
     </main>

@@ -54,22 +54,22 @@ export function NewProject() {
     <main className="screen">
       <Header back title={A.newProject} />
       <section className="section">
-        <button type="button" className="row row-action" data-testid="new-sandbox" disabled={busy} onClick={() => void run(() => conn.call('project.createSandbox', {}))}>
+        <button type="button" className="row row-action" data-testid="new-sandbox" disabled={busy || !online} onClick={() => void run(() => conn.call('project.createSandbox', {}))}>
           <span className="row-main"><span className="row-title">{A.sandbox}</span><span className="row-sub">{A.sandboxHelp}</span></span>
           <Icon name="chevron" className="chev" />
         </button>
       </section>
       <section className="section">
         <div className="section-head"><h2>{A.fromFolder}</h2></div>
-        <input className="field" type="search" aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input className="field" type="search" aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {failed ? <p className="error-text" role="alert" data-testid="folders-failed">{F.failed}</p>
           : folders === null ? (online ? <Skeleton label={F.loading} /> : <p className="empty">{F.offline}</p>) : null}
-        {folders && shown.length === 0 ? <p className="empty">{A.noFolders}</p> : null}
+        {folders && shown.length === 0 ? <p className="empty">{q ? PHONE_WEB.copy.search.none : A.noFolders}</p> : null}
         {shown.length === 0 ? null : <ul className="list" data-testid="folders">
           {shown.map((f) => (
             <li key={f.path}>
-              <button type="button" className="row row-action" disabled={busy} onClick={() => void run(() => conn.call('project.create', { path: f.path }))}>
+              <button type="button" className="row row-action" disabled={busy || !online} onClick={() => void run(() => conn.call('project.create', { path: f.path }))}>
                 <span className="row-main">
                   <span className="row-title">{f.name}</span>
                   <span className="row-sub">{f.parent}{f.git ? ` · ${A.gitFolder}` : ''} · {ago(f.modifiedAt)}</span>
