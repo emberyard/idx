@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -21,7 +21,7 @@ describe('new-chat placement (IDX-15)', () => {
   it('an existing chat with nothing in it centres the composer and says so (ticket 375): it is not a draft', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'This chat has no messages yet' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Write below. This chat is empty.' })).toBeInTheDocument();
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
@@ -43,8 +43,14 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.getByRole('heading', { name: 'Start a chat in site' })).toBeInTheDocument();
   });
 
-  it('a session with messages docks the composer at the bottom', () => {
+  it('one exchange sits with the composer; a longer thread docks it', () => {
     renderWithIdx(<ChatView />, { state: state('repo', true) });
+    expect(placement()).toBe('center');
+    cleanup();
+    const long = state('repo', true);
+    long.messages.s1.push(makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('done')], ts: 2 }));
+    long.messages.s1.push(makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('and more')], ts: 3 }));
+    renderWithIdx(<ChatView />, { state: long });
     expect(placement()).toBe('dock');
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('log', { name: 'Transcript' })).toBeInTheDocument();
@@ -77,7 +83,10 @@ describe('new-chat placement (IDX-15)', () => {
 describe('⌘F find in the transcript (IDX-30)', () => {
   it('opens over a chat, finds text in the transcript, Esc closes and returns to the composer', async () => {
     const { fireEvent } = await import('@testing-library/react');
-    const { store } = renderWithIdx(<ChatView />, { state: state('repo', true) });
+    const long = state('repo', true);
+    long.messages.s1.push(makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('done')], ts: 2 }));
+    long.messages.s1.push(makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('again')], ts: 3 }));
+    const { store } = renderWithIdx(<ChatView />, { state: long });
     expect(screen.queryByRole('searchbox', { name: 'Find in transcript' })).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: 'f', metaKey: true }); });
     const box = screen.getByRole('searchbox', { name: 'Find in transcript' });

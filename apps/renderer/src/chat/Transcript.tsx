@@ -151,7 +151,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       errorTitle="This chat didn't load"
       compact={false}
       skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
-      empty={<div role="status" className="flex max-w-md flex-col items-start gap-1 py-8 text-left"><p className="text-sm font-medium text-foreground">No messages yet</p><p className="text-sm leading-relaxed text-muted-foreground">Write below. The reply lands here.</p></div>}
+      empty={<div role="status" className="flex max-w-md flex-col items-start gap-1 py-8 text-left"><p className="text-sm text-muted-foreground">Write below. This chat is empty.</p></div>}
     >
       {history.loadingOlder ? (
         // Overlaid at the top edge, outside the row flow, so it never shifts the rows being read.
