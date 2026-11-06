@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { createServer } from 'node:net';
+import type { IncomingMessage } from 'node:http';
+import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,7 +12,7 @@ import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
 import { listPhoneFolders } from '../src/phone/folders.js';
-import { startGateway } from '../src/phone/gateway.js';
+import { readCookie, startGateway } from '../src/phone/gateway.js';
 import { GUARD_COPY, guardCall } from '../src/phone/guard.js';
 import { PairingCodes, TokenBucket, normalizeCode } from '../src/phone/pairing.js';
 import { PhoneStore } from '../src/phone/phone-store.js';
@@ -223,6 +224,57 @@ describe('phone gateway revoke race (review 4)', () => {
     } finally {
       await gw.close();
       upstream.close();
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('bad percent-encoding in the phone cookie', () => {
+  it('returns null for a broken escape and still reads a well-formed cookie', () => {
+    const req = { headers: { cookie: `${PHONE_REMOTE.cookieName}=%zz; note=a%20b` } } as IncomingMessage;
+    expect(readCookie(req, PHONE_REMOTE.cookieName)).toBeNull();
+    expect(readCookie(req, 'note')).toBe('a b');
+    expect(readCookie({ headers: {} } as IncomingMessage, PHONE_REMOTE.cookieName)).toBeNull();
+  });
+
+  it('still serves /pair when the cookie cannot be decoded, and a throwing upgrade closes the socket', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-phone-bad-cookie-'));
+    const db = openDatabase(join(dir, 'idx.db'));
+    const store = new PhoneStore(db);
+    const port = await freePort();
+    const gw = await startGateway('127.0.0.1', port, {
+      store, pairing: new PairingCodes(Date.now), staticDir: null, now: Date.now, log: () => undefined, onChange: () => undefined,
+      upstreamUrl: () => 'ws://127.0.0.1:1',
+      guard: async (_m, p) => ({ ok: true, params: p }), allowedHosts: (p) => new Set([`127.0.0.1:${p}`]),
+    });
+    try {
+      const page = await http(port, 'GET', '/pair', { cookie: `${PHONE_REMOTE.cookieName}=%zz` });
+      expect(page.status).toBe(200);
+      expect(page.body).toContain('<h1>');
+      const refused = await new Promise<string>((ok, fail) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          socket.write(`GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nCookie: ${PHONE_REMOTE.cookieName}=%zz\r\n\r\n`);
+        });
+        let text = '';
+        socket.setEncoding('utf8');
+        socket.on('data', (c: string) => { text += c; });
+        socket.on('close', () => ok(text));
+        socket.setTimeout(3000, () => { socket.destroy(); fail(new Error('upgrade stayed open')); });
+        socket.on('error', fail);
+      });
+      expect(refused).toContain('401');
+      const closed = await new Promise<boolean>((ok, fail) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          socket.write(`GET http://[ HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`);
+        });
+        socket.on('close', () => ok(true));
+        socket.setTimeout(3000, () => { socket.destroy(); fail(new Error('upgrade stayed open')); });
+        socket.on('error', () => ok(true));
+      });
+      expect(closed).toBe(true);
+    } finally {
+      await gw.close();
       db.close();
       rmSync(dir, { recursive: true, force: true });
     }
