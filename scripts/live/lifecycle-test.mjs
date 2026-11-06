@@ -186,7 +186,7 @@ try {
     await sample('afterIdle', run);
     check('auto: under pressure every idle chat (and its grandchildren) stops within the short idle time', emptyAt !== null, { liveLeft: liveChatGroups().length });
     sim({}); // memory recovers
-    await until('limit recovers', async () => (await view()).maxLive === CAP, 10_000).then(() => check('auto: when pressure ends the limit comes back', true, {}), (e) => check('auto: when pressure ends the limit comes back', false, String(e)));
+    await until('limit recovers', async () => (await view()).maxLive === CAP, 10_000).then(async () => check('auto: when pressure ends the limit comes back', (await view()).maxLive === CAP, await view()), (e) => check('auto: when pressure ends the limit comes back', false, String(e)));
     const statuses0 = (await host.call('session.list', { projectId: project.id })).map((s) => s.status);
     check('auto: a shed chat still reads as it did (done/idle, never error)', statuses0.every((s) => s === 'done' || s === 'idle'), [...new Set(statuses0)]);
   } else {

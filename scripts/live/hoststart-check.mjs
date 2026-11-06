@@ -115,7 +115,7 @@ try {
     for (const t of targets) { const c = await Cdp.open(t.webSocketDebuggerUrl); out.push(await c.eval(`({ recovery: !!document.querySelector('[data-testid=recovery]'), text: document.body.innerText.slice(0, 60) })`).catch((e) => String(e))); c.close(); }
     return out;
   };
-  await until('app up after Retry', async () => (await pages()).some((p) => p.recovery === false), 30000).then(async () => check('C. the Recovery screen closed and the app is up (a window without the Recovery screen)', true, await pages()), async (e) => check('C. the Recovery screen closed and the app is up', false, { err: String(e), pages: await pages(), windows: await run.main.eval('__idxWindows.list()') }));
+  await until('app up after Retry', async () => (await pages()).some((p) => p.recovery === false), 30000).then(async () => check('C. the Recovery screen closed and the app is up (a window without the Recovery screen)', (await pages()).some((p) => p.recovery === false), await pages()), async (e) => check('C. the Recovery screen closed and the app is up', false, { err: String(e), pages: await pages(), windows: await run.main.eval('__idxWindows.list()') }));
   await quit();
   const sleepers = execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter((l) => l.includes('sleep 613'));
   check('C. the sleeping stand-in is gone (nothing left running)', sleepers.length === 0, sleepers);
