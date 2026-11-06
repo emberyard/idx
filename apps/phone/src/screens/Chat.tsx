@@ -50,6 +50,7 @@ export function ChatScreen({ id }: { id: string }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(true);
+  const [earlier, setEarlier] = useState(false);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -72,6 +73,16 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  useEffect(() => {
+    if (!picking && !confirming) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setPicking(false);
+      setConfirming(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picking, confirming]);
 
   useEffect(() => {
     if (!online) return;
@@ -104,6 +115,9 @@ export function ChatScreen({ id }: { id: string }) {
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
+  const openPending = [...pending].filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts);
+  const headPending = openPending[0];
+  const restPending = openPending.slice(1);
 
   useLayoutEffect(() => {
     const el = list.current;
@@ -112,7 +126,8 @@ export function ChatScreen({ id }: { id: string }) {
 
   const loadEarlier = async () => {
     const oldest = messages[0];
-    if (!oldest) return;
+    if (!oldest || earlier) return;
+    setEarlier(true);
     try {
       const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
       if (page.messages.length < A.pageSize) setMore(false);
@@ -120,6 +135,8 @@ export function ChatScreen({ id }: { id: string }) {
       prependChat(id, page.messages);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setEarlier(false);
     }
   };
 
@@ -173,22 +190,23 @@ export function ChatScreen({ id }: { id: string }) {
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
-        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
+        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" aria-busy={earlier} disabled={earlier} onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {working ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
-        {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
-        {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
-        {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
+        {restPending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
+        {result && !working && openPending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {headPending ? <div className="composer-decision" data-testid="composer-decision"><PermissionCard p={headPending} sessionId={id} /></div> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
         <div className="composer-row">
-          <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
-            onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+          <textarea aria-label={headPending ? W.composer.afterAnswer : A.messagePlaceholder} placeholder={headPending ? W.composer.afterAnswer : A.messagePlaceholder} rows={1} value={text} data-testid="composer"
+            readOnly={!online} onChange={(e) => setText(e.target.value)} enterKeyHint={working ? 'enter' : 'send'} />
           {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
-          <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>
+          {working && !text.trim() ? null : <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={working ? W.composer.queue : W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>}
         </div>
       </form>
     </main>

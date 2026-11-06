@@ -4,6 +4,7 @@
     "When the Mac sends a fresh list, a request it is no longer waiting on leaves the inbox.",
     "Usage says the limit resets now once that time has passed.",
     "On the phone, a message still waiting in the queue no longer hides what the running turn is doing.",
-    "Loading earlier messages on the phone shows the reason when that page fails."
+    "Loading earlier messages on the phone shows the reason when that page fails.",
+    "On the phone, the request you must answer stays at the message box, and Send hides while a turn is running until you type a follow-up."
   ]
 }

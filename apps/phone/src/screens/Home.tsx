@@ -73,6 +73,7 @@ function SearchResults({ query, now }: { query: string; now: number }) {
                 <Icon name="chevron" className="chev" /></a></li>
             ))}
           </ul>
+          {hit.chats.length > 50 ? <p className="composer-note">{W.search.more(50, hit.chats.length)}</p> : null}
         </Section>
       ) : null}
       {hit.projects.length > 0 ? (
