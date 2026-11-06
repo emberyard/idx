@@ -116,6 +116,8 @@ class FakeSocket implements WebSocketLike {
   close(): void { this.readyState = 3; for (const f of this.l.close ?? []) f({}); }
   addEventListener(t: string, f: (e: unknown) => void): void { (this.l[t] ??= []).push(f); }
   open(): void { this.readyState = 1; for (const f of this.l.open ?? []) f({}); }
+  /** Deliver a frame even after close, the way a late message can arrive on a socket we already replaced. */
+  message(data: string): void { for (const f of this.l.message ?? []) f({ data }); }
 }
 
 describe('reconnect', () => {
@@ -149,5 +151,29 @@ describe('reconnect', () => {
     expect(d.state).toBe('unpaired');
     d.stop();
     expect(states).toContain('connecting');
+  });
+
+  it('a retry while still connecting does not deliver one update on both sockets', async () => {
+    const sockets: FakeSocket[] = [];
+    const c = new Connection('wss://x/ws', async () => true, () => { const s = new FakeSocket(); sockets.push(s); return s; });
+    let deliveries = 0;
+    c.on('terminal.resized', () => { deliveries += 1; });
+    c.start();
+    expect(c.state).toBe('connecting');
+    c.retryNow();
+    expect(sockets).toHaveLength(2);
+    expect(sockets[0]!.readyState).toBe(3);
+    const frame = JSON.stringify({
+      jsonrpc: '2.0', method: 'terminal.resized', params: { terminalId: 't', cols: 80, rows: 24 },
+    });
+    // The replaced socket can still emit; only the current one may apply the update.
+    sockets[0]!.message(frame);
+    sockets[1]!.open();
+    sockets[1]!.message(frame);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deliveries).toBe(1);
+    expect(c.state).toBe('online');
+    expect(sockets).toHaveLength(2);
+    c.stop();
   });
 });

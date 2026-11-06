@@ -66,6 +66,13 @@ export class Connection {
   private connect(): void {
     if (this.stopped) return;
     if (this.state !== 'online') this.set('connecting');
+    // retryNow can run while this one is still connecting. Drop the socket we are replacing so its close
+    // does not open a third one, and so a late frame on it is not applied beside the new socket.
+    const previous = this.client;
+    if (previous) {
+      this.abandoned.add(previous);
+      previous.close();
+    }
     const client = createRpcClient(this.socket(this.url), {
       lenient: true,
       onSkipped: (i) => {
@@ -75,7 +82,9 @@ export class Connection {
     });
     this.client = client;
     const attach = client.on.bind(client) as unknown as (event: string, handler: AnyHandler) => () => void;
-    for (const [event, set] of this.handlers) for (const h of set) attach(event, h);
+    for (const [event, set] of this.handlers) {
+      for (const h of set) attach(event, (payload) => { if (this.client === client) h(payload); });
+    }
     let opened = false;
     const goOnline = (): void => {
       opened = true;
@@ -155,7 +164,11 @@ export class Connection {
     const set = this.handlers.get(event) ?? new Set<AnyHandler>();
     this.handlers.set(event, set);
     set.add(handler as AnyHandler);
-    const off = this.client?.on(event, handler);
+    const current = this.client;
+    const off = current?.on(event, ((payload) => {
+      if (this.client !== current) return;
+      handler(payload);
+    }) as (payload: EventPayload<E>) => void);
     return () => { set.delete(handler as AnyHandler); off?.(); };
   }
 
