@@ -192,7 +192,8 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
-    expect(screen.getByText(W.needs.seriousHint)).toBeInTheDocument();
+    expect(screen.getByText('Deletes files')).toBeInTheDocument();
+    expect(screen.queryByText(W.needs.seriousHint)).toBeNull();
     await userEvent.click(screen.getByTestId('review'));
     expect(window.location.hash).toBe('#/c/a');
   });

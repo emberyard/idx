@@ -29,6 +29,6 @@
     "Field labels and result headings are sentence case. They are no longer set in small capitals. iPhone section labels are not tracked out.",
     "The chat name under a needs-you card is a full-height tap target.",
     "One request is the whole inbox: no section title, no search field, and no count line above it. Send appears only when the message box has text.",
-    "A short chat sits on the composer. An empty Done list stays hidden. One running chat is the row itself. A quiet inbox offers New chat. A running chat says Working, not active."
+    "A short chat sits on the composer. An empty Done list stays hidden. One running chat is the row itself. A quiet inbox offers New chat. A running chat says Working, not active. A serious card shows the Mac's reason and does not repeat the generic warning. One tool step is named (Edited Home.tsx) instead of '1 step'."
   ]
 }

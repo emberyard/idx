@@ -79,9 +79,11 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
     if (tools.length === 0) return;
     const failed = tools.some((t) => t.part.type === 'tool_use' && results.get(t.part.id)?.isError);
     const n = tools.length;
+    const first = tools[0]!.part;
+    const label = n === 1 && first.type === 'tool_use' ? stepTitle(first.name, first.input) : PHONE_WEB.copy.work(n);
     out.push(
       <details key={`work-${tools[0]!.key}`} className="work" open={failed} data-testid="work-fold">
-        <summary>{PHONE_WEB.copy.work(n)}</summary>
+        <summary>{label}</summary>
         {tools.map((t) => partView(t.part, results, t.key))}
       </details>,
     );
