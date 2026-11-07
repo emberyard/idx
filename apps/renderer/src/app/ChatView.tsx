@@ -133,7 +133,7 @@ export function ChatView() {
   // A short idle thread sits with the composer (the space is above the lines, not a canyon under them).
   // A running turn, a tool, or a question docks: the transcript is the page.
   const shortThread = !working && pending.length === 0 && messages.length > 0 && messages.length <= 2
-    && messages.every((m) => m.parts.every((p) => p.type === 'text'));
+    && messages.every((m) => (m.parts ?? []).every((p) => p.type === 'text'));
   const centred = !working && !draftSending && (home || empty || shortThread);
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);
