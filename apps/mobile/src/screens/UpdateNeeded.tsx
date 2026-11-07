@@ -48,7 +48,7 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
 }
 
 const st = StyleSheet.create({
-  page: { flexGrow: 1, justifyContent: 'center', padding: SPACE.lg },
+  page: { flexGrow: 1, justifyContent: 'flex-end', padding: SPACE.lg, paddingBottom: SPACE.xxl },
   cluster: { gap: SPACE.md },
   center: { textAlign: 'center' },
   facts: { gap: SPACE.xs },

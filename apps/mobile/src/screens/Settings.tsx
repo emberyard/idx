@@ -7,7 +7,7 @@ import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
 import { back, useApp } from '../store';
-import { HAIRLINE, HIT, PALETTES, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
+import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle, SwitchRow, T } from '../ui';
 
 const S = PHONE_REMOTE.v2.settings;
@@ -70,12 +70,13 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{NS.oneMac}</T>
         <SectionTitle plain title={S.appearance} />
-        <Group>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', paddingVertical: SPACE.lg, paddingHorizontal: SPACE.md }} testID="settings-appearance">
-            {THEMES.map((name) => (
-              <LookSwatch key={name} name={name} look={look} pinned={theme === name} onPress={() => setThemeChoice(name)} />
-            ))}
-          </View>
+        <Group testID="settings-appearance">
+          {THEMES.map((name, i) => (
+            <Pressable key={name} accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: theme === name }} onPress={() => setThemeChoice(name)} testID={`theme-${name}`} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: HIT, paddingHorizontal: SPACE.lg, gap: SPACE.md, borderTopWidth: i === 0 ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 })}>
+              <T style={[TYPE.body, { color: c['foreground-strong'], flex: 1 }]}>{NS.themes[name]}</T>
+              {theme === name ? <View accessibilityElementsHidden style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} /> : null}
+            </Pressable>
+          ))}
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
           {theme === 'system' ? NS.followsPhone(NS.themes[look]) : NS.stays(NS.themes[look])}
@@ -131,30 +132,6 @@ function Fact({ label, value, testID, first, small, tone }: { label: string; val
 function hostAddress(origin: string | undefined): string {
   if (!origin) return S.unknownValue;
   try { return new URL(origin).host; } catch { return origin; }
-}
-
-/**
- * One control for appearance. The bezel stays in this screen's surface so a Light preview
- * is a small page, not a white slab. Selection is a dot under the name: the accent is near-white
- * in dark, and a ring painted in it reads as a glowing outline.
- */
-function LookSwatch({ name, look, pinned, onPress }: { name: ThemeChoice; look: 'light' | 'dark'; pinned: boolean; onPress: () => void }) {
-  const { c } = useTheme();
-  const p = PALETTES[name === 'system' ? look : name];
-  return (
-    <Pressable accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: pinned }} onPress={onPress} testID={`theme-${name}`} style={{ alignItems: 'center', gap: SPACE.xs, minWidth: 84, minHeight: HIT }}>
-      <View style={{ width: 64, height: 92, borderRadius: 16, backgroundColor: c.card, borderWidth: HAIRLINE, borderColor: c.separator, padding: 5 }}>
-        <View style={{ flex: 1, borderRadius: 12, backgroundColor: p.background, paddingHorizontal: 7, paddingTop: 8, gap: 5, overflow: 'hidden' }}>
-          <View style={{ height: 3, width: 16, borderRadius: 2, alignSelf: 'center', backgroundColor: p['subtle-foreground'] }} />
-          <View style={{ height: 8, borderRadius: 3, backgroundColor: p.card }} />
-          <View style={{ height: 3, width: '72%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
-          <View style={{ height: 3, width: '48%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
-        </View>
-      </View>
-      <T style={[TYPE.caption, { color: pinned ? c['foreground-strong'] : c['muted-foreground'], fontWeight: pinned ? '600' : '400' }]}>{NS.themes[name]}</T>
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: pinned ? c.accent : 'transparent' }} />
-    </Pressable>
-  );
 }
 
 /** Remove sits in its own group as red text, the way iOS Settings ends a destructive action. One confirm still follows. */

@@ -212,7 +212,7 @@ const st = StyleSheet.create({
   field: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md },
   busy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
   problem: { flexDirection: 'row', gap: SPACE.md, padding: SPACE.lg, borderRadius: RADIUS.card },
-  bang: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.sm + SPACE.xs / 2, alignItems: 'center', justifyContent: 'center', marginTop: SPACE.xs / 2 },
+
   actions: { gap: SPACE.xs, paddingBottom: SPACE.sm },
   updateActions: { flexDirection: 'row', gap: SPACE.md, marginTop: SPACE.xs },
 });

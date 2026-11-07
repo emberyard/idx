@@ -12,8 +12,8 @@ import { tapHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, useApp } from '../store';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, Tag, ago, clock, s, statusWord, useCompactHeader } from '../ui';
+import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -21,8 +21,6 @@ const V = PHONE_V2.copy;
 const I = PHONE_NATIVE.inbox;
 const ND = PHONE_NATIVE.needs;
 const SWIPE_PX = SPACE.xxl * 2;
-/** Lines of the command a needs-you card shows before "open the chat for the rest". */
-const CARD_COMMAND_LINES = 2;
 
 /**
  * A swipe right past `SWIPE_PX` reveals Later and snoozes (after Undo). A swipe left does nothing. Allow is never a swipe.
@@ -83,24 +81,21 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const what = error ? (r.item.summary ?? ND.stopped) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
-  const pill = risk === 'low' || risk === 'medium' ? <Tag text={V.risk[risk]} tone="quiet" testID={`risk-${id}`} /> : null;
+  const dot = error || serious ? c.error : risk === 'medium' ? c['attn-needs'] : null;
   return (
     <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
           <T style={[TYPE.footnote, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
-          {pill}
         </View>
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={3}>{title}</T>
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
         <View style={st.what}>
-          <View style={[st.dot, { backgroundColor: error || serious ? c.error : c['attn-needs'] }]} />
+          {dot ? <View style={[st.dot, { backgroundColor: dot }]} /> : <View style={st.dot} />}
           <T style={[TYPE.subhead, s.grow, { color: error ? c['error-foreground'] : c.foreground }]} numberOfLines={2}>{what}</T>
         </View>
         {command && !error ? (
-          <View style={[st.cmd, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={`needs-command-${id}`}>
-            <T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={CARD_COMMAND_LINES}>{command}</T>
-          </View>
+          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={1} testID={`needs-command-${id}`}>{command}</T>
         ) : null}
         {serious ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
       </Pressable>
@@ -268,7 +263,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
         <View style={st.head}>
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
-          <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
+          <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
         </View>
       )} />
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
@@ -290,11 +285,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  list: { flexGrow: 1, paddingBottom: SPACE.xxl },
+  list: { flexGrow: 1, paddingBottom: PHONE_V2.tabBarPt + SPACE.xxl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
   cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },
   card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
-  cardTop: { padding: SPACE.lg, paddingBottom: SPACE.md, gap: SPACE.sm },
+  cardTop: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   what: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.subhead.lineHeight! - SPACE.sm) / 2 },

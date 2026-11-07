@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { badgeCount } from '@idx/phone-core';
+import { needsYou } from '@idx/phone-core';
 import { goTab, useApp, type Tab } from './store';
 import { CHROME_SCALE, HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 import { Icon, T, type IconName } from './ui';
@@ -21,8 +21,7 @@ export function TabBar() {
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
-  const snoozes = useApp((x) => x.snoozes);
-  const count = badgeCount({ sessions, attention, projects, snoozes });
+  const count = needsYou({ sessions, attention, projects }).length;
   return (
     <View style={[st.bar, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: insets.bottom }]} accessibilityRole="tablist" testID="tab-bar">
       {BAR.map((t) => {

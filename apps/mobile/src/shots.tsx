@@ -301,7 +301,7 @@ function seed(id: string): void {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <View style={{ flex: 1 }} testID="shell-v2">
-      <View style={{ flex: 1 }}>{children}</View>
+      <View style={{ flex: 1, overflow: 'hidden' }}>{children}</View>
       <TabBar />
     </View>
   );

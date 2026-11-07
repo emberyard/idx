@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { inboxV2Of, searchLocal } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
@@ -148,7 +149,7 @@ export function Home() {
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
           {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
-            <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
+            <Section title={inbox.needsYou.length > 0 ? PHONE_NATIVE.inbox.needYou(inbox.needsYou.length) : A.needsYou}>
               {inbox.needsYou.length === 0
                 ? <p className="empty" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
                 : <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>}
