@@ -139,7 +139,7 @@ function PermissionBody({ permission }: { permission: Permission }) {
     const path = str(input, 'file_path') ?? str(input, 'notebook_path');
     return (
       <div className="mt-2 flex flex-col gap-2">
-        {path ? <p data-command className="font-mono text-code-inline wrap-anywhere text-foreground/80">{path}</p> : null}
+        {path ? <p data-command className="font-mono text-code-inline wrap-anywhere text-foreground">{path}</p> : null}
         <EditDiff name={tool} input={input} />
       </div>
     );

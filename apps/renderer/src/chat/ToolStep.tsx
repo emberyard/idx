@@ -36,8 +36,8 @@ import { outputFacts } from '../details/outputFacts';
 
 /** The project folder, so paths in steps read relative to it (Transcript provides it). */
 export const ProjectRootContext = createContext('');
-/** Tool rows read at foreground/80 (design-language §8 "Tool rows"). */
-const SOFT = 'text-foreground/80';
+/** Tool rows use the body colour. An 80% fade fails on the dark well. */
+const SOFT = 'text-foreground';
 
 const useRel = () => {
   const root = useContext(ProjectRootContext);
