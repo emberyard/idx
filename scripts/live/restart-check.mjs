@@ -52,7 +52,9 @@ const boot = async () => {
 };
 /** The app dies without any cleanup (a crash, a force-quit during an update): host first, so it never sees its CLIs die. */
 const crash = async () => {
-  await sleep(1200); // the window layout is saved 400 ms after a change
+  await hold('host stays up while the layout is saved', async () => {
+    try { return process.kill(await run.main.eval('__idxWindows.hostPid()'), 0) || true; } catch { return false; }
+  }, 1200);
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   host.close();
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ }
