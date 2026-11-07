@@ -27,7 +27,7 @@ export function CliPathField({
   extra?: ReactNode;
 }) {
   return (
-    <Row label={label} description={description}>
+    <Row label={label} description={<span className="sr-only">{description}</span>}>
       <div className="flex w-full max-w-settings-field flex-col items-start gap-1" data-cli-path={statusTestId}>
         <div className="flex w-full items-center gap-2">
           <Input aria-label={inputLabel} placeholder={placeholder} spellCheck={false} maxLength={maxLength}
