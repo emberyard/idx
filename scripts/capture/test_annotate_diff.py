@@ -134,6 +134,8 @@ class DiffRegionsTest(unittest.TestCase):
         )
         self.assertIn("8 changes, 1 smaller not shown", page)
         self.assertIn(">1</kbd>", page)
+        self.assertIn('id="now"', page)
+        self.assertIn("data-before", page)
         slider = slider_html({"title": "Header", "scene": "header"}, "a.png", "b.png", [{"x": 10, "y": 20, "w": 30, "h": 40, "caption": "Footer"}])
         self.assertIn('data-x="10"', slider)
         self.assertIn('data-y="20"', slider)

@@ -207,13 +207,10 @@ def _changed_band(before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, np
 
 def describe_change(before: np.ndarray, after: np.ndarray, region: dict) -> str:
     """One sentence about the crop. Words win over a place name."""
-    width = before.shape[1]
-    height = before.shape[0]
-    place = place_name(region, width, height)
     before_crop = _crop_arr(before, region)
     after_crop = _crop_arr(after, region)
     if before_crop.size == 0 or after_crop.size == 0:
-        return f"{place} redrew"
+        return "This area moved"
     shared_h = min(before_crop.shape[0], after_crop.shape[0])
     shared_w = min(before_crop.shape[1], after_crop.shape[1])
     before_crop = before_crop[:shared_h, :shared_w]
@@ -233,11 +230,11 @@ def describe_change(before: np.ndarray, after: np.ndarray, region: dict) -> str:
     after_mean = float(after_crop.mean())
     before_spread = float(before_crop.std())
     after_spread = float(after_crop.std())
-    if after_mean > before_mean + 28 and after_spread > before_spread + 6:
-        return f"{place} gained a lighter block"
-    if before_mean > after_mean + 28 and before_spread > after_spread + 6:
-        return f"{place} went dark"
-    return f"{place} redrew"
+    if after_mean > before_mean + 18:
+        return "This area got lighter"
+    if before_mean > after_mean + 18:
+        return "This area got darker"
+    return "This area moved"
 
 
 def place_name(region: dict, width: int, height: int) -> str:
