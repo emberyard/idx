@@ -163,7 +163,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <FoldScopeContext.Provider value={sessionId}>
       <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-3 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>

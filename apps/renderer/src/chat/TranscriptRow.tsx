@@ -136,7 +136,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   };
   const side = (e: React.DragEvent): 'above' | 'below' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'above' : 'below'; };
   return (
-    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('relative flex w-full flex-row items-start justify-end gap-2', DROP_LINE, enter && 'animate-message-in')}
+    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('relative flex w-full flex-col items-stretch gap-1', DROP_LINE, enter && 'animate-message-in')}
       {...(reorder ? {
         onDragOver: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes(QUEUE_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDrop(side(e)); },
         onDragLeave: () => setDrop(null),
@@ -151,8 +151,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-      <div data-bubble className="flex min-w-0 max-w-full flex-row items-center gap-2 rounded-2xl border border-border bg-card px-3.5 py-2 text-sm text-foreground [&_p]:line-clamp-2 [&_p]:min-w-0">
+      <div className="flex w-full min-w-0 flex-col items-stretch gap-1">
+      <div data-bubble className="flex w-full min-w-0 flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground [&_p]:line-clamp-1 [&_p]:min-w-0 [&_p]:flex-1">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
       </div>

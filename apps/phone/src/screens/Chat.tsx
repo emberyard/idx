@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, MODELS, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
@@ -9,7 +9,7 @@ import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
-import { useV2 } from '../v2';
+import { loadModels, useV2 } from '../v2';
 import { BypassSheet, Header, ModeBadge, ago, startOf, statusWord } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
@@ -50,7 +50,10 @@ export function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(false);
+  const [pickingModel, setPickingModel] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const modelList = useV2((s) => (session?.profileId ? s.models[session.profileId] : undefined));
+  useEffect(() => { if (session?.profileId) void loadModels(conn, session.profileId); }, [conn, session?.profileId]);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
   const setMode = async (mode: string, confirmBypass = false) => {
@@ -68,6 +71,17 @@ export function ChatScreen({ id }: { id: string }) {
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
   };
+  const chooseModel = async (model: string) => {
+    setPickingModel(false);
+    setError(null);
+    try {
+      const next = await conn.call('session.setModel', { id, model });
+      upsertSession(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const modelName = session?.model ? (modelList?.models.find((m) => m.value === session.model)?.displayName || session.model) : PHONE_REMOTE.v2.newChat.modelDefault;
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
@@ -174,8 +188,25 @@ export function ChatScreen({ id }: { id: string }) {
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
+      {pickingModel && session ? (
+        <div className="sheet-back" role="presentation" onClick={() => setPickingModel(false)}>
+          <fieldset className="sheet pick mode-pick" data-testid="model-picker" onClick={(e) => e.stopPropagation()}>
+            <legend>{PHONE_REMOTE.v2.newChat.model}</legend>
+            <button type="button" className="choice" data-testid="model-default" aria-pressed={!session.model || session.model === MODELS.defaultAlias} onClick={() => void chooseModel(MODELS.defaultAlias)}>
+              <span>{PHONE_REMOTE.v2.newChat.modelDefault}</span>
+            </button>
+            {(modelList?.models ?? []).filter((m) => !m.isDefault).map((m) => (
+              <button key={m.value} type="button" className="choice" data-testid={`model-${m.value}`} aria-pressed={session.model === m.value} onClick={() => void chooseModel(m.value)}>
+                <span>{m.displayName}</span>
+              </button>
+            ))}
+            {modelList?.loading ? <small className="notice">{PHONE_REMOTE.v2.newChat.modelsLoading}</small> : null}
+          </fieldset>
+        </div>
+      ) : null}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {session ? <button type="button" className="chip-btn" data-testid="model-button" onClick={() => setPickingModel((v) => !v)}>{modelName}</button> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
         <div className="composer-row">
           <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
