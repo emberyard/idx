@@ -121,6 +121,7 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
   html[data-theme="light"] {{ color-scheme: light; --bg:#f4f2ec; --ink:#14120e; --muted:#5c584e; --line:#ddd6c8; --gold:#a86b00; }}
   body {{ margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 ui-sans-serif, system-ui, sans-serif; }}
   header {{ display:flex; justify-content:space-between; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }}
+  .wrap {{ display:grid; grid-template-columns: 240px 1fr; gap:8px; align-items:start; padding:12px 16px 24px; }}
   .stage {{ position:relative; max-width:min(1440px, 100%); margin:16px auto; }}
   .stage img {{ width:100%; display:block; user-select:none; }}
   .top {{ position:absolute; inset:0 auto 0 0; overflow:hidden; width:50%; border-right:2px solid var(--gold); }}
@@ -138,12 +139,16 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
   <div><strong>{title}</strong> <span style="color:var(--muted)">{scene}</span></div>
   <div><span id="pct">50% was</span> · arrows move the split · <button id="th" type="button">Light</button></div>
 </header>
+<div class="wrap">
+<ol class="caps">{"".join(f"<li>{html.escape(str(b.get('caption') or ''))}</li>" for b in (boxes or [])) or "<li>No visual change</li>"}</ol>
+<div>
 <div class="stage" id="stage">
   <img src="{html.escape(rel_after)}" alt="Now">
   <div class="top" id="top"><img src="{html.escape(rel_before)}" alt="Was"></div>
 </div>
 <input id="r" type="range" min="0" max="1000" value="500" aria-label="Reveal was or now">
-<ol class="caps">{"".join(f"<li>{html.escape(str(b.get('caption') or ''))}</li>" for b in (boxes or []))}</ol>
+</div>
+</div>
 <script>
 const top = document.getElementById('top');
 const r = document.getElementById('r');

@@ -140,7 +140,19 @@ def captions_for(regions: list[dict], auto_caps: list[str] | None, width: int, h
             out.append(auto_caps[i])
         else:
             out.append(place_name(r, width, height))
-    return out
+    # Two bubbles both called "Upper" are useless. Number the repeats.
+    counts: dict[str, int] = {}
+    for cap in out:
+        counts[cap] = counts.get(cap, 0) + 1
+    seen: dict[str, int] = {}
+    named = []
+    for cap in out:
+        if counts[cap] == 1:
+            named.append(cap)
+            continue
+        seen[cap] = seen.get(cap, 0) + 1
+        named.append(f"{cap} {seen[cap]}")
+    return named
 
 
 def _fit(im: Image.Image, max_w: int) -> tuple[Image.Image, float]:
@@ -184,8 +196,8 @@ def _rounded_box(draw: ImageDraw.ImageDraw, box, scale: float, ox: int, oy: int,
     # halo keeps it readable on dark UI. Three full strokes read as a muddy border.
     draw.rounded_rectangle(rect, radius=radius, outline=(0, 0, 0, 180), width=3)
     draw.rounded_rectangle(rect, radius=radius, outline=AMBER, width=2)
-    badge = 22
-    bx0, by0 = rect[0], max(oy, rect[1] - badge - 2)
+    badge = 18
+    bx0, by0 = rect[0], max(0, rect[1] - badge - 4)
     draw.rounded_rectangle([bx0, by0, bx0 + badge, by0 + badge], radius=6, fill=AMBER, outline=INK, width=1)
     label = str(number)
     tw = draw.textlength(label, font=font)
@@ -248,7 +260,7 @@ def render_composite(
     font_badge = load_font(13)
 
     # One crop row per change: was | now, the thing a reviewer actually reads.
-    crop_h = 112
+    crop_h = 124
     legend_h = 56 if same or not regions else 28 + crop_h * len(regions) + (22 if omitted else 0)
     body_w = im_a.width * 2 + GAP + PAD * 2
     body_h = im_a.height + 28
@@ -305,8 +317,8 @@ def render_composite(
             draw.text((PAD + 30, yy + 26), f"{reg['w']}×{reg['h']}", fill=muted, font=font_b)
             draw.text((PAD + 220, yy), "was", fill=muted, font=font_b)
             draw.text((PAD + 620, yy), "now", fill=muted, font=font_b)
-            _paste_crop(sheet, src_a, reg, PAD + 220, yy + 18, 380, 78)
-            _paste_crop(sheet, src_b, reg, PAD + 620, yy + 18, 380, 78)
+            _paste_crop(sheet, src_a, reg, PAD + 200, yy + 18, 640, 84)
+            _paste_crop(sheet, src_b, reg, PAD + 860, yy + 18, 640, 84)
             yy += crop_h
         if omitted:
             draw.text((PAD, yy), f"{omitted} smaller changes omitted", fill=muted, font=font_s)

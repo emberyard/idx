@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from annotate_diff import diff_regions, images_identical  # noqa: E402
-from annotate_render import place_name  # noqa: E402
+from annotate_render import captions_for, place_name  # noqa: E402
 
 
 def blank(w=400, h=300, color=(240, 240, 240)):
@@ -79,6 +79,11 @@ class DiffRegionsTest(unittest.TestCase):
         self.assertEqual(place_name({"x": 0, "y": 40, "w": 240, "h": 700}, 1440, 900), "Sidebar")
         self.assertEqual(place_name({"x": 400, "y": 720, "w": 700, "h": 120}, 1440, 900), "Composer")
         self.assertNotEqual(place_name({"x": 460, "y": 250, "w": 700, "h": 80}, 1440, 900), "Composer")
+        boxes = [
+            {"x": 400, "y": 40, "w": 200, "h": 40},
+            {"x": 700, "y": 60, "w": 200, "h": 40},
+        ]
+        self.assertEqual(captions_for(boxes, None, 1440, 900), ["Upper 1", "Upper 2"])
 
     def test_extra_strip_is_not_the_whole_frame(self):
         a = blank(200, 150)
