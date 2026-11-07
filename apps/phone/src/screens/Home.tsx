@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { inboxV2Of, searchLocal } from '@idx/phone-core';
+import { inboxV2Of, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { hrefOf, loadCatchUp, loadChat, loadHome, loadWaiting, useConn } from '../app';
+import { go, hrefOf, loadCatchUp, loadChat, loadHome, loadWaiting, useConn } from '../app';
 import { stageDraft } from '../share';
 import { usePhone } from '../store';
 import { MessageView, resultsOf } from '../parts/Message';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
+import { ToolActions } from '../parts/Approve';
 import { NeedsCard } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { useV2 } from '../v2';
@@ -152,8 +153,13 @@ export function Home() {
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   const wide = useWide();
+  const desk = wide && (inbox.needsYou.length > 0 || inbox.running.length > 0 || inbox.done.length > 0);
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-desk', desk);
+    return () => document.documentElement.removeAttribute('data-desk');
+  }, [desk]);
   return (
-    <main className={`screen screen-root${wide ? ' is-desk' : ''}`}>
+    <main className={`screen screen-root${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
       <header className="large-bar">
         <div className="large-titles">
@@ -178,10 +184,10 @@ export function Home() {
         <>
           {inbox.needsYou.length > 0 ? (
             needs.length === 1 && needsRest === 0 ? (
-              <div className="cards cards-solo" data-testid="needs-you" aria-label={A.needsYou}>{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
+              <div className="cards cards-solo" data-testid="needs-you" aria-label={A.needsYou}>{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
             ) : (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
-              <div className="cards" data-testid="needs-you">{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}
+              <div className="cards" data-testid="needs-you">{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}
                 {needsRest > 0 ? <button type="button" className="btn btn-quiet btn-wide" data-testid="needs-more" onClick={() => setAllNeeds(true)}>{W.showMoreWaiting(needsRest)}</button> : null}</div>
             </Section>
             )
@@ -274,7 +280,7 @@ export function Home() {
         </>
       )}
       </div>
-      {wide ? <DeskStage inbox={inbox} /> : null}
+      {desk ? <DeskStage inbox={inbox} /> : null}
     </main>
   );
 }
@@ -298,13 +304,14 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
   const need = inbox.needsYou[0];
   const run = inbox.running[0];
   const focus = need?.session ?? run?.session;
-  const chat = usePhone((s) => (focus ? s.chats[focus.id] : undefined));
+  const focusId = focus?.id;
+  const chat = usePhone((s) => (focusId ? s.chats[focusId] : undefined));
   useEffect(() => {
-    if (!focus) return undefined;
-    if (usePhone.getState().chats[focus.id]?.loaded) return undefined;
-    void loadChat(conn, focus.id).catch(() => undefined);
+    if (!focusId) return undefined;
+    if (usePhone.getState().chats[focusId]?.loaded) return undefined;
+    void loadChat(conn, focusId).catch(() => undefined);
     return undefined;
-  }, [conn, focus]);
+  }, [conn, focusId]);
   const waiting = usePhone((s) => (need ? s.waiting[need.session.id] : undefined));
   const command = waiting && !waiting.isQuestion ? waiting.description : undefined;
   const ask = waiting?.title ?? waiting?.displayName ?? waiting?.tool;
@@ -322,6 +329,17 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
           <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2>
           {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
           {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
+          {need && waiting && (swipeApprovable(waiting) || (riskKind(waiting) === 'high' && !waiting.isQuestion && !waiting.elicitation)) ? (
+            <div className="desk-decide">
+              <ToolActions p={waiting} sessionId={need.session.id} variant="inbox" onLater={() => { void conn.call('snooze.set', { sessionId: need.session.id, wakeAt: null }).catch(() => undefined); }} onReview={() => go({ name: 'chat', id: need.session.id })} />
+            </div>
+          ) : need ? (
+            <div className="desk-decide">
+              <div className="actions actions-row">
+                <button type="button" className="btn btn-primary" data-testid="open" onClick={() => go({ name: 'chat', id: need.session.id })}>{PHONE_WEB.copy.needs.open}</button>
+              </div>
+            </div>
+          ) : null}
           <div className="desk-thread" data-testid="desk-thread">
             {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
           </div>

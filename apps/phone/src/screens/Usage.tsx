@@ -41,7 +41,7 @@ export function UsageScreen() {
   const billed = rows.filter((r) => r.kind === 'billed');
   const fullest = plan.flatMap((r) => r.meters).reduce<(typeof plan)[number]['meters'][number] | null>((best, m) => (!best || m.percent > best.percent ? m : best), null);
   return (
-    <main className="screen" data-testid="usage-screen">
+    <main className="screen screen-edge" data-testid="usage-screen">
       <header className="large-bar"><div className="large-titles"><h1>{U.title}</h1>{fullest ? <p className="glance" data-testid="usage-glance">{fullest.percent}% · {fullest.label}</p> : null}</div></header>
       <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}

@@ -32,8 +32,8 @@ function sceneOf(name: string) {
   if (name === 'folder') return {
     ...base,
     sessions: {
-      ship: session('ship', 'Ship the phone inbox', 'idle'),
-      run: session('run', 'Empty states', 'idle', { lastEventAt: NOW - 3_600_000 }),
+      ship: session('ship', 'Ship the phone inbox', 'idle', { preview: 'The suite finished.' }),
+      run: session('run', 'Empty states', 'idle', { preview: 'Nothing is waiting in this one.', lastEventAt: NOW - 3_600_000 }),
     },
     attention: [],
   };
@@ -49,7 +49,10 @@ function sceneOf(name: string) {
   if (name === 'chat' || name === 'tools' || name === 'queued') {
     return {
       ...base,
-      sessions: { ship: session('ship', 'Ship the phone inbox', 'idle', { preview: 'The suite finished.' }) },
+      sessions: {
+        ship: session('ship', 'Ship the phone inbox', 'idle', { preview: 'The suite finished.' }),
+        ...(name === 'queued' ? {} : { older: session('older', 'Empty states', 'idle', { preview: 'Nothing is waiting in this one.', lastEventAt: NOW - 86_400_000 }) }),
+      },
       attention: [],
     };
   }

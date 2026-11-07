@@ -4,7 +4,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
 import { isReachabilityError, queueSend } from '@idx/phone-core';
-import { loadChat, loadResult, loadSafety, useConn } from '../app';
+import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
@@ -13,7 +13,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeBadge, ago, statusWord, useCliName } from '../parts/ui';
+import { BypassSheet, Header, ModeBadge, ago, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -247,17 +247,20 @@ export function ChatScreen({ id }: { id: string }) {
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
+  const wide = useWide();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!working) return undefined;
-    const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
+    if (!working && !wide) return undefined;
+    const t = setInterval(() => setNow(Date.now()), working ? UNITS.secondMs * 15 : 30_000);
     return () => clearInterval(t);
   }, [working]);
   const word = session ? statusWord(session.status) : null;
-
-  const wide = useWide();
+  const sessions = usePhone((s) => s.sessions);
+  const waiting = usePhone((s) => s.waiting);
+  const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
+  const desk = wide && rail.length > 1;
   return (
-    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${wide ? ' is-desk' : ''}`}>
+    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
       <Header back title={session?.title || GLOSSARY.newChat} subtitle={[word, session?.model, project?.name, agent].filter(Boolean).join(' · ')} />
       </div>
@@ -275,6 +278,12 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="chat-body">
+      {desk ? (
+        <>
+          <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2>
+          {project?.name || agent || word ? <p className="desk-kicker">{[project?.name, agent, word].filter(Boolean).join(' · ')}</p> : null}
+        </>
+      ) : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {start > 0 ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => setTail((t) => Math.min(messages.length, t + LONG_CHAT.tailPage))}>{LONG_CHAT.showEarlier}</button> : null}
