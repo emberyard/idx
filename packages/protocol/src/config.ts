@@ -126,20 +126,17 @@ export const WINDOW_TITLE = { sandbox: 'Sandbox', sandboxPrefix: 'Sandbox · ', 
  * Ticket 773: a dev-flavor build puts `word` at the front of the window title and a sidebar-footer badge
  * "<short> · main <age>". A prod build passes `dev: false` and shows neither. Age units are the suffixes here.
  */
-/** IDX-1113: window-title prefix and sidebar badge on the nightly app. Prod and dev builds never show it. */
-/**
- * One quiet line. It names the channel and says the chats are not the stable ones.
- * A single word in the footer was easy to miss next to the icon buttons.
- */
+/** IDX-1113: window-title prefix on the nightly app. Prod and dev builds never show it. */
 export const NIGHTLY_MARKER = {
   word: 'Nightly',
 } as const;
 
-/** Names both folders. The product name already says Nightly, so this line does not repeat it. */
+/** Names the nightly folder and the two folders it will not open. The product name already says Nightly. */
 export function nightlyStatusLine(): string {
   const nightly = appIdentity('nightly');
   const stable = appIdentity('prod');
-  return `Chats stay in ${nightly.dataDirName}, not in ${stable.dataDirName}`;
+  const dev = appIdentity('dev');
+  return `Chats stay in ${nightly.dataDirName}. Not in ${stable.dataDirName} or ${dev.dataDirName}.`;
 }
 
 export const DEV_MARKER = {

@@ -98,9 +98,9 @@ Look at the nightly app without packaging, on its own folder (create that folder
 
 `IDX_BUILD_FLAVOR=nightly IDX_DATA_DIR="$HOME/Library/Application Support/IDX-nightly" pnpm --dir apps/desktop dev`
 
-The app throws if the data folder is the stable one. The copy tool refuses the real folders unless you pass `--real-folders`.
+The app throws if the data folder is the stable one or the dev one. The copy tool refuses the real folders unless you pass `--real-folders`.
 
-The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `IDX-nightly`, updater channel `nightly`. It does not share the stable conversations database. Copy, never move: `pnpm --dir apps/desktop exec tsx scripts/copy-stable-data.ts`.
+The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `IDX-nightly`, updater channel `nightly`. It does not open the stable or dev conversations database. The first chat in a project names all three folders. Later chats leave that to the window title and to Settings, About. Copy, never move: `pnpm --dir apps/desktop exec tsx scripts/copy-stable-data.ts`.
 
 ## Landing a batch
 

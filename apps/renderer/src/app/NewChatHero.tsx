@@ -20,6 +20,11 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   // ticket 166: a draft with a Claude account can run as the real CLI too (a Gemini draft has no terminal chat).
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
   const draftClaude = useIdx((s) => chatId === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
+  // The folder sentence earns a place only while this project has no other chat. After that, the window title is enough.
+  const firstChat = useIdx((s) => {
+    if (!project) return true;
+    return Object.values(s.sessions).filter((sess) => sess.projectId === project.id).length <= 1;
+  });
   return (
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">
       <div className="flex w-full items-center justify-center gap-1">
@@ -29,10 +34,10 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
           kind: 'item', id: 'claude-terminal',
           label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
           onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
-        }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"><SquareTerminal aria-hidden className="size-icon-sm" /></button>} />
+        }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"><SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" /></button>} />
       ) : null}
       </div>
-      {nightlyFlavor() ? <p data-testid="nightly-empty-line" className="text-sm text-muted-foreground">{nightlyStatusLine()}</p> : null}
+      {nightlyFlavor() && firstChat ? <p data-testid="nightly-empty-line" className="text-sm text-muted-foreground">{nightlyStatusLine()}</p> : null}
     </div>
   );
 }

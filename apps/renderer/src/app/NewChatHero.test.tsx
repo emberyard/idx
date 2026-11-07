@@ -25,6 +25,21 @@ describe('IDX-790 D17: the empty chat keeps the terminal action in a menu, not a
     try {
       renderWithIdx(<NewChatHero project={project} />, { state: draftState });
       expect(screen.getByTestId('nightly-empty-line').textContent).toBe(nightlyStatusLine());
+      expect(screen.getByTestId('nightly-empty-line').textContent).toContain(appIdentity('dev').dataDirName);
+    } finally {
+      preload.productName = prev;
+    }
+  });
+
+  it('hides the folder line once the project already has another chat (IDX-1113)', () => {
+    const preload = getPreloadMock();
+    const prev = preload.productName;
+    preload.productName = appIdentity('nightly').productName;
+    const older = makeSession({ id: 's-older', projectId: 'p1' });
+    const current = makeSession({ id: 's-current', projectId: 'p1' });
+    try {
+      renderWithIdx(<NewChatHero project={project} />, { state: { ...draftState, sessions: { older, current } } });
+      expect(screen.queryByTestId('nightly-empty-line')).toBeNull();
     } finally {
       preload.productName = prev;
     }
