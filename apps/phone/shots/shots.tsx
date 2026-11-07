@@ -30,6 +30,10 @@ if (S === 'queued') {
   sessions = [sess('s2', { title: 'Crop the hero', status: 'working', lastEventAt: now - 20_000 })];
   attention = [];
 }
+if (S === 'error') {
+  sessions = [sess('s2', { title: 'Run the tests', status: 'error', lastEventAt: now - 7_000 })];
+  attention = [];
+}
 
 const messages = () => {
   if (S === 'error') return [
