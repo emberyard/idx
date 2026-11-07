@@ -177,7 +177,10 @@ try {
   const vs = await host.call('view.list', {});
   check('Dock back (pop-out header): window closed, chat back in main (no stub, not Home)', !vs.some((v) => v.id === vA.id) && !afterDock.stub && !afterDock.home && afterDock.composer, afterDock);
   await run.main.eval(`__idxWindows.close(${JSON.stringify(bId)})`);
-  await sleep(1500);
+  await until('pop-out docked', async () => {
+    const views = await host.call('view.list', {});
+    return !views.some((v) => v.ref.sessionId === q.session.id) && !(await windowIds(run.main)).has(bId) ? true : null;
+  }, 8000).catch(() => null);
   const vs2 = await host.call('view.list', {});
   check('closing a pop-out window docks its chat back', !vs2.some((v) => v.ref.sessionId === q.session.id) && !(await windowIds(run.main)).has(bId), { views: vs2.length });
   // ---------- IDX-53 ⌘W focus chain (closes what has focus; ⌘⇧T reopens; never deletes) ----------
@@ -389,7 +392,7 @@ try {
       await host.call('session.send', { id: s.id, input: { text: t, attachments: [] } });
       chats.push(s);
     }
-    await sleep(1200);
+    await until('sandbox chats listed', async () => (await host.call('session.list', { projectId: sb.id })).filter((x) => x.kind !== 'shell').length === 3 ? true : null, 8000).catch(() => null);
     const rows = await M.eval(`document.querySelectorAll('[data-project-row=${JSON.stringify(sb.id)}] [data-session-row], [data-project-row=${JSON.stringify(sb.id)}] li li').length`);
     check('sandbox: holds 3 chats (unlimited, like any project)', (await host.call('session.list', { projectId: sb.id })).filter((x) => x.kind !== 'shell').length === 3, { rows });
     // Terminal (⌃\`): the drawer opens in the sandbox folder.
@@ -478,7 +481,10 @@ try {
     const asked = await until('unlock question', () => W2.eval(`/Unlock this window to add it\\?/.test(document.body.innerText)`), 6000).catch(() => false);
     check('placement: moving into a locked window asks "Unlock this window to add it?" and moves nothing', mv.ok === false && mv.needsUnlock === true && asked && (await holders(pb.id)).join() === first.id, { mv, asked });
     await clickButton(W2, '^Unlock and move');
-    await sleep(1200);
+    await until('project moved', async () => {
+      const now = await wins();
+      return now[w2].locked === false && now[w2].projectIds.includes(pb.id) ? true : null;
+    }, 8000).catch(() => null);
     const st4 = await wins();
     check('placement: Unlock and move unlocks the window and moves the project; the source keeps its other tab', st4[w2].locked === false && st4[w2].projectIds.includes(pb.id) && st4[first.id].projectIds.includes(pa.id) && !st4[first.id].projectIds.includes(pb.id), st4);
     // 5. Move to Window; Bring Here (a MOVE, not a copy); an emptied window stays open.
