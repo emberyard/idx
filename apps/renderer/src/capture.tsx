@@ -66,12 +66,12 @@ setPreloadForTests(new Proxy(stub, {
   },
 }) as IdxPreload);
 
-const project = makeProject({ id: 'p1', name: 'Billing', path: '/tmp/idx-capture/billing', kind: 'folder', createdAt: Date.now(), lastOpenedAt: Date.now() });
+const project = makeProject({ id: 'p1', name: 'Billing', path: '/tmp/idx-capture/billing', kind: 'repo', createdAt: Date.now(), lastOpenedAt: Date.now() });
 const session = makeSession({
   id: 's1', projectId: 'p1', title: scene === 'error' ? 'Invoice export failed' : 'Trim the long chat',
   createdAt: Date.now(), updatedAt: Date.now(), lastEventAt: Date.now(),
   status: scene === 'error' ? 'error' : scene === 'approval' || scene === 'stream' ? 'working' : 'idle',
-  lastError: scene === 'error' ? 'The export stopped after the totals sheet.' : null,
+  ...(scene === 'error' ? { lastError: 'The export stopped after the totals sheet.' } : {}),
   permissionMode: scene === 'bypass' ? 'bypass' : 'ask',
 });
 const perm = makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' } });

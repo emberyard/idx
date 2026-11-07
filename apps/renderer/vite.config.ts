@@ -19,7 +19,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Workspace packages resolve to their TS sources via the `@idx/source` condition.
   resolve: { conditions: ['@idx/source', ...defaultClientConditions] },
-  server: { port, strictPort: true, hmr: process.env.IDX_CAPTURE === '1' ? false : undefined },
+  server: { port, strictPort: true, ...(process.env.IDX_CAPTURE === '1' ? { hmr: false as const } : {}) },
   build: { outDir: 'dist', target: 'chrome140', sourcemap: true }, // IDX-774: CDP coverage maps the built renderer back to source
   test: {
     environment: 'jsdom',
