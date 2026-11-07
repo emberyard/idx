@@ -78,8 +78,10 @@ describe('CockpitPage', () => {
 
   it('starts a chat from an empty board', async () => {
     const { user, store } = renderWithIdx(<CockpitPage />, { state: { view: 'cockpit', sessions: {}, projects: {} } });
+    const start = screen.getByRole('button', { name: 'New chat' });
+    expect(start.parentElement?.className).toContain('items-start');
     const focus = store.getState().composerFocus;
-    await user.click(screen.getByRole('button', { name: 'New chat' }));
+    await user.click(start);
     expect(store.getState().composerFocus).toBeGreaterThan(focus);
   });
 
