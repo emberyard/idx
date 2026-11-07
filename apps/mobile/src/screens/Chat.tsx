@@ -255,7 +255,7 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
 
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
-  thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
+  thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   stop: { alignItems: 'flex-start', gap: SPACE.xs },
   follow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm },
