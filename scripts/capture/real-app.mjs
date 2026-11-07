@@ -41,7 +41,12 @@ try {
   };
 
   await page.eval(`window.__idxTest.actions.openSettings('general')`);
-  await until('settings', () => page.eval(`!!document.querySelector('nav[aria-label="Settings"]')`), 10000);
+  const opened = await until('settings', () => page.eval(`!!document.querySelector('nav[aria-label="Settings"]')`), 10000).catch(async (err) => {
+    const snap = await page.eval(`JSON.stringify({ view: window.__idxTest?.state?.view, err: window.__idxBootError || null, text: (document.body?.innerText || '').slice(0, 800) })`);
+    console.error('settings-snap', snap);
+    throw err;
+  });
+  void opened;
 
   for (const theme of ['dark', 'light']) {
     await page.eval(`localStorage.setItem('idx.theme', ${JSON.stringify(theme)})`);
@@ -51,6 +56,12 @@ try {
     await page.eval(`window.__idxTest.actions.openSettings('general')`);
     await sleep(300);
     for (const [w, h] of SIZES) await shot(`after-settings-${theme}-${w}.png`, w, h);
+    await page.eval(`window.__idxTest.actions.openSettings('appearance')`);
+    await sleep(300);
+    for (const [w, h] of SIZES) await shot(`after-appearance-${theme}-${w}.png`, w, h);
+    await page.eval(`window.__idxTest.actions.openSettings('profiles')`);
+    await sleep(1600);
+    for (const [w, h] of SIZES) await shot(`after-accounts-${theme}-${w}.png`, w, h);
   }
   console.log('data', join(DIR, 'data'));
 } catch (err) {

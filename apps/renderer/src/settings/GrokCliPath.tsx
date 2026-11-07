@@ -118,14 +118,14 @@ export function GrokStartRows() {
           ]}
           trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_START.modelLabel}: ${modelName}`}>{modelName}<ChevronDown /></Button>} />
       </Row>
-      <Row label={GROK_START.effortLabel} description={levels.length === 0 ? GROK_START.notListed : undefined}>
+      {levels.length === 0 ? null : <Row label={GROK_START.effortLabel}>
         <DropdownMenu label={GROK_START.effortLabel} align="end"
           entries={[
             { kind: 'item', id: 'default', label: GROK_START.cliDefault, checked: effort === null, onSelect: () => set({ effort: null }) },
             ...levels.map((l) => ({ kind: 'item' as const, id: l.id, label: l.label, description: l.help, checked: l.id === effort, onSelect: () => set({ effort: l.id }) })),
           ]}
           trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_START.effortLabel}: ${effort === null ? GROK_START.cliDefault : effortLabel(effort)}`}>{effort === null ? GROK_START.cliDefault : effortLabel(effort)}<ChevronDown /></Button>} />
-      </Row>
+      </Row>}
       <Row label={GROK_CONTEXT.settingLabel} description={GROK_CONTEXT.hint}>
         <DropdownMenu label={GROK_CONTEXT.settingLabel} align="end"
           entries={GROK_CONTEXT.windows.map((w) => ({

@@ -46,7 +46,7 @@ import { useRevealOnPage } from './reveal';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { RecapSettings } from './RecapSettings';
 import { ObserverSettings } from './ObserverSettings';
-import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
+import { ChevronDown, ChevronRight, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
@@ -477,13 +477,13 @@ function SimplerGeneral() {
           items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
       </Row>
       <NotifyRows />
-      <KeepAwakeRow />
-      <DefaultEditor />
       <LinkSettings />
-      <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
-        <Switch aria-label={SHORTCUT_LEARNING.copy.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
-      </Row>
       <Advanced id="general">
+        <KeepAwakeRow />
+        <DefaultEditor />
+        <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
+          <Switch aria-label={SHORTCUT_LEARNING.copy.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
+        </Row>
         <Row label="Claude terminals after a restart" description="Resume each chat when its terminal is first shown, or offer Resume.">
           <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
             items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
@@ -560,33 +560,33 @@ function SimplerChats() {
 function SimplerAppearance() {
   const prefs = usePrefs();
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <DisplaySize />
       <ColorScheme />
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
-          <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
+          <Row label={CHAT_WIDTH.copy.section} description={<span className="sr-only">{CHAT_WIDTH.copy.settingsHint}</span>}>
             <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
               items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
             {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
           </Row>
-          <Row label={DETAIL_LEVEL.copy.section} description={DETAIL_LEVEL.copy.settingsHint}>
+          <Row label={DETAIL_LEVEL.copy.section} description={<span className="sr-only">{DETAIL_LEVEL.copy.settingsHint}</span>}>
             <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
               items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
           </Row>
           {/* ticket 926: a reply from background work is shown open, as normal text. */}
-          <Row label={BACKGROUND_REPLY.setting.label} description={BACKGROUND_REPLY.setting.description}>
+          <Row label={BACKGROUND_REPLY.setting.label} description={<span className="sr-only">{BACKGROUND_REPLY.setting.description}</span>}>
             <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
           </Row>
           {/* ticket 940: an answer shows in full; only a very large one folds. */}
-          <Row label={LONG_REPLY.setting.label} description={LONG_REPLY.setting.description}>
+          <Row label={LONG_REPLY.setting.label} description={<span className="sr-only">{LONG_REPLY.setting.description}</span>}>
             <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
           </Row>
-          <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
+          <Row label="Chat columns" description={<span className="sr-only">{`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}</span>}>
             <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
           </Row>
-          <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
+          <Row label={SIDEBAR_NAV.copy.showTabs} description={<span className="sr-only">{SIDEBAR_NAV.copy.showTabsHint}</span>}>
             <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
           </Row>
         </Card>
@@ -602,6 +602,7 @@ function SimplerAccounts() {
     <div className="flex flex-col gap-6">
       <section aria-label="CLIs" className="flex flex-col gap-2">
         <h2 className="section-title">CLIs</h2>
+        <p className="text-xs text-muted-foreground">Detect looks on your PATH. Type a path when one is not installed.</p>
         <Card>
           <ClaudeCodePath />
           <GeminiCliPath />
@@ -640,7 +641,7 @@ function DisplaySize() {
     <section aria-label={DISPLAY.copy.section} className="flex flex-col gap-2">
       <h2 className="section-title">{DISPLAY.copy.section}</h2>
       <Card>
-        <Row label={DISPLAY.copy.rowLabel} description={DISPLAY.copy.hint}>
+        <Row label={DISPLAY.copy.rowLabel} description={<span className="sr-only">{DISPLAY.copy.hint}</span>}>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             <div className="flex items-center gap-2">
               <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
@@ -668,7 +669,7 @@ function CliMarkStyle() {
     <section aria-label={C.section} className="flex flex-col gap-2">
       <h2 className="section-title">{C.section}</h2>
       <Card>
-        <Row label={C.colourLabel} description={C.colourHelp}>
+        <Row label={C.colourLabel} description={<span className="sr-only">{C.colourHelp}</span>}>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
             <span data-cli-mark-preview className="flex items-center gap-1">
               {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => (
@@ -693,7 +694,7 @@ function ColorScheme() {
     <div role="radiogroup" aria-label="Colour scheme" className="grid grid-cols-3 gap-3">
       {SCHEMES.map((s) => (
         <label key={s.value} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
-          <div data-theme={s.preview ?? undefined} className="flex h-session-card overflow-hidden rounded-lg border border-border bg-background">
+          <div data-theme={s.preview ?? undefined} className="flex h-14 overflow-hidden rounded-lg border border-border bg-background">
             <div className="w-1/3 bg-sidebar" />
             <div className="flex flex-1 flex-col justify-end gap-1 p-2">
               <div className="h-2 w-2/3 self-end rounded-sm bg-message" />
@@ -761,6 +762,18 @@ function GroupTabs({ section }: { section: keyof typeof BODY }) {
   if (section === 'notices' || section === 'time' || group.holds.length < 2) return null;
   const tabs = groupTabs(group).filter((t) => t.id !== 'usage' || usageOn);
   const current = section;
+  // One companion is a link, not a segmented control stretched across the page.
+  if (tabs.length === 1) {
+    const only = tabs[0]!;
+    const target = only.id === current ? group.id : only.id;
+    const label = only.id === current ? group.label : only.label;
+    return (
+      <button type="button" className="inline-flex items-center gap-0.5 self-start text-sm text-muted-foreground hover:text-foreground" onClick={() => actions.openSettings(target)}>
+        {label}
+        <ChevronRight className="size-3.5" aria-hidden />
+      </button>
+    );
+  }
   return <Tabs label={group.label} value={current} onValueChange={(v) => actions.openSettings(v as keyof typeof BODY)} items={tabs.map((t) => ({ value: t.id, label: t.label }))} />;
 }
 
@@ -780,7 +793,7 @@ export function SettingsView() {
   useRevealOnPage(page, outer, section);
   return (
     <div ref={outer} className="@container min-h-0 flex-1 overflow-y-auto">
-      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-settings-wide={wide || undefined} style={wide ? { maxWidth: LAYOUT.settingsWideMaxWidth } : undefined} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', wide ? 'max-w-none' : 'max-w-settings-column')}>
+      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-settings-wide={wide || undefined} style={wide ? { maxWidth: LAYOUT.settingsWideMaxWidth } : undefined} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter pt-8 pb-16', wide ? 'max-w-none' : 'max-w-settings-column')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-semibold">{title}</h1>
           <SettingsReset section={section} title={title} />

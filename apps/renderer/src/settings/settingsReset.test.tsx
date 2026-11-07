@@ -98,7 +98,7 @@ describe('IDX-589: Reset in Settings', () => {
     await user.click(screen.getByTestId('settings-reset-confirm'));
     expect(useTheme.getState().preference).toBe('system');
     expect(usePrefs.getState()).toMatchObject({ displaySize: DEFAULT_PREFS.displaySize, displaySizeByWindow: {} });
-    await user.click(screen.getByRole('tab', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
     act(() => useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } }));
     await user.click(await screen.findByTestId('settings-reset'));

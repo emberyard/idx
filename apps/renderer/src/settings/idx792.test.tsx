@@ -44,16 +44,13 @@ describe('IDX-792 settings round 2', () => {
     expect(container.querySelector('[data-settings-layout]')?.className).toContain('max-w-settings-column');
   });
 
-  it('S20: a long description cuts on a word until More', async () => {
+  it('S20: a long description is one line; the full sentence is the hover title', () => {
     const text = `${'word '.repeat(80)}end`;
-    const { user } = renderWithIdx(<Row label="Long" description={text}><span>c</span></Row>);
-    const more = screen.getByRole('button', { name: SIMPLER.copy.more });
-    expect(screen.queryByText(text)).toBeNull();
-    expect(document.body.textContent).toMatch(/word…/);
-    expect(more).toHaveAttribute('aria-expanded', 'false');
-    await user.click(more);
-    expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: SIMPLER.copy.less })).toHaveAttribute('aria-expanded', 'true');
+    renderWithIdx(<Row label="Long" description={text}><span>c</span></Row>);
+    const line = screen.getByText(text);
+    expect(line).toHaveClass('truncate');
+    expect(line).toHaveAttribute('title', text);
+    expect(screen.queryByRole('button', { name: SIMPLER.copy.more })).toBeNull();
   });
 
   it('S29: tool servers and Gemini modes do not show internal ids', () => {

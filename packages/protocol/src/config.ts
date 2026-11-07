@@ -5171,11 +5171,11 @@ export function usageAbsentCommand(cli: string): string | undefined {
 
 /** The path box is already on Accounts. The chat-wide "set its path in Settings" line is the wrong instruction there. */
 export const CLI_PATH = {
-  missingHere: 'Not installed. Type its path in the box above.',
+  missingHere: 'Not installed',
   onTheField: (message: string | undefined, generic: string): string => {
     const m = (message ?? '').replace(/\.$/, '');
     const g = generic.replace(/\.$/, '');
-    return m === '' || m === g ? 'Not installed. Type its path in the box above.' : message ?? '';
+    return m === '' || m === g ? CLI_PATH.missingHere : message ?? '';
   },
 } as const;
 

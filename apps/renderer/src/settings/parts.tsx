@@ -9,21 +9,10 @@ export const StackContext = createContext(false);
 
 /** Two columns (label · control) on a roomy page; one column (control under its label) on a narrow one. */
 function Description({ text }: { text: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  if (typeof text !== 'string' || text.length <= SIMPLER.copy.descriptionClamp) {
-    return <p className="max-w-(--idx-size-prose-measure) text-xs break-words text-muted-foreground">{text}</p>;
+  if (typeof text !== 'string') {
+    return <p className="max-w-(--idx-size-prose-measure) text-xs text-muted-foreground has-[.sr-only]:sr-only">{text}</p>;
   }
-  const cutAt = text.lastIndexOf(' ', 220);
-  const short = text.slice(0, cutAt > 80 ? cutAt : 220);
-  return (
-    // A long description folds on a word, not a CSS clamp, so a control beside it cannot slice a sentence.
-    <div className="max-w-(--idx-size-prose-measure) text-xs break-words text-muted-foreground">
-      <p>{open ? text : `${short}…`}</p>
-      <button type="button" className="mt-0.5 inline-flex min-h-control-xs items-center font-medium text-foreground/80 hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? SIMPLER.copy.less : SIMPLER.copy.more}
-      </button>
-    </div>
-  );
+  return <p title={text} className="max-w-(--idx-size-prose-measure) truncate text-xs text-muted-foreground">{text}</p>;
 }
 
 export function Row({ label, description, compact = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; children: ReactNode }) {
@@ -31,7 +20,7 @@ export function Row({ label, description, compact = false, children }: { label: 
   return (
     // ticket 935: `data-setting-label` is what Settings search and ⌘K find the row by (settingsIndex.ts).
     <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row data-setting-label={label}
-      className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-session-card py-3',
+      className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'py-2',
         stack ? 'flex-col items-start gap-2' : 'flex-wrap items-center gap-y-2')}>
       {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
       <div className={cn(stack ? 'w-full min-w-0' : 'min-w-row-label-min flex-1')}>

@@ -201,7 +201,8 @@ describe('Settings sections', () => {
     await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
     expect(document.querySelectorAll('[data-settings-row]').length).toBeGreaterThan(before);
     expect(screen.getByRole('switch', { name: 'Copy on select' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Chats' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chats' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Chats' })).toBeNull();
   });
   it('the Chat header and Show usage switches are gone; the line under each chat is one switch on Chats', () => {
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'chats' } });

@@ -18,6 +18,7 @@ describe('IDX-699: Settings > General > Keep the Mac awake while chats work', ()
 
   it('defaults to "On power adapter only", says a manual sleep and the lid still sleep the Mac, and lists the three choices', async () => {
     const { user } = setup();
+    await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
     const trigger = await screen.findByRole('button', { name: `${KEEP_AWAKE.copy.label}: On power adapter only` });
     expect(screen.getByText(/closing a MacBook lid, still sleep it/)).toBeInTheDocument();
     expect(document.querySelector('[data-action="reset-keep-awake"]')).toBeNull();
@@ -27,6 +28,7 @@ describe('IDX-699: Settings > General > Keep the Mac awake while chats work', ()
 
   it('picking Always saves keepAwake; Reset appears enabled and puts the default back', async () => {
     const { user, client } = setup();
+    await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
     await user.click(await screen.findByRole('button', { name: `${KEEP_AWAKE.copy.label}: On power adapter only` }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Always' }));
     expect(client.calls).toContainEqual({ method: 'settings.set', params: { keepAwake: 'always' } });
@@ -40,7 +42,8 @@ describe('IDX-699: Settings > General > Keep the Mac awake while chats work', ()
   });
 
   it('shows a saved Never', async () => {
-    setup({ keepAwake: 'never' });
+    const { user } = setup({ keepAwake: 'never' });
+    await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
     expect(await screen.findByRole('button', { name: `${KEEP_AWAKE.copy.label}: Never` })).toBeInTheDocument();
   });
 });

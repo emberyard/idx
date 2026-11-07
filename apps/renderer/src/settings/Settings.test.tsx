@@ -21,7 +21,7 @@ describe('Settings', () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'settings' } });
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    await user.click(screen.getByRole('tab', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     expect(screen.getByRole('heading', { name: 'Shortcuts' })).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
@@ -33,7 +33,7 @@ describe('Settings', () => {
     useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    await user.click(screen.getByRole('tab', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     const list = screen.getByTestId('muted-hints');
     expect(list).toHaveTextContent('Toggle sidebar');
     await user.click(within(list).getByRole('button', { name: 'Remind me again' }));
@@ -45,7 +45,7 @@ describe('Settings', () => {
     const { SHORTCUTS } = await import('#config');
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    await user.click(screen.getByRole('tab', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
     for (const l of ['Redirect: stop the turn, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
@@ -70,6 +70,7 @@ describe('Settings', () => {
   it('Open files in lists the installed editors plus System default; the first installed is the default (audit D4)', async () => {
     vi.mocked(pm().listEditors).mockResolvedValue(['vscode', 'zed', 'xcode']);
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
     await user.click(await screen.findByRole('button', { name: 'Open files in: VS Code' }));
     expect(screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent)).toEqual(['VS Code', 'Zed', 'Xcode', 'System default']);
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Zed/ }));
