@@ -305,7 +305,10 @@ export function ActivityPanel() {
       {data.status === 'error' ? (
         <p className="flex flex-wrap items-center gap-2 text-sm text-error-foreground" role="alert" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
       ) : !res ? <p className="text-sm text-muted-foreground">{C.loading}</p> : nothingEver ? (
-        <div data-testid="activity-empty"><EmptyState icon={Activity} title={C.emptyTitle} description={C.empty} /></div>
+        <div data-testid="activity-empty" className="flex max-w-sm flex-col gap-1 pt-6">
+          <p className="text-sm text-foreground">{C.emptyTitle}</p>
+          <p className="text-xs text-muted-foreground">{C.empty}</p>
+        </div>
       ) : (
         <div className={cn('flex flex-col gap-3', data.status === 'loading' && 'opacity-70')} data-activity-body aria-busy={data.status === 'loading'}>
           <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(13rem, 1fr))' }}>

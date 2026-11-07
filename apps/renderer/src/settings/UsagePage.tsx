@@ -1,4 +1,4 @@
-import { Gauge, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
 
@@ -17,7 +17,7 @@ import { ActivityPanel } from '../usage/ActivityPanel';
 import { Bar } from '../usage/UsageStrip';
 import { runOutOf, sinceOf, spendOf, topEaters } from '../usage/usagePageModel';
 import { cliNameOf, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
-import { Button, EmptyState, Switch } from '../ui';
+import { Button, Switch } from '../ui';
 import type { Profile } from '../host/rpc';
 import type { UsageSample } from '@idx/protocol/schemas';
 
@@ -191,7 +191,7 @@ export function UsagePage() {
         {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
       </div>
       {unread.length > 0 ? <p className="text-sm text-muted-foreground" data-usage-unread>{unread.map((p) => p.label).join(', ')} · {C.neverRead}</p> : null}
-      {profiles.length === 0 ? <EmptyState icon={Gauge} title={C.nothing} /> : (
+      {profiles.length === 0 ? <p className="text-sm text-muted-foreground">{C.nothing}</p> : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, var(--usage-card-min, 22rem)), 1fr))' }} data-usage-cards>
           {profiles.map((p) => {
             const a = accounts.find((x) => x.id === p.id);
@@ -248,8 +248,7 @@ export function UsagePage() {
           <h2 className="section-title flex-1">{C.eatTitle}</h2>
           <span className="text-xs text-muted-foreground">{USAGE_PAGE.ranges.find((r) => r.id === USAGE_PAGE.defaultRange)?.label}</span>
         </div>
-        {rows.length === 0 ? <p className="text-xs text-muted-foreground">{C.eatLead}</p> : null}
-        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <EmptyState icon={Gauge} tone="error" title={eaters.error ?? C.loading} /> : rows.length === 0 ? <EmptyState icon={Gauge} title={C.eatEmpty} /> : (
+        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
             <div className="max-w-full overflow-x-auto rounded-xl border border-border">
               <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:whitespace-normal [&_th]:break-words [&_th]:align-bottom">
                 <thead><tr className="text-left text-xs text-muted-foreground">
