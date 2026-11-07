@@ -108,7 +108,7 @@ def discover(source: Path) -> list[dict]:
     return out
 
 
-def slider_html(item: dict, rel_before: str, rel_after: str) -> str:
+def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None = None) -> str:
     title = html.escape(item.get("title") or item.get("scene") or "Comparison")
     scene = html.escape(str(item.get("scene") or ""))
     return f"""<!DOCTYPE html>
@@ -123,7 +123,12 @@ def slider_html(item: dict, rel_before: str, rel_after: str) -> str:
   header {{ display:flex; justify-content:space-between; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }}
   .stage {{ position:relative; max-width:min(1440px, 100%); margin:16px auto; }}
   .stage img {{ width:100%; display:block; user-select:none; }}
-  .top {{ position:absolute; inset:0; overflow:hidden; width:50%; }}
+  .top {{ position:absolute; inset:0 auto 0 0; overflow:hidden; width:50%; border-right:2px solid var(--gold); }}
+  .tag {{ position:absolute; top:8px; font-size:12px; letter-spacing:.04em; text-transform:uppercase; background:var(--gold); color:#1a1406; padding:2px 6px; border-radius:4px; }}
+  .tag.was {{ left:8px; }}
+  .tag.now {{ right:8px; }}
+  ol.caps {{ max-width:min(1440px, 100%); margin:0 auto 32px; color:var(--muted); }}
+  ol.caps li {{ margin:4px 0; }}
   input[type=range] {{ width:min(1440px, calc(100% - 32px)); display:block; margin:8px auto 24px; accent-color:var(--gold); }}
   button {{ background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:4px 10px; }}
 </style>
@@ -131,13 +136,14 @@ def slider_html(item: dict, rel_before: str, rel_after: str) -> str:
 <body>
 <header>
   <div><strong>{title}</strong> <span style="color:var(--muted)">{scene}</span></div>
-  <div>WAS is the left reveal · arrows move the split · <button id="th" type="button">Light</button></div>
+  <div><span id="pct">50% was</span> · arrows move the split · <button id="th" type="button">Light</button></div>
 </header>
 <div class="stage" id="stage">
   <img src="{html.escape(rel_after)}" alt="Now">
   <div class="top" id="top"><img src="{html.escape(rel_before)}" alt="Was"></div>
 </div>
 <input id="r" type="range" min="0" max="1000" value="500" aria-label="Reveal was or now">
+<ol class="caps">{"".join(f"<li>{html.escape(str(b.get('caption') or ''))}</li>" for b in (boxes or []))}</ol>
 <script>
 const top = document.getElementById('top');
 const r = document.getElementById('r');
@@ -148,13 +154,18 @@ function set(v) {{
   const wide = stage.clientWidth + 'px';
   top.querySelector('img').style.width = wide;
   stage.querySelector(':scope > img').style.width = wide;
+  const label = document.getElementById('pct');
+  label.textContent = (pct < 50 ? Math.round(100 - pct) + '% now' : Math.round(pct) + '% was');
 }}
-r.addEventListener('input', () => set(r.value));
-addEventListener('resize', () => set(r.value));
+r.addEventListener('input', () => set(+r.value));
+addEventListener('resize', () => set(+r.value));
 addEventListener('keydown', (e) => {{
-  if (e.key === 'ArrowLeft') r.value = Math.max(0, +r.value - 20);
-  if (e.key === 'ArrowRight') r.value = Math.min(1000, +r.value + 20);
-  set(r.value);
+  if (e.key === 'ArrowLeft' || e.key === 'h') r.value = Math.max(0, +r.value - 20);
+  if (e.key === 'ArrowRight' || e.key === 'l') r.value = Math.min(1000, +r.value + 20);
+  if (e.key === 'Home') r.value = 0;
+  if (e.key === 'End') r.value = 1000;
+  if (e.key === '0') r.value = 500;
+  set(+r.value);
 }});
 document.getElementById('th').onclick = () => {{
   const html = document.documentElement;
@@ -361,7 +372,7 @@ def build(source: Path, out_dir: Path, limit: int | None = None) -> list[dict]:
         import os
         rel_b = Path(os.path.relpath(before_rel, slider_path.parent))
         rel_a = Path(os.path.relpath(after_rel, slider_path.parent))
-        slider_path.write_text(slider_html(pair, rel_b.as_posix(), rel_a.as_posix()))
+        slider_path.write_text(slider_html(pair, rel_b.as_posix(), rel_a.as_posix(), info.get("boxes") or []))
         item = {
             **pair,
             **{k: info[k] for k in ("regions", "identical", "jira", "note", "captions")},

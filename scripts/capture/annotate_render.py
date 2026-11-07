@@ -114,8 +114,16 @@ def place_name(region: dict, width: int, height: int) -> str:
     """Where on the screen, in words. Coordinates stay available, they are not the caption."""
     if region.get("caption"):
         return str(region["caption"])
-    cx = region["x"] + region["w"] / 2
-    cy = region["y"] + region["h"] / 2
+    x, y, w, h = region["x"], region["y"], region["w"], region["h"]
+    # Name the surface when the box is the shape of one. Otherwise say where.
+    if y > height * 0.82 and h < height * 0.16:
+        return "Footer"
+    if x < width * 0.24 and h > height * 0.28 and w < width * 0.4:
+        return "Sidebar"
+    if w > width * 0.28 and h < height * 0.32 and height * 0.25 < (y + h / 2) < height * 0.8:
+        return "Composer"
+    cx = x + w / 2
+    cy = y + h / 2
     col = "left" if cx < width * 0.34 else "right" if cx > width * 0.66 else ""
     row = "Upper" if cy < height * 0.34 else "Lower" if cy > height * 0.66 else "Middle"
     return f"{row} {col}".strip()
