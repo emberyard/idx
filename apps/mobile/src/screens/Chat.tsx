@@ -207,7 +207,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
         {images.map((path) => {
           const name = path.split(/[/\\]/).pop() || path;
           return held ? (
-            <View key={path} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
+            <View key={path} style={st.fileChip}>
               <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{name}</T>
               <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${ACP_TURN.pictureMark}`}</T>
             </View>
@@ -235,7 +235,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       case 'notice':
         if (p.kind === 'stopped') {
           return [(
-            <View key={i} style={st.stop} accessibilityLiveRegion={followUp && i === stopAt ? 'polite' : 'none'} accessibilityHint={followUp && i === stopAt ? INTERRUPT.copy.stoppedDetail : undefined}>
+            <View key={i} style={st.stop} accessibilityLiveRegion={followUp && i === stopAt ? 'polite' : 'none'} >
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
                 {followUp && i === stopAt ? (
@@ -269,7 +269,7 @@ const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
-  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs / 2 },
+  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   stop: { alignItems: 'flex-start', gap: SPACE.xs },
   follow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm },

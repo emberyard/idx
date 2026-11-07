@@ -32,6 +32,9 @@
     "Option-Return does nothing while a dialog is open.",
     "The line about what a stop kept is on the status word, not in the row. The row is the status and the actions.",
     "A picture that was not sent sits under the message as its name and Not sent. It does not show a thumbnail inside the bubble.",
-    "Retry on a stop reads as Retry. The full phrase stays on the button for a pointer and a screen reader."
+    "Retry on a stop reads as Retry. The full phrase stays on the button for a pointer and a screen reader.",
+    "A stop is three words you can act on. The note about what was kept is gone, because the answer above is that note.",
+    "Continue does not wear a key legend. Option-Return still runs it.",
+    "A picture that was not sent is quiet text under the message, not a second card."
   ]
 }

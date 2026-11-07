@@ -243,7 +243,7 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
           </View>
         ) : null}
         {item.files?.map((f) => (
-          <View key={f.name} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
+          <View key={f.name} style={st.fileChip}>
             <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{f.name}</T>
             {f.mark ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${f.mark}`}</T> : null}
           </View>
@@ -278,7 +278,7 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
           const title = p.text.endsWith(kept) ? p.text.slice(0, -kept.length) : p.text;
           const offer = p.key === continueKey && onContinue;
           return (
-            <View key={p.key} testID="stopped-row" accessibilityLiveRegion={offer ? 'polite' : 'none'} accessibilityHint={offer ? INTERRUPT.copy.stoppedDetail : undefined}>
+            <View key={p.key} testID="stopped-row" accessibilityLiveRegion={offer ? 'polite' : 'none'} >
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{title}</T>
                 {offer ? (
@@ -321,7 +321,7 @@ const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
-  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs / 2 },
+  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },

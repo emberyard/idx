@@ -45,7 +45,7 @@ describe('IDX-221: "Stopped by you"', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours]) });
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
     expect(screen.queryByText('Everything done so far is kept above.')).toBeNull();
-    expect(screen.getByText('Stopped by you')).toHaveAttribute('title', 'Everything done so far is kept above.');
+    expect(screen.getByText('Stopped by you')).not.toHaveAttribute('title');
     act(() => undefined);
   });
   it('Option-Return continues while the stop can still be acted on, and does nothing once a later message exists', () => {

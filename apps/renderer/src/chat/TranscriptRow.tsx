@@ -327,12 +327,14 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   return (
     <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
+        {item.text.trim() !== '' || item.held !== true ? (
         <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
           {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
           <SentText text={item.text} />
           <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
         </div>
+        ) : null}
         {item.held === true ? <BubbleAttachments paths={item.images} names={item.imageNames} held /> : null}
         <span data-origin={item.via ?? 'window'} className={cn('text-xs text-muted-foreground transition-quick', item.via ? undefined : 'opacity-0 group-hover/user:opacity-100')}>
           {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
