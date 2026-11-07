@@ -160,7 +160,7 @@ export function PhoneSettings() {
         {!s.enabled && s.devices.length === 0 ? (
           <>
             <Row label={C.pairTitle} description={C.pairWhenOff}>
-              <Button size="sm" data-testid="phone-pair-off" disabled={busy} onClick={() => void (async () => {
+              <Button size="sm" variant="outline" data-testid="phone-pair-off" disabled={busy} onClick={() => void (async () => {
                 setBusy(true);
                 try {
                   const next = await client.call('phone.configure', { enabled: true });
