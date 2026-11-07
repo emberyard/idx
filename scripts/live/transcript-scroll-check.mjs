@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 const LIVE = process.env.IDX_SCROLL_LIB ?? new URL('.', import.meta.url).pathname;
-const { hold, hostRpc, launch, log, rendererFor, ROOT, sleep, until, watchUntilEnds, openAllProjects, livePorts } = await import(pathToFileURL(join(LIVE, 'lib.mjs')).href);
+const { hold, hostRpc, launch, log, rendererFor, ROOT, sleep, until, watchUntilEnds, whileLive, openAllProjects, livePorts } = await import(pathToFileURL(join(LIVE, 'lib.mjs')).href);
 const { seedMessy, typeText, pressNamed, press } = await import(pathToFileURL(join(LIVE, 'dogfood-lib.mjs')).href);
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-scrollcheck-'));
@@ -134,9 +134,9 @@ try {
     await sendHost('long', `stream d ${where}`);
     await watchStream(7000);
     await focus();
-    await watchUntilEnds('still streaming after focus', working, { startMs: 4000, minMs: 200, maxMs: 2500 });
+    const stillFocused = await whileLive('still streaming after focus', working, { minMs: 200, maxMs: 2500 });
     const d = await stopRec(`d-focus-${where}`);
-    check(`d. focus away and back (${where}) does not move the view`, where === 'middle' ? (d.scrollTopMax - d.scrollTopMin <= 2 && (d.anchorMoved ?? 99) <= 2) : d.endBottomGap <= 4 && d.maxBottomGap <= 150, d);
+    check(`d. focus away and back (${where}) does not move the view`, where === 'middle' ? (d.scrollTopMax - d.scrollTopMin <= 2 && (d.anchorMoved ?? 99) <= 2) : d.endBottomGap <= 4 && d.maxBottomGap <= 150, { stillFocused, ...d });
     await waitDone();
   }
 
@@ -177,9 +177,9 @@ try {
   await openChat('/long messy/i');
   await until('long chat back', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /long messy/i.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 8000);
   await M.eval(RECORD);
-  await watchUntilEnds('still streaming after the switch', working, { startMs: 4000, minMs: 200, maxMs: 6000 });
+  const stillThere = await whileLive('still streaming after the switch', working, { minMs: 200, maxMs: 6000 });
   const f = await stopRec('f-switch-back');
-  check('f. back from another chat mid-stream: at the bottom and following', f.endBottomGap <= 4, f);
+  check('f. back from another chat mid-stream: at the bottom and following', f.endBottomGap <= 4, { stillThere, ...f });
   await waitDone();
 
   await M.shot(join(OUT, 'end.png')).catch(() => {});
