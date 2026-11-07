@@ -25,6 +25,7 @@ describe('IDX-221: "Stopped by you"', () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, cliNote]) });
     expect(screen.getByText('Stopped by you')).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.getByRole('status')).not.toHaveAttribute('data-settle');
     expect(screen.queryByText(/Request interrupted/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'Continue', attachments: [] } });

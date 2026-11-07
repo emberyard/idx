@@ -1,9 +1,10 @@
 import { INTERRUPT } from '#config';
 import { useRef, useState } from 'react';
+import type { Message } from '../host/rpc';
+import { cn } from '../lib/cn';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { Button } from '../ui';
-import type { Message } from '../host/rpc';
 
 /** Messages that carry state, not conversation: they do not count as "something came after the stop". */
 const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) => (INTERRUPT.quietParts as readonly string[]).includes(p.type));
@@ -13,7 +14,7 @@ const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) =
  * Everything the turn did stays above it. While nothing came after the stop, one click carries on (Continue, in the same
  * session) or sends the last prompt again (Retry).
  */
-export function StoppedRow({ sessionId, messageId }: { sessionId: string; messageId: string }) {
+export function StoppedRow({ sessionId, messageId, enter = false }: { sessionId: string; messageId: string; enter?: boolean | undefined }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -36,7 +37,7 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     void go().finally(() => { busyRef.current = false; setBusy(false); });
   };
   return (
-    <div role={state !== null ? 'status' : undefined} data-notice="stopped" className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+    <div role={state !== null ? 'status' : undefined} aria-busy={busy || undefined} data-notice="stopped" data-settle={enter ? '' : undefined} className={cn('flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground', enter && 'animate-message-in')}>
       <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
         <span>{INTERRUPT.copy.stoppedRow}</span>
         {state !== null ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button> : null}

@@ -18,6 +18,8 @@
     "The newer iPhone chat says when a picture was not sent, and what a stop kept, and offers Continue on that stop.",
     "Not sent is quiet ink on the picture, and Retry sits under the stop instead of beside Continue.",
     "A short chat sits on the message box, so Stop and Continue are where the next action is.",
+    "A stop that just happened settles in; an older stop stays still. Continue stays put, dimmed, while that send is going out.",
+    "Opening a picture that was not sent says so in the preview.",
     "A file you attach is sent with its name encoded, including spaces.",
     "Stop on Gemini ends the turn if Gemini never answers.",
     "Undo can see a relative file change from Grok and Gemini too."

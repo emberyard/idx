@@ -40,7 +40,7 @@ export function FailedOutput({ output }: { output: string }) {
   );
 }
 
-function partView(p: Part, results: Map<string, StepResult>, key: number, followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined }): ReactNode {
+function partView(p: Part, results: Map<string, StepResult>, key: number, followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined; busy?: boolean | undefined }): ReactNode {
   switch (p.type) {
     case 'text':
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
@@ -57,7 +57,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, follow
     }
     case 'notice':
       return p.kind === 'stopped'
-        ? <div key={key} className="notice notice-stopped" role={followUp ? 'status' : undefined} data-notice="stopped"><span className="notice-line"><span className="notice-title">{p.title}</span>{followUp ? <button type="button" className="btn btn-small btn-quiet" data-action="continue" onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button> : null}</span><span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span>{followUp?.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}</div>
+        ? <div key={key} className="notice notice-stopped" role={followUp ? 'status' : undefined} aria-busy={followUp?.busy || undefined} data-notice="stopped" data-settle={followUp ? '' : undefined}><span className="notice-line"><span className="notice-title">{p.title}</span>{followUp ? <button type="button" className="btn btn-small btn-quiet" data-action="continue" disabled={followUp.busy} onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button> : null}</span><span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span>{followUp?.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" disabled={followUp.busy} onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}</div>
         : <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
     case 'files_changed':
       return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;
@@ -71,7 +71,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, follow
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results, followUp }: { m: Msg; results: Map<string, StepResult>; followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined } | undefined }) {
+export const MessageView = memo(function MessageView({ m, results, followUp }: { m: Msg; results: Map<string, StepResult>; followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined; busy?: boolean | undefined } | undefined }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();

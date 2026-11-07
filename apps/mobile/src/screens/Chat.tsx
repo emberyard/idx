@@ -136,7 +136,8 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
             const later = messages.slice(i + 1).some((x) => x.parts.some((p) => !((p.type === 'notice' && p.kind === 'stopped') || (INTERRUPT.quietParts as readonly string[]).includes(p.type))));
             const prior = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user' && !x.queued);
             const priorText = prior?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
-            const followUp = online && !working && !sending && stopped && !later ? {
+            const followUp = online && !working && stopped && !later ? {
+              busy: sending,
               onContinue: () => { void sendRaw(INTERRUPT.continuePrompt); },
               ...(priorText ? { onRetry: () => { void sendRaw(priorText); } } : {}),
             } : undefined;
@@ -184,7 +185,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   );
 }
 
-function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<string>; followUp?: { onContinue: () => void; onRetry?: () => void } | undefined }) {
+function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<string>; followUp?: { onContinue: () => void; onRetry?: () => void; busy?: boolean } | undefined }) {
   const { c } = useTheme();
   // Tool results show as a step's "failed"; a system message is the turn summary (worked, files changed), shown like the agent's.
   if (m.role === 'tool') return null;
@@ -222,16 +223,16 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       case 'notice':
         if (p.kind === 'stopped') {
           return [(
-            <View key={i} style={st.stop} accessibilityRole="text">
+            <View key={i} style={st.stop} accessibilityLiveRegion={followUp && i === stopAt ? 'polite' : 'none'}>
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
                 {followUp && i === stopAt ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }, followUp.busy ? { opacity: 0.4 } : null]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
                 ) : null}
               </View>
               <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T>
               {followUp && i === stopAt && followUp.onRetry ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [{ alignSelf: 'flex-start', opacity: pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [{ alignSelf: 'flex-start', minHeight: HIT, justifyContent: 'center', opacity: followUp.busy ? 0.4 : pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable>
               ) : null}
             </View>
           )];

@@ -88,7 +88,7 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
         {showName && mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
       </button>
       {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
-      <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims ? { description: `${dims.w} × ${dims.h} px` } : {})} className="w-auto max-w-lightbox-w">
+      <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims || mark ? { description: [mark, dims ? `${dims.w} × ${dims.h} px` : ''].filter(Boolean).join(' · ') } : {})} className="w-auto max-w-lightbox-w">
         <div className="p-4 pt-3">
           <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={name} className="max-h-lightbox-h max-w-full rounded-lg object-contain" />
         </div>

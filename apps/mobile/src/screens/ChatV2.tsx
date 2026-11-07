@@ -73,7 +73,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   // IDX-942: "Working" (and its spinner and Stop) only while the Mac can say so; offline the last known status is not shown as live.
   const working = online && session?.status === 'working';
   const items = useMemo(() => threadItems(messages, cards, streaming, !!working), [messages, cards, streaming, working]);
-  const continueKey = continuePieceKey(items, online && !working && !sending);
+  const continueKey = continuePieceKey(items, online && !working);
   const retryText = (() => {
     if (!continueKey) return '';
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -155,7 +155,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
-          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} onContinue={() => void submit(C.continueText)} onRetry={retryText ? () => void submit(retryText) : undefined} />}
+          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} busy={sending} onContinue={() => void submit(C.continueText)} onRetry={retryText ? () => void submit(retryText) : undefined} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -230,7 +230,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   );
 }
 
-function ThreadRow({ item, continueKey, onContinue, onRetry }: { item: ThreadItem; continueKey?: string | null; onContinue?: () => void; onRetry?: () => void }) {
+function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: ThreadItem; continueKey?: string | null; busy?: boolean; onContinue?: () => void; onRetry?: () => void }) {
   const { c } = useTheme();
   if (item.kind === 'user') {
     const noteColor = item.noteTone === 'error' ? c['error-foreground'] : item.noteTone === 'warning' && !item.held ? c['warning-foreground'] : c['muted-foreground'];
@@ -268,19 +268,19 @@ function ThreadRow({ item, continueKey, onContinue, onRetry }: { item: ThreadIte
           const title = p.text.endsWith(kept) ? p.text.slice(0, -kept.length) : p.text;
           const offer = p.key === continueKey && onContinue;
           return (
-            <View key={p.key} testID="stopped-row">
+            <View key={p.key} testID="stopped-row" accessibilityLiveRegion={offer ? 'polite' : 'none'}>
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{title}</T>
                 {offer ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} onPress={onContinue} testID="continue"
-                    style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md }, pressed ? { backgroundColor: c.hover } : null]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onContinue} testID="continue"
+                    style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, opacity: busy ? 0.4 : 1 }, pressed && !busy ? { backgroundColor: c.hover } : null]}>
                     <T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T>
                   </Pressable>
                 ) : null}
               </View>
               <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T>
               {offer && onRetry ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={onRetry} testID="retry" style={({ pressed }) => [{ alignSelf: 'flex-start', minHeight: HIT, justifyContent: 'center' }, pressed ? { opacity: 0.6 } : null]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onRetry} testID="retry" style={({ pressed }) => [{ alignSelf: 'flex-start', minHeight: HIT, justifyContent: 'center', opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}>
                   <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T>
                 </Pressable>
               ) : null}
