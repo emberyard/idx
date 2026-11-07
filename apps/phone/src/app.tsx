@@ -243,6 +243,7 @@ export function App({ conn }: { conn: Connection }) {
   const sessions = usePhone((s) => s.sessions);
   const projects = usePhone((s) => s.projects);
   const openProject = route.name === 'project' ? route.id : projects.find((p) => !p.quick)?.id ?? '';
+  const projectChats = Object.values(sessions).filter((s) => s.projectId === openProject && !s.archived);
   const previewId = route.name === 'chat'
     ? route.id
     : Object.values(sessions).sort((a, b) => (a.status === 'working' ? 0 : 1) - (b.status === 'working' ? 0 : 1) || b.lastEventAt - a.lastEventAt)[0]?.id ?? '';
@@ -258,7 +259,7 @@ export function App({ conn }: { conn: Connection }) {
           </div>
           <div className="stage-main">
             {listTab === 'projects' && openProject ? (
-              <ScreenBoundary key={openProject}><ProjectScreen id={openProject} /></ScreenBoundary>
+              <ScreenBoundary key={openProject}>{projectChats.length === 1 ? <ChatScreen key={projectChats[0]!.id} id={projectChats[0]!.id} /> : <ProjectScreen id={openProject} />}</ScreenBoundary>
             ) : previewId && listTab === 'home' ? (
               <ScreenBoundary key={previewId}><ChatScreen key={previewId} id={previewId} /></ScreenBoundary>
             ) : (
