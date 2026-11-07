@@ -91,11 +91,11 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
         </View>
         <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
         <View style={st.what}>
-          {dot ? <View style={[st.dot, { backgroundColor: dot }]} /> : <View style={st.dot} />}
+          {dot ? <View style={[st.dot, { backgroundColor: dot }]} /> : null}
           <T style={[TYPE.subhead, s.grow, { color: error ? c['error-foreground'] : c.foreground }]} numberOfLines={2}>{what}</T>
         </View>
         {command && !error ? (
-          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={1} testID={`needs-command-${id}`}>{command}</T>
+          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={2} testID={`needs-command-${id}`}>{command}</T>
         ) : null}
         {serious ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
       </Pressable>

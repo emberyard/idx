@@ -267,7 +267,7 @@ a { color: inherit; text-decoration: none; }
 .detail { margin: 0 0 calc(var(--s) * 2); padding: calc(var(--s) * 3); border-radius: var(--idx-radius-md); background: var(--code-background); color: var(--code-foreground); font-family: var(--idx-font-mono); font-size: var(--idx-ios-code); white-space: pre-wrap; overflow-wrap: anywhere; }
 .step-wrap { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); min-width: 0; }
 .step { margin: 0; font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); color: var(--idx-muted-foreground); display: flex; align-items: center; gap: calc(var(--s) * 2); min-width: 0; }
-.step-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
 .step-dot { flex: none; width: var(--idx-size-phone-dot); height: var(--idx-size-phone-dot); border-radius: var(--idx-size-phone-round); background: currentColor; opacity: 0.7; }
 .step-failed { color: var(--idx-error-foreground); }
 .step-failed .step-dot { opacity: 1; }
