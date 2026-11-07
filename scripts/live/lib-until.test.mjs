@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
-import { assertScratchDir, hold, results, see, until, untilGone } from './lib.mjs';
+import { assertScratchDir, hold, results, see, until, untilGone, whileLive } from './lib.mjs';
 
 test('a check rejects a string result and a missing result', () => {
   const { check, list } = results();
@@ -66,6 +66,16 @@ test('untilGone finishes when the value disappears', async () => {
   const got = await untilGone('row', () => { left -= 1; return left > 0 ? 'still here' : null; }, 2000, 10);
   assert.equal(got, true);
   assert.equal(left, 0);
+});
+
+test('whileLive fails if the condition dies before the minimum and stops when it ends after', async () => {
+  const early = await whileLive('gone', () => false, { minMs: 500, maxMs: 2000, every: 20 });
+  assert.equal(early, false);
+  let n = 0;
+  const t0 = Date.now();
+  const ended = await whileLive('brief', () => { n += 1; return n < 4; }, { minMs: 30, maxMs: 2000, every: 20 });
+  assert.equal(ended, true);
+  assert.ok(Date.now() - t0 < 1500);
 });
 
 test('hold fails as soon as the value breaks and waits the window when it holds', async () => {

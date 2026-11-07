@@ -139,7 +139,10 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await ready(M);
-  await sleep(3000); // the start-up model probes run and exit
+  const liveCli = () => { try { return execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(BIN)).length; } catch { return 0; } };
+  const probeSeen = await until('a startup probe', () => liveCli() > 0 ? true : null, 2500).catch(() => false);
+  if (probeSeen) await until('startup probes exited', () => liveCli() === 0 ? true : null, 8000);
+  else await hold('no startup probe left', () => liveCli() === 0, 1500);
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });

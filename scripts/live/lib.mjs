@@ -121,6 +121,25 @@ export async function untilGone(what, fn, ms = 8000, every = 100) {
  * Stay true for the whole window. Returns false on the first miss, so a double send fails at once
  * instead of after a sleep that then reads the damage. The success path still waits `ms`: that wait is the assertion.
  */
+/**
+ * Watch while `fn` stays true. A miss before `minMs` fails at once (the thing never really started).
+ * A miss after `minMs` ends the watch (the stream finished). The watch also ends at `maxMs`.
+ * The gap between looks is `every`, never a fixed sleep of the whole window.
+ */
+export async function whileLive(what, fn, { minMs = 400, maxMs = 8000, every = 200 } = {}) {
+  const start = Date.now();
+  const end = start + maxMs;
+  while (Date.now() < end) {
+    let ok = false;
+    try { ok = !!(await fn()); } catch { ok = false; }
+    if (!ok) return Date.now() - start >= minMs;
+    const left = end - Date.now();
+    if (left <= 0) break;
+    await sleep(Math.min(every, left));
+  }
+  return true;
+}
+
 export async function hold(what, fn, ms = 1500, every = 100) {
   const end = Date.now() + ms;
   let last = true;

@@ -172,7 +172,7 @@ try {
   while (Date.now() - t7 < 100_000) {
     if (((await summary()).ticketDays.find((t) => t.ticketKey === 'IDX-732')?.focus ?? 0) >= 60_000) break;
     await presence({ appFocused: true, idleMs: 0, locked: false, asleep: false });
-    await sleep(5000);
+    await sleep(400);
   }
   const td = (await summary()).ticketDays.find((t) => t.ticketKey === 'IDX-732');
   check('7 the day holds a ticket row for IDX-732 with a minute or more of your time and agent time', td && td.focus >= 60_000 && td.agent > 0 && td.chats >= 1, td);

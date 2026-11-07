@@ -96,7 +96,9 @@ try {
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showTurnUsage = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
   await M.send('Page.reload');
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(4000); // the startup model-list probe runs and exits
+  const probeSeen = await until('a model probe', () => cliProcs().length > 0 ? true : null, 2500).catch(() => false);
+  if (probeSeen) await until('model probes exited', () => cliProcs().length === 0 ? true : null, 8000);
+  else await hold('no model probe left', () => cliProcs().length === 0, 1500);
 
   const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); const p = await host.call('project.create', { path }); await openProject(M, p.id); return p; };
   const alpha = await mk('alpha');

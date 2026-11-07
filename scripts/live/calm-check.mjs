@@ -224,7 +224,7 @@ try {
   await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^Put away chats not used for/.test(e.innerText.trim()))?.click()`);
   await until('park dialog 2', () => C.eval(`!!document.querySelector('[data-park-confirm]')`), 4000);
   await C.eval(`document.querySelector('[data-park-confirm]')?.click()`);
-  await sleep(6500); // the toast leaves on its own
+  await until('the toast has left', () => C.eval(`![...document.querySelectorAll('[data-toast-region]')].some((r) => /Undo/.test(r.innerText))`), 12000);
   await shoot('calm-parked');
 
   // ---------- 6. 4K audit ----------

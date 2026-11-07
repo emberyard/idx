@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { ROOT, hostRpc, launch, log, rendererFor, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, sleep, until, livePorts } from './lib.mjs';
 
 const SCROLL = Number(process.argv[2] ?? 5000);
 const COUNTS = (process.argv[3] ?? '1,5,20').split(',').map(Number);
@@ -46,7 +46,7 @@ try {
       await W.eval(`window.__idxTest.setState((s) => ({ terminals: { ...s.terminals, [${JSON.stringify(project.id)}]: [...(s.terminals[${JSON.stringify(project.id)}] ?? []), { id: ${JSON.stringify(id)}, launch: ${JSON.stringify(launchSpec)} }] }, rightPanel: { open: true, tab: 'terminal' } }))`);
       await until(`tab ${id} full`, async () => (await W.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`))?.lines.some((l) => l.includes('flood end')), 60000);
     }
-    await sleep(3000);
+    await hold('tabs stay open before the memory sample', async () => (await W.eval(`Object.values(window.__idxTest.getState().terminals ?? {}).flat().length`)) === n, 3000);
     out.points.push({ tabs: n, ...(await mem()) });
   }
   host.close();

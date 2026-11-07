@@ -262,13 +262,13 @@ try {
     await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box9.x, y: box9.y, deltaX: 0, deltaY: -3000 });
     fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
     await until('A needs_you 9', async () => (await status(A)) === 'needs_you', 8000);
-    await sleep(2500); // let the edge flash end: the shots show the calm resting state
+    await hold('approval stays for the resting shot', async () => (await status(A)) === 'needs_you', 2500);
     mkdirSync(join(OUT, 'shots'), { recursive: true });
     for (const [w, h] of [[5120, 2880], [1280, 800]]) {
       for (const scheme of ['light', 'dark']) {
         await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
         await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-        await sleep(1200);
+        await sleep(400);
         const r = await M.send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(join(OUT, 'shots', `attention-${w}-${scheme}.png`), Buffer.from(r.data, 'base64'));
       }
@@ -294,7 +294,7 @@ try {
 
   if (process.env.IDX_LIVE_SHOTS === '1') {
     await clickButton(M, '^Settings$');
-    await sleep(1500);
+    await sleep(400);
     const sr = await M.send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(OUT, 'shots', 'settings-notify.png'), Buffer.from(sr.data, 'base64'));
   }
