@@ -377,14 +377,12 @@ export function markText(text: string, mark: string | undefined, color: string):
     : part);
 }
 
-/** A calm centred state: an icon, a title, one line, and at most one action. */
-export function EmptyState({ title, hint, busy, testID, actionLabel, onAction, icon = 'inbox' }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void; icon?: IconName }) {
+/** A calm centred state: a title, one line, and at most one action. A spinner only while it is loading. */
+export function EmptyState({ title, hint, busy, testID, actionLabel, onAction, icon: _icon }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void; icon?: IconName }) {
   const { c } = useTheme();
   return (
     <View style={s.emptyState} testID={testID}>
-      <View style={[s.emptyIcon, { backgroundColor: c.muted }]} accessibilityElementsHidden>
-        {busy ? <ActivityIndicator color={c['muted-foreground']} /> : <Icon name={icon} color={c['muted-foreground']} size={SPACE.xl + SPACE.xs} />}
-      </View>
+      {busy ? <ActivityIndicator color={c['muted-foreground']} /> : null}
       <T style={[TYPE.title3, s.center, { color: c['foreground-strong'] }]}>{title}</T>
       {hint ? <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]}>{hint}</T> : null}
       {actionLabel && onAction ? <Btn kind="primary" label={actionLabel} onPress={onAction} testID={`${testID}-action`} style={s.emptyAction} /> : null}
