@@ -11,7 +11,7 @@ import { usePrefs } from '../theme/prefs';
 import { Badge, Button, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
-import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
+import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, stateLabel } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
 import { AccountInfoPanel } from '../accounts/AccountInfoPanel';
@@ -437,9 +437,16 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
       toast({ title: "The account wasn't removed", description: errText(e), tone: 'error' });
     }
   };
+  const problem = !checking && status?.problem ? (
+    <span className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground" data-testid="account-problem">
+      <span>{problemReason(status)}</span>
+      <Button size="xs" variant="outline" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
+      {info.signIn ? null : <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
+    </span>
+  ) : null;
   return (
     <div data-account={account.id} data-account-kind={kind} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         <AccountIcon account={account} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* ticket 82: the row keeps the rename field's height, so starting a rename never shifts it. */}
@@ -461,14 +468,6 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </p>
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
           <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
-          {/* ticket 274: a check that timed out or failed says what to do next, in place. */}
-          {!checking && status?.problem ? (
-            <span className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground" data-testid="account-problem">
-              <span>{status.detail}</span>
-              <Button size="xs" variant="outline" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
-              {info.signIn ? null : <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
-            </span>
-          ) : null}
           {!checking && status?.state === 'not-signed-in' && info.signIn && !signIn ? (
             <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-signed-out-hint">
               <span>Sign in to use this account.</span>
@@ -508,6 +507,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <Button size="sm" variant="ghost" aria-expanded={editing} aria-label={`${editing ? 'Close' : 'Edit'} ${account.label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Close' : 'Edit'}</Button>
         </div>
       </div>
+      {problem ? <div className="pl-9">{problem}</div> : null}
       <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
       {signIn ? <SignInPanel account={account} state={signIn} onDiagnose={onDiagnose} /> : null}
       {editing ? (
@@ -594,6 +594,14 @@ function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
 }
 
 const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
+
+/** The status line already says the short label. The failure line keeps only the rest. */
+function problemReason(status: AccountStatus): string {
+  const detail = status.detail ?? '';
+  const label = stateLabel(status);
+  if (detail.toLowerCase().startsWith(label.toLowerCase())) return detail.slice(label.length).replace(/^[\s:·—-]+/, '');
+  return detail;
+}
 
 /** ticket 76: one provider's accounts, capped with "Show all N" and a filter once there are many. */
 function ProviderAccounts({ provider, accounts, row }: { provider: AgentChoice; accounts: Profile[]; row(a: Profile): ReactNode }) {
