@@ -96,7 +96,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         </div>
         {/* IDX-922: before the Mac answers there is nothing to pick yet (never "no agent is set up"); with no projects, add one here. */}
         {choices.length === 0 ? (known ? (
-          <div className="empty-block" data-testid="new-chat-no-projects">
+          <div className="empty-hero" data-testid="new-chat-no-projects">
             <p>{E.noProjectsYet}</p>
             <a className="btn btn-primary" href={hrefOf({ name: 'new-project' })}>{A.newProject}</a>
           </div>

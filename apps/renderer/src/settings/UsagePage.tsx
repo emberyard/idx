@@ -1,7 +1,7 @@
 import { Gauge, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
-import type { UsageRangeId } from '@idx/protocol/config';
+
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -17,7 +17,7 @@ import { ActivityPanel } from '../usage/ActivityPanel';
 import { Bar } from '../usage/UsageStrip';
 import { runOutOf, sinceOf, spendOf, topEaters } from '../usage/usagePageModel';
 import { cliNameOf, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
-import { Button, EmptyState, Segmented, Switch } from '../ui';
+import { Button, EmptyState, Switch } from '../ui';
 import type { Profile } from '../host/rpc';
 import type { UsageSample } from '@idx/protocol/schemas';
 
@@ -154,11 +154,11 @@ export function UsagePage() {
   const now = useNow(USAGE_PAGE.tickMs);
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
-  const [range, setRange] = useState<UsageRangeId>(USAGE_PAGE.defaultRange);
   const [all, setAll] = useState(false);
   useEffect(() => startAccountMetaFeed(client), [client]);
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
-  const since = useMemo(() => sinceOf(range, Date.now()), [range, nonce]);
+  // Share of week is a seven-day split. A second Today / This month control next to Activity's range contradicted that column.
+  const since = useMemo(() => sinceOf(USAGE_PAGE.defaultRange, Date.now()), [nonce]);
   const samples = useAsync(() => client.call('usage.samples', { sinceMs: Date.now() - USAGE_PAGE.projectionLookbackMs }).catch(() => [] as UsageSample[]), [client, nonce]);
   const daily = useAsync(() => client.call('usage.daily', { days: USAGE_PAGE.dailyDays }).catch(() => []), [client, nonce]);
   const eaters = useAsync(() => client.call('usage.eaters', { sinceMs: since }).catch(() => ({ rows: [], unassigned: [] })), [client, since, nonce]);
@@ -246,7 +246,7 @@ export function UsagePage() {
       <section className="flex flex-col gap-3" data-usage-eaters>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="section-title flex-1">{C.eatTitle}</h2>
-          <Segmented label={C.eatTitle} value={range} onValueChange={(v) => { setRange(v); setAll(false); }} options={USAGE_PAGE.ranges.map((r) => ({ value: r.id, label: r.label }))} />
+          <span className="text-xs text-muted-foreground">{USAGE_PAGE.ranges.find((r) => r.id === USAGE_PAGE.defaultRange)?.label}</span>
         </div>
         {rows.length === 0 ? <p className="text-xs text-muted-foreground">{C.eatLead}</p> : null}
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <EmptyState icon={Gauge} tone="error" title={eaters.error ?? C.loading} /> : rows.length === 0 ? <EmptyState icon={Gauge} title={C.eatEmpty} /> : (
