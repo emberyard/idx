@@ -432,7 +432,7 @@ nav[aria-label='Sidebar'] { padding-top: var(--idx-size-spacing); }
 /* A short thread sits with the composer. A long one still scrolls from the top (auto margin is zero once it overflows). */
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
 [data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: auto; }
-[data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 0; }
+[data-placement='center'] [data-testid='composer-slot'] { margin-top: 0; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */
 [data-theme='dark'] .shadow-md,
