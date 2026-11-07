@@ -68,7 +68,13 @@ export function ChatScreen({ id }: { id: string }) {
   const canDictate = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'mode');
+  useEffect(() => {
+    if (!picking) return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picking]);
   const [confirming, setConfirming] = useState(false);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
@@ -271,7 +277,7 @@ export function ChatScreen({ id }: { id: string }) {
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
           {session ? (
-            <button type="button" className="mode-inline" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+            <button type="button" className="mode-inline" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
               <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
               <span className="mode-word">{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
             </button>
