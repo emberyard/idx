@@ -62,14 +62,14 @@ export function SignInPanel({ account, state, onDiagnose }: { account: Pick<Prof
         {!live && state.phase !== 'checking' ? <Button size="xs" variant="ghost" onClick={() => dismissSignIn(client, account.id)}>{state.phase === 'failed' ? 'Close' : 'Done'}</Button> : null}
         {live ? <Button size="xs" variant="ghost" onClick={() => dismissSignIn(client, account.id)}>Cancel</Button> : null}
       </div>
-      {live && claude && !logout ? <p className="text-2xs text-muted-foreground">{ACCOUNTS.signIn.claudeBrowserHint}</p> : null}
+      {live && claude && !logout ? <p className="text-xs text-muted-foreground">{ACCOUNTS.signIn.claudeBrowserHint}</p> : null}
       {showTerm && registry ? (
         <div className="relative h-56 overflow-hidden rounded-md bg-well p-2">
           <TerminalView terminalId={state.terminalId} visible
             open={{ projectId: ACCOUNTS.signIn.terminalProjectId, cwd: account.folder ?? '~', ...RENDERER.terminalInitial, launch: { type: 'account-login', accountId: account.id, ...(logout ? { logout: true } : {}) } }} />
         </div>
       ) : null}
-      <p className="text-2xs text-muted-foreground">{ACCOUNTS.signIn.honestNote}</p>
+      <p className="text-xs text-muted-foreground">{ACCOUNTS.signIn.honestNote}</p>
     </div>
   );
 }

@@ -78,6 +78,7 @@
     "A settings page title is medium, the same size as an empty chat.",
     "The composer is a solid card. It is not a frosted slab.",
     "Menus and dialogs are solid. The page behind a dialog dims, and it does not blur.",
-    "Settings figures, table headers, and hints use the row text size and the muted colour."
+    "Settings figures, table headers, and hints use the row text size and the muted colour.",
+    "Account hints, the sign-in note, and the issue report use the row text size."
   ]
 }

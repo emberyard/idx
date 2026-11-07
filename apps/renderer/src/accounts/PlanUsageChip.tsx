@@ -69,12 +69,12 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
                   <span role="meter" aria-label={`${label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} className="relative h-1 overflow-hidden rounded-full bg-muted">
                     <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${p}%` }} />
                   </span>
-                  {reset ? <span className="text-2xs text-muted-foreground">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
+                  {reset ? <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
                 </li>
               );
             })}
           </ul>
-          <p data-testid="plan-usage-asof" className="text-2xs text-muted-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}. {ACCOUNTS.copy.usageAsOfNote}</p>
+          <p data-testid="plan-usage-asof" className="text-xs text-muted-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}. {ACCOUNTS.copy.usageAsOfNote}</p>
         </div>
       </Popover>
     </>
