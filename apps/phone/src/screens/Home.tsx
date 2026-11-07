@@ -324,6 +324,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
         <div className="desk-read">
           {need && kicker ? <p className="desk-kicker">{kicker}</p> : null}
           <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2>
+          <div className="desk-side">
           {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
           {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
           {!need && run ? <p className="working" role="status" data-testid="desk-working"><span className="pulse" aria-hidden />{kicker}</p> : null}
@@ -347,5 +348,31 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
         </div>
       ) : null}
     </aside>
+  );
+}
+
+function DeskReply({ id }: { id: string }) {
+  const conn = useConn();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  return (
+    <form className="composer desk-reply" data-testid="desk-reply" onSubmit={(e) => {
+      e.preventDefault();
+      const t = text.trim();
+      if (!t || busy) return;
+      setBusy(true);
+      setFailed(null);
+      void conn.call('session.send', { id, input: { text: t } }).then(() => { go({ name: 'chat', id }); }).catch((err: unknown) => {
+        setFailed(err instanceof Error ? err.message : String(err));
+        setBusy(false);
+      });
+    }}>
+      {failed ? <p className="error-text" role="alert">{failed}</p> : null}
+      <div className="composer-row">
+        <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="desk-composer" onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+        {text.trim() || busy ? <button type="submit" className="round-btn round-primary" data-testid="desk-send" aria-label={W.composer.send} disabled={busy}><Icon name="up" /></button> : null}
+      </div>
+    </form>
   );
 }
