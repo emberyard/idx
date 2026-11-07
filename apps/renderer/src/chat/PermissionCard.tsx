@@ -270,14 +270,14 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   return (
     <section role="group" aria-label="Permission request" data-permission-card={permission.sessionId} {...(risk ? { 'data-risk': risk } : {})}
       data-accent={danger ? 'danger' : 'needs'} tabIndex={-1}
-      className={cn('transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
-      <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
+      className={cn('transcript-card relative border-border bg-card py-3 pr-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', danger ? 'pl-4' : 'pl-3', enter && 'animate-message-in')}>
+      {danger ? <span aria-hidden data-accent-rail className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-attn-error" /> : null}
       <header className="flex items-start gap-2">
-        <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', danger ? 'text-attn-error-foreground' : 'text-attn-needs-foreground')} />
+        <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', danger ? 'text-attn-error-foreground' : 'text-muted-foreground')} />
         <h3 data-headline className="min-w-0 text-base font-medium text-foreground">{title}</h3>
       </header>
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
-      {(!steps || risk === 'serious') && !permission.held ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
+      {(!steps || risk === 'serious') && !permission.held ? <RiskLine permission={permission} className={danger ? '' : 'text-muted-foreground font-normal'} /> : null}
       {steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={serious && review} /> : <PermissionBody permission={permission} />}
       {permission.held ? <HeldLine held={permission.held} />
         : bypass ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
@@ -310,7 +310,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
             <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
           </>
         )}
-        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} className="underline decoration-border underline-offset-4" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       {serious && review ? <p data-hold-hint className="mt-2 text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
       {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}

@@ -339,20 +339,20 @@ describe('a new approval card never steals the keyboard (ticket 384)', () => {
 // IDX-585: the host's verdict reaches the card; "Delete build folder?" no longer looks like "Run pnpm test?".
 describe('risk level on the card (IDX-660: amber needs-you accent; red only for a delete or a spend)', () => {
   const withRisk = (level: 'safe' | 'caution' | 'serious', reason: string, command = 'x', ruleId?: string) => makePermission({ id: `r-${level}-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level, reason, ...(ruleId ? { ruleId } : {}) } });
-  const rail = (card: HTMLElement) => card.querySelector('[data-accent-rail]')!.className;
+  const rail = (card: HTMLElement) => card.querySelector('[data-accent-rail]');
   it('a command that deletes is red, with its reason', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes the whole project folder', 'rm -rf .')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-risk', 'serious');
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)).toMatch(/bg-attn-error/);
+    expect(rail(card)?.className).toMatch(/bg-attn-error/);
     expect(within(card).getByText('High risk: Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
   });
   it('a serious request that neither deletes nor spends is amber, with its reason (sudo)', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-accent', 'needs');
-    expect(rail(card)).toMatch(/bg-attn-needs/);
+    expect(rail(card)).toBeNull();
     expect(card).toHaveTextContent('High risk: sudo: runs with admin rights');
   });
   it('read-only cloud calls are calm amber, never "High risk"', () => {
@@ -378,7 +378,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   it('a request with no verdict is the amber needs-you card, no reason line', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'nv', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } })} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(rail(card)).toMatch(/bg-attn-needs/);
+    expect(rail(card)).toBeNull();
     expect(card.querySelector('[data-risk-reason]')).toBeNull();
   });
   it('a serious card still answers only by the safe keys and arming (keys unchanged)', () => {
