@@ -336,7 +336,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
           <>
             <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
             {allowAlways ? (
-              <Button size="sm" variant="outline" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
+              <Button size="sm" variant="ghost" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
                 className="max-w-full" onClick={guardKeyboard(armed, () => answer('always'))}>
                 <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} className={hint} />
               </Button>

@@ -278,7 +278,7 @@ export function ModePicker() {
         ]}
         trigger={(p) => (
           <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
-            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel><ChevronDown />
+            <ModeIcon />{info.dangerous ? <ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel> : null}<ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}

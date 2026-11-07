@@ -325,7 +325,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   return (
     <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-start not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
       <div className="flex min-w-0 max-w-bubble-max flex-col items-start gap-1">
-        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 border-l-2 border-border pl-3 text-prose">
+        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 border-l border-border pl-3 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
           <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
           <SentText text={item.text} />
