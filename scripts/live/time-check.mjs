@@ -72,7 +72,7 @@ try {
   const p0 = await presence({ appFocused: true, idleMs: 0, locked: false, asleep: false });
   check('0 main reads the real powerMonitor (idle time a whole number of ms, the override applied)', p0.appFocused === true && p0.idleMs === 0, p0);
   await focus(chat.id);
-  await sleep(2500);
+  await until('focus credited', async () => (await summary()).totals.focus >= 2000 ? true : null, 8000);
   let s = await summary();
   check('1 a focused chat with fresh input counts as your time', s.totals.focus >= 2000, s.totals);
   check('1 credited to the chat and its ticket key', s.sessions[0]?.sessionId === chat.id && s.tickets[0]?.ticketKey === 'IDX-732', { sessions: s.sessions, tickets: s.tickets });
@@ -113,7 +113,6 @@ try {
 
   // ---------- 4 (end). answer the approval ----------
   const pending = (await host.call('session.messages', { id: chat.id })).pendingPermissions;
-  await sleep(1500);
   await host.call('session.answerPermission', { id: chat.id, permissionId: pending[0].id, decision: 'deny' });
   await until('wait cleared', async () => !(await host.call('attention.list', {})).some((a) => a.sessionId === chat.id && a.kind === 'permission'), 15000, 200);
   await sleep(600);

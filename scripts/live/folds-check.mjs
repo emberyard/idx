@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, settled, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folds-'));
 mkdirSync(OUT, { recursive: true });
@@ -54,7 +54,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
   M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(2500);
+  await skipIntro(M);
   const proj = await host.call('project.create', { path: project });
   await openProject(M, proj.id);
   const theme = (t) => M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);

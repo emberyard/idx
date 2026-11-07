@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-switchcarry-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -70,7 +70,8 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(3000);
+  await skipIntro(M);
+  await until('built-in accounts', async () => (await host.call('profile.list', {})).length >= 5 ? true : null, 8000);
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });
   const alpha = await host.call('project.create', { path });
@@ -84,7 +85,6 @@ try {
 
   await newChatIn(M, alpha.id);
   await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
-  await sleep(1500);
   await pick(M, 'profile', `^${L.claude}`);
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text: 'keep this draft' });

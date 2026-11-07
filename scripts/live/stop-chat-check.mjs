@@ -195,7 +195,8 @@ try {
   await host.call('session.send', { id: D.id, input: { text: 'back again' } });
   await until('D runs again', async () => (await liveInStore()).includes(D.id) && (await rows(D.id)).status !== 'working', 20_000);
   const pidD2 = logEvents().filter((e) => e.event === 'start' && e.sessionId === D.providerSessionId).at(-1).pid;
-  await M.eval(`window.__idxTest.actions.openProjectWindow(${JSON.stringify(beta.id)})`); await sleep(2500);
+  await M.eval(`window.__idxTest.actions.openProjectWindow(${JSON.stringify(beta.id)})`);
+  await until('project window', async () => (await run.main.eval('__idxWindows.list()')).some((w) => w.id !== first.id) ? true : null, 8000).catch(() => null);
   const wins = await run.main.eval('__idxWindows.list()');
   const projWin = wins.find((w) => w.id !== first.id);
   if (projWin) {
