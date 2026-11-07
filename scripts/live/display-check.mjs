@@ -508,7 +508,12 @@ try {
     for (const sess of [live, liveG]) {
       for (const pp of (await host.call('session.messages', { id: sess.id })).pendingPermissions ?? []) await host.call('session.answerPermission', { id: sess.id, permissionId: pp.id, decision: 'deny' }).catch(() => undefined);
     }
-    await sleep(1500);
+    await until('approvals cleared', async () => {
+      for (const sess of [live, liveG]) {
+        if (((await host.call('session.messages', { id: sess.id })).pendingPermissions ?? []).length) return null;
+      }
+      return true;
+    }, 8000).catch(() => null);
     for (const [w, h] of [[720, 480], [800, 480], [1024, 680], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(800);
       // a fresh page, so the in-memory click counts start from the cleared state
@@ -648,7 +653,8 @@ try {
     // is looking at): the card of the unfocused column neither takes focus nor answers a key press, and answers go to their own chat.
     await M.eval(`(() => { const t = window.__idxTest; window.__ans = []; t.actions.answerPermission = (sid, pid, d) => { window.__ans.push([sid, pid, d]); return Promise.resolve(); };
       window.__card = (sessionId, id) => ({ id, sessionId, tool: 'Bash', input: { command: 'rm -rf ./build && make' }, suggestions: [], ts: Date.now(), allowAlways: true, defaultToNo: false, isQuestion: false }); })()`);
-    await setCols(['chat-claude', cA, cB], 0); await sleep(1200);
+    await setCols(['chat-claude', cA, cB], 0);
+    await until('three columns', () => M.eval(`document.querySelectorAll('[data-chat-column]').length >= 3`), 8000).catch(() => null);
     await M.eval(`(() => { const t = window.__idxTest; t.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } })); })()`); await sleep(700);
     const cards = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => ({ i: +c.dataset.chatColumn, cards: c.querySelectorAll('section[role=group]').length, pending: !!c.querySelector('[data-testid=column-pending]') })))`).then(JSON.parse);
     check('columns: a pending approval in an unfocused column shows as a badge on its header', cards[1].pending && cards[2].pending && !cards[0].pending && cards[1].cards >= 1, cards);

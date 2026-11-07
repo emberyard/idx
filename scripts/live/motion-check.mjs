@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-motion-'));
 const LABEL = process.argv[3] ?? 'motion';
@@ -111,7 +111,7 @@ try {
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
   await openProject(M, project.id);
-  await sleep(1200);
+  await hold('idle stays still', async () => (await M.eval(CENSUS)).infinite === 0, 1200);
 
   // 0. Idle: an app with nothing running moves nothing.
   facts.idle = await M.eval(CENSUS);
@@ -174,7 +174,7 @@ try {
     crashFacts.status = await status(crash.id);
     crashFacts.wall = Date.now() - crashT0;
     if (crashFacts.status !== 'working' && !crashFacts.headerWorking && !crashFacts.liveLine && crashFacts.infinite.length === 0) break;
-    await sleep(1000);
+    await sleep(200);
   }
   facts.crash = crashFacts;
   rmSync(ENV.FAKE_EXIT_FILE, { force: true });

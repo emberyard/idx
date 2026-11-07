@@ -5,7 +5,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limits-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -179,7 +179,7 @@ try {
     const w = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
     M = await rendererFor(PORTS, w.id);
     await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-    await sleep(1500);
+    await skipIntro(M);
   };
   const homeChip = async () => { await goHome(); return chip(); };
   let repliedAt;

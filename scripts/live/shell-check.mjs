@@ -282,7 +282,7 @@ try {
   try { host.close(); } catch { /* gone */ }
   run.app.kill('SIGKILL');
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ } // the host dies hard with the app (a crash, a power cut): nothing cleans up
-  await sleep(1500);
+  await until('killed app exited', () => (run.app.exitCode !== null || run.app.signalCode !== null) ? true : null, 4000).catch(() => null);
   run.dropAfterCrash();
   killLeftovers(DIR);
   run = await launch(DIR, PORTS, ENV);
