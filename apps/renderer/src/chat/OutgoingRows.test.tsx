@@ -48,7 +48,7 @@ describe('ticket 663: the bubble of a message on its way', () => {
 
   it('a chat whose only content is a message on its way is not "No messages yet"', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([out()], []) });
-    expect(screen.queryByText('No messages yet')).toBeNull();
+    expect(screen.queryByText('Write below. This chat is empty.')).toBeNull();
     expect(screen.getByText('deploy it')).toBeInTheDocument();
   });
 });

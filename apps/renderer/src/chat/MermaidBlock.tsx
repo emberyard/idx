@@ -1,5 +1,6 @@
 import { ANSWER_MARKUP } from '#config';
 import { useEffect, useId, useState } from 'react';
+import { useTheme } from '../theme/theme';
 import { CodeBlock } from './CodeBlock';
 
 type Drawn = { svg: string; w: number; h: number };
@@ -36,6 +37,7 @@ function viewBox(svg: string): { w: number; h: number } {
  */
 export function MermaidBlock({ code }: { code: string }) {
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const theme = useTheme((s) => s.resolved);
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -44,6 +46,14 @@ export function MermaidBlock({ code }: { code: string }) {
     setFailed(false);
     const job = queue.then(async () => {
       const mermaid = await loadMermaid();
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        htmlLabels: false,
+        fontFamily: 'inherit',
+        theme: theme === 'dark' ? 'dark' : 'default',
+      });
       const id = `diagram${rawId}${Math.random().toString(ANSWER_MARKUP.idRadix).slice(ANSWER_MARKUP.idSliceFrom, ANSWER_MARKUP.idSliceTo)}`;
       const { svg } = await mermaid.render(id, code);
       return { svg, ...viewBox(svg) };
@@ -54,7 +64,7 @@ export function MermaidBlock({ code }: { code: string }) {
       () => { if (live) setFailed(true); },
     );
     return () => { live = false; };
-  }, [code, rawId]);
+  }, [code, rawId, theme]);
   if (!drawn || failed) return <CodeBlock code={code} lang={ANSWER_MARKUP.diagramLang} foldLong />;
   const doc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}svg{display:block;max-width:100%;height:auto}</style></head><body>${drawn.svg}</body></html>`;
   return (

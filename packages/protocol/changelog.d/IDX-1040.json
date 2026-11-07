@@ -1,0 +1,5 @@
+{
+  "improved": [
+    "Work in a chat sits in the page without a line under every group. A message you sent from this window no longer leaves a blank line under it. A message still waiting uses a quiet fill. A code block with no language says Code. Open and copy controls stay out of the way until you point at the row. A stopped chat is a card with a side rule, not a red wash. Jump to latest and the status list are solid, not glass. A workflow run no longer lists phase, agents, and cost as Unknown. Diagrams follow Dark or Light. A command you are asked to allow sits in the page, without its own scrollbar. The copy control on a command fold stays hidden until you point at it. An empty chat is two lines, with no icon. A finished run puts its time on the right. A code block is one surface, with the language in the corner."
+  ]
+}

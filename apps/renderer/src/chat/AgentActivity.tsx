@@ -96,7 +96,7 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
   return (
     <div data-notice="hook" data-hook-group={parts.length} className="text-xs text-muted-foreground">
       <button {...fold.buttonProps}
-        className={cn(FOLD_HEADER, 'min-h-control-xs text-xs hover:text-foreground')}>
+        className={cn(FOLD_HEADER, 'min-h-control-xs rounded-md px-1 text-xs hover:bg-hover hover:text-foreground')}>
         <FoldChevron open={open} />
         <Webhook aria-hidden className="size-icon-sm shrink-0" />
         <span className="min-w-0 truncate">{label}</span>
@@ -113,7 +113,7 @@ function RewindNotice({ part }: { part: NoticePart }) {
   return (
     <div data-notice="rewind" role="separator" aria-label={part.title} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <Rewind aria-hidden className="size-icon-sm shrink-0" />
-      <span className="min-w-0 truncate font-medium text-foreground" title={part.title}>{part.title}</span>
+      <span className="min-w-0 truncate font-normal text-foreground" title={part.title}>{part.title}</span>
       {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
       {other ? (
         <Button size="xs" variant="ghost-muted" title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.openOther} “{other.title}”</Button>
@@ -137,7 +137,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
   return (
     <div data-notice="hook" data-hook-block data-repeat={repeat > 1 ? repeat : undefined} className="text-xs text-muted-foreground">
       <div className="flex min-w-0 items-center gap-1">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-xs w-auto flex-1 text-xs hover:text-foreground')}>
+        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-xs w-auto flex-1 rounded-md px-1 text-xs hover:bg-hover hover:text-foreground')}>
           <FoldChevron open={open} />
           <Webhook aria-hidden className="size-icon-sm shrink-0" />
           <span className="shrink-0">{HOOK_BLOCK.copy.title}{repeat > 1 ? ` \u00b7 ${HOOK_BLOCK.copy.times(repeat)}` : ''}</span>
@@ -152,7 +152,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
       {open ? (
         <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-1">
           <p data-hook-source>{HOOK_BLOCK.copy.source(block.event, block.tool, block.file)}. {HOOK_BLOCK.copy.sourceNote}</p>
-          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{text}</pre> : null}
+          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{text}</pre> : null}
         </div>
       ) : null}
     </div>
@@ -214,7 +214,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
           <ReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
         </div>
       ) : open && detail ? (
-        <pre {...fold.panelProps} className="mb-1 ml-6 max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
+        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
       ) : null}
     </div>
   );

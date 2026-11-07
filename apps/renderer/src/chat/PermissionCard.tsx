@@ -108,9 +108,9 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, ch
 }) {
   const st = risk ? riskStyle(risk) : null;
   return (
-    <section role="group" aria-label={label} data-permission-card={sessionId} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
-      className={cn('transcript-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', st ? st.shell : tone === 'warning' ? 'border-warning-border bg-warning-surface' : 'border-border bg-card', enter && 'animate-message-in')}>
-      <header className={cn('flex items-center gap-2 text-sm font-medium', st ? st.head : tone === 'warning' ? 'text-warning-foreground' : 'text-foreground')}>
+    <section role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
+      className={cn('transcript-card border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', st?.shell, enter && 'animate-message-in')}>
+      <header className={cn('flex items-center gap-2 text-sm font-medium text-foreground', st?.head)}>
         {icon}
         <span className="min-w-0">{title}</span>
       </header>
@@ -152,8 +152,8 @@ function PermissionBody({ permission }: { permission: Permission }) {
   return (
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
-      {/* The whole command is what is being approved: it wraps (never truncates) at any width; very long input scrolls. */}
-      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-1.5 font-mono text-code text-well-foreground">
+      {/* The whole command wraps in the page. A max-height here was a second scrollbar inside the transcript. */}
+      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
         {toolSummary(tool, input)}
       </div>
     </>
@@ -310,7 +310,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
             <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
           </>
         )}
-        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} className="underline decoration-border underline-offset-4" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       {serious && review ? <p data-hold-hint className="mt-2 text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
       {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}

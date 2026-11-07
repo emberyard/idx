@@ -1,5 +1,4 @@
 import { RESTART_RESUME } from '#config';
-import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
@@ -34,7 +33,6 @@ export function RestartedRow({ sessionId, messageId, detail }: { sessionId: stri
   const run = (go: () => Promise<unknown>) => { setBusy(true); void go().finally(() => setBusy(false)); };
   return (
     <div data-notice="restarted" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <RotateCcw aria-hidden className="size-icon-sm shrink-0" />
       {/* ticket 926: Continue is a real button (it read as a faint link next to Dismiss). Title and detail are one run of text, so a wrap never starts a line with the "·". */}
       <span className="min-w-0 flex-1">{RESTART_RESUME.copy.row}<span className="hidden sm:inline"> · {detail ?? RESTART_RESUME.copy.rowDetail}</span></span>
       {latest && mark ? (

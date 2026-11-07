@@ -23,7 +23,6 @@ import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
 import { CorrectionChip } from './CorrectionChip';
 import { SummaryRow } from './TurnSummaryCard';
-import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ShellRunRow } from './ShellRunRow';
 import { StoppedRow } from './StoppedRow';
@@ -35,6 +34,7 @@ import type { Message } from '../host/rpc';
 import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
 import { SentCalls } from './SentFiles';
+import { FilesChangedCard } from './FilesChangedCard';
 import { WorkRow } from './WorkRow';
 import { formatDuration, plural } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -151,7 +151,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 border-l-2 border-dashed border-border pl-3 text-prose text-muted-foreground">
+      <div data-bubble data-queued-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 border-l-2 border-dashed border-border pl-3 text-prose text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
       </div>
@@ -323,9 +323,11 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
-        <span data-origin={item.via ?? 'window'} className={cn('text-xs text-muted-foreground transition-quick', item.via ? undefined : 'opacity-0 group-hover/user:opacity-100')}>
-          {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
-        </span>
+        {item.via && item.via !== 'window' ? (
+          <span data-origin={item.via} className="text-xs text-muted-foreground">
+            {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
+          </span>
+        ) : null}
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
           : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
       </div>

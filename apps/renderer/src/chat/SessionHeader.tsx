@@ -312,7 +312,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" sessionId={sessionId} column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
-        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
+        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 border border-border bg-card px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
           <ShieldAlert aria-hidden />{pendingHere}
         </span>
       ) : null}

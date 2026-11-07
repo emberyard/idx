@@ -29,7 +29,8 @@ describe('never-hide rules (ticket 248)', () => {
     expect(screen.getByRole('button', { name: /^Worked/ })).toHaveAttribute('aria-expanded', 'false');
     expect(insideFold(screen.getByText('All done here.'))).toBe(false);
     expect(document.querySelector('[data-answer]')).not.toBeNull();
-    expect(insideFold(screen.getByText(/1 changed file/))).toBe(false);
+    expect(screen.queryByRole('region', { name: 'Changed files' })).toBeNull();
+    expect(screen.getByRole('button', { name: /1 file/ })).toBeInTheDocument();
     expect(insideFold(screen.getByText(/pnpm test/))).toBe(false);
   });
   it('a fold you closed stays closed while new steps and a failure stream in; one you opened stays open', async () => {

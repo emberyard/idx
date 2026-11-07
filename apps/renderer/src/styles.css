@@ -418,15 +418,17 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 @media (min-width: 1600px) {
   :root { --idx-text-prose: 17px; --idx-leading-prose: 28px; }
 }
-/* IDX-962: an empty chat is one block: the composer, then the quiet line under it, centred together.
-   The transcript column must not keep growing, or justify-end parks the title at the bottom of the window. */
+/* IDX-962: an empty chat is one block, centred. The transcript column must not keep growing, or the title
+   parks at the bottom of the window. order:-1 is only the New chat page (no session header). On an existing
+   empty chat it pulled the composer over the header. */
 [data-placement='center'] { justify-content: center; }
 [data-placement='center'] > .relative { flex: 0 1 auto; }
 [data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; justify-content: flex-start; }
 /* A short thread sits with the composer. A long one still scrolls from the top (auto margin is zero once it overflows). */
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
 [data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: auto; }
-[data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 0; }
+/* order:-1 only on the New chat page. On an existing empty chat it pulled the composer over the header. */
+[data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */
 [data-theme='dark'] .shadow-md,

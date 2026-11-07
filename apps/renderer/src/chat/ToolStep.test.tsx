@@ -94,7 +94,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const user = userEvent.setup();
     const { container } = step({ name: 'mcp__yantra__task_update', input: { task_id: 'task-1', status: 'done' }, output: 'Task updated' });
     expect(screen.getByText('yantra · task_update')).toBeInTheDocument();
-    expect(screen.getByText('MCP')).toBeInTheDocument();
+    expect(screen.queryByText('MCP')).toBeNull();
     await user.click(header('yantra'));
     const kv = container.querySelector('[data-kv]')!;
     expect(within(kv as HTMLElement).getByText('task_id')).toBeInTheDocument();

@@ -11154,8 +11154,8 @@ export const START_OVER = {
     noConversation: 'The Claude CLI has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the CLI does not have.',
     working: 'Starting over…',
     toast: 'Started this chat over. Earlier history is not carried; the CLI had none.',
-    emptyChatTitle: 'This chat has no messages yet',
-    emptyChatHint: 'Nothing was said in it, so there is nothing to continue. Type below to begin.',
+    emptyChatTitle: 'Write below. This chat is empty.',
+    emptyChatHint: '',
   },
 } as const;
 

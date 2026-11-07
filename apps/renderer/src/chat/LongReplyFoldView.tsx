@@ -33,7 +33,7 @@ export function LongReplyFold({ id, split }: { id: string; split: LongReplySplit
     <>
       <Markdown text={split.head} />
       <div data-long-reply={fold.open ? 'open' : 'folded'} className="mt-2">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground')}>
+        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'h-control-sm rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
           <FoldChevron open={fold.open} />
           <span className="shrink-0">{fold.open ? LONG_REPLY.less : LONG_REPLY.label(split.restLines)}</span>
           {!fold.open && holds ? <span data-long-reply-holds className="min-w-0 truncate opacity-80">· {holds}</span> : null}
