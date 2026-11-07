@@ -48,7 +48,7 @@ function Tile({ id, label, value, sub, onClick, title }: { id: string; label: st
   const body = (
     <>
       <span className="truncate text-xs text-muted-foreground" title={label}>{word}</span>
-      <b className={cn('truncate text-lg tabular-nums', quiet && 'text-sm font-normal text-muted-foreground')}>{quiet ? '—' : value}</b>
+      <b className={cn('truncate text-lg tabular-nums', quiet && 'text-sm font-normal text-muted-foreground')}>{quiet ? <><span aria-hidden>—</span><span className="sr-only">{C.notReported}</span></> : value}</b>
       {sub ? (sub.length > 28 ? <span className="sr-only">{sub}</span> : <span className="truncate text-xs text-muted-foreground" title={sub}>{sub}</span>) : null}
     </>
   );

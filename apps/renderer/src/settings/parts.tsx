@@ -24,8 +24,8 @@ function Description({ text }: { text: ReactNode }) {
   );
 }
 
-export function Row({ label, description, compact = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; children: ReactNode }) {
-  const stack = useContext(StackContext);
+export function Row({ label, description, compact = false, wide = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; /** A wide choice (five segments) sits under the label, like an iOS grouped control, even on a roomy page. */ wide?: boolean; children: ReactNode }) {
+  const stack = useContext(StackContext) || wide;
   return (
     // ticket 935: `data-setting-label` is what Settings search and ⌘K find the row by (settingsIndex.ts).
     <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row data-setting-label={label}

@@ -213,9 +213,9 @@ export function UsagePage() {
                         {session ? <button type="button" className="whitespace-normal break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
                       </td>
                       <td className="px-3 py-2 align-top text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.sharePercent === null ? <span className="text-muted-foreground" title={C.notReported}>—</span> : `${r.sharePercent.toFixed(1)}%`}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.tokens === null ? <span className="text-muted-foreground" title={C.notReported}>—</span> : formatTokens(r.tokens)}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{agentMs.has(r.sessionId) ? formatDuration(agentMs.get(r.sessionId)!) : <span className="text-muted-foreground" title={C.notReported}>—</span>}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.sharePercent === null ? <span className="text-muted-foreground" title={C.notReported}><span className="sr-only">{C.notReported}</span>—</span> : `${r.sharePercent.toFixed(1)}%`}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.tokens === null ? <span className="text-muted-foreground" title={C.notReported}><span className="sr-only">{C.notReported}</span>—</span> : formatTokens(r.tokens)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{agentMs.has(r.sessionId) ? formatDuration(agentMs.get(r.sessionId)!) : <span className="text-muted-foreground" title={C.notReported}><span className="sr-only">{C.notReported}</span>—</span>}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.costUsd === null ? <span className="text-muted-foreground">{C.plan}</span> : formatUsd(r.costUsd)}</td>
                     </tr>
                     );

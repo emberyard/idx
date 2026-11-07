@@ -45,7 +45,7 @@ export function UsageScreen() {
       <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
-      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <p className="empty">{U.empty}</p> : null}
+      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <div className="empty-hero"><p>{U.empty}</p></div> : null}
       {plan.length > 0 ? (
         <Section title={U.subscriptions}>
           <ul className="list">
@@ -55,7 +55,6 @@ export function UsageScreen() {
                 {r.kind === 'meters' ? <Meters row={r} /> : (
                   <>
                     <span className="row-sub" data-testid="usage-unknown">{U.unknown}</span>
-                    <small className="notice">{r.profile.provider === 'claude' ? U.noneYet : U.unknownNote}</small>
                   </>
                 )}
               </li>

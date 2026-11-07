@@ -40,6 +40,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
           <button key={o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
             tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('rounded-sm px-2 whitespace-nowrap transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              className?.includes('w-full') && 'min-w-0 flex-1',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
               on ? 'bg-primary font-medium text-primary-foreground shadow-xs' : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
             {o.label}
