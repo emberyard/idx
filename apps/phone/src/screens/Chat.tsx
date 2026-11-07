@@ -232,7 +232,7 @@ export function ChatScreen({ id }: { id: string }) {
             readOnly={!online} onChange={(e) => setText(e.target.value)} enterKeyHint="send" aria-keyshortcuts="Control+Enter Meta+Enter"
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && online && !sending && text.trim()) { e.preventDefault(); void send(); } }} />
           {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} disabled={stopping} onClick={stop}><Icon name="stop" /></button> : null}
-          {working && !text.trim() ? null : <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={working ? W.composer.queue : W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>}
+          {text.trim() ? <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={working ? W.composer.queue : W.composer.send} disabled={!online || sending}><Icon name="up" /></button> : null}
         </div>
         )}
       </form>
