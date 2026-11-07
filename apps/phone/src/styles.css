@@ -54,16 +54,17 @@ a { color: inherit; text-decoration: none; }
 .screen-chat.chat-short .composer,
 .screen-chat.chat-empty .composer { margin-bottom: auto; border-top: 0; background: transparent; }
 /* A desk keeps the list and opens the chat beside it. A short thread starts at the top; the box sits on the bottom. */
-.stage { display: grid; grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--tabbar-full); height: 100dvh; min-height: 100dvh; }
+.stage { display: grid; grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr); height: 100dvh; min-height: 100dvh; }
 .stage-list { grid-row: 1 / -1; min-height: 0; height: 100%; display: flex; flex-direction: column; border-right: var(--line); background: var(--idx-background); position: relative; z-index: 2; }
 .stage-list .tabbar { position: absolute; left: 0; right: 0; }
 .stage-list .screen { max-width: none; width: 100%; margin: 0; }
-.stage-main { grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--idx-background); }
-.stage-foot { grid-column: 2; grid-row: 2; border-top: var(--line); }
+.stage-main { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--idx-background); }
+.stage-list .large-bar { flex-wrap: wrap; justify-content: flex-start; gap: calc(var(--s) * 2); }
+.stage-list .large-bar h1 { flex: 1 0 100%; }
 .stage-main .screen, .stage-main .screen-chat { max-width: none; width: 100%; margin: 0; height: 100%; }
 .stage-list .large-bar { padding-right: calc(var(--s) * 3); }
 .stage-main .bar { padding-left: calc(var(--s) * 8); }
-.stage-main .composer { margin-bottom: calc(var(--s) * 6); padding-bottom: calc(var(--s) * 2.5); }
+.stage-main .working-pin { width: fit-content; margin-left: max(var(--pad-x-left), calc((100% - 40rem) / 2)); margin-right: auto; }
 .stage-main .thread { max-width: 40rem; width: 100%; margin-left: auto; margin-right: auto; }
 .stage-main .composer, .stage-main .dock { max-width: 40rem; width: 100%; margin-left: auto; margin-right: auto; }
 .stage-main .bar-back { display: none; }

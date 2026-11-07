@@ -266,7 +266,6 @@ export function App({ conn }: { conn: Connection }) {
               <div className="stage-empty"><p className="quiet-line" data-testid="choose-chat">{PHONE_WEB.copy.chooseChat}</p></div>
             )}
           </div>
-          <div className="stage-foot" />
         </div>
       ) : (
         <>

@@ -174,7 +174,7 @@ export function Home() {
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                         <span className="row-meta">
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
-                          <span>{W.runningFor(now - session.lastEventAt < UNITS.secondMs * 10 ? null : ago(session.lastEventAt, now))}</span>
+                          <span>{W.runningFor(openId === session.id || now - session.lastEventAt < UNITS.secondMs * 10 ? null : ago(session.lastEventAt, now))}</span>
                         </span>
                       </span>
                       <Icon name="chevron" className="chev" />

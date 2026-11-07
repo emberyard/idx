@@ -40,7 +40,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const [text, setText] = useState('');
   const [follow, setFollow] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const box = useRef<TextInput>(null);
+  const box = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
