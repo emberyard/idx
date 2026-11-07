@@ -71,7 +71,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
       <div className="group/work flex min-w-0 items-center gap-2">
       <button {...fold.buttonProps} disabled={empty}
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
-        className={cn(FOLD_HEADER, 'h-control-sm min-w-0 flex-1 rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
+        className={cn(FOLD_HEADER, 'h-control-sm min-w-0 w-auto rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">

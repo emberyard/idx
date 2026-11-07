@@ -19,6 +19,8 @@ export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead 
   const chatModel = session?.model && !isUnresolvedModelId(session.model, models) ? modelLabel(session.model, models) : undefined;
   const model = fromTurn ?? chatModel;
   if (!agent && !lead.self) return null;
+  // The session header already names this CLI and its model. The line earns its place when the turn used another model, or went on by itself.
+  if (!lead.self && (model === undefined || model === chatModel)) return null;
   return (
     <div data-turn-author data-self={lead.self || undefined} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       {session && agent ? <CliMark session={session} agent={agent} always words surface="panel" /> : null}

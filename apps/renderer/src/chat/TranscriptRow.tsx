@@ -323,9 +323,9 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
-        {item.via && item.via !== 'window' ? (
+        {item.via ? (
           <span data-origin={item.via} className="text-xs text-muted-foreground">
-            {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
+            {PROVENANCE.copy.sentFrom(PROVENANCE.copy.phone)}
           </span>
         ) : null}
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />

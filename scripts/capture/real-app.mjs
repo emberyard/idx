@@ -49,8 +49,8 @@ try {
   msg('chat-tools', 'ta', 'assistant', [
     { type: 'text', text: 'I will run the renderer tests, then edit the step.' },
     { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test', description: 'Run pnpm test' } },
-    { type: 'tool_use', id: 't2', name: 'Read', input: { file_path: '/repo/apps/renderer/src/chat/ToolStep.tsx' } },
-    { type: 'tool_use', id: 't3', name: 'Edit', input: { file_path: '/repo/apps/renderer/src/chat/ToolStep.tsx', old_string: 'badge', new_string: 'title' } },
+    { type: 'tool_use', id: 't2', name: 'Read', input: { file_path: `${project.path}/apps/renderer/src/chat/ToolStep.tsx` } },
+    { type: 'tool_use', id: 't3', name: 'Edit', input: { file_path: `${project.path}/apps/renderer/src/chat/ToolStep.tsx`, old_string: 'badge', new_string: 'title' } },
   ]);
   msg('chat-tools', 'tool:t1', 'tool', [{ type: 'tool_result', id: 't1', output: 'exit 0\n14 passed', isError: false }]);
   msg('chat-tools', 'tool:t2', 'tool', [{ type: 'tool_result', id: 't2', output: 'export function ToolStep', isError: false }]);

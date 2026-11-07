@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { usePrefs } from '../theme/prefs';
 import type { Message, Part } from '../host/rpc';
@@ -36,10 +36,10 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     // ticket 147: dollars only on a metered account; a subscription turn is included in the plan.
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>, { metered: true })).toBe('7k in · 300 out · 43s · ≈ $0.05');
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>)).toBe('7k in · 300 out · 43s');
-    const { unmount } = render(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} metered />);
+    const { unmount } = renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} metered />);
     expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '7k in · 300 out · 43s · ≈ $0.05');
     unmount();
-    render(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
+    renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
     expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '7k in · 300 out · 43s');
   });
   it('metered account: the header shows the running cost; the summed tokens are labelled "processed", not context', () => {
