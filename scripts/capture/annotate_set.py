@@ -244,7 +244,10 @@ def gallery_html(items: list[dict]) -> str:
     for i, it in enumerate(items):
         n = it.get("regions", 0)
         same = it.get("identical")
+        omitted = int(it.get("omitted") or 0)
         count = "No visual change" if same else f"{n} change{'s' if n != 1 else ''}"
+        if omitted:
+            count += f", {omitted} smaller left out"
         first = ""
         caps = it.get("captions") or []
         if caps:
@@ -301,7 +304,7 @@ def gallery_html(items: list[dict]) -> str:
   <div class="list" id="list">{body}</div>
 </aside>
 <main>
-  <div class="bar"><span id="hint"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>enter</kbd> slider · <kbd>f</kbd> filter</span><a id="open" href="#">Open slider</a></div>
+  <div class="bar"><span id="hint"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>1</kbd>–<kbd>9</kbd> jump · <kbd>enter</kbd> slider · <kbd>f</kbd> filter</span><a id="open" href="#">Open slider</a></div>
   <div class="stage"><img id="pic" alt="Selected comparison"></div>
 </main>
 <script>
@@ -336,6 +339,7 @@ addEventListener('keydown', (e) => {{
   if (e.key === '/' && !typing) {{ e.preventDefault(); document.getElementById('q').focus(); }}
   if (typing && e.key === 'Escape') document.getElementById('q').blur();
   if (typing) return;
+  if (e.key >= '1' && e.key <= '9') {{ e.preventDefault(); select(+e.key - 1); }}
   if (e.key === 'j' || e.key === 'ArrowDown') {{ e.preventDefault(); select(cur + 1); }}
   if (e.key === 'k' || e.key === 'ArrowUp') {{ e.preventDefault(); select(cur - 1); }}
   if (e.key === 'Enter') location.href = document.getElementById('open').href;
@@ -394,7 +398,7 @@ def build(source: Path, out_dir: Path, limit: int | None = None) -> list[dict]:
         (lane_dir / f"{slug}-light.html").write_text(page.replace('data-theme="dark"', 'data-theme="light"', 1))
         item = {
             **pair,
-            **{k: info[k] for k in ("regions", "identical", "jira", "note", "captions")},
+            **{k: info[k] for k in ("regions", "identical", "jira", "note", "captions", "omitted")},
             "composite": str(dest),
             "composite_rel": dest.name,
             "slider": f"sliders/{slug}.html",
