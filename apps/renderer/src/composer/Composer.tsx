@@ -895,9 +895,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         {/* Order: CLI, Model, Mode, Chat settings. Effort lives in Chat settings. */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>
-          {/* ticket 368: the shell hint obeys the same measured rule as the queue hint: it shows only while the toolbar can hold it beside the chips and buttons.
-              ticket 926: the queue hint obeys it too (at 1440 while working it ran into "Setti…"). */}
-          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{hint}</span> : null}
+          {/* The queue hint used to sit in this row and push the CLI name off. The placeholder and the Send tooltip already say what Enter does. */}
+          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Send. */}

@@ -74,7 +74,7 @@ function Seg({ name, percent }: { name: string; percent: number }) {
       <span>{name}</span>
       <span role="meter" aria-label={CHAT_HEADER_METER.segment(name, p)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
         className="relative h-1 w-9 overflow-hidden rounded-full bg-muted">
-        <span className="absolute inset-y-0 left-0 rounded-full bg-foreground/50" style={{ width: `${p}%` }} />
+        <span className="absolute inset-y-0 left-0 rounded-full bg-foreground" style={{ width: `${p}%` }} />
       </span>
       <span>{p}%</span>
     </span>

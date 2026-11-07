@@ -46,20 +46,26 @@ function stub(): IdxPreload {
 }
 
 const project = makeProject({ id: 'p1', name: 'idx', path: '/tmp/idx-1000/idx', kind: 'repo' });
-const idle = makeSession({ id: 's1', projectId: 'p1', title: 'Quiet the file list', status: 'idle', preview: 'Debounce the tree and patch the root.' });
+const NOW = Date.now() - 90_000;
+const idle = makeSession({ id: 's1', projectId: 'p1', title: 'Quiet the file list', status: 'idle', preview: 'Debounce the tree and patch the root.', createdAt: NOW, updatedAt: NOW, lastEventAt: NOW });
+
+const contextPart = { type: 'context' as const, usedTokens: 18_400, maxTokens: 200_000, percentage: 9 };
 
 function messagesFor(kind: string) {
   const user = (id: string, text: string, extra: Record<string, unknown> = {}) =>
-    makeMessage({ id, sessionId: 's1', role: 'user', parts: [textPart(text)], ts: T0 + Number(id.slice(1)) * 1000, ...extra });
+    makeMessage({ id, sessionId: 's1', role: 'user', parts: [textPart(text)], ts: NOW + Number(id.slice(1)) * 1000, ...extra });
   const bot = (id: string, text: string, parts = [textPart(text)]) =>
-    makeMessage({ id, sessionId: 's1', role: 'assistant', parts, ts: T0 + Number(id.slice(1)) * 1000 });
+    makeMessage({ id, sessionId: 's1', role: 'assistant', parts, ts: NOW + Number(id.slice(1)) * 1000 });
   if (kind === 'chat') {
     return [
       user('m1', 'The file tree re-lists the whole root on every save. Can we only patch what changed?'),
-      bot('m2', 'Yes. A trailing debounce and a root-only patch keep the open folder still while a file is saved.'),
+      bot('m2', 'Yes. A trailing debounce and a root-only patch keep the open folder still while a file is saved.', [
+        textPart('Yes. A trailing debounce and a root-only patch keep the open folder still while a file is saved.'),
+        contextPart,
+      ]),
     ];
   }
-  if (kind === 'long' || kind === 'approval' || kind === 'error' || kind === 'queued') {
+  if (kind === 'long' || kind === 'approval' || kind === 'error' || kind === 'queued' || kind === 'bypass') {
     return [
       user('m1', 'Walk the renderer and list what still feels average.'),
       bot('m2', 'Three things stand out: the dialog sheet, the empty home, and how a waiting approval sits in the thread.', [
@@ -67,12 +73,15 @@ function messagesFor(kind: string) {
         { type: 'tool_use', id: 'tu1', name: 'Read', input: { path: 'apps/renderer/src/ui/Dialog.tsx' } },
       ]),
       makeMessage({
-        id: 'm3', sessionId: 's1', role: 'user', ts: T0 + 3000,
+        id: 'm3', sessionId: 's1', role: 'user', ts: NOW + 3000,
         parts: [{ type: 'tool_result', id: 'tu1', output: 'export function Dialog… stacked backdrops, one Escape.', isError: false }],
       }),
       bot('m4', 'The back dialog is hidden, but the sheet itself is still a plain glass card with a small title.'),
       user('m5', 'Also check the composer when a turn is queued and when Bypass is on.'),
-      bot('m6', 'Queued text should read as waiting, not as a second conversation. Bypass should be one quiet line, not a second banner.'),
+      bot('m6', 'Queued text should read as waiting, not as a second conversation. Bypass should be one quiet line, not a second banner.', [
+        textPart('Queued text should read as waiting, not as a second conversation. Bypass should be one quiet line, not a second banner.'),
+        contextPart,
+      ]),
     ];
   }
   return [];
@@ -85,9 +94,9 @@ const session = makeSession({
   ...(scene === 'error' ? { lastError: 'The agent stopped: the host closed the turn before a reply.' } : {}),
 });
 const queuedMsg = scene === 'queued'
-  ? [makeMessage({ id: 'm7', sessionId: 's1', role: 'user', queued: true, parts: [textPart('And open the files panel on the right when you are done.')], ts: T0 + 7000 })]
+  ? [makeMessage({ id: 'm7', sessionId: 's1', role: 'user', queued: true, parts: [textPart('And open the files panel on the right when you are done.')], ts: NOW + 7000 })]
   : [];
-const perms = scene === 'approval' ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test -- apps/renderer' } })] : [];
+const perms = scene === 'approval' ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test -- apps/renderer' }, ts: NOW })] : [];
 
 const empty = scene === 'empty';
 const host = createFakeHost({
@@ -108,7 +117,7 @@ const host = createFakeHost({
     },
   }] as never,
   'session.messages': () => ({ messages: [...messagesFor(scene), ...queuedMsg], pendingPermissions: perms }),
-  'attention.list': () => (scene === 'approval' ? [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission' })] : scene === 'error' ? [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error' })] : []),
+  'attention.list': () => (scene === 'approval' ? [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', since: NOW })] : scene === 'error' ? [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: NOW })] : []),
 });
 
 setPreloadForTests(stub());

@@ -25,7 +25,8 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
       <h1 className="max-w-full text-lg font-medium text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
       {existing ? null : quick ? <p className="text-sm text-muted-foreground">No project needed. Move it to a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Move it to a project to put it somewhere of yours.</p> : null}
-      {draftClaude || blankClaude ? (
+      {/* An existing chat already has this action in its header. A lone ellipsis under the title reads as a broken subtitle. */}
+      {draftClaude && !existing ? (
         <DropdownMenu label={NEW_CHAT_TERMINAL_LINK.menu} align="end" entries={[{
           kind: 'item', id: 'claude-terminal',
           label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,

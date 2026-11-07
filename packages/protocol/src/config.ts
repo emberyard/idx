@@ -9687,7 +9687,7 @@ export const CHAT_HEADER_METER = {
    */
   reports: { claude: true, gemini: true, grok: true, cursor: false, antigravity: false } as Readonly<Record<string, boolean>>,
   /** The header word while a reporting CLI has not sent its first reading yet. */
-  waiting: 'Context after the next reply',
+  waiting: 'No context yet',
   /** The header word for a CLI that never reports one, with the plain reason in the tooltip. */
   none: 'Context not reported',
   noneWhy: (cli: string): string => `${cli} does not tell ${PRODUCT_NAME} how full its context is.`,

@@ -151,7 +151,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
+      <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-1 text-right text-sm text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
       </div>

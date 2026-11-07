@@ -133,7 +133,10 @@ export function ChatView() {
   // A short idle thread sits with the composer (the space is above the lines, not a canyon under them).
   // A running turn, a tool, or a question docks: the transcript is the page.
   // A chat with messages docks. Centring a short thread left a void under the composer (Claude, Cursor, and
-  // ChatGPT keep the box on the bottom edge as soon as there is a turn).
+  // ChatGPT keep the box on the bottom edge as soon as there is a turn). A short idle thread still sits on that
+  // box: the space is above the lines, the way a text thread sits on the keyboard.
+  const shortThread = !working && pending.length === 0 && messages.length > 0 && messages.length <= 4
+    && messages.every((m) => (m.parts ?? []).every((p) => p.type === 'text' || p.type === 'context'));
   const centred = !working && !draftSending && (home || empty);
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);
@@ -209,8 +212,8 @@ export function ChatView() {
         {!home && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller onScroll={topFade.onScroll}
           data-fade={!home && !centred && (topFade.fade === 'start' || topFade.fade === 'both') ? 'start' : undefined}
-          className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-initial pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>
-          {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
+          className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-initial pt-8' : 'flex-1 basis-0', (centred || shortThread) && 'flex flex-col', centred && 'justify-end')}>
+          {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><div className={cn(shortThread && 'mt-auto')}><Transcript sessionId={sessionId} /></div></ErrorBoundary>}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}

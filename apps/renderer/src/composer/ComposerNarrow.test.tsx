@@ -59,9 +59,9 @@ describe('Composer toolbar structure', () => {
     expect(label).toHaveClass('truncate');
     expect(label).toHaveTextContent('Claude');
   });
-  it('a running turn shows the hint (jsdom has no layout, so it counts as roomy) plus an invisible, text-free measuring probe', () => {
+  it('a running turn keeps the hint on the measuring probe and out of the toolbar', () => {
     renderWithIdx(<Composer />, { state });
-    expect(screen.getByText(/stop and send/)).toBeInTheDocument();
+    expect(screen.queryByText(/stop and send/)).toBeNull();
     const probe = document.querySelector('[data-hint-probe]');
     expect(probe).toHaveAttribute('aria-hidden', 'true');
     expect(probe).toHaveAttribute('data-text', sendingCopyFor('claude').hint);

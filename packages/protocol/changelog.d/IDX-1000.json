@@ -95,6 +95,19 @@
     "A restore choice that cannot be used stays readable. It does not fade.",
     "An empty panel sits closer to its neighbours. It is not a tall canyon.",
     "The scrim behind a side panel uses the same dim as a dialog.",
-    "A chat that already has messages keeps the composer on the bottom edge."
+    "A chat that already has messages keeps the composer on the bottom edge.",
+    "A short thread sits on the composer. The empty space is above the lines.",
+    "An empty chat no longer puts an ellipsis under its title. That action is in the header.",
+    "The header says \"No context yet\" until the first reading, instead of a full sentence.",
+    "The context meter is a solid mark.",
+    "A clock longer than two days counts days.",
+    "While a turn runs, the key hint stays off the composer toolbar so the CLI name stays on it.",
+    "When a chat needs you, the header does not also show a worked clock.",
+    "A one-line command keeps Copy on the same row. It does not add an empty strip.",
+    "A queued message is a line, not a second dashed bubble.",
+    "Dropping a folder on the window covers it with the card colour.",
+    "When a chat needs you, the header does not also show the Chat and CLI switch. That switch stays in the chat menu.",
+    "A one-line command on an approval sits on the card. A longer command still uses the code well.",
+    "When a chat needs you, the header shows that and not the context meter. The meter is on the composer and in the chat menu."
   ]
 }
