@@ -3499,7 +3499,7 @@ export const SIDEBAR_NAV = {
     sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
     showTabs: 'Show project tabs at the top',
-    showTabsHint: 'On (the default): your open projects sit as tabs at the top of the window. Off: the sidebar alone lists them. \u23181\u2026\u23189 and \u2318K switch either way.',
+    showTabsHint: 'On: open projects sit as tabs. Off: the sidebar lists them. \u23181 to \u23189, and \u2318K, switch either way.',
   },
   /**
    * IDX-383 project order: ONE order per window, shared by the tab strip and the sidebar. `manual` = the order you set (drag in either

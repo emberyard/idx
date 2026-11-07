@@ -688,11 +688,18 @@ function CliMarkStyle() {
 /** A scheme face uses that theme's own surfaces. System is light beside dark, inside the control you click. */
 function SchemeFace({ theme }: { theme: 'light' | 'dark' }) {
   return (
-    <div data-theme={theme} className="flex h-14 min-w-0 flex-1 bg-background">
-      <div className="w-4 shrink-0 bg-sidebar" />
+    <div data-theme={theme} className="flex h-16 min-w-0 flex-1 bg-background">
+      <div className="flex w-7 shrink-0 flex-col justify-center gap-1 bg-sidebar px-1">
+        <span className="h-1 w-full rounded-sm bg-sidebar-foreground/50" />
+        <span className="h-1 w-4/5 rounded-sm bg-sidebar-foreground/30" />
+        <span className="h-1 w-3/5 rounded-sm bg-sidebar-foreground/30" />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col justify-end gap-1 p-1.5">
-        <div className="h-1 w-3/5 rounded-sm bg-foreground/25" />
-        <div className="ml-auto h-1 w-2/5 rounded-sm bg-foreground/45" />
+        <div className="h-1 w-1/2 rounded-sm bg-foreground/30" />
+        <div className="ml-auto h-1.5 w-2/5 rounded-sm bg-foreground/50" />
+        <div className="mt-0.5 flex h-3 items-center justify-end rounded-sm border border-border px-1">
+          <span className="h-1 w-3 rounded-full bg-primary" />
+        </div>
       </div>
     </div>
   );
