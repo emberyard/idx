@@ -50,15 +50,15 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   const title = m && m.turns > 0 ? [measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n') : undefined;
   return (
     <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={title} onPointerEnter={readTime} onFocus={readTime}>
-      {running && !waiting ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} /> : running ? chatClockLabel(chatWallMs(m?.ms ?? 0, { startedAt, now: Date.now() }), false) : chatClockLabel(m?.ms ?? 0, false)}
+      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} live={!waiting} /> : chatClockLabel(m?.ms ?? 0, false)}
     </span>
   );
 }
 
 /** Ticks only while the turn is open, so an idle chat does not re-render on the clock. */
-function OpenClock({ finishedMs, startedAt }: { finishedMs: number; startedAt: number }) {
+function OpenClock({ finishedMs, startedAt, live }: { finishedMs: number; startedAt: number; live: boolean }) {
   const now = useNow(RENDERER.clockTickMs);
-  return chatClockLabel(chatWallMs(finishedMs, { startedAt, now }), true);
+  return chatClockLabel(chatWallMs(finishedMs, { startedAt, now }), live);
 }
 
 /** ticket 732: "Time ledger: you 42m · agent 1h 10m · waited on you 18m" (null until read; nothing recorded says so). */
