@@ -441,7 +441,7 @@ a { color: inherit; text-decoration: none; }
   .screen-root:not(.is-desk) .quiet-cta { align-items: flex-start; width: 100%; text-align: left; }
   .screen-root:not(.is-desk) .quiet-cta .empty { margin-left: 0; margin-right: 0; }
   .screen-root:not(.is-desk) .section { padding-left: 0; padding-right: 0; }
-  .screen-chat { max-width: calc(var(--s) * 180); height: 100dvh; margin-left: calc(var(--gap) * 3); margin-right: auto; }
+  .screen-chat { max-width: calc(var(--s) * 180); height: 100dvh; margin-left: auto; margin-right: auto; }
   .screen-chat.is-desk { max-width: none; width: 100%; margin: 0; }
   .screen-chat.is-desk .chat-body { height: 100dvh; min-height: 0; max-width: calc(var(--s) * 200); padding: calc(var(--gap) * 4) calc(var(--gap) * 4) calc(var(--gap) * 2); }
   .desk-letter-title { margin: 0; font-size: var(--idx-ios-title); line-height: var(--idx-ios-leading-title); font-weight: 650; letter-spacing: -0.022em; }
