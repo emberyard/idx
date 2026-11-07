@@ -379,12 +379,12 @@ function General() {
       </Row>
       {/* ticket 541 */}
       <RunShellSettings />
-      <Row label={CHAT_WIDTH.copy.section} description="How much of the window a chat uses. A project can override it from the chat header.">
+      <Row label={CHAT_WIDTH.copy.section} description="How wide a chat is.">
         <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
         {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
       </Row>
-      <Row label={DETAIL_LEVEL.copy.section} description="How much of the work a chat shows. A chat can override it from its menu.">
+      <Row label={DETAIL_LEVEL.copy.section} description="How much of the work shows.">
         <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
           items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
       </Row>
@@ -566,12 +566,12 @@ function SimplerAppearance() {
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
-          <Row label={CHAT_WIDTH.copy.section} description="How much of the window a chat uses. A project can override it from the chat header.">
+          <Row label={CHAT_WIDTH.copy.section} description="How wide a chat is.">
             <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
               items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
             {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
           </Row>
-          <Row label={DETAIL_LEVEL.copy.section} description="How much of the work a chat shows. A chat can override it from its menu.">
+          <Row label={DETAIL_LEVEL.copy.section} description="How much of the work shows.">
             <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
               items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
           </Row>
@@ -668,7 +668,7 @@ function CliMarkStyle() {
     <section aria-label={C.section} className="flex flex-col gap-2">
       <h2 className="section-title">{C.section}</h2>
       <Card>
-        <Row label={C.colourLabel} description={C.colourHelp}>
+        <Row label={C.colourLabel} description="Each CLI keeps its own colour. Monochrome uses the text colour.">
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
             <span data-cli-mark-preview className="flex items-center gap-1">
               {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => (
