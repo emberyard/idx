@@ -10,7 +10,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { loadModels, useV2 } from '../v2';
-import { BypassSheet, Header, ModeBadge, ago, startOf, statusWord } from '../parts/ui';
+import { BypassSheet, Header, ModeBadge, ago, startOf } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -154,11 +154,9 @@ export function ChatScreen({ id }: { id: string }) {
     const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
     return () => clearInterval(t);
   }, [working]);
-  const word = session ? statusWord(session.status) : null;
-
   return (
     <main className="screen screen-chat">
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[word, project?.name].filter(Boolean).join(' · ')}
+      <Header back title={session?.title || GLOSSARY.newChat} subtitle={project?.name}
         action={session ? (
           <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
             <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
@@ -206,12 +204,12 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
-        {session ? <button type="button" className="chip-btn" data-testid="model-button" onClick={() => setPickingModel((v) => !v)}>{modelName}</button> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
         <div className="composer-row">
+          {session ? <button type="button" className="chip-btn model-in-row" data-testid="model-button" onClick={() => setPickingModel((v) => !v)}>{modelName}</button> : null}
           <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
+          {working ? <button type="button" className="chip-btn" data-testid="stop" onClick={stop}>{W.composer.stop}</button> : null}
           <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>
         </div>
       </form>

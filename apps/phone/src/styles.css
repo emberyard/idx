@@ -450,6 +450,7 @@ a { color: inherit; text-decoration: none; }
 /* IDX-922: one composer bar: the box grows to five lines then scrolls inside; Stop and Send sit inside it (Send is ink only with text). */
 .composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: 0 0 0 0; border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
 .composer-row:focus-within { border-color: var(--idx-ring); }
+.model-in-row { align-self: flex-end; margin: calc(var(--s) * 1); max-width: var(--idx-size-sidebar-min); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: var(--idx-secondary); }
 .composer .composer-row textarea { border: 0; background: none; border-radius: 0; outline: none; min-height: var(--touch); max-height: calc(var(--idx-ios-leading-body) * 5 + var(--s) * 5); overflow-y: auto; padding: calc(var(--s) * 2.5) calc(var(--s) * 2) calc(var(--s) * 2.5) calc(var(--s) * 4); }
 .composer textarea::placeholder { color: var(--idx-muted-foreground); }
 .search { padding: calc(var(--s) * 3) var(--pad-x-right) 0 var(--pad-x-left); }

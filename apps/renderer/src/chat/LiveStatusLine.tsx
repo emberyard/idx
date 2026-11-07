@@ -84,7 +84,7 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
   );
 }
 
-export function LiveStatusLine({ sessionId, items }: { sessionId: string; items: readonly TimelineItem[] }) {
+export function LiveStatusLine({ sessionId, items, besideClock = false }: { sessionId: string; items: readonly TimelineItem[]; besideClock?: boolean }) {
   const status = useIdx((s) => s.sessions[sessionId]?.status ?? 'idle');
   const connection = useIdx((s) => s.connection);
   const activity = useIdx((s) => s.activity[sessionId]);
@@ -106,5 +106,8 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const stored = useFoldMemory(liveWork ? scope : null, liveWork?.id ?? '');
   const foldOpen = liveWork !== undefined && (stored ?? followWorkDefault(follow, liveWork.id, workDefault));
   if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
+  // The header clock already says the turn is open. A bare "Working" under it is the same fact twice.
+  // A named step, a stall, a retry, or a reconnect still belongs on this line.
+  if (besideClock && s.kind === 'working' && !s.step && !s.note && s.extra.length === 0 && quietLevel(s) === 'none') return null;
   return <Line sessionId={sessionId} input={input} onlyStalled={foldOpen} />;
 }

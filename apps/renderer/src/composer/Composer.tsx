@@ -816,6 +816,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           }
           void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
         }}
+        data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
           'composer-surface relative flex flex-col transition-quick',
           dragging && 'ring-2 ring-ring/40',

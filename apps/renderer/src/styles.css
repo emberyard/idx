@@ -406,6 +406,11 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   box-shadow: none;
   border: 1px solid var(--idx-border);
 }
+.composer-surface[data-queue-lid] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: transparent;
+}
 /* Resting chips stay quiet. The disclosure mark appears when the chip is the pointer or keyboard target. */
 .composer-surface [data-picker] .lucide-chevron-down {
   opacity: 0.35;

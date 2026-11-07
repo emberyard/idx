@@ -45,6 +45,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const sendingOut = useHasOutgoing(sessionId ?? '');
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
+  const windowKind = useIdx((s) => s.windowKind);
   const width = useReadingWidth();
   const { level } = useChatDetailLevel(sessionId);
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
@@ -163,7 +164,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <FoldScopeContext.Provider value={sessionId}>
       <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-3 pt-6 [overflow-anchor:none]', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pt-6 [overflow-anchor:none]', shown.some((item) => item.kind === 'user' && item.queued) ? 'pb-0' : 'pb-3', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
@@ -175,10 +176,14 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
                 : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
             </Fragment>
           ))}
-          <LiveStatusLine sessionId={sessionId} items={items} />
-          {shown.map((item) => item.kind === 'user' && item.queued ? (
-            <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={false} enter={seen !== null && !seen.has(item.id)} />
-          ) : null)}
+          <LiveStatusLine sessionId={sessionId} items={items} besideClock={windowKind !== 'view'} />
+          {shown.some((item) => item.kind === 'user' && item.queued) ? (
+            <div className="sticky bottom-0 z-10 -mx-gutter bg-background px-gutter pt-2">
+              {shown.map((item) => item.kind === 'user' && item.queued ? (
+                <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={false} enter={seen !== null && !seen.has(item.id)} />
+              ) : null)}
+            </div>
+          ) : null}
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}

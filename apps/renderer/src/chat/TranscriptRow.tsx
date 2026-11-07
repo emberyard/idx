@@ -152,7 +152,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         },
       } : {})}>
       <div className="flex w-full min-w-0 flex-col items-stretch gap-1">
-      <div data-bubble className="flex w-full min-w-0 flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground [&_p]:line-clamp-1 [&_p]:min-w-0 [&_p]:flex-1">
+      <div data-bubble className="flex w-full min-w-0 flex-row items-center gap-2 rounded-t-md rounded-b-none border border-b-0 border-border bg-card px-3 py-1.5 text-sm text-foreground [&_p]:line-clamp-1 [&_p]:min-w-0 [&_p]:flex-1">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
       <div className="flex max-w-full shrink-0 flex-nowrap items-center justify-end gap-1 text-xs text-muted-foreground">
