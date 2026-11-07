@@ -155,7 +155,6 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       <div data-bubble className="flex w-full min-w-0 flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground [&_p]:line-clamp-1 [&_p]:min-w-0 [&_p]:flex-1">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
-      </div>
       <div className="flex max-w-full shrink-0 flex-nowrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
@@ -188,6 +187,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </>
         ) : null}
+      </div>
       </div>
       </div>
       {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}
