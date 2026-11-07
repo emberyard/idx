@@ -9,6 +9,7 @@ import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
 import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
+import { keyboardBehavior } from '../keyboard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -165,7 +166,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[session ? statusWord(session.status) : null, session?.model, project?.name].filter(Boolean).join(' · ')}
         onBack={back} />
-      <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={s.fill} behavior={keyboardBehavior()}>
         <View style={s.fill}>
           <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} busy={sending} onContinue={() => void submit(C.continueText)} {...(retryText ? { onRetry: () => { void submit(retryText); } } : {})} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"

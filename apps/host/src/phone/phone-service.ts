@@ -41,6 +41,8 @@ export interface PhoneServiceDeps {
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
   /** IDX-732: a phone call named this chat (the time ledger's "answered from the phone"). */
   onSessionCall?: ((sessionId: string) => void) | undefined;
+  /** IDX-997: whether Labs Browser chat is on. */
+  desktopEnabled?: (() => boolean) | undefined;
   /** IDX-624 S2: alerts (names, badge, the attention at start, and in tests a fake push service). */
   push: Omit<PhonePushDeps, 'store' | 'now' | 'log'>;
 }
@@ -154,6 +156,7 @@ export class PhoneService {
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
           onSessionCall: this.deps.onSessionCall,
+          ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),

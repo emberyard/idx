@@ -56,6 +56,7 @@
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
     "./config-compat": { "@idx/source": "./src/config-compat.ts", "types": "./dist/config-compat.d.ts", "default": "./dist/config-compat.js" },
+    "./config-desktop-browser": { "@idx/source": "./src/config-desktop-browser.ts", "types": "./dist/config-desktop-browser.d.ts", "default": "./dist/config-desktop-browser.js" },
     "./compat-snapshot": { "@idx/source": "./src/compat-snapshot.ts", "types": "./dist/compat-snapshot.d.ts", "default": "./dist/compat-snapshot.js" },
     "./config-control": { "@idx/source": "./src/config-control.ts", "types": "./dist/config-control.d.ts", "default": "./dist/config-control.js" },
     "./control-tools": { "@idx/source": "./src/control-tools.ts", "types": "./dist/control-tools.d.ts", "default": "./dist/control-tools.js" },

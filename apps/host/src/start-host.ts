@@ -817,6 +817,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     // IDX-732: a phone call that names a chat (an answer, a send, a stop): a wait that clears right after was answered from the phone.
     onSessionCall: (sessionId) => { time.notePhone(sessionId); },
+    desktopEnabled: () => labs.allows('desktop.browser'),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
     push: {
       initialAttention: attention.list(),

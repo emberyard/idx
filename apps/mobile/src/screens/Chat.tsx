@@ -7,6 +7,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { Approval } from '../chat/Approval';
 import { tapHaptic } from '../haptic';
+import { keyboardBehavior } from '../keyboard';
 import { loadChat } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { back, go, useApp } from '../store';
@@ -128,7 +129,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[session ? statusWord(session.status) : null, session?.model, project?.name].filter(Boolean).join(' · ')}
         onBack={back} />
-      <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={s.fill} behavior={keyboardBehavior()}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
           scrollEventThrottle={32}
           onScroll={(e) => {

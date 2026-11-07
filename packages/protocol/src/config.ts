@@ -1175,7 +1175,7 @@ export const PHONE_REMOTE = {
     /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished; supervisor (ticket 506) = the Supervisor flagged a working chat (stuck, failing, looping or over its budget); limit = a chat hit a usage limit; bypass (IDX-916) = a Bypass chat ran something risky without asking. */
     kinds: ['approval', 'finished', 'failed', 'stopped', 'supervisor', 'limit', 'bypass'] as const,
     /** How an alert reaches a phone. One sender per channel (`apps/host/src/phone/push-channels.ts`); native apps add `apns` / `fcm`. */
-    channels: ['webpush'] as const,
+    channels: ['webpush', 'fcm'] as const,
     /** Defaults (Reset goes back to these): alerts on, every kind on. */
     defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, supervisor: true, limit: true, bypass: true } },
     /** Seconds a push service keeps an alert for a phone that is off; urgency per kind (RFC 8030 §5.3). */
@@ -12829,6 +12829,12 @@ export const LABS = {
       what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Accounts & CLIs > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
       writes: 'Only what the switches in Connections allow: with Read alone it changes nothing. Changes settings, chats or answers approvals only when that switch is on; every change is logged. Never deletes a chat; never shows keys or tokens.',
       since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      id: 'desktop.browser', name: 'Browser chat',
+      what: 'Opens a chat page in a browser on this Mac\'s phone address. You can read chats, send a message and answer a request. Pair the browser the same way as the phone. The page never receives the app\'s own connection secret.',
+      writes: 'Sends a message and answers a request only after you do it on that page. Does not start a new chat, change settings, or open files.',
+      since: '0.1.78', ships: 'off', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,
