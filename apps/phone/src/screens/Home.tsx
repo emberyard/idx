@@ -154,9 +154,13 @@ export function Home() {
               <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
             </Section>
           ) : (known || fromCache || state === 'offline') ? (
-            <div className="inbox-calm">
+            inbox.running.length === 0 && inbox.done.length === 0 ? (
+              <div className="inbox-calm">
+                <p className="empty quiet-line" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+              </div>
+            ) : (
               <p className="empty quiet-line" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
-            </div>
+            )
           ) : null}
 
           {inbox.running.length > 0 ? (

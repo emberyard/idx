@@ -231,8 +231,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           </>
         ) : null}
 
-        <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />
-        {done.length === 0 ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="done-empty">{V.doneEmpty}</T> : (
+        {inbox.done.length + inbox.doneMore > 0 ? <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} /> : null}
+        {done.length > 0 ? (
           <Group testID="inbox-done">
             {done.map((r, i) => {
               const word = statusWord(r.session.status);
@@ -244,7 +244,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
               );
             })}
           </Group>
-        )}
+        ) : null}
         {inbox.doneMore > 0 && !more ? <View style={st.link}><Btn kind="plain" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
         <Pressable accessibilityRole="button" onPress={() => go({ name: 'results' })} testID="open-results" style={({ pressed }) => [st.resultsLink, { backgroundColor: c.card }, pressed ? s.pressed : null]}>
           <T style={[TYPE.body, s.grow, { color: c.foreground }]}>{I.seeResults}</T>

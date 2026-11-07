@@ -25,6 +25,10 @@ let attention: Record<string, unknown>[] = [
   { sessionId: 's2', projectId: 'p', kind: 'permission', since: now - 120_000, summary: 'Run the resize' },
 ];
 if (S === 'bare') { sessions = []; attention = []; }
+if (S === 'running') {
+  sessions = [sess('s2', { title: 'Crop the hero', status: 'working', lastEventAt: now - 45_000 })];
+  attention = [];
+}
 if (S === 'empty' || S === 'offline') { sessions = []; attention = []; projects = []; }
 if (S === 'one') { sessions = [sess('s2', { title: 'Crop the hero' })]; attention = []; }
 if (S === 'queued') {
