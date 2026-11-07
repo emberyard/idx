@@ -1,6 +1,7 @@
-import { ABOUT, FOLDS, GUIDE, UPDATE_UI } from '#config';
+import { ABOUT, FOLDS, GUIDE, nightlyStatusLine, UPDATE_UI } from '#config';
 import { openInAppGuide } from '../guide/guideStore';
 import { useGuideOn } from '../store/labs';
+import { nightlyFlavor } from '../lib/devMarker';
 import { productName } from '../lib/productName';
 import { ArrowLeft, ExternalLink, PackageOpen, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -83,6 +84,7 @@ export function About() {
             <span data-testid="build-id" className="font-mono text-2xs text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
           </div>
         </Row>
+        {nightlyFlavor() ? <Row label="Chats" description={nightlyStatusLine()}><span className="text-sm text-muted-foreground">Separate</span></Row> : null}
         <Row label={ABOUT.serviceLabel}><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
         <Row label="Updates" description={failure ? undefined : describeUpdate(status).text}>
           {note ? null : <UpdateControls status={status} withCheck />}
