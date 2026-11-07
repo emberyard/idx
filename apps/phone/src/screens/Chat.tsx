@@ -4,7 +4,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
 import { isReachabilityError, queueSend } from '@idx/phone-core';
-import { loadChat, loadResult, loadSafety, useConn } from '../app';
+import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
@@ -215,10 +215,19 @@ export function ChatScreen({ id }: { id: string }) {
   const word = session ? statusWord(session.status) : null;
 
   const wide = useWide();
+  const sessions = usePhone((s) => s.sessions);
+  const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${wide ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')} />
+      <Header back title={wide && rail.length > 1 ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={wide && rail.length > 1 ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')} />
+      {wide && rail.length > 0 ? (
+        <ul className="desk-chats" data-testid="chat-rail">
+          {rail.map((s) => (
+            <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}>{s.title || GLOSSARY.newChat}</a></li>
+          ))}
+        </ul>
+      ) : null}
       </div>
       {picking ? (
         <div className="sheet-back" role="presentation" onClick={() => setPicking(false)}>
@@ -234,6 +243,7 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="chat-body">
+      {wide ? <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2> : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
