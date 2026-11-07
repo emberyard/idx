@@ -284,7 +284,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
       {serious && review ? (
         <p data-serious-title className="mt-3 text-sm font-medium text-error-foreground">{SERIOUS_APPROVAL.copy.title}</p>
       ) : null}
-      <div className={cn('flex flex-wrap items-center gap-2', serious && review ? 'mt-2' : 'mt-3')}>
+      <div data-permission-actions className={cn('flex flex-col items-start gap-1', serious && review ? 'mt-2' : 'mt-3')}>
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
         {serious ? (
           review ? (
             <>
@@ -310,7 +311,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
             <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
           </>
         )}
-        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
+        </div>
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} className="h-auto px-1 text-muted-foreground" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       {serious && review ? <p data-hold-hint className="mt-2 text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
       {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}

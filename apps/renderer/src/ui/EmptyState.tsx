@@ -11,7 +11,7 @@ export interface EmptyStateProps {
   compact?: boolean;
 }
 export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false }: EmptyStateProps) {
-  // IDX-962: one quiet mark, one line, one action. The stacked rotated cards were a generic empty illustration (principle 3: chat-chatgpt-empty, empty-elevenlabs).
+  // One quiet mark, one line, one action. The stacked rotated cards were a generic empty illustration.
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex flex-col items-start text-left', compact ? 'gap-1.5 py-2' : 'gap-2 py-4')}>
       <Icon aria-hidden className={cn('size-icon', tone === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} />

@@ -397,27 +397,34 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-live-line='y'] { height: var(--idx-size-focus-ring); margin-top: calc(var(--idx-size-focus-ring) / -2); }
 [data-live-line='x'] { width: var(--idx-size-focus-ring); margin-left: calc(var(--idx-size-focus-ring) / -2); }
 
-/* IDX-962: the message box is an opaque card. An approval is a normal card with a warning rule, not an amber wash. */
+/* The message box is an opaque card. An approval is a normal card, not an amber wash. */
 .composer-surface {
-  border-radius: 10px;
+  border-radius: var(--idx-radius-lg);
   background-color: var(--idx-card);
-  /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone (dark-vercel-projects, chat-claude-dark-thread). */
+  /* Opaque and flat. Glass blur plus a drop shadow read as a generic chat clone. */
   backdrop-filter: none;
   box-shadow: none;
-  border: 1px solid var(--idx-border);
+  border: var(--idx-size-hairline) solid var(--idx-border);
 }
 [data-permission-card] {
   background: var(--idx-card);
   border-color: var(--idx-border);
   box-shadow: none;
 }
-.bg-sidebar-row-active { box-shadow: none; border-radius: 8px; }
-nav[aria-label='Sidebar'] { padding-top: 4px; }
-[data-settings-layout] { padding-top: 28px; }
-@media (min-width: 1600px) {
-  :root { --idx-text-prose: 17px; --idx-leading-prose: 28px; }
+.bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
+/* The open chat is a rail, the way a list marks the current row. A filled pill fought the project name. */
+nav[aria-label='Sidebar'] .bg-sidebar-row-active {
+  background-color: transparent;
+  box-shadow: inset var(--idx-size-focus-ring) 0 0 var(--idx-ring);
 }
-/* IDX-962: an empty chat is one block: the composer, then the quiet line under it, centred together.
+/* Composer chips are one quiet strip. Four equal buttons read as a form. */
+[data-pickers] { gap: 0; }
+[data-pickers] button { color: var(--idx-muted-foreground); font-weight: 450; }
+/* Brand marks on the bar were four accents. The send button is the one filled action. */
+[data-pickers] :is(svg, img) { color: var(--idx-muted-foreground); filter: grayscale(1); }
+nav[aria-label='Sidebar'] { padding-top: var(--idx-size-spacing); }
+[data-settings-layout] { padding-top: var(--idx-size-control-sm); }
+/* An empty chat is one block: the composer, then the quiet line under it, centred together.
    The transcript column must not keep growing, or justify-end parks the title at the bottom of the window. */
 [data-placement='center'] { justify-content: center; }
 [data-placement='center'] > .relative { flex: 0 1 auto; }
@@ -432,7 +439,7 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 [data-theme='dark'] .shadow-lg,
 [data-theme='dark'] .shadow-xl { box-shadow: none; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
-[data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: oklch(0.12 0.005 250 / 0.72); }
+[data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 [data-tool-step] { color: var(--idx-muted-foreground); }
 [data-tool-step][data-status='error'] { color: var(--idx-error-foreground); }
 [data-tool-step] [data-tool-summary] { font-weight: 400; }

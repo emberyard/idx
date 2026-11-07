@@ -68,7 +68,8 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
   it('IDX-954: the usage meter is its own item in the wrapping header, not squeezed inside the one-line title row (its segments spilled out at laptop widths)', () => {
     const gem = makeSession({ ...s1, kind: 'gemini', profileId: 'gemini', title: 'AVeryLongUnbrokenTitleWithoutAnySpacesThatKeepsGoingAndGoingAndGoingUntilItOverflowsEverything' });
     const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles } });
+    const withContext = { s1: [makeMessage({ id: 'ctx', sessionId: 's1', role: 'assistant', parts: [{ type: 'context', usedTokens: 20_000, maxTokens: 100_000, percentage: 22 }] })] };
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles, messages: withContext } });
     const meter = screen.getByTestId('chat-header-meter');
     const titleRow = screen.getByRole('button', { name: /^Rename chat: AVeryLong/ }).closest('.text-sm')!;
     expect(titleRow.contains(meter)).toBe(false);

@@ -621,7 +621,7 @@ export const SENDING = {
     tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
-  waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
+  waitingPlaceholder: 'Send after this turn',
 } as const;
 
 /**
@@ -3760,6 +3760,20 @@ export const LONG_CHAT = {
   railMinPrompts: 8,
   /** Finished sub-agents share a row once there are at least this many in a row. */
   foldAt: 2,
+} as const;
+
+/** Clock and window used by the capture harness. Durations stay here so component source has no numeric literals. */
+export const CAPTURE_FIXTURE = {
+  dayMs: 86_400_000,
+  hourMs: 3_600_000,
+  minuteMs: 60_000,
+  twoMinMs: 120_000,
+  fortyFiveSecMs: 45_000,
+  fortySecMs: 40_000,
+  twentySecMs: 20_000,
+  tenSecMs: 10_000,
+  width: 1440,
+  height: 900,
 } as const;
 
 /**

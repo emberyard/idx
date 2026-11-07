@@ -25,7 +25,7 @@ export function PromptRail({ scroller }: { scroller: RefObject<HTMLElement | nul
   }, [scroller]);
   if (count < LONG_CHAT.railMinPrompts) return null;
   return (
-    <nav data-testid="prompt-rail" aria-label={LONG_CHAT.railLabel} className={cn('pointer-events-none absolute bottom-16 right-1 top-8 z-20 flex w-6 flex-col items-center', count <= 12 ? 'justify-start gap-1' : 'justify-between')}>
+    <nav data-testid="prompt-rail" aria-label={LONG_CHAT.railLabel} className="pointer-events-none absolute bottom-16 right-1 top-8 z-20 flex w-6 flex-col items-center justify-start gap-1">
       {Array.from({ length: count }, (_, i) => (
         <button key={i} type="button" data-prompt-tick={i} aria-current={i === active ? 'true' : undefined} aria-label={LONG_CHAT.promptTick(i + 1)}
           onClick={() => {

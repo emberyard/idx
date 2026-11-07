@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '#config';
 import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
 /** Enough of the Electron bridge for the real App to boot in a browser. Unknown calls resolve to null. */
@@ -9,7 +10,7 @@ function branch(path: string): unknown {
     hostPort: 1,
     hostToken: null,
     appVersion: '0.1.78',
-    productName: 'IDX',
+    productName: PRODUCT_NAME,
     devMarker: false,
   };
   const key = path.replace(/^\./, '');
