@@ -2,6 +2,7 @@ import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcut
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { useNow } from '../lib/useNow';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
 import { useActions, useIdx } from '../store/context';
@@ -171,12 +172,8 @@ export function PermissionCard({ permission, active, enter: enterProp = false }:
 
 /** ticket 190: a quiet countdown, only when the judge will allow this request itself (never for a serious one). */
 function AutoAllowNote({ at }: { at: number | undefined }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (at === undefined) return;
-    const t = setInterval(() => setNow(Date.now()), APPROVALS.secondMs);
-    return () => clearInterval(t);
-  }, [at]);
+  // Same shared clock as the header. No private interval, and nothing ticks once the note has no deadline.
+  const now = useNow(at === undefined ? 0 : APPROVALS.secondMs);
   const left = at === undefined ? 0 : Math.ceil((at - now) / APPROVALS.secondMs);
   if (at === undefined || left <= 0) return null;
   return <p role="timer" data-auto-allow className="mt-2 text-xs text-muted-foreground">{APPROVALS.copy.countdown(left)}</p>;
