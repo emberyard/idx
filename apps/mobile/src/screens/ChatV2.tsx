@@ -220,7 +220,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                   <Icon name="stop" color={c['error-foreground']} size={SPACE.xl} />
                 </Pressable>
               ) : null}
-              {!working || text.trim() !== '' ? (
+              {text.trim() !== '' ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={offline ? CN.offline : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
                   style={({ pressed }) => [st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
