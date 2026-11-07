@@ -1,5 +1,6 @@
 import { CLI_PATH } from '#config';
 import { type ReactNode, useState } from 'react';
+import { cn } from '../lib/cn';
 import { Button, Input } from '../ui';
 import { Row } from './parts';
 
@@ -32,7 +33,7 @@ export function CliPathField({
   return (
     <Row label={label} description={<span className="sr-only">{description}</span>}>
       <div className="flex w-full max-w-settings-field flex-col items-start gap-1" data-cli-path={statusTestId}>
-        <div className="flex w-full items-center gap-2">
+        <div className={cn('flex w-full items-center gap-2', quiet && 'justify-end')}>
           {quiet ? (
             <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Set a path</Button>
           ) : (
