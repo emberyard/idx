@@ -1,6 +1,6 @@
 import { LIVE_STATUS, RENDERER, sendingCopyFor } from '#config';
 import { LifeBuoy, Square } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -52,7 +52,7 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
   return sig;
 }
 
-function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; input: LiveStatusInput; onlyStalled?: boolean }) {
+const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; input: LiveStatusInput; onlyStalled?: boolean }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
   const askStop = useAskStop();
@@ -106,9 +106,24 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );
+});
+
+/** The open step, not the sentence being typed. A new text object with the same id does not redraw the line. */
+function itemsSig(items: readonly TimelineItem[]): string {
+  const last = items[items.length - 1];
+  let live = '';
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it && it.kind === 'work' && it.live) { live = `${it.id}:${it.entries.length}`; break; }
+  }
+  return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}`;
 }
 
 export function LiveStatusLine({ sessionId, items }: { sessionId: string; items: readonly TimelineItem[] }) {
+  const sig = itemsSig(items);
+  const held = useRef({ sig, items });
+  if (held.current.sig !== sig) held.current = { sig, items };
+  const stableItems = held.current.items;
   const status = useIdx((s) => s.sessions[sessionId]?.status ?? 'idle');
   const connection = useIdx((s) => s.connection);
   const activity = useIdx((s) => s.activity[sessionId]);
@@ -124,14 +139,14 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
     void msgSig;
     return store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
   }, [msgSig, sessionId, store]);
-  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, items, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
+  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
   // ticket 793: while the work fold is open the step row already names the running tool. The header keeps the clock.
   // The open fold follows the latest live run (followTarget). Matching the first run left this line up beside that fold.
   let liveWork: Extract<TimelineItem, { kind: 'work' }> | undefined;
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i];
+  for (let i = stableItems.length - 1; i >= 0; i--) {
+    const item = stableItems[i];
     if (item && item.kind === 'work' && item.live && item.entries.length > 0) { liveWork = item; break; }
   }
   const scope = useFoldScope();
