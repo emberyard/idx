@@ -14,7 +14,7 @@ export function LinkSettings() {
   const entries = Object.entries(sites).sort(([a], [b]) => a.localeCompare(b));
   return (
     <>
-      <Row label={C.setting} description={C.settingHelp}>
+      <Row label={C.setting} description={<span className="sr-only">{C.settingHelp}</span>}>
         <Tabs label={C.setting} value={mode} onValueChange={(v) => update({ linkMode: v })}
           items={OPEN_LINKS.modes.map((m) => ({ value: m, label: OPEN_LINKS.labels[m] }))} />
       </Row>

@@ -169,16 +169,16 @@ function NotifyRows() {
   };
   return (
     <>
-      <Row label={C.settingLabel} description={C.settingHelp}>
+      <Row label={C.settingLabel} description={<span className="sr-only">{C.settingHelp}</span>}>
         <Switch aria-label={C.settingLabel} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ notifyAttention: e.target.checked })} />
       </Row>
-      <Row label={C.finishedLabel} description={C.finishedHelp}>
+      <Row label={C.finishedLabel} description={<span className="sr-only">{C.finishedHelp}</span>}>
         <div className="flex items-center gap-2">
           {finished ? <Button size="xs" variant="outline" data-action="reset-notify-finished" disabled={settings.status !== 'ready'} onClick={() => save({ notifyFinished: false })}>{C.finishedReset}</Button> : null}
           <Switch aria-label={C.finishedLabel} checked={finished} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifyFinished: e.target.checked })} />
         </div>
       </Row>
-      <Row label={C.soundLabel} description={C.soundHelp}>
+      <Row label={C.soundLabel} description={<span className="sr-only">{C.soundHelp}</span>}>
         <Switch aria-label={C.soundLabel} checked={sound} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifySound: e.target.checked })} />
       </Row>
     </>
@@ -346,7 +346,7 @@ function NewChatCli() {
   const offered = NEW_CHAT_CLI.ids;
   const label = (id: typeof NEW_CHAT_CLI.ids[number]) => (id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id]);
   return (
-    <Row label={NEW_CHAT_CLI.label} description={NEW_CHAT_CLI.hint}>
+    <Row label={NEW_CHAT_CLI.label} description={<span className="sr-only">{NEW_CHAT_CLI.hint}</span>}>
       <DropdownMenu label={NEW_CHAT_CLI.label} align="end"
         entries={offered.map((id) => ({ kind: 'item', id, label: label(id), checked: id === prefs.newChatCli, onSelect: () => prefs.update({ newChatCli: id }) }))}
         trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${NEW_CHAT_CLI.label}: ${label(prefs.newChatCli)}`}>{label(prefs.newChatCli)}<ChevronDown /></Button>} />
@@ -360,7 +360,7 @@ function General() {
     <Card>
       <NewChatCli />
       {/* ticket 115: a project can override this from its chat menu; ⌥⌘T always opens a terminal. */}
-      <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
+      <Row label={OPEN_MODE.copy.section} description={<span className="sr-only">{OPEN_MODE.copy.settingsHint}</span>}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
           items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
       </Row>
@@ -472,7 +472,7 @@ function SimplerGeneral() {
   return (
     <Card>
       <NewChatCli />
-      <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
+      <Row label={OPEN_MODE.copy.section} description={<span className="sr-only">{OPEN_MODE.copy.settingsHint}</span>}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
           items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
       </Row>
