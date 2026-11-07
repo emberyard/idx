@@ -169,16 +169,16 @@ function NotifyRows() {
   };
   return (
     <>
-      <Row label={C.settingLabel} description={<span className="sr-only">{C.settingHelp}</span>}>
+      <Row label={C.settingLabel} description={C.settingHelp}>
         <Switch aria-label={C.settingLabel} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => save({ notifyAttention: e.target.checked })} />
       </Row>
-      <Row label={C.finishedLabel} description={<span className="sr-only">{C.finishedHelp}</span>}>
+      <Row label={C.finishedLabel} description={C.finishedHelp}>
         <div className="flex items-center gap-2">
           {finished ? <Button size="xs" variant="outline" data-action="reset-notify-finished" disabled={settings.status !== 'ready'} onClick={() => save({ notifyFinished: false })}>{C.finishedReset}</Button> : null}
           <Switch aria-label={C.finishedLabel} checked={finished} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifyFinished: e.target.checked })} />
         </div>
       </Row>
-      <Row label={C.soundLabel} description={<span className="sr-only">{C.soundHelp}</span>}>
+      <Row label={C.soundLabel} description={C.soundHelp}>
         <Switch aria-label={C.soundLabel} checked={sound} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifySound: e.target.checked })} />
       </Row>
     </>
@@ -566,27 +566,27 @@ function SimplerAppearance() {
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
-          <Row label={CHAT_WIDTH.copy.section} description={<span className="sr-only">{CHAT_WIDTH.copy.settingsHint}</span>}>
+          <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
             <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
               items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
             {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
           </Row>
-          <Row label={DETAIL_LEVEL.copy.section} description={<span className="sr-only">{DETAIL_LEVEL.copy.settingsHint}</span>}>
+          <Row label={DETAIL_LEVEL.copy.section} description={DETAIL_LEVEL.copy.settingsHint}>
             <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
               items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
           </Row>
           {/* ticket 926: a reply from background work is shown open, as normal text. */}
-          <Row label={BACKGROUND_REPLY.setting.label} description={<span className="sr-only">{BACKGROUND_REPLY.setting.description}</span>}>
+          <Row label={BACKGROUND_REPLY.setting.label} description={BACKGROUND_REPLY.setting.description}>
             <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
           </Row>
           {/* ticket 940: an answer shows in full; only a very large one folds. */}
-          <Row label={LONG_REPLY.setting.label} description={<span className="sr-only">{LONG_REPLY.setting.description}</span>}>
+          <Row label={LONG_REPLY.setting.label} description={LONG_REPLY.setting.description}>
             <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
           </Row>
-          <Row label="Chat columns" description={<span className="sr-only">{`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}</span>}>
+          <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column stays only while it is at least ${LAYOUT.columns.minWidth} px wide.`}>
             <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
           </Row>
-          <Row label={SIDEBAR_NAV.copy.showTabs} description={<span className="sr-only">{SIDEBAR_NAV.copy.showTabsHint}</span>}>
+          <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
             <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
           </Row>
         </Card>
@@ -641,7 +641,7 @@ function DisplaySize() {
     <section aria-label={DISPLAY.copy.section} className="flex flex-col gap-2">
       <h2 className="section-title">{DISPLAY.copy.section}</h2>
       <Card>
-        <Row label={DISPLAY.copy.rowLabel} description={<span className="sr-only">{DISPLAY.copy.hint}</span>}>
+        <Row label={DISPLAY.copy.rowLabel} description={DISPLAY.copy.hint}>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             <div className="flex items-center gap-2">
               <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
@@ -669,7 +669,7 @@ function CliMarkStyle() {
     <section aria-label={C.section} className="flex flex-col gap-2">
       <h2 className="section-title">{C.section}</h2>
       <Card>
-        <Row label={C.colourLabel} description={<span className="sr-only">{C.colourHelp}</span>}>
+        <Row label={C.colourLabel} description={C.colourHelp}>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
             <span data-cli-mark-preview className="flex items-center gap-1">
               {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => (
@@ -685,22 +685,14 @@ function CliMarkStyle() {
   );
 }
 
-/** Miniature transcript so a scheme reads as a window in both themes. Marks use the foreground, not a tint that disappears on dark. */
-function SchemeMarks() {
+/** A scheme face uses that theme's own surfaces. System is light beside dark, inside the control you click. */
+function SchemeFace({ theme }: { theme: 'light' | 'dark' }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-5 items-center gap-1 border-b border-border px-2">
-        <span className="size-1.5 rounded-full bg-foreground/35" />
-        <span className="size-1.5 rounded-full bg-foreground/20" />
-        <span className="size-1.5 rounded-full bg-foreground/20" />
-      </div>
-      <div className="flex flex-1 flex-col justify-center gap-1.5 px-3 py-2">
-        <div className="h-1.5 w-2/5 rounded-sm bg-foreground/30" />
-        <div className="h-1.5 w-4/5 rounded-sm bg-foreground/15" />
-        <div className="h-1.5 w-1/2 self-end rounded-sm bg-foreground/40" />
-        <div className="mt-1 flex h-4 items-center justify-end rounded-md border border-border px-1.5">
-          <span className="h-1.5 w-6 rounded-full bg-primary" />
-        </div>
+    <div data-theme={theme} className="flex h-14 min-w-0 flex-1 bg-background">
+      <div className="w-4 shrink-0 bg-sidebar" />
+      <div className="flex min-w-0 flex-1 flex-col justify-end gap-1 p-1.5">
+        <div className="h-1 w-3/5 rounded-sm bg-foreground/25" />
+        <div className="ml-auto h-1 w-2/5 rounded-sm bg-foreground/45" />
       </div>
     </div>
   );
@@ -712,30 +704,25 @@ function ColorScheme() {
   return (
     <section aria-label="Colour scheme" className="flex flex-col gap-2">
     <h2 className="section-title">Colour scheme</h2>
-    <div role="radiogroup" aria-label="Colour scheme" className="flex flex-col gap-3">
-      {pref === 'system' ? (
-        <div className="flex h-24 overflow-hidden rounded-xl border border-border" data-scheme-preview="system">
-          {(['light', 'dark'] as const).map((half) => (
-            <div key={half} data-theme={half} className="flex min-w-0 flex-1 bg-card">
-              <div className="w-14 bg-sidebar" />
-              <SchemeMarks />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div data-scheme-preview={pref} data-theme={pref} className="flex h-24 overflow-hidden rounded-xl border border-border bg-card">
-          <div className="w-16 bg-sidebar" />
-          <SchemeMarks />
-        </div>
-      )}
-      <div className="grid grid-cols-3 gap-2">
-        {SCHEMES.map((s) => (
-          <label key={s.value} className={cn('flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm', pref === s.value ? 'border-ring text-foreground' : 'border-border text-muted-foreground')}>
+    <div role="radiogroup" aria-label="Colour scheme" className="grid grid-cols-3 gap-2">
+      {SCHEMES.map((s) => (
+        <label key={s.value} data-scheme-preview={s.value} className={cn('cursor-pointer overflow-hidden rounded-xl border', pref === s.value ? 'border-ring text-foreground' : 'border-border text-muted-foreground')}>
+          <div className="flex overflow-hidden">
+            {s.value === 'system' ? (
+              <>
+                <SchemeFace theme="light" />
+                <SchemeFace theme="dark" />
+              </>
+            ) : (
+              <SchemeFace theme={s.value} />
+            )}
+          </div>
+          <span className="flex items-center gap-2 px-3 py-2 text-sm">
             <input type="radio" name="scheme" className="accent-primary" checked={pref === s.value} onChange={() => set(s.value)} aria-label={s.label} />
             <s.icon aria-hidden className="size-icon-sm" />{s.label}
-          </label>
-        ))}
-      </div>
+          </span>
+        </label>
+      ))}
     </div>
     </section>
   );

@@ -5487,7 +5487,7 @@ export const GROK_CLI = {
    */
   leanEnv: { GROK_CLAUDE_MCPS_ENABLED: '0', GROK_CURSOR_MCPS_ENABLED: '0', GROK_CLAUDE_SKILLS_ENABLED: '0', GROK_CURSOR_SKILLS_ENABLED: '0', GROK_CLAUDE_HOOKS_ENABLED: '0', GROK_CURSOR_HOOKS_ENABLED: '0' } as Readonly<Record<string, string>>,
   claudeSetupLabel: 'Use my Claude Code setup in Grok chats',
-  claudeSetupHint: 'Off (recommended): Grok does not load your Claude Code settings-file MCP servers, skills and hooks. A short greeting cost about a third fewer input tokens (26,000 instead of 39,000; Grok 1.0.67, measured). Claude Code plugins you installed still load their own tools and hooks, and Grok adds about 26,000 tokens of its own prompt. Rules files (CLAUDE.md, AGENTS.md) are always read.',
+  claudeSetupHint: 'Off (recommended): Grok skips Claude Code settings-file servers, skills and hooks. A short greeting used fewer input tokens (26,000 instead of 39,000). Rules files are always read.',
   /** Permission-mode ids, and the ext notification that switches Ask / Auto / Always-approve in a live session. */
   planModeId: 'plan',
   /** Extension notification (the agent sends its own as `_x.ai/...` on the wire; the client form is unverified, see docs/adapters/grok.md). */
