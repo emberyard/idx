@@ -221,7 +221,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
             {showCli ? <CliMark session={session} always={aboutOn && !slim} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
-            <span className="shrink-0"><Age at={activityAt(session)} now={now} /></span>
+            <span className="shrink-0"><Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} what={attn.state === 'needs_you' && attn.since !== null ? 'Waiting since' : undefined} /></span>
           </span>
         </span>
         {showLine ? (
