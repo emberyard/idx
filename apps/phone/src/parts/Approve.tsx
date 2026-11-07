@@ -29,7 +29,7 @@ export function RiskPill({ risk }: { risk: Risk }) {
 export function RiskReason({ p, risk }: { p: Permission; risk: Risk }) {
   const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
   if (!text) return null;
-  return <p className={risk === 'high' ? 'risk-block' : 'risk-line'} data-testid={p.held ? 'held' : 'risk-reason'}>{text}</p>;
+  return <p className={risk === 'high' ? 'risk-line risk-line-high' : 'risk-line'} data-testid={p.held ? 'held' : 'risk-reason'}>{text}</p>;
 }
 
 /** "Command" with Copy, the whole command wrapped (never sideways); a long one folds behind Show the whole command. */
