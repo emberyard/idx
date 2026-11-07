@@ -94,7 +94,7 @@ it('"Deny and tell Claude why…" sends the reason as the deny message; Esc clos
 it('an Edit permission shows the change as a diff; an MCP permission shows its arguments', () => {
   const edit = makePermission({ id: 'e1', tool: 'Edit', input: { file_path: '/repo/a.ts', old_string: 'x = 1', new_string: 'x = 2' } });
   const { unmount, container } = renderWithIdx(<PermissionCard permission={edit} active />);
-  expect([...container.querySelectorAll('[data-testid="diff-row"]')].map((r) => r.getAttribute('data-kind'))).toEqual(['del', 'add']);
+  expect([...container.querySelectorAll('[data-edit-sentence] [data-kind]')].map((r) => r.getAttribute('data-kind'))).toEqual(['del', 'add']);
   unmount();
   const mcp = makePermission({ id: 'm1', tool: 'mcp__yantra__task_create', input: { title: 'Ship it', priority: 'high' } });
   renderWithIdx(<PermissionCard permission={mcp} active />);

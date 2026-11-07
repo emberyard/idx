@@ -37,7 +37,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const sa = useSessionActions();
   const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
   const { reason, detail } = describeStopError(message);
-  const long = detail !== null && detail.length > STOP_ERROR.detailFoldChars;
+  const long = detail !== null;
   const [open, setOpen] = useState(false);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (

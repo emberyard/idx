@@ -10,7 +10,8 @@ import { useClaudeDefaults } from '../store/claudeDefaults';
 import { Button, Kbd, StatusGlyph } from '../ui';
 import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
-import { EditDiff, KeyValueView } from './ToolStep';
+import { EditDiff, KeyValueView, ProjectRootContext } from './ToolStep';
+import { fileParts, projectRelative } from './paths';
 import { EDIT_TOOLS, mcpName, parseQuestions, type Question, str, toolTitle } from './toolSteps';
 import { toolSummary } from './tools';
 import { plural } from '../lib/format';
@@ -135,11 +136,13 @@ export function StoppedNote({ sessionId }: { sessionId: string }) {
 /** What is being approved: the whole command, the edit as a diff, an MCP call's arguments. */
 function PermissionBody({ permission }: { permission: Permission }) {
   const { tool, input } = permission;
+  const root = useContext(ProjectRootContext);
   if (EDIT_TOOLS.includes(tool)) {
     const path = str(input, 'file_path') ?? str(input, 'notebook_path');
+    const shown = path ? fileParts(projectRelative(root, path), CHANGED_FILES.elide) : null;
     return (
       <div className="mt-2 flex flex-col gap-2">
-        {path ? <p data-command className="font-mono text-code-inline wrap-anywhere text-foreground/80">{path}</p> : null}
+        {shown ? <p data-command className="font-mono text-code-inline wrap-anywhere text-foreground/80">{shown.name}{shown.dir ? <span className="text-subtle-foreground">{`  ${shown.dir}`}</span> : null}</p> : null}
         <EditDiff name={tool} input={input} />
       </div>
     );
@@ -150,6 +153,8 @@ function PermissionBody({ permission }: { permission: Permission }) {
   // The driver's own description (shown under the title) is often this same text: say it once.
   const own = tool === 'Bash' ? str(input, 'description') : null;
   const description = own && own !== permission.description ? own : null;
+  const text = toolSummary(tool, input);
+  const short = text.length <= APPROVAL_CARD.collapsedChars && !text.includes('\n');
   return (
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
@@ -230,6 +235,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const steps = command ? describeCommand(command) : null;
   const danger = permissionDanger(permission);
   const serious = isSeriousRequest(permission, danger);
+  // A push or any other network step publishes. Deny is the filled button. Allow stays one click, never the loud one.
+  const outbound = !serious && (steps?.steps.some((s) => s.tag === 'network') ?? false);
   // "Always allow" for a delete or a spend is not one click away; a held line (learnable) keeps it.
   const allowAlways = permission.allowAlways !== false && !stopped && !(serious && !permission.held);
 
@@ -294,6 +301,11 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
               <Button size="sm" variant="outline" data-review className="border-error/70 text-error-foreground hover:bg-error-surface" onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} className={hint} /></Button>
             </>
           )
+        ) : outbound ? (
+          <>
+            <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} tone="on-primary" /></Button>
+            <Button size="sm" variant="outline" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} /></Button>
+          </>
         ) : (
           <>
             <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
@@ -309,7 +321,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
         {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       {serious && review ? <p data-hold-hint className="mt-2 text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
-      {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}
+      {stopped ? null : <AutoAllowNote at={permission.autoAllowAt} />}
       {reason ? (
         <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(allowRef.current); }} />
@@ -491,7 +503,6 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
         </Button>
         {!reason ? <Button size="sm" variant="ghost-muted" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
-      <StoppedNote sessionId={permission.sessionId} />
       {reason ? (
         <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />

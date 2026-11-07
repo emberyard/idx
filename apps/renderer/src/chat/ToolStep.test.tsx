@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { parityA, parityB, parityC } from '../test/parityTranscripts';
+import { renderWithIdx } from '../test/render';
 import { buildTimeline, type ToolCall, type TimelineItem } from './timeline';
 import { ProjectRootContext, ToolStep } from './ToolStep';
 import { WorkRow } from './WorkRow';
@@ -21,7 +22,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const output = Array.from({ length: 30 }, (_, i) => `row ${i + 1}`).join('\n');
     const { container } = step({ input: { command: 'seq 30', description: 'Count to 30' }, output, startedAt: 1000, endedAt: 3500 });
     expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Count to 30'); // IDX-392: the description is the title
-    expect(container.querySelector('[data-exit="0"]')).toHaveTextContent('exit 0');
+    expect(container.querySelector('[data-exit]')).toBeNull();
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('2.5s');
     await user.click(header('Bash'));
     expect(screen.getAllByText('Count to 30')).toHaveLength(1); // never printed twice
@@ -47,7 +48,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
   it('Read: path relative to the project, line range, an Open button', async () => {
     const user = userEvent.setup();
     const { container } = step({ name: 'Read', input: { file_path: '/repo/src/app.ts', offset: 10, limit: 20 }, output: '    10\tconst a = 1' });
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('src/app.ts');
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('app.ts');
     expect(screen.getByText('lines 10–29')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Open \/repo\/src\/app.ts in/ })).toBeInTheDocument();
     await user.click(header('Read'));
@@ -136,7 +137,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     expect(works.length).toBe(2);
     // between them, the sentence the agent wrote is a row of its own, in the flow (not inside a fold)
     expect(all.some((i) => i.kind === 'text' && i.interim === true && /Appended "there"/.test(i.text))).toBe(true);
-    const { container } = render(<ProjectRootContext.Provider value="/repo">{works.map((w) => <WorkRow key={w.id} item={w} now={0} />)}</ProjectRootContext.Provider>);
+    const { container } = renderWithIdx(<ProjectRootContext.Provider value="/repo">{works.map((w) => <WorkRow key={w.id} item={w} now={0} />)}</ProjectRootContext.Provider>);
     const heads = screen.getAllByRole('button', { name: /^(Worked|Thought)\b/ });
     expect(heads).toHaveLength(works.length);
     for (const h of heads) await user.click(h);
@@ -149,7 +150,9 @@ describe('recorded parity transcripts render as readable steps', () => {
     // Write of notes.txt shows as a diff, path relative to the project.
     const write = container.querySelector('[data-tool-step="Write"]')!;
     expect(write.querySelector('[data-tool-summary]')).toHaveTextContent('notes.txt');
-    expect(write.querySelector('[data-testid="diff-row"][data-kind="add"]')).toHaveTextContent('+hi');
+    expect(write.querySelector('[data-edit-sentence] [data-kind="add"]')).toHaveTextContent('+hi');
+    expect(write.querySelector('[data-counts]')).toBeNull();
+    expect(write.querySelector('[data-edit-diff]')).toBeNull();
     // Every step got an elapsed time from the recorded message timestamps.
     expect(container.querySelectorAll('[data-elapsed]').length).toBeGreaterThan(3);
     // No raw JSON dumps in the header rows.
@@ -158,7 +161,7 @@ describe('recorded parity transcripts render as readable steps', () => {
   it('session B: the denied ExitPlanMode step shows the plan as Markdown, failed', async () => {
     const user = userEvent.setup();
     const [work] = workItems(buildTimeline(parityB, false));
-    const { container } = render(<WorkRow item={work!} now={0} />);
+    const { container } = renderWithIdx(<WorkRow item={work!} now={0} />);
     await user.click(screen.getByRole('button', { name: /Worked/ }));
     const plan = container.querySelector('[data-tool-step="ExitPlanMode"]')!;
     expect(plan).toHaveAttribute('data-status', 'error');
@@ -168,9 +171,9 @@ describe('recorded parity transcripts render as readable steps', () => {
   it('session C: Bash with its real output', async () => {
     const user = userEvent.setup();
     const [work] = workItems(buildTimeline(parityC, false));
-    render(<WorkRow item={work!} now={0} />);
+    renderWithIdx(<WorkRow item={work!} now={0} />);
     await user.click(screen.getByRole('button', { name: /Worked/ }));
-    expect(screen.getByText('exit 0')).toBeInTheDocument();
+    expect(screen.queryByText('exit 0')).toBeNull();
     await user.click(screen.getByRole('button', { name: /^Bash/ }));
     expect(screen.getByText(/\?\? perm-test\.txt/)).toBeInTheDocument();
   });

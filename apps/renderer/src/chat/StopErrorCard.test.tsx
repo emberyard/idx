@@ -25,8 +25,9 @@ describe('ticket 926: stop error card', () => {
     const card = screen.getByRole('alert');
     expect(card).toHaveTextContent(STOP_ERROR.title);
     expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.statuses[529]!);
+    expect(screen.queryByTestId('stop-detail')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('overloaded_error');
-    expect(screen.queryByRole('button', { name: STOP_ERROR.showDetail })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) }));
     await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.send' && (c.params as { text: string }).text === 'Run the tests')).toBe(true));
     expect(screen.getByRole('button', { name: new RegExp(STOP_ERROR.copy) })).toBeInTheDocument();

@@ -2912,8 +2912,12 @@ export const RENDERER = {
   toolDiffPreviewLines: 16,
   /** Above this many lines of old+new text an Edit diff is not computed inline (LCS cost); it shows sizes instead. */
   toolDiffMaxLines: 2000,
+  /** A finished step shorter than this shows no clock. "0.0s" beside a command that did not take time is noise. */
+  toolElapsedHideBelowMs: 100,
   /** A running step shows its elapsed time once it has run this long. */
   toolElapsedShownAfterMs: 1000,
+  /** An inline edit of at most this many changed lines, with no unchanged context, reads as a sentence instead of a full-width diff. */
+  toolDiffSentenceLines: 2,
   /** Step times under this read with one decimal ("2.3s"); longer ones as "1m 5s". */
   toolElapsedDecimalBelowMs: 10_000,
   /** Inline Edit diffs keep this many unchanged lines around each change. */

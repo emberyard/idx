@@ -1,7 +1,6 @@
 import { keysFor, LESSONS } from '#config';
 import { BookmarkPlus, Check, Copy, GitFork, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { cn } from '../lib/cn';
 import { openSaveLesson } from '../lessons/lessonsUi';
 import { useLab } from '../store/labs';
 import { useIdx } from '../store/context';
