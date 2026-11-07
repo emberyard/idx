@@ -77,7 +77,7 @@ function sceneOf(name: string) {
 export function previewCall(method: string, params: unknown): unknown {
   const p = (params ?? {}) as { limit?: number; id?: string };
   if (method === 'session.messages') {
-    if ((p.limit ?? 0) <= 1) return { messages: [], pendingPermissions: p.id === 'ship' ? [serious] : [] };
+    if (p.id === 'run' || (p.limit ?? 0) <= 1) return { messages: [], pendingPermissions: p.id === 'ship' ? [serious] : [] };
     const tools = sceneName === 'tools';
     return {
       messages: [

@@ -322,8 +322,8 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
     <aside className="desk-stage" data-testid="desk-stage">
       {focus ? (
         <div className="desk-read">
-          {need ? (kicker ? <p className="desk-kicker">{kicker}</p> : null) : null}
-          {need ? <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2> : null}
+          {need && kicker ? <p className="desk-kicker">{kicker}</p> : null}
+          <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2>
           {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
           {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
           {!need && run ? <p className="working" role="status" data-testid="desk-working"><span className="pulse" aria-hidden />{kicker}</p> : null}
