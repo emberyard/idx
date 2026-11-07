@@ -131,7 +131,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation || (qs.length > 0 && !single);
   const off = busy || !online;
-  const edge = serious ? c.error : c['warning-border'];
+  const edge = c.separator;
   const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = (
@@ -190,9 +190,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     body = (
       <>
         {serious && reason ? (
-          <View style={[st.warn, { backgroundColor: c['error-surface'] }]} testID="risk-reason">
-            <T style={[TYPE.subhead, SEMIBOLD, { color: c['error-foreground'] }]}>{reason}</T>
-          </View>
+          <T style={[TYPE.subhead, { color: c['error-foreground'] }]} testID="risk-reason">{reason}</T>
         ) : null}
         {detail ? <CommandWell text={detail} /> : null}
         {!serious && reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
