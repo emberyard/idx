@@ -71,7 +71,7 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
           <span className="flex-1" />
           {running ? <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span> : null}
           <span data-shell-state className={cn('shrink-0 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}>{end.word}</span>
-          {end.fact ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{end.fact}</span> : null}
+          {end.fact ? <span data-elapsed className="shrink-0 text-xs text-muted-foreground tabular-nums">{end.fact}</span> : null}
         </button>
         {running ? (
           <Tooltip label={C.stop}>

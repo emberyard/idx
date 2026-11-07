@@ -61,6 +61,7 @@
     "Settings and Shortcuts in the sidebar footer are icons. Their names are on the tooltip.",
     "Find in a short chat still opens over the lines.",
     "Code labels, turn tags, rules, and the changed-files note use the row text size.",
-    "A disabled reorder handle stays readable."
+    "A disabled reorder handle stays readable.",
+    "Tool times, task groups, and approval placeholders use the muted text colour."
   ]
 }

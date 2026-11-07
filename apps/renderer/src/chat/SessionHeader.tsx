@@ -61,7 +61,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
     <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
       disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
       className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        phone.status === 'connecting' && 'text-subtle-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
+        phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
       <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
     </button>
   );

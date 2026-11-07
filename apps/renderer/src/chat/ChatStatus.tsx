@@ -176,11 +176,11 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">
-          {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Running</p> : null}
+          {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Running</p> : null}
           <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
-          {inTurn.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">{TASKS_CHIP.inTurn}</p> : null}
+          {inTurn.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">{TASKS_CHIP.inTurn}</p> : null}
           <ul>{inTurn.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
-          {finished.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Finished</p> : null}
+          {finished.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Finished</p> : null}
           <FinishedTray tasks={finished} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />
         </div>
       </Popover>

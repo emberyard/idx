@@ -25,7 +25,7 @@ export function CacheWarmChip({ sessionId }: { sessionId: string }) {
   const tip = `${C.title}: ${warm ? C.warmTip(CACHE_WARM.ttlNames[state.ttl]) : C.coldTip(CACHE_WARM.ttlNames[state.ttl])}`;
   return (
     <span data-testid="cache-warm" data-state={state.state} data-ttl={state.ttl} role="status" title={tip} aria-label={tip}
-      className={cn(chip, 'cursor-default tabular-nums hover:bg-transparent', warm ? 'hover:text-muted-foreground' : 'text-subtle-foreground hover:text-subtle-foreground')}>
+      className={cn(chip, 'cursor-default tabular-nums hover:bg-transparent', warm ? 'hover:text-muted-foreground' : 'text-muted-foreground hover:text-muted-foreground')}>
       {warm ? <Flame aria-hidden /> : <Snowflake aria-hidden />}
       <span>{warm ? C.warm(state.minutes) : C.cold}</span>
     </span>

@@ -388,7 +388,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           {status === 'running' ? (
             <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
           ) : null}
-          {elapsed !== null ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
+          {elapsed !== null ? <span data-elapsed className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
         </button>
         {filePath ? <OpenFile path={filePath} /> : null}
         {detailsItem ? <OpenChip item={detailsItem} /> : null}
