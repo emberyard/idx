@@ -108,7 +108,7 @@ try {
   check('1 working: the row shows Working', s.row.includes('running'), s);
   fire(tA, { hook_event_name: 'Stop' });
   await until('A done', async () => (await status(A)) === 'done', 8000);
-  await sleep(1200);
+  await until('unread row', async () => (await S(A)).row.includes('unread') ? true : null, 4000).catch(() => {});
   s = await S(A);
   const a1 = await attention();
   check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
@@ -122,7 +122,7 @@ try {
   check('1 finished: no dock badge, no bounce', (dk.badge.at(-1) ?? '') === '' && dk.bounce.length === d0.bounce.length, dk);
   check('1 finished: window title carries no count', !/^\(\d+\)/.test(s.title), s.title);
   await open(A.id);
-  await sleep(1500);
+  await until('unread cleared', async () => (await S(A)).row.includes('unread') ? null : true, 4000).catch(() => {});
   s = await S(A);
   check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('unread'), s);
   check('1 the badge stays empty', ((await dock()).badge.at(-1) ?? '') === '', (await dock()).badge);
@@ -137,7 +137,7 @@ try {
   if (process.env.TERMATTN_LEGACY) fire(tA, { hook_event_name: 'Notification', notification_type: 'permission_prompt' }); // baseline runs on code that ignores PermissionRequest
   check('2 prompt: not needs_you before the settle', await hold('still working before settle', async () => (await status(A)) === 'working', 300), await status(A));
   await until('A needs_you', async () => (await status(A)) === 'needs_you', 8000);
-  await sleep(1000);
+  await until('approval row', async () => (await S(A)).row.includes('approval') ? true : null, 4000).catch(() => {});
   s = await S(A);
   check('2 prompt: PermissionRequest alone makes the chat need you (permission)', (await attention()).some((a) => a.sessionId === A.id && a.kind === 'permission'), await attention());
   check('2 prompt: row shows the diamond', s.row.includes('approval'), s);

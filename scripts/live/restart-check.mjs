@@ -108,8 +108,10 @@ async function chatPhase() {
   // ---- 1. crash ----
   await crash();
   await boot();
-  await sleep(2500);
-  const after = await windowState();
+  const after = await until('restored tabs', async () => {
+    const w = await windowState();
+    return JSON.stringify(w.projectIds) === JSON.stringify(before.projectIds) && w.activeProjectId === before.activeProjectId ? w : null;
+  }, 8000).catch(() => windowState());
   log('restore detail', JSON.stringify({ before, after }));
   check('1 restore: the same projects reopen as tabs, in the same order, with the same project in front', JSON.stringify(after.projectIds) === JSON.stringify(before.projectIds) && after.activeProjectId === before.activeProjectId, { before, after });
   check('1 restore: the chat in front of each project is remembered', after.activeSessionByProject[P2.id] === Q.id, after.activeSessionByProject);

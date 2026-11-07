@@ -52,7 +52,7 @@ try {
   await openProject(c, proj.id);
   const s1 = await host.call('session.create', { projectId: proj.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.rename', { id: s1.id, title: 'Shortcut check' }).catch(() => null);
-  await sleep(1500);
+  await until('renamed chat', () => c.eval(`document.body.innerText.includes('Shortcut check') ? true : null`), 4000).catch(() => {});
 
   // 1. three ways in
   await key(c, '/', 'Slash', 191, META);
@@ -102,7 +102,7 @@ try {
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win2 = await until('window after relaunch', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win2.id);
-  await sleep(1500);
+  await until('page after relaunch', () => c.eval(`!!window.__idxTest`), 8000);
   await key(c, '/', 'Slash', 191, META);
   await until('guide after relaunch', () => guideOpen(c), 5000);
   const note = await c.eval(`document.querySelector('li[data-shortcut="session.fork"] [data-testid="note"]')?.textContent ?? null`);
@@ -164,7 +164,7 @@ try {
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win3 = await until('window after relaunch 2', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win3.id);
-  await sleep(1500);
+  await until('page after relaunch 2', () => c.eval(`!!window.__idxTest`), 8000);
   st = await state();
   check('counts and learned survive a relaunch', st.clicks?.['sidebar.toggle'] === 8 && st.learned?.['panel.toggle'] === true && st.shown?.['sidebar.toggle'] === 1, JSON.stringify(st));
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
@@ -181,7 +181,7 @@ try {
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win4 = await until('window after relaunch 3', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win4.id);
-  await sleep(1500);
+  await until('page after relaunch 3', () => c.eval(`!!window.__idxTest`), 8000);
   st = await state();
   check("Don't remind me is still there after a relaunch", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
   await key(c, '/', 'Slash', 191, META);
@@ -278,7 +278,7 @@ try {
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win5 = await until('window after relaunch 4', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win5.id);
-  await sleep(1500);
+  await until('page after relaunch 4', () => c.eval(`!!window.__idxTest`), 8000);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(win5.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(400);
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
   await openProject(c, proj.id); await openProject(c, beta.id);
