@@ -43,7 +43,7 @@ export function StoppedRow({ sessionId, messageId, enter = false }: { sessionId:
         {state !== null ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button> : null}
       </div>
       <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span>
-      {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" className="self-start px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
+      {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" className="-ml-2 self-start px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
     </div>
   );
 }
