@@ -100,11 +100,18 @@ try {
     for (const mode of ['dark', 'light']) {
       await theme(C, mode);
       if (w === 1440 && mode === 'dark') log('age', await C.eval(`(() => { const row = document.querySelector('[data-cockpit] [aria-current=true]'); const age = row?.querySelector('.tabular-nums'); if (!age) return 'missing'; const a = age.getBoundingClientRect(); const r = row.getBoundingClientRect(); return JSON.stringify({ ageRight: Math.round(a.right), rowRight: Math.round(r.right), gap: Math.round(r.right - a.right) }); })()`));
+      if (mode === 'dark') {
+        await C.eval(`[...document.querySelectorAll('[data-cockpit] button')].find((b) => b.innerText.includes('Lint the tokens'))?.click()`);
+        await sleep(150);
+        await shot(C, `after-board-error-${mode}-${w}.png`);
+        await C.eval(`[...document.querySelectorAll('[data-cockpit] button')].find((b) => b.innerText.includes('Allow the migration'))?.click()`);
+        await sleep(100);
+      }
       await shot(C, `after-board-waiting-${mode}-${w}.png`);
-      await C.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.startsWith('All'))?.click()`);
+      await C.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.includes('All'))?.click()`);
       await sleep(200);
       await shot(C, `after-board-all-${mode}-${w}.png`);
-      await C.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.startsWith('Waiting'))?.click()`);
+      await C.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.includes('Waiting'))?.click()`);
       await sleep(150);
     }
   }
@@ -116,7 +123,7 @@ try {
     s.actions.openCockpit();
     return 1`);
   await sleep(250);
-  await C.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.startsWith('Waiting'))?.click()`);
+  await C.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.includes('Waiting'))?.click()`);
   await sleep(200);
   for (const [w, h] of [[1440, 900], [3840, 2160]]) {
     await size(first.id, w, h);

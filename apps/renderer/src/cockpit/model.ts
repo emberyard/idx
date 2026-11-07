@@ -117,12 +117,16 @@ export function isGenericStatus(row: BoardRow, line: string): boolean {
   return line === `Waiting on you in ${row.project}.` || line === `${row.cli} is still on this.` || line.startsWith('Last movement');
 }
 
+function said(row: BoardRow): string {
+  const line = row.preview.trim();
+  return line && line !== row.title ? line : '';
+}
+
 export function summaryText(row: BoardRow): string {
-  if (row.error && row.preview && row.preview !== row.title) return row.preview;
-  if (row.lane === 'needs') return row.reason && row.reason !== row.title ? row.reason : `Waiting on you in ${row.project}.`;
-  if (row.lane === 'working') return `${row.cli} is still on this.`;
-  if (row.files) return changedLine(row);
-  return `Last movement ${row.age}.`;
+  if (row.error) return said(row) || `Waiting on you in ${row.project}.`;
+  if (row.lane === 'needs') return row.reason && row.reason !== row.title ? row.reason : said(row) || `Waiting on you in ${row.project}.`;
+  if (row.lane === 'working') return said(row) || `${row.cli} is still on this.`;
+  return said(row) || changedLine(row) || `Last movement ${row.age}.`;
 }
 
 /** File movement, when there is any. Empty when the chat has not touched files. */

@@ -113,7 +113,7 @@ describe('CockpitPage', () => {
         attention: [makeAttention({ sessionId: 'w', projectId: 'p1' })],
       },
     });
-    await user.click(screen.getByRole('tab', { name: /^All/ }));
+    await user.click(screen.getByRole('tab', { name: /All/ }));
     expect(screen.getByText('Waiting', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText('Working', { selector: 'p' })).toBeInTheDocument();
   });
