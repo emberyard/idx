@@ -164,8 +164,8 @@ export function CockpitPage() {
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         {changedLine(r) && r.lane !== 'working' ? <p className="text-xs text-muted-foreground">{changedLine(r)}</p> : null}
                         {meta ? <p className="text-xs text-muted-foreground">{meta}</p> : null}
-                        <button type="button" className="text-xs text-foreground underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(r.projectId, r.id)}>{COCKPIT.open}</button>
                       </div>
+                      <button type="button" className="text-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(r.projectId, r.id)}>{COCKPIT.open}</button>
                       {copied ? <span aria-live="polite" className="text-xs text-muted-foreground">{copied === 'ok' ? COCKPIT.handoffDone : COCKPIT.handoffFail}</span> : null}
                       {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
                     </div>
