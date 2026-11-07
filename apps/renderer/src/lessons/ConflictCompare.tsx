@@ -14,7 +14,7 @@ function Side({ heading, title, symptom, fix, note }: { heading: string; title: 
       <span className="break-words font-medium">{title}</span>
       <p className="whitespace-pre-wrap break-words text-muted-foreground">{symptom}</p>
       <p className="whitespace-pre-wrap break-words">{fix}</p>
-      {note ? <span className="text-xs text-subtle-foreground">{note}</span> : null}
+      {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}
     </div>
   );
 }

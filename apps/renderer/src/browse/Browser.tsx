@@ -46,12 +46,12 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
       <label className="relative flex min-w-48 flex-1 basis-48 items-center">
-        <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-subtle-foreground" />
+        <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
         <input type="search" aria-controls={count > 0 ? listId : undefined} aria-activedescendant={count > 0 ? activeDomId : undefined} aria-autocomplete="list" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={query} autoFocus={autoFocus}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
           className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       </label>
-      <span className="text-xs tabular-nums text-subtle-foreground" aria-live="polite">{count}</span>
+      <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{count}</span>
       <Segmented label={`Sort ${label}`} value={sort} onValueChange={setSort} options={SORTS.map((o) => ({ value: o.id, label: o.label }))} />
       {extra}
     </div>
@@ -92,15 +92,15 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
         <span className="flex min-w-0 items-center gap-1.5">
           <Truncate text={name} className="text-sm font-medium text-foreground" />
           <SandboxBadge project={i.project} />
-          {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-subtle-foreground" /> : null}
+          {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
         </span>
         <span title={i.project.path} className="min-w-0 truncate text-xs text-muted-foreground">{shortPath(i.project.path)}</span>
       </button>
       <span className="hidden shrink-0 flex-col items-end gap-0.5 text-xs tabular-nums @md:flex">
-        <span className={cn(i.status === 'waiting' ? 'text-warning-foreground' : 'text-subtle-foreground')}>
+        <span className={cn(i.status === 'waiting' ? 'text-warning-foreground' : 'text-muted-foreground')}>
           {where === 'elsewhere' ? GLOSSARY.window.elsewhere : current || where === 'here' ? GLOSSARY.window.here : i.status === 'idle' ? '' : statusText(i)}
         </span>
-        <span className="text-subtle-foreground">{i.chats === 1 ? '1 chat' : `${i.chats} chats`} · {formatAge(now - i.lastAt)}</span>
+        <span className="text-muted-foreground">{i.chats === 1 ? '1 chat' : `${i.chats} chats`} · {formatAge(now - i.lastAt)}</span>
       </span>
       <div className="flex shrink-0 items-center gap-1">
         <Button size="xs" variant="outline" aria-hidden={current || undefined} tabIndex={current ? -1 : undefined} className={cn(current && 'invisible')}
@@ -219,7 +219,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
       </button>
       {/* ticket 712: the one CLI mark (every chat names its CLI here; Antigravity is no longer called Gemini). */}
       <CliMark session={c.session} always surface="panel" />
-      <span className="w-13 shrink-0 text-right text-xs tabular-nums text-subtle-foreground">{formatAge(now - c.lastAt)}</span>
+      <span className="w-13 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
       <div className="flex shrink-0 items-center gap-0.5">
         <Button size="xs" variant="outline" onClick={() => onOpen('default')} disabled={c.archived}>Open</Button>
         <Tooltip label={c.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}>

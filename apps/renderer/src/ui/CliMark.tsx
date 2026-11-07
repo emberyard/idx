@@ -39,7 +39,7 @@ export function cliMarkLabel(agent: AgentChoice, session: MarkSession, profiles:
 export type CliMarkSurface = 'sidebar' | 'panel' | 'warning' | 'error';
 const MONO: Record<CliMarkSurface, string> = {
   sidebar: 'border-sidebar-border text-sidebar-subtle-foreground',
-  panel: 'border-border text-subtle-foreground',
+  panel: 'border-border text-muted-foreground',
   warning: 'border-warning-border text-warning-foreground',
   error: 'border-error text-error-foreground',
 };

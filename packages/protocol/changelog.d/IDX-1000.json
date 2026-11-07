@@ -86,6 +86,7 @@
     "A selected segment is a fill. A disabled segment stays readable.",
     "Usage labels, memory lines, and account names use the body colour.",
     "A dialog title has room under it before the body.",
-    "Buttons do not squish when pressed. A disabled button stays readable."
+    "Buttons do not squish when pressed. A disabled button stays readable.",
+    "Quiet lines in the guide, the diff, and the browser use the muted colour."
   ]
 }

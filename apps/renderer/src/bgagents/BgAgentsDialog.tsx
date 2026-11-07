@@ -34,7 +34,7 @@ function Row({ a, now, busy, asking, peeking, peekText, onAsk, onCancel, onStop,
         <Button size="xs" variant="outline" aria-label={C.openLabel(a.name)} onClick={onOpen}><SquareTerminal className="size-icon-sm" />{C.open}</Button>
         <Button size="xs" variant="outline" disabled={!live || busy || asking} aria-label={C.stopLabel(a.name)} onClick={onAsk}>{C.stop}</Button>
       </div>
-      <Truncate text={a.lastLine ?? C.lastNone} data-bg-last className="block text-xs text-subtle-foreground" />
+      <Truncate text={a.lastLine ?? C.lastNone} data-bg-last className="block text-xs text-muted-foreground" />
       {asking ? <StopConfirm question={C.stopQuestion(a.name)} initialFocus="cancel" destructive onConfirm={onStop} onCancel={onCancel} /> : null}
       {peeking && peekText !== null ? <pre data-bg-peek={a.id} className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-muted px-2 py-1.5 font-mono text-xs text-foreground">{peekText}</pre> : null}
     </li>

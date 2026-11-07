@@ -73,7 +73,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
           </p>
         );
       })}
-      {asOf && usage ? <p data-testid="usage-asof" className="col-span-full text-xs text-subtle-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}</p> : null}
+      {asOf && usage ? <p data-testid="usage-asof" className="col-span-full text-xs text-muted-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}</p> : null}
     </div>
   );
 }

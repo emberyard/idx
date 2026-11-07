@@ -69,7 +69,7 @@ export function CustomModelDialog({ open, account, saved, listed, onClose, onSav
         <p id={noteId} data-testid="custom-model-note" className="text-xs text-muted-foreground">{customModelNote(account)}</p>
         {saved.length > 0 ? (
           <div className="flex flex-col gap-1 pt-1">
-            <span className="text-xs font-medium text-subtle-foreground">{C.savedLabel}</span>
+            <span className="text-xs font-medium text-muted-foreground">{C.savedLabel}</span>
             <ul className="flex flex-col gap-0.5" data-testid="custom-model-saved">
               {saved.map((id) => (
                 <li key={id} className="flex items-center gap-1 text-sm">

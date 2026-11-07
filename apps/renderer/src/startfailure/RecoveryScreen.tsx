@@ -81,7 +81,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             <span className="min-w-0 truncate">{when(b.createdAt)} · {formatBytes(b.bytes)}{C.settings.reason[b.reason] ? ` · ${C.settings.reason[b.reason]}` : ''}</span>
             {b.usable && (b.schema === null || b.schema <= report.appSchema)
               ? <Button size="xs" variant="outline" disabled={busy} data-testid="recovery-pick" onClick={() => void run('restoreBackup', b.name)}>{C.screen.pickerRestore}</Button>
-              : <span className="text-xs text-subtle-foreground">{C.screen.unusableBackup}</span>}
+              : <span className="text-xs text-muted-foreground">{C.screen.unusableBackup}</span>}
           </li>
         ))}
       </ul>

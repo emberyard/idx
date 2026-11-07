@@ -62,7 +62,7 @@ export function ReportIssueDialog() {
               {preview.files.map((f) => (
                 <li key={f.name}>
                   <Button size="xs" variant={f.name === shown ? 'secondary' : 'ghost'} aria-pressed={f.name === shown} onClick={() => setShown(f.name)}>
-                    {f.name} <span className="text-subtle-foreground">{formatBytes(f.bytes)}</span>
+                    {f.name} <span className="text-muted-foreground">{formatBytes(f.bytes)}</span>
                   </Button>
                 </li>
               ))}
