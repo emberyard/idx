@@ -130,7 +130,15 @@ export function ChatView() {
   // ticket 643: with chat columns only the focused column asks (one question on screen, not one per column).
   const askHere = !!projectId && (focused || !multi);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
-  const centred = (home || empty) && !draftSending;
+  // A thread of one turn sits with the box (the same balance as an empty chat). A longer thread docks the box.
+  const short = useIdx((s) => {
+    if (!sessionId || empty) return false;
+    if (s.messagesLoad[sessionId]?.status !== 'ready') return false;
+    const msgs = s.messages[sessionId] ?? EMPTY_MESSAGES;
+    const users = msgs.filter((m) => m.role === 'user').length;
+    return users <= 1 && msgs.length > 0 && msgs.length <= 3 && (s.permissions[sessionId]?.length ?? 0) === 0;
+  });
+  const centred = (home || empty || short) && !draftSending;
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);
   const below = useRef<HTMLDivElement>(null);

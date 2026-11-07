@@ -125,7 +125,9 @@ export function UsageBar() {
   const checked = checkedText(newestCheck(accounts), now);
   const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
-  const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => {
+  // Nothing to meter yet: the footer stays blank. A sentence about a missing reading is not a meter.
+  if (shown.length === 0) return null;
+  const summary = shown.map((a) => {
     if (absentCommand(a) !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
     return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
@@ -135,11 +137,11 @@ export function UsageBar() {
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setUsagePanelOpen(!open)}
         className="flex h-control-xs min-w-0 flex-1 items-center gap-3.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
-        {shown.length === 0 ? <span>{C.nothingYet}</span> : shown.map((a) => <Item key={a.id} a={a} now={now} />)}
+        {shown.map((a) => <Item key={a.id} a={a} now={now} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
-      {checksFailed ? <button type="button" className="shrink-0 underline" onClick={openAccounts}>{C.openAccounts}</button> : shown.length === 0 ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {checksFailed ? <button type="button" className="shrink-0 underline" onClick={openAccounts}>{C.openAccounts}</button> : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">

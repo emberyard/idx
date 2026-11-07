@@ -32,7 +32,7 @@ const err = makeSession({ id: 's-err', projectId: 'p1', title: 'Run the invoice 
 const queued = makeSession({ id: 's-queue', projectId: 'p1', title: 'Hold the follow-up', status: 'working', model: 'claude-opus-4-5', ...recent, lastEventAt: now - 20_000 });
 const bypass = makeSession({ id: 's-bypass', projectId: 'p1', title: 'Ship the rounding fix', status: 'idle', permissionMode: 'bypass', model: 'claude-opus-4-5', ...recent });
 const all = [chat, long, ask, err, queued, bypass];
-const front: Record<string, string> = { chat: chat.id, long: long.id, approval: ask.id, error: err.id, queued: queued.id, bypass: bypass.id };
+const front: Record<string, string> = { chat: chat.id, long: long.id, approval: ask.id, error: err.id, queued: queued.id, bypass: bypass.id, palette: chat.id };
 
 const diff = Array.from({ length: 18 }, (_, i) => (i % 2 ? `+  const next = rows.filter((r) => r.ok);` : `-  const next = rows.filter((r) => r.keep);`)).join('\n');
 const said = (o: Parameters<typeof makeMessage>[0]) => makeMessage({ ts: now - 60_000, ...o });
@@ -90,11 +90,13 @@ const client = createFakeHost({
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
+const store = createIdxStore('w1');
 createRoot(root).render(
   <StrictMode>
-    <App client={client} store={createIdxStore('w1')} />
+    <App client={client} store={store} />
   </StrictMode>,
 );
+if (scene === 'palette') setTimeout(() => store.setState({ paletteOpen: true, paletteScope: 'all' }), 300);
 document.documentElement.dataset.captureReady = '0';
 const mark = () => {
   if (document.querySelector('[role="form"][aria-label="Composer"], [role="status"]') === null && !document.body.innerText.trim()) return;
