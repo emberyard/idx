@@ -171,8 +171,10 @@ async function chatPhase() {
   killLeftovers(DIR);
   const relaunchedAt = Date.now();
   await boot();
-  await sleep(2500);
-  const a2 = await sess(A.id);
+  const a2 = await until('marked after quit', async () => {
+    const s = await sess(A.id);
+    return s?.restartInterrupt?.was === 'working' && s.status === 'idle' ? s : null;
+  }, 8000).catch(() => sess(A.id));
   check('2 relaunch after a quit: the chat is marked again (snapshot written before the host stopped it)', a2.restartInterrupt?.was === 'working' && a2.status === 'idle', a2);
   check('2 the mark was written AT QUIT (before the host stopped its chats), not guessed at the next launch', a2.restartInterrupt !== undefined && a2.restartInterrupt.at < relaunchedAt, { at: a2.restartInterrupt?.at, relaunchedAt });
   check('2 relaunch after a quit: nothing was sent by itself', (await noteTurns(A.id)).length === 1, (await noteTurns(A.id)).length);
@@ -238,13 +240,15 @@ async function terminalPhase() {
   await until('B done', async () => (await sess(B.id))?.status === 'done', 10000);
   log('terminal chats: A', A.id.slice(0, 8), tA.slice(0, 8), 'B', B.id.slice(0, 8), tB.slice(0, 8));
   const startsA = (tlog(tA).match(/post SessionStart/g) ?? []).length;
-  await sleep(1200);
   await crash();
   // the fake CLI replays its control file from the top when it starts: an old UserPromptSubmit would make the resumed chat work again
   for (const t of [tA, tB]) writeFileSync(join(CTL, `${t}.cmd`), '');
   await boot();
-  await sleep(2500);
-  const aa = await sess(A.id); const bb = await sess(B.id);
+  const marked = await until('terminal mark', async () => {
+    const a = await sess(A.id);
+    return a?.restartInterrupt?.was === 'working' ? a : null;
+  }, 8000).catch(() => null);
+  const aa = marked ?? await sess(A.id); const bb = await sess(B.id);
   check('4 mark: the terminal chat that was working is marked Interrupted by restart; the finished one is not', aa.restartInterrupt?.was === 'working' && bb.restartInterrupt === undefined, { a: aa.restartInterrupt, b: bb.restartInterrupt });
   check('4 mark: both chats still belong to their terminal tabs (same tab ids)', aa.handoff?.terminalId === tA && bb.handoff?.terminalId === tB, { a: aa.handoff, b: bb.handoff });
   await openProject(M, alpha.id);
@@ -252,14 +256,15 @@ async function terminalPhase() {
   await openChat(A.id);
   await until('banner on A', () => M.eval(`!!document.querySelector('[data-testid=restarted-banner]')`), 20000).catch(async (e) => { log('banner debug:', await M.eval(`document.body.innerText.slice(0, 600).replace(/\\s+/g, ' ')`), JSON.stringify(await sess(A.id)).slice(0, 500), 'terminal in chat:', await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)); await shot('restart-debug-no-banner'); throw e; });
   await until('A CLI resumed in its tab', () => (tlog(tA).match(/post SessionStart/g) ?? []).length > startsA, 25000);
-  await sleep(2500);
-  const banner = await q('[data-testid=restarted-banner]');
+  const banner = await until('banner text', async () => {
+    const t = await q('[data-testid=restarted-banner]');
+    return /Interrupted by restart/.test(t ?? '') ? t : null;
+  }, 8000).catch(() => q('[data-testid=restarted-banner]'));
   check('4 terminal chat: the banner says Interrupted by restart with a Continue action', /Interrupted by restart/.test(banner ?? '') && /continue/i.test(banner ?? ''), banner);
   check('4 terminal chat: nothing is typed into the CLI before Continue', typed(tA).every((s) => !s.includes('IDX restarted')), typed(tA));
   await shot('restart-5-terminal-banner');
   await M.eval(`document.querySelector('[data-testid=restarted-banner] [data-action=continue-restart]').click()`);
   await until('note typed', () => typed(tA).some((s) => s.includes(NOTE)), 20000).catch(() => null);
-  await sleep(2500);
   const ta = typed(tA);
   check('4 Continue: the note was typed into A\'s CLI exactly once, followed by Enter', ta.filter((s) => s.includes(NOTE)).length === 1 && ta.some((s) => s === '\r'), ta);
   check('4 Continue: the finished chat B\'s CLI got nothing', typed(tB).every((s) => !s.includes('IDX restarted')), typed(tB));
