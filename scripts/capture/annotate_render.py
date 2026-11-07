@@ -163,7 +163,7 @@ def _fit(im: Image.Image, max_w: int) -> tuple[Image.Image, float]:
     return im.resize((max_w, nh), Image.Resampling.LANCZOS), scale
 
 
-def _paste_crop(sheet: Image.Image, src: Image.Image, reg: dict, x: int, y: int, cw: int, ch: int, align: str = "left") -> None:
+def _paste_crop(sheet: Image.Image, src: Image.Image, reg: dict, x: int, y: int, cw: int, ch: int, align: str = "left") -> int:
     """Crop scaled to the row height so a wide change stays readable."""
     pad = 8
     x0 = max(0, int(reg["x"]) - pad)
@@ -171,7 +171,7 @@ def _paste_crop(sheet: Image.Image, src: Image.Image, reg: dict, x: int, y: int,
     x1 = min(src.width, int(reg["x"] + reg["w"]) + pad)
     y1 = min(src.height, int(reg["y"] + reg["h"]) + pad)
     if x1 <= x0 or y1 <= y0:
-        return
+        return 0
     crop = src.crop((x0, y0, x1, y1))
     nh = ch
     nw = max(1, int(round(crop.width * (ch / crop.height))))
@@ -181,6 +181,7 @@ def _paste_crop(sheet: Image.Image, src: Image.Image, reg: dict, x: int, y: int,
         left = 0 if align == "left" else max(0, (nw - cw) // 2)
         crop = crop.crop((left, 0, left + cw, nh))
     sheet.paste(crop, (x, y))
+    return crop.width
 
 
 def _rounded_box(draw: ImageDraw.ImageDraw, box, scale: float, ox: int, oy: int, number: int, font):
@@ -331,9 +332,10 @@ def render_composite(
             else:
                 half = max(160, (avail - 16) // 2)
                 draw.text((PAD + 200, yy), "was", fill=muted, font=font_b)
-                draw.text((PAD + 200 + half + 16, yy), "now", fill=muted, font=font_b)
-                _paste_crop(sheet, src_a, reg, PAD + 200, yy + 18, half, 84, "left")
-                _paste_crop(sheet, src_b, reg, PAD + 200 + half + 16, yy + 18, half, 84, "left")
+                used = _paste_crop(sheet, src_a, reg, PAD + 200, yy + 18, half, 84, "left")
+                nx = PAD + 200 + max(used, 80) + 28
+                draw.text((nx, yy), "now", fill=muted, font=font_b)
+                _paste_crop(sheet, src_b, reg, nx, yy + 18, half, 84, "left")
             yy += _row_h(reg)
         if omitted:
             draw.text((PAD, yy), f"{omitted} smaller changes omitted", fill=muted, font=font_s)
