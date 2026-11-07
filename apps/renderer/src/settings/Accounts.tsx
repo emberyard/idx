@@ -466,7 +466,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             <span className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground" data-testid="account-problem">
               <span>{status.detail}</span>
               <Button size="xs" variant="outline" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
-              <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>
+              {info.signIn ? null : <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
             </span>
           ) : null}
           {!checking && status?.state === 'not-signed-in' && info.signIn && !signIn ? (
