@@ -90,10 +90,10 @@ try {
   check('1 the same chat link twice: one tab', (await tabs()).length === 1, (await tabs()).map((t) => t.url));
   for (const f of files) { await open(fileUrl(f)); await sleep(150); }
   await until('11 tabs', async () => (await tabs()).length === 11, WAIT);
-  await until('titles', async () => (await tabs()).every((t) => t.title), WAIT).catch(() => {});
+  await until('titles', async () => (await tabs()).every((t) => t.title), WAIT);
   writeFileSync(files[2], page('Five cuts (updated)'));
   await open(fileUrl(files[2]));
-  await until('reused + re-read', async () => (await activeTab())?.title === 'Five cuts (updated)', WAIT).catch(() => {});
+  await until('reused + re-read', async () => (await activeTab())?.title === 'Five cuts (updated)', WAIT);
   check('1 opening a report already open goes to its tab: still 11 tabs', (await tabs()).length === 11, (await tabs()).length);
   check('1 ... and reads the file again (its new title shows)', (await activeTab())?.title === 'Five cuts (updated)' && (await activeTab())?.url === fileUrl(files[2]), await activeTab());
 
@@ -101,13 +101,13 @@ try {
   await sleep(500);
   // IDX-658: the report in front puts the panel in Reports mode: the reports are a list beside the page, named by their titles.
   await M.eval(`document.querySelector('[data-testid=browser-reports] button[aria-label="Show reports list"]')?.click()`); // narrow panel: the list starts as a rail
-  await until('list open', () => M.eval(`!!document.querySelector('[role=list][aria-label=Reports]')`), WAIT).catch(() => {});
+  await until('list open', () => M.eval(`!!document.querySelector('[role=list][aria-label=Reports]')`), WAIT);
   const listed = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem] button[title] span.truncate')].map((r) => r.innerText), stripFiles: [...document.querySelectorAll('[data-browser-tab] [data-tab-kind=file]')].length }))()`);
   check('2 the reports are listed beside the page by their titles, not in the tab row', listed.rows.length === 10 && TITLES.slice(3).every((t) => listed.rows.includes(t)) && listed.stripFiles === 0, listed);
   await M.shot(join(OUT, '2-reports.png'));
   const siteTab = (await tabs()).find((t) => t.url.startsWith(SITE));
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`);
-  await until('sites row', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length >= 1`), 5000).catch(() => {});
+  await until('sites row', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length >= 1`), 5000);
   const strip = await M.eval(`(() => ({ tabs: [...document.querySelectorAll('[data-browser-tab]')].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })) }))()`);
   check('2 Sites mode: the tab row shows the site, named by its title, with a site icon', strip.tabs.length === 1 && strip.tabs[0].name === 'Dev app' && strip.tabs[0].kind === 'site', strip);
   await M.shot(join(OUT, '2-strip.png'));
