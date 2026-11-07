@@ -48,7 +48,7 @@ describe('tab bar', () => {
     // each taking an equal share, with every label shown.
     expect(StyleSheet.flatten(bar.props.style)).toMatchObject({ flexDirection: 'row' });
     expect(flat).toEqual(expect.arrayContaining([expect.objectContaining({ flex: 1 })]));
-    for (const t of PHONE_V2.tabs) expect(view.getByText(t.label)).toBeTruthy();
+    for (const t of PHONE_V2.tabs.filter((t) => t.id !== 'activity')) expect(view.getByText(t.label)).toBeTruthy();
   });
   it('the needs-you badge is dark ink on amber, never white on amber', async () => {
     useApp.setState({ sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'x', status: 'needs_you', archived: false, lastEventAt: 1 } as never }, attention: [{ sessionId: 'a', projectId: 'p', kind: 'permission', since: 1 } as never], projects: [], snoozes: [] });

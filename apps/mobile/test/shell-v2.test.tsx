@@ -214,12 +214,13 @@ describe('the switch', () => {
 });
 
 describe('tabs and Activity', () => {
-  it('has the four tabs and switches', async () => {
+  it('has the tabs and switches', async () => {
     await render(wrap(<TabBar />));
-    for (const t of PHONE_V2.tabs) expect(screen.getByTestId(`tab-${t.id}`)).toBeTruthy();
-    await act(async () => { fireEvent.press(screen.getByTestId('tab-activity')); });
-    expect(useApp.getState().tab).toBe('activity');
-    await waitFor(() => expect(screen.getByTestId('tab-activity').props.accessibilityState.selected).toBe(true));
+    for (const t of PHONE_V2.tabs.filter((t) => t.id !== 'activity')) expect(screen.getByTestId(`tab-${t.id}`)).toBeTruthy();
+    expect(screen.queryByTestId('tab-activity')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId('tab-projects')); });
+    expect(useApp.getState().tab).toBe('projects');
+    await waitFor(() => expect(screen.getByTestId('tab-projects').props.accessibilityState.selected).toBe(true));
     expect(screen.getByTestId('tab-inbox-count')).toBeTruthy();
   });
   it('Activity lists the chats newest first', async () => {

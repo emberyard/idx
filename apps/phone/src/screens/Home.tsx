@@ -4,7 +4,7 @@ import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { DeskOpenContext, hrefOf, loadCatchUp, loadHome, loadWaiting, useConn, useRoute } from '../app';
+import { DeskOpenContext, hrefOf, loadCatchUp, loadHome, loadWaiting, useConn, useRoute, useWide } from '../app';
 import { usePhone } from '../store';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
@@ -115,6 +115,7 @@ export function Home() {
   const fromCache = usePhone((s) => s.fromCache);
   const lastOnlineAt = usePhone((s) => s.lastOnlineAt);
 
+  const wide = useWide();
   const route = useRoute();
   const deskOpen = useContext(DeskOpenContext);
   const openId = route.name === 'chat' ? route.id : deskOpen;
@@ -154,7 +155,7 @@ export function Home() {
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
           {inbox.needsYou.length > 0 ? (
-            <Section title={W.needCount(inbox.needsYou.length)}>
+            <Section title={wide ? PHONE_V2.copy.search.stateLabel.needs : W.needCount(inbox.needsYou.length)}>
               <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} current={r.session.id === openId} />)}</div>
             </Section>
           ) : inbox.running.length > 0 || inbox.done.length > 0 ? null : (known || fromCache || state === 'offline') ? (

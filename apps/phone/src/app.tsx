@@ -88,7 +88,7 @@ function subscribeWide(cb: () => void): () => void {
   mq.addEventListener('change', cb);
   return () => mq.removeEventListener('change', cb);
 }
-function useWide(): boolean {
+export function useWide(): boolean {
   return useSyncExternalStore(subscribeWide, () => window.matchMedia?.(WIDE_QUERY)?.matches ?? false, () => false);
 }
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
