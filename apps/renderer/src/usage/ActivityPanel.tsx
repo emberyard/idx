@@ -249,7 +249,7 @@ export function ActivityPanel() {
         <span className="flex-1" />
         <Button size="xs" variant="ghost-muted" onClick={() => setNonce((n) => n + 1)} aria-label={C.refresh} title={C.refresh}><RefreshCw aria-hidden className="size-icon-sm" /></Button>
         <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('csv')}><Download aria-hidden className="size-icon-sm" />{C.exportCsv}</Button>
-        <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('json')}>{C.exportJson}</Button>
+        <Button size="xs" variant="ghost" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('json')}>{C.exportJson}</Button>
       </div>
       {nothingEver || (t && t.turns > 0) ? null : <p className="text-xs text-muted-foreground">{C.lead}</p>}
 
