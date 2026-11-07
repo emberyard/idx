@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, net, session } from 'electron';
 import electronUpdater from 'electron-updater';
+import { appIdentity } from '@idx/protocol/config';
 import { UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS } from '@idx/protocol/config-desktop';
 import type { Log } from '../log';
 import { feedFromAppUpdateYml, reconcileDiffCache, seedDiffCache, zipNameOf, type UpdateFeed } from './diff-cache';
@@ -16,6 +17,11 @@ export function electronUpdaterLike(log: Log): UpdaterLike {
     if (to !== null) log(to, msg);
   };
   autoUpdater.logger = { info: forward('info'), warn: forward('warn'), error: forward('error'), debug: () => {} };
+  // Stable stays on the default `latest` channel and does not take prereleases. Nightly follows `nightly` only.
+  if (app.isPackaged && app.getName() === appIdentity('nightly').productName) {
+    autoUpdater.channel = appIdentity('nightly').updateChannel;
+    autoUpdater.allowPrerelease = true;
+  }
   keepDiffCacheConsistent(autoUpdater, log);
   return autoUpdater as unknown as UpdaterLike;
 }

@@ -1,0 +1,118 @@
+name: IDX Nightly
+
+# IDX-1113. Builds the nightly app from the dev branch on the self-hosted Mac.
+# Publish is off unless the repo variable NIGHTLY_PUBLISH is the word true.
+# A dry run builds the unsigned app, prints step timings, and never signs or uploads.
+# It does not tag main and it does not touch the stable latest feed.
+on:
+  schedule:
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and print timings. Never signs, notarizes or publishes.'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: idx-nightly
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    timeout-minutes: 90
+    runs-on: [self-hosted, macOS, ARM64]
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 1
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Keep pnpm, Electron and electron-builder caches on the runner
+        run: |
+          STORE="${HOME}/Library/Caches/idx-release/pnpm-store"
+          ELECTRON="${HOME}/Library/Caches/electron"
+          BUILDER="${HOME}/Library/Caches/electron-builder"
+          mkdir -p "$STORE" "$ELECTRON" "$BUILDER"
+          {
+            echo "npm_config_store_dir=$STORE"
+            echo "ELECTRON_CACHE=$ELECTRON"
+            echo "ELECTRON_BUILDER_CACHE=$BUILDER"
+          } >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --store-dir "$npm_config_store_dir"
+
+      - name: Dispatch must be a dry run or an explicit publish
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true && vars.NIGHTLY_PUBLISH != 'true'
+        run: |
+          echo "A manual run publishes only when dry_run is false AND NIGHTLY_PUBLISH is true. Default is off."
+          exit 1
+
+      - name: Typecheck and build
+        run: pnpm typecheck && pnpm build
+
+      - name: Package unsigned (dry run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == true
+        working-directory: apps/desktop
+        run: IDX_BUILD_FLAVOR=nightly CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --mac zip --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false
+
+      - name: Package, sign and notarize
+        if: github.event_name != 'workflow_dispatch' || inputs.dry_run != true
+        working-directory: apps/desktop
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: 83QS27FD9B
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
+          rm -rf release
+          pnpm run package:nightly
+
+      - name: Notarize and staple the DMG
+        if: github.event_name != 'workflow_dispatch' || inputs.dry_run != true
+        working-directory: apps/desktop
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: 83QS27FD9B
+        run: node scripts/finalize-dmg.ts release
+
+      - name: Publish a prerelease only when NIGHTLY_PUBLISH is true
+        if: vars.NIGHTLY_PUBLISH == 'true' && (github.event_name != 'workflow_dispatch' || inputs.dry_run != true)
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          RELEASES_REPO: emberyard/idx-releases
+        run: |
+          set -eu
+          STAMP="$(date -u +%Y%m%d)"
+          TAG="nightly-$STAMP"
+          VERSION="$(node -p "require('./apps/desktop/package.json').version")"
+          ASSETS=(apps/desktop/release/*"$VERSION"*arm64* apps/desktop/release/latest-mac.yml)
+          gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$RELEASES_REPO" --prerelease --title "IDX Nightly $STAMP" --notes "Nightly from dev. Not the stable release."
+          gh release upload "$TAG" "${ASSETS[@]}" --repo "$RELEASES_REPO" --clobber
+          echo "uploaded prerelease $TAG (not Latest)"
+
+      - name: Print step timings
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" > "$RUNNER_TEMP/nightly-jobs.json"
+          node scripts/release/step-timings.mjs "$RUNNER_TEMP/nightly-jobs.json"
+
+      - name: Unregister built .app bundles from LaunchServices
+        if: always()
+        run: bash scripts/unregister-built-apps.sh || true

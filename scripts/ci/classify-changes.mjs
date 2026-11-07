@@ -6,7 +6,9 @@
 //   release-bump  a release version-bump PR (scripts/release/release.mjs) and NOTHING else. Heavy jobs skipped, the small
 //                 `release-bump-fast` job runs the tests that guard what a bump touches.
 //   full          everything else. Any doubt (bad input, an unknown file, an unexpected status, a diff line we do not recognise) is full.
-// Output (stdout, also appended to $GITHUB_OUTPUT by the workflow): lane=, heavy=, fast=, reason=. heavy=true only for `full`, fast=true only for `release-bump`.
+// Output: lane=, heavy=, fast=, light=, regression=, packages=, reason=.
+//   heavy=true only for `full`. fast=true only for `release-bump`. light=true only for a pull request into `dev`
+//   whose files all sit inside workspace packages (IDX-1113). regression=true when the pull request promotes `dev` into `main`.
 // The release-bump check is deliberately strict because a mistake lets untested code merge: branch AND title AND same repo AND exact file set AND
 // per-file change status AND the changed lines of the version-bearing files must be the bump lines and nothing else.
 import { readFileSync } from 'node:fs';
@@ -31,7 +33,46 @@ const FIXTURE_RE = new RegExp(`^packages/protocol/fixtures/host/${SEMVER}\\.json
 /** A real bump always touches these; a "bump" without them is something else. */
 const REQUIRED = ['package.json', 'apps/desktop/package.json', README, CONFIG, CHANGELOG];
 
-const full = (reason) => ({ lane: 'full', heavy: true, fast: false, reason });
+const full = (reason, extra = {}) => ({ lane: 'full', heavy: true, fast: false, light: false, regression: false, packages: '', ...extra, reason });
+
+/** Workspace package directories the light lane knows how to test. A file outside these, on a dev PR, is the full lane. */
+export const LIGHT_PACKAGES = [
+  ['apps/desktop/', '@idx/desktop'],
+  ['apps/host/', '@idx/host'],
+  ['apps/phone/', '@idx/phone'],
+  ['apps/renderer/', '@idx/renderer'],
+  ['apps/mobile/', '@idx/mobile'],
+  ['packages/acp/', '@idx/acp'],
+  ['packages/adapter-claude/', '@idx/adapter-claude'],
+  ['packages/adapter-cursor/', '@idx/adapter-cursor'],
+  ['packages/adapter-dsh/', '@idx/adapter-dsh'],
+  ['packages/adapter-gemini/', '@idx/adapter-gemini'],
+  ['packages/adapter-grok/', '@idx/adapter-grok'],
+  ['packages/adapter-kimi/', '@idx/adapter-kimi'],
+  ['packages/adapter-opencode/', '@idx/adapter-opencode'],
+  ['packages/mcp/', '@idx/mcp'],
+  ['packages/phone-core/', '@idx/phone-core'],
+  ['packages/protocol/', '@idx/protocol'],
+  ['packages/tokens/', '@idx/tokens'],
+];
+
+/** Pure: package names for a dev PR, or null when any file is outside a known package (that PR stays full). */
+export function changedPackages(files) {
+  const names = new Set();
+  for (const f of files) {
+    const hit = LIGHT_PACKAGES.find(([prefix]) => f.startsWith(prefix));
+    if (!hit) return null;
+    names.add(hit[1]);
+  }
+  return [...names].sort();
+}
+
+/** Pure: a pull request that carries `dev` onto `main` (the promotion PR). */
+export function isPromotion({ base = '', branch = '', title = '' } = {}) {
+  if (base !== 'main') return false;
+  if (branch === 'dev') return true;
+  return /^[A-Z][A-Z0-9]+-\d+\s+Promote dev to main\b/.test(String(title));
+}
 
 /** Pure: true when every path is something the heavy jobs never exercise (the IDX-784 rule, unchanged). */
 export function isNotesOnly(files) {
@@ -117,45 +158,54 @@ export function bumpLinesOnly(file, lines, version) {
  * Pure: the lane for one pull request.
  * input: { branch, title, sameRepo (boolean), nameStatus (text), diff (text of `git diff -U0` limited to the version-bearing files) }
  */
-export function classify({ branch = '', title = '', sameRepo = false, nameStatus = '', diff = '' } = {}) {
+export function classify({ branch = '', title = '', sameRepo = false, nameStatus = '', diff = '', base = '' } = {}) {
+  const asFull = (reason) => full(reason, { regression: isPromotion({ base: String(base), branch, title }) });
   const rows = parseNameStatus(String(nameStatus));
-  if (rows === null) return full('could not read the changed-file list');
-  if (rows.length === 0) return full('no changed files');
+  if (rows === null) return asFull('could not read the changed-file list');
+  if (rows.length === 0) return asFull('no changed files');
   const files = rows.map((r) => r.path);
-  if (isNotesOnly(files)) return { lane: 'notes', heavy: false, fast: false, reason: 'only docs, design notes, changelog fragments or scripts CI does not run' };
+  if (isNotesOnly(files)) return { lane: 'notes', heavy: false, fast: false, light: false, regression: false, packages: '', reason: 'only docs, design notes, changelog fragments or scripts CI does not run' };
 
+  const baseName = String(base);
   const b = BRANCH_RE.exec(String(branch));
-  if (!b) return full('branch is not a release bump branch');
+  // IDX-1113: a pull request into dev runs typecheck, build and the tests of the packages it touches.
+  // A release-bump branch keeps the strict bump rules even if someone opens it against dev.
+  if (!b && baseName === 'dev') {
+    const packages = changedPackages(files);
+    if (packages === null) return asFull('pull request into dev touches a file outside a workspace package');
+    return { lane: 'light', heavy: false, fast: false, light: true, regression: false, packages: packages.join(','), reason: `pull request into dev: ${packages.join(',')}` };
+  }
+  if (!b) return asFull('branch is not a release bump branch');
   const t = TITLE_RE.exec(String(title));
-  if (!t) return full('title is not a release bump title');
-  if (b[1] !== t[1] || b[2] !== t[2]) return full('branch and title name different keys or versions');
-  if (sameRepo !== true) return full('pull request is from a fork');
+  if (!t) return asFull('title is not a release bump title');
+  if (b[1] !== t[1] || b[2] !== t[2]) return asFull('branch and title name different keys or versions');
+  if (sameRepo !== true) return asFull('pull request is from a fork');
   const version = b[2];
 
-  if (new Set(files).size !== files.length) return full('a file is listed twice');
+  if (new Set(files).size !== files.length) return asFull('a file is listed twice');
   const needsDiff = new Set([...BUMPED_PACKAGE_JSON, README, CONFIG]);
   for (const { status, path } of rows) {
-    if (needsDiff.has(path) || path === CHANGELOG) { if (status !== 'M') return full(`${path} is not a plain modification`); continue; }
-    if (FRAGMENT_RE.test(path)) { if (status !== 'D') return full(`${path} is not deleted`); continue; }
-    if (FIXTURE_RE.test(path)) { if (status !== 'A') return full(`${path} is not a new file`); continue; }
-    return full(`${path} is outside the release bump file set`);
+    if (needsDiff.has(path) || path === CHANGELOG) { if (status !== 'M') return asFull(`${path} is not a plain modification`); continue; }
+    if (FRAGMENT_RE.test(path)) { if (status !== 'D') return asFull(`${path} is not deleted`); continue; }
+    if (FIXTURE_RE.test(path)) { if (status !== 'A') return asFull(`${path} is not a new file`); continue; }
+    return asFull(`${path} is outside the release bump file set`);
   }
-  for (const r of REQUIRED) if (!files.includes(r)) return full(`a bump always changes ${r}`);
+  for (const r of REQUIRED) if (!files.includes(r)) return asFull(`a bump always changes ${r}`);
 
   const parsed = parseDiff(String(diff));
-  if (parsed === null) return full('could not read the diff');
+  if (parsed === null) return asFull('could not read the diff');
   for (const f of files) {
     if (!needsDiff.has(f)) continue;
-    if (!parsed.has(f)) return full(`no diff for ${f}`);
-    if (!bumpLinesOnly(f, parsed.get(f), version)) return full(`${f} changes more than the bump lines`);
+    if (!parsed.has(f)) return asFull(`no diff for ${f}`);
+    if (!bumpLinesOnly(f, parsed.get(f), version)) return asFull(`${f} changes more than the bump lines`);
   }
-  for (const f of parsed.keys()) if (!needsDiff.has(f)) return full(`unexpected diff section for ${f}`);
-  return { lane: 'release-bump', heavy: false, fast: true, reason: `release v${version} version bump, only bump lines changed` };
+  for (const f of parsed.keys()) if (!needsDiff.has(f)) return asFull(`unexpected diff section for ${f}`);
+  return { lane: 'release-bump', heavy: false, fast: true, light: false, regression: false, packages: '', reason: `release v${version} version bump, only bump lines changed` };
 }
 
 /** Pure: the GITHUB_OUTPUT text for a result. */
 export function formatOutput(r) {
-  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nreason=${r.reason.replace(/[\r\n]+/g, ' ')}\n`;
+  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nlight=${r.light === true}\nregression=${r.regression === true}\npackages=${r.packages ?? ''}\nreason=${String(r.reason).replace(/[\r\n]+/g, ' ')}\n`;
 }
 
 function arg(argv, name) {
@@ -170,6 +220,7 @@ function main(argv) {
     result = classify({
       branch: arg(argv, '--branch'),
       title: arg(argv, '--title'),
+      base: arg(argv, '--base'),
       sameRepo: arg(argv, '--same-repo') === 'true',
       nameStatus: read('--name-status'),
       diff: read('--diff'),

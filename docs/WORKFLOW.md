@@ -1,0 +1,96 @@
+# How work lands (IDX-1113)
+
+`dev` is where lanes land. `main` is what an official release is cut from. The nightly app is a third install, with its own data folder, so it cannot open or migrate the stable conversations database.
+
+## Branches
+
+- Start a lane from `dev`: `feat/<KEY>-<name>`.
+- Open the pull request into `dev`.
+- Promote `dev` into `main` with a merge commit (do not squash). Title: `<KEY> Promote dev to main`. Head branch `dev` is enough even with another title.
+- Official releases run only from `main`, the same way they do today (`scripts/release/release.mjs`, tag `v*`, `release.yml`, `promote.yml`).
+
+## The dev gate
+
+Required check names stay `gate` and `ticket-key` on both branches.
+
+| Pull request | What runs |
+| --- | --- |
+| Into `dev`, every file inside a workspace package | Light lane: typecheck, build, and tests of those packages only (`light` job). |
+| Into `dev`, but a lockfile, a root script, or a workflow changed | Full lane. Doubt stays full. |
+| Docs only | Notes lane, as before. |
+| Release version bump | Fast lane, as before, including when the base is `dev`. |
+| Into `main`, ordinary work | Full lane: `check` plus the renderer shards. |
+| Promotion (`dev` into `main`) | Full lane, then `promotion-regression`: `scripts/release/regression.sh <version> --tier gate --dry-run --no-promote`. That run cannot publish. |
+
+The rules are `scripts/ci/classify-changes.mjs`. Tests: `packages/protocol/test/ci-classify.test.ts`.
+
+## IDX Nightly
+
+| | Stable | Nightly |
+| --- | --- | --- |
+| Product name | IDX | IDX Nightly |
+| App id | `dev.emberyard.idx` | `dev.emberyard.idx.nightly` |
+| Data folder | `~/Library/Application Support/IDX` | `~/Library/Application Support/IDX-nightly` |
+| Update channel | `latest` (default) | `nightly` prereleases |
+| Window title | unchanged | prefixed `NIGHTLY ·` |
+| Sidebar | none | a `NIGHTLY` badge |
+
+Identity lives in `appIdentity('nightly')` (`packages/protocol/src/config.ts`). Packaging: `pnpm --filter @idx/desktop package:nightly` (`--publish never` on that script). The Dock glyph is the existing non-prod icon. A second painted icon was rejected because it would commit about 4 MB to say what the name already says.
+
+If `IDX_DATA_DIR` points the nightly app at the stable folder, or at a folder inside it, the app throws before it opens the database.
+
+Copy, do not move, stable data into the nightly folder:
+
+```bash
+pnpm --dir apps/desktop exec tsx scripts/copy-stable-data.ts
+```
+
+`--replace` overwrites names already in the nightly folder. The stable folder is still not deleted. The tool refuses any destination that is not the nightly folder.
+
+## nightly.yml
+
+File: `.github/workflows/nightly.yml`.
+
+- Schedule `30 18 * * *` UTC (midnight IST) and `workflow_dispatch`.
+- Checks out `dev` on the self-hosted Mac builder.
+- Signs and notarizes with the same secrets `release.yml` uses.
+- Uploads a GitHub **prerelease** tag `nightly-YYYYMMDD` on `emberyard/idx-releases` only when the repo variable `NIGHTLY_PUBLISH` is `true`. It is off until someone sets it. The upload does not set Latest, so the stable updater does not see it.
+- Dry run (`workflow_dispatch` with `dry_run: true`, the default): unsigned build, step timings, no publish. A manual run with `dry_run: false` still refuses to publish while `NIGHTLY_PUBLISH` is not `true`.
+
+Do not run this workflow as part of landing the design. Do not set `NIGHTLY_PUBLISH` until a dry run has been looked at.
+
+## Branch protection (not applied)
+
+Read on 7 Nov 2026:
+
+- `main` requires status checks `gate` and `ticket-key`. Strict up-to-date is off. Admins are included. No required review count.
+- `dev` has no protection (the API returns 404).
+
+Suggested commands, for a person to run after this lands. They are not run by this change:
+
+```bash
+gh api --method PUT repos/emberyard/idx/branches/dev/protection --input - <<'EOF'
+{
+  "required_status_checks": { "strict": false, "contexts": ["gate", "ticket-key"] },
+  "enforce_admins": true,
+  "required_pull_request_reviews": null,
+  "restrictions": null
+}
+EOF
+```
+
+Check afterwards:
+
+```bash
+gh api repos/emberyard/idx/branches/dev/protection --jq '.required_status_checks.contexts'
+```
+
+`main` stays as it is. Promotion pull requests still need `gate`, and `gate` is green on a promotion only when the full jobs and `promotion-regression` succeeded.
+
+## What was rejected
+
+- Squash-merging `dev` into `main`. A squash hides the lane history the promotion is supposed to carry. The promotion is a merge commit.
+- Publishing the nightly onto the `latest` feed, or reusing the stable app id. Either one can replace `/Applications/IDX.app` or open the real database.
+- Running the nightly migration against the stable database and "just not writing". A newer schema on that file locks the stable app out. Separate folders are the fix.
+- Making the light lane the default for `main`. Official releases need the full gate on the commit they tag.
+- Copying a second 4 MB icon bundle into git for the nightly badge. The product name, the title prefix and the sidebar badge are the visible mark.

@@ -140,11 +140,37 @@ describe('classify-changes lanes (IDX-844)', () => {
     const run = (args: string[]) => spawnSync('node', [join(ROOT, 'scripts/ci/classify-changes.mjs'), ...args], { encoding: 'utf8' });
     const ok = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'ns.txt'), '--diff', join(dir, 'd.txt')]);
     expect(ok.status).toBe(0);
-    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nreason=.+\n$/);
+    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nlight=false\nregression=false\npackages=\nreason=.+\n$/);
     const bad = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'missing.txt'), '--diff', join(dir, 'd.txt')]);
     expect(bad.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\n/);
     const none = run([]);
-    expect(none.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\n/);
+    expect(none.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\nlight=false\nregression=false\n/);
+  });
+});
+
+describe('classify-changes dev lane (IDX-1113)', () => {
+  const devPr = (files: string[], extra: Record<string, string> = {}) => lib.classify({
+    branch: 'feat/IDX-1113-something', title: 'IDX-1113 Something', base: 'dev', sameRepo: true,
+    nameStatus: files.map((f) => `M\t${f}`).join('\n') + '\n', diff: '', ...extra,
+  });
+  it('a package-only pull request into dev is the light lane', () => {
+    const r = devPr(['packages/protocol/src/config.ts', 'apps/desktop/src/main/index.ts']);
+    expect(r).toMatchObject({ lane: 'light', heavy: false, fast: false, light: true, regression: false });
+    expect(r.packages).toBe('@idx/desktop,@idx/protocol');
+  });
+  it('a lockfile or a workflow file on a dev pull request stays full', () => {
+    expect(devPr(['packages/protocol/src/config.ts', 'pnpm-lock.yaml']).lane).toBe('full');
+    expect(devPr(['.github/workflows/ci.yml']).lane).toBe('full');
+  });
+  it('the same package change into main stays full', () => {
+    expect(devPr(['packages/protocol/src/config.ts'], { base: 'main' }).lane).toBe('full');
+  });
+  it('promoting dev into main is full and asks for the regression', () => {
+    const r = lib.classify({ branch: 'dev', title: 'IDX-1113 Promote dev to main', base: 'main', sameRepo: true, nameStatus: 'M\tapps/host/src/index.ts\n', diff: '' });
+    expect(r).toMatchObject({ lane: 'full', heavy: true, regression: true, light: false });
+  });
+  it('a release bump is not the light lane even if the base is dev', () => {
+    expect(lib.classify({ ...bump(), base: 'dev' }).lane).not.toBe('light');
   });
 });
 
@@ -157,7 +183,7 @@ describe('ci.yml gate script (IDX-844)', () => {
     return body.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
   })();
   const results = ['success', 'failure', 'cancelled', 'skipped'];
-  const run = (env: Record<string, string>) => spawnSync('bash', ['-ec', gate], { env: { PATH: process.env.PATH ?? '', ...env }, encoding: 'utf8' }).status;
+  const run = (env: Record<string, string>) => spawnSync('bash', ['-ec', gate], { env: { PATH: process.env.PATH ?? '', LIGHT: 'false', REGRESSION: 'false', LIGHT_JOB: 'skipped', PROMO: 'skipped', ...env }, encoding: 'utf8' }).status;
   const pass = (e: { CHANGES: string; HEAVY: string; FAST: string; CHECK: string; RENDER: string; FAST_JOB: string }) => run(e) === 0;
 
   it('passes in exactly four shapes and fails every other combination', () => {
@@ -192,13 +218,24 @@ describe('ci.yml gate script (IDX-844)', () => {
     expect(pass({ ...fastLane, FAST_JOB: '' })).toBe(false);
     expect(pass({ CHANGES: 'success', HEAVY: 'true', FAST: 'true', CHECK: 'success', RENDER: 'success', FAST_JOB: 'success' })).toBe(false); // contradictory outputs
     expect(pass({ CHANGES: 'failure', HEAVY: '', FAST: '', CHECK: 'skipped', RENDER: 'skipped', FAST_JOB: 'skipped' })).toBe(false);
+    const light = { CHANGES: 'success', HEAVY: 'false', FAST: 'false', LIGHT: 'true', REGRESSION: 'false', CHECK: 'skipped', RENDER: 'skipped', FAST_JOB: 'skipped', PROMO: 'skipped' };
+    expect(pass({ ...light, LIGHT_JOB: 'success' })).toBe(true);
+    expect(pass({ ...light, LIGHT_JOB: 'failure' })).toBe(false);
+    expect(pass({ ...light, LIGHT_JOB: 'skipped' })).toBe(false);
+    const promo = { CHANGES: 'success', HEAVY: 'true', FAST: 'false', LIGHT: 'false', REGRESSION: 'true', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', LIGHT_JOB: 'skipped' };
+    expect(pass({ ...promo, PROMO: 'success' })).toBe(true);
+    expect(pass({ ...promo, PROMO: 'skipped' })).toBe(false);
+    expect(pass({ ...promo, PROMO: 'failure' })).toBe(false);
   });
 });
 
 describe('ci.yml wiring (IDX-844)', () => {
   it('the fast job needs changes, runs only on fast=true, and gate needs it', () => {
     expect(workflow).toMatch(/\n  release-bump-fast:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.fast == 'true'\n/);
-    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, renderer-test, release-bump-fast\]\n/);
+    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, renderer-test, release-bump-fast, light, promotion-regression\]\n/);
+    expect(workflow).toContain("needs.changes.outputs.light == 'true'");
+    expect(workflow).toContain('bash scripts/release/regression.sh');
+    expect(workflow).toContain('--dry-run --no-promote');
   });
 
   it('heavy jobs still run whenever changes did not succeed or said heavy', () => {

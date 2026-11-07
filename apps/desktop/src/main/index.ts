@@ -47,7 +47,7 @@ if (process.env.NODE_V8_COVERAGE) {
   const timer = setInterval(flush, COVERAGE_FLUSH_MS);
   timer.unref();
 }
-import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
@@ -96,6 +96,12 @@ const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and Keychain item use it
 // Data root is a fixed codename folder (renaming the product never moves data). IDX_DATA_DIR overrides it (dev/test).
 app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), flavor: FLAVOR, env: process.env }));
+if (FLAVOR === 'nightly') {
+  const stable = resolveDataDir({ appData: app.getPath('appData'), flavor: 'prod', env: {} });
+  if (nightlySharesStableData(app.getPath('userData'), stable)) {
+    throw new Error('Nightly cannot use the stable data folder. Unset IDX_DATA_DIR or point it at its own folder.');
+  }
+}
 
 registerFileSchemePrivileged(); // before ready
 

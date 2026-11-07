@@ -18,28 +18,49 @@ export const COVERAGE_FLUSH_MS = 5_000;
  * signed app: "IDX Dev", `<APP_ID>.dev`, `<DATA_DIR_NAME>-dev`, and a DEV-badged icon. Prod stays exactly
  * PRODUCT_NAME / APP_ID / DATA_DIR_NAME.
  */
-export type BuildFlavor = 'prod' | 'dev';
-/** Set by the package scripts (`dev` for package:dir, `prod` for package:release). Anything but `dev` is prod. */
+export type BuildFlavor = 'prod' | 'dev' | 'nightly';
+/** Set by the package scripts (`dev` for package:dir, `nightly` for package:nightly, `prod` for package:release). */
 export const ENV_BUILD_FLAVOR = 'IDX_BUILD_FLAVOR';
 export const DEV_IDENTITY_SUFFIX = { productName: ' Dev', appId: '.dev', dataDirName: '-dev' } as const;
-export interface AppIdentity { flavor: BuildFlavor; productName: string; appId: string; dataDirName: string }
+/**
+ * IDX-1113: the nightly build is a third app. Its folder is not the stable folder and not the dev folder, so it
+ * never opens or migrates the stable conversations database. The update channel is not `latest`.
+ */
+export const NIGHTLY_IDENTITY = { productName: ' Nightly', appId: '.nightly', dataDirName: '-nightly', channel: 'nightly' } as const;
+export interface AppIdentity { flavor: BuildFlavor; productName: string; appId: string; dataDirName: string; updateChannel: 'latest' | 'nightly' }
 export function appIdentity(flavor: BuildFlavor): AppIdentity {
-  if (flavor !== 'dev') return { flavor: 'prod', productName: PRODUCT_NAME, appId: APP_ID, dataDirName: DATA_DIR_NAME };
-  return {
-    flavor: 'dev',
-    productName: `${PRODUCT_NAME}${DEV_IDENTITY_SUFFIX.productName}`,
-    appId: `${APP_ID}${DEV_IDENTITY_SUFFIX.appId}`,
-    dataDirName: `${DATA_DIR_NAME}${DEV_IDENTITY_SUFFIX.dataDirName}`,
-  };
+  if (flavor === 'dev') {
+    return {
+      flavor: 'dev',
+      productName: `${PRODUCT_NAME}${DEV_IDENTITY_SUFFIX.productName}`,
+      appId: `${APP_ID}${DEV_IDENTITY_SUFFIX.appId}`,
+      dataDirName: `${DATA_DIR_NAME}${DEV_IDENTITY_SUFFIX.dataDirName}`,
+      updateChannel: 'latest',
+    };
+  }
+  if (flavor === 'nightly') {
+    return {
+      flavor: 'nightly',
+      productName: `${PRODUCT_NAME}${NIGHTLY_IDENTITY.productName}`,
+      appId: `${APP_ID}${NIGHTLY_IDENTITY.appId}`,
+      dataDirName: `${DATA_DIR_NAME}${NIGHTLY_IDENTITY.dataDirName}`,
+      updateChannel: 'nightly',
+    };
+  }
+  return { flavor: 'prod', productName: PRODUCT_NAME, appId: APP_ID, dataDirName: DATA_DIR_NAME, updateChannel: 'latest' };
 }
-/** Package time: the flavour the build scripts asked for. Only an exact `dev` makes a dev build. */
+/** Package time. Only the exact words `dev` and `nightly` leave prod. */
 export function buildFlavorFromEnv(env: Record<string, string | undefined>): BuildFlavor {
-  return env[ENV_BUILD_FLAVOR] === 'dev' ? 'dev' : 'prod';
+  if (env[ENV_BUILD_FLAVOR] === 'dev') return 'dev';
+  if (env[ENV_BUILD_FLAVOR] === 'nightly') return 'nightly';
+  return 'prod';
 }
-/** Run time: unpackaged (electron-vite dev) is dev; a packaged app is whatever its bundle id says. */
+/** Run time: unpackaged (electron-vite dev) is dev; a packaged app follows its bundle id. An unknown id is prod. */
 export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undefined }): BuildFlavor {
   if (!o.isPackaged) return 'dev';
-  return o.bundleId === appIdentity('dev').appId ? 'dev' : 'prod';
+  if (o.bundleId === appIdentity('nightly').appId) return 'nightly';
+  if (o.bundleId === appIdentity('dev').appId) return 'dev';
+  return 'prod';
 }
 
 /**
@@ -50,6 +71,9 @@ export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undef
 export const APP_ICON = {
   prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
   dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
+  // Nightly reuses the non-prod glyph (a second Icon Composer bundle is about 4 MB and says the same thing).
+  // The Dock name and the NIGHTLY title prefix are what a person sees. A painted nightly band is a later ticket.
+  nightly: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
 } as const;
 
 /**
@@ -98,6 +122,9 @@ export const WINDOW_TITLE = { sandbox: 'Sandbox', sandboxPrefix: 'Sandbox · ', 
  * Ticket 773: a dev-flavor build puts `word` at the front of the window title and a sidebar-footer badge
  * "<short> · main <age>". A prod build passes `dev: false` and shows neither. Age units are the suffixes here.
  */
+/** IDX-1113: window-title prefix and sidebar badge on the nightly app. Prod and dev builds never show it. */
+export const NIGHTLY_MARKER = { word: 'NIGHTLY' } as const;
+
 export const DEV_MARKER = {
   word: 'DEV',
   titleSep: ' · ',
@@ -130,6 +157,13 @@ export function devTitleMarker(dev: boolean, envValue: string | undefined): bool
 export function devMarkedTitle(title: string, dev: boolean): string {
   if (!dev) return title;
   const prefix = `${DEV_MARKER.word}${DEV_MARKER.titleSep}`;
+  return title.startsWith(prefix) ? title : `${prefix}${title}`;
+}
+
+/** Prefix the window title on the nightly app. Other flavours return `title` unchanged. */
+export function nightlyMarkedTitle(title: string, nightly: boolean): string {
+  if (!nightly) return title;
+  const prefix = `${NIGHTLY_MARKER.word}${DEV_MARKER.titleSep}`;
   return title.startsWith(prefix) ? title : `${prefix}${title}`;
 }
 

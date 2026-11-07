@@ -22,6 +22,6 @@ export function runtimeIdentity(o: { isPackaged: boolean; bundleId: string | und
     windowTitle: id.productName,
     notificationTitle: id.productName,
     // Only unpackaged dev runs on a borrowed (Electron) bundle; a packaged dev build already carries the DEV icon.
-    dockIcon: !o.isPackaged ? APP_ICON.dev.dockPng : undefined,
+    dockIcon: !o.isPackaged ? APP_ICON.dev.dockPng : o.isPackaged && id.flavor === 'nightly' ? APP_ICON.nightly.dockPng : undefined,
   };
 }

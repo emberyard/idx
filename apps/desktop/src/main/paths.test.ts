@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 
 describe('resolveHostCommand', () => {
   it('packaged: unpacked host under Electron-as-Node', () => {
@@ -35,6 +35,10 @@ describe('resolveDataDir', () => {
   it('IDX / IDX-dev under appData; IDX_DATA_DIR wins unchanged', () => {
     expect(resolveDataDir({ appData: '/AS', flavor: 'prod', env: {} })).toBe('/AS/IDX');
     expect(resolveDataDir({ appData: '/AS', flavor: 'dev', env: {} })).toBe('/AS/IDX-dev');
+    expect(resolveDataDir({ appData: '/AS', flavor: 'nightly', env: {} })).toBe('/AS/IDX-nightly');
+    expect(nightlySharesStableData('/AS/IDX-nightly', '/AS/IDX')).toBe(false);
+    expect(nightlySharesStableData('/AS/IDX', '/AS/IDX')).toBe(true);
+    expect(nightlySharesStableData('/AS/IDX/nested', '/AS/IDX')).toBe(true);
     expect(resolveDataDir({ appData: '/AS', flavor: 'prod', env: { IDX_DATA_DIR: '/tmp/x' } })).toBe('/tmp/x');
   });
 });

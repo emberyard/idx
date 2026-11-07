@@ -39,6 +39,16 @@ describe('build flavour identity (IDX-41)', () => {
     expect(prod.publish).toMatchObject({ provider: 'github', repo: 'idx-releases' });
   });
 
+  it('nightly is "IDX Nightly", a separate id, the non-prod icon, and the nightly prerelease channel (IDX-1113)', () => {
+    const nightly = builderConfig('nightly');
+    expect(nightly.productName).toBe(`${PRODUCT_NAME} Nightly`);
+    expect(nightly.appId).toBe(`${APP_ID}.nightly`);
+    expect(nightly.mac?.icon).toBe(APP_ICON.nightly.bundle);
+    expect(nightly.mac?.icon).not.toBe(APP_ICON.prod.bundle);
+    expect(nightly.publish).toMatchObject({ provider: 'github', releaseType: 'prerelease', channel: 'nightly' });
+    expect(JSON.stringify(prod.publish)).not.toContain('nightly');
+  });
+
   it('dev is "IDX Dev", <id>.dev, the DEV-badged icon, and has no update feed', () => {
     expect(dev.productName).toBe(`${PRODUCT_NAME} Dev`);
     expect(dev.appId).toBe(`${APP_ID}.dev`);
@@ -64,6 +74,8 @@ describe('build flavour identity (IDX-41)', () => {
     expect(pkg.scripts['package:release']).toContain('IDX_BUILD_FLAVOR=prod electron-builder');
     expect(pkg.scripts['package:release']).not.toContain('IDX_BUILD_FLAVOR=dev');
     expect(pkg.scripts['package:dir']).toContain('IDX_BUILD_FLAVOR=dev');
+    expect(pkg.scripts['package:nightly']).toContain('IDX_BUILD_FLAVOR=nightly');
+    expect(pkg.scripts['package:nightly']).toContain('--publish never');
   });
 
   it('the dev icon bundle, icns fallback and Dock png exist, and differ from prod', () => {

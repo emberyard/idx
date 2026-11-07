@@ -88,6 +88,14 @@ Output: `apps/desktop/release/mac-arm64/IDX.app` (plus a zip). Check it with `co
 Config is `apps/desktop/electron-builder.ts`. It reads `APP_ID` and `PRODUCT_NAME` from protocol config and
 has no signing identity.
 
+## Lanes (IDX-1113)
+
+Branch from `dev` and open the pull request into `dev`. `main` is for the promotion and for official releases. The full rules, the light gate, the nightly app and the branch-protection commands (not applied) are in `docs/WORKFLOW.md`.
+
+A pull request into `dev` whose files all live in workspace packages runs typecheck, build and those packages' tests. Anything else, and every pull request into `main`, runs the full gate. Promoting `dev` to `main` is a merge commit titled `<KEY> Promote dev to main` (or with head branch `dev`). That pull request runs the full gate and `scripts/release/regression.sh <version> --tier gate --dry-run --no-promote` before anyone tags a release. Releases still start only from `main`.
+
+The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `IDX-nightly`, updater channel `nightly`. It does not share the stable conversations database. Copy, never move: `pnpm --dir apps/desktop exec tsx scripts/copy-stable-data.ts`.
+
 ## Landing a batch
 
 `node scripts/batch/land.mjs --prs 604,611,613 [--branch integ-N] [--live] [--push]` fetches `origin/main` and each `pull/N/head` into `refs/rev/N`, then merges those PRs in order onto a new branch in a new worktree at `/Users/rahulsoni/idx-wt/W-batch-<time>`. It does not reuse a worktree and stops if that worktree is dirty. Known conflicts it will fix: a NEXT changelog entry with more than two headlines (the extra lines move into `improved`), an import both sides only added names to (the names are unioned), and `packages/protocol/changelog.d/*.json` (lines are unioned). Two migrations that take the same version number stop the run; it never renumbers them. It rewrites `docs/KT.md` with the guide test's `renderKnowledgeTransfer` helper (`UPDATE_KT=1`) and the working-rules default markdown the same way, then runs `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test`. `--live` runs `pnpm live:affected --full` and reruns each failed suite once: `switch`, `modelmenu` and `sidebar` passing alone are load flakes; a suite that fails alone is real. The summary is `/tmp/land-<branch>.md`. `--push` pushes the branch and opens one PR. It does not merge that PR and it does not close the source PRs.

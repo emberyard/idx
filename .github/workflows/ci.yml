@@ -45,6 +45,9 @@ jobs:
     outputs:
       heavy: ${{ steps.paths.outputs.heavy }}
       fast: ${{ steps.paths.outputs.fast }}
+      light: ${{ steps.paths.outputs.light }}
+      regression: ${{ steps.paths.outputs.regression }}
+      packages: ${{ steps.paths.outputs.packages }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,6 +59,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -eu
@@ -65,9 +69,10 @@ jobs:
           # Changed lines of the version-bearing files only (the fixture and changelog are large and not line-checked).
           git diff -U0 --no-color --no-ext-diff --no-renames "$BASE" "$HEAD" -- \
             package.json 'apps/*/package.json' 'packages/*/package.json' README.md packages/protocol/src/config.ts > "$RUNNER_TEMP/ci-diff.txt"
-          node scripts/ci/classify-changes.mjs --branch "$HEAD_REF" --title "$PR_TITLE" --same-repo "$SAME_REPO" \
+          node scripts/ci/classify-changes.mjs --branch "$HEAD_REF" --title "$PR_TITLE" --base "$BASE_REF" --same-repo "$SAME_REPO" \
             --name-status "$RUNNER_TEMP/ci-files.txt" --diff "$RUNNER_TEMP/ci-diff.txt" | tee "$RUNNER_TEMP/ci-lane.txt"
-          grep -E '^(heavy|fast)=(true|false)$' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
+          grep -E '^(heavy|fast|light|regression)=(true|false)$' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
+          grep -E '^packages=' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
           echo "files:"
           cat "$RUNNER_TEMP/ci-files.txt"
 
@@ -110,6 +115,56 @@ jobs:
           test/ci-classify.test.ts
       - name: Desktop notices and packaging tests
         run: pnpm --filter @idx/desktop exec vitest run src/notices/notices.test.ts src/main/packaging.test.ts
+
+  # IDX-1113: pull requests into `dev`. Typecheck, build, and the tests of the packages the classifier named.
+  # Root files, the lockfile and CI scripts are not a package, so those pull requests stay on the full lane.
+  light:
+    needs: [changes]
+    if: needs.changes.result == 'success' && needs.changes.outputs.light == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck, build and test the changed packages
+        env:
+          PACKAGES: ${{ needs.changes.outputs.packages }}
+        run: |
+          set -eu
+          [ -n "$PACKAGES" ]
+          args=()
+          IFS=',' read -ra names <<< "$PACKAGES"
+          for name in "${names[@]}"; do args+=(--filter "$name"); done
+          pnpm -r "${args[@]}" typecheck
+          pnpm -r "${args[@]}" build
+          pnpm -r --if-present "${args[@]}" test
+
+  # IDX-1113: the promotion pull request (head `dev`, or title "KEY Promote dev to main") into main.
+  # Full gate jobs still run. This job runs the release regression and cannot publish (`--dry-run --no-promote`).
+  promotion-regression:
+    needs: [changes]
+    if: needs.changes.result == 'success' && needs.changes.outputs.regression == 'true'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Release regression, publish nothing
+        run: |
+          set -eu
+          VER="$(node -p "require('./apps/desktop/package.json').version")"
+          bash scripts/release/regression.sh "$VER" --tier gate --dry-run --no-promote
 
   # Shared setup is ~15 s (pnpm store comes from the actions cache keyed on pnpm-lock.yaml), so the slow work is split
   # across parallel jobs instead of one serial job. Electron/electron-builder binaries are never downloaded in CI
@@ -211,7 +266,7 @@ jobs:
   # run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
   # packages/protocol/test/ci-classify.test.ts runs this script against every combination.
   gate:
-    needs: [changes, check, renderer-test, release-bump-fast]
+    needs: [changes, check, renderer-test, release-bump-fast, light, promotion-regression]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -221,25 +276,37 @@ jobs:
           CHECK: ${{ needs.check.result }}
           RENDER: ${{ needs.renderer-test.result }}
           FAST_JOB: ${{ needs.release-bump-fast.result }}
+          LIGHT_JOB: ${{ needs.light.result }}
+          PROMO: ${{ needs.promotion-regression.result }}
           CHANGES: ${{ needs.changes.result }}
           HEAVY: ${{ needs.changes.outputs.heavy }}
           FAST: ${{ needs.changes.outputs.fast }}
+          LIGHT: ${{ needs.changes.outputs.light }}
+          REGRESSION: ${{ needs.changes.outputs.regression }}
         run: |
-          echo "check=$CHECK renderer=$RENDER fast-job=$FAST_JOB changes=$CHANGES heavy=$HEAVY fast=$FAST"
+          echo "check=$CHECK renderer=$RENDER fast-job=$FAST_JOB light-job=$LIGHT_JOB promo=$PROMO changes=$CHANGES heavy=$HEAVY fast=$FAST light=$LIGHT regression=$REGRESSION"
           if [ "$CHANGES" != success ]; then
-            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && exit 0
+            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
-          if [ "$HEAVY" = true ] && [ "$FAST" = false ]; then
-            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && exit 0
+          if [ "$HEAVY" = true ] && [ "$FAST" = false ] && [ "$LIGHT" != true ] && [ "$REGRESSION" != true ]; then
+            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
-          if [ "$HEAVY" = false ] && [ "$FAST" = false ]; then
-            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && exit 0
+          if [ "$HEAVY" = true ] && [ "$FAST" = false ] && [ "$REGRESSION" = true ]; then
+            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$PROMO" = success ] && exit 0
             exit 1
           fi
-          if [ "$HEAVY" = false ] && [ "$FAST" = true ]; then
-            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = success ] && exit 0
+          if [ "$HEAVY" = false ] && [ "$FAST" = false ] && [ "$LIGHT" != true ]; then
+            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            exit 1
+          fi
+          if [ "$HEAVY" = false ] && [ "$FAST" = true ] && [ "$LIGHT" != true ]; then
+            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = success ] && [ "$LIGHT_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            exit 1
+          fi
+          if [ "$HEAVY" = false ] && [ "$FAST" = false ] && [ "$LIGHT" = true ] && [ "$REGRESSION" != true ]; then
+            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = success ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           exit 1
