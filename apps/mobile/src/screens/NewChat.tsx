@@ -66,7 +66,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={{ flex: 1, marginBottom: 96 + insets.bottom }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        <ScrollView style={{ flex: 1, marginBottom: SPACE.xxl * 3 + insets.bottom }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
             maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.agent}</T>

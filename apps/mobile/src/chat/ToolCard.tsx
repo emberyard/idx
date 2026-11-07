@@ -99,7 +99,7 @@ function DiffRow({ l, n }: { l: DiffLine; n: number }) {
   return (
     <View style={[st.diffRow, { backgroundColor: bg }]} testID={`diff-${l.kind}`}>
       <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{hunk ? '' : n}</T>
-      <T style={[TYPE.code, { color }]} numberOfLines={1}>{l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : '  '}{l.text}</T>
+      <T style={[TYPE.code, { color, flexShrink: 1 }]}>{l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : '  '}{l.text}</T>
     </View>
   );
 }

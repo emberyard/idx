@@ -95,7 +95,7 @@ export function PairScreen() {
           <View style={[st.hero, typing ? st.heroTyping : null]}>
             <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
-            {typing || scanning ? null : <T style={[TYPE.footnote, s.center, { color: c['muted-foreground'] }]}>{NS.pairHow}</T>}
+
           </View>
 
           {denied ? (
@@ -171,6 +171,11 @@ export function PairScreen() {
             </View>
           ) : null}
 
+          {typing || scanning || denied ? null : (
+            <View style={[st.finder, { borderColor: c.separator, backgroundColor: c.card }]}>
+              <T style={[TYPE.body, s.center, { color: c['foreground-strong'] }]}>{NS.pairHow}</T>
+            </View>
+          )}
           <View style={st.flex} />
           <View style={st.actions}>
             {scanning || denied ? <Btn big label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
@@ -196,6 +201,7 @@ const STROKE = HAIRLINE * 2;
 const st = StyleSheet.create({
   page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
   flex: { flexGrow: 1, minHeight: SPACE.lg },
+  finder: { borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.xl, gap: SPACE.sm, alignItems: 'center', justifyContent: 'center', minHeight: SPACE.xxl * 6 },
   pageTyping: { justifyContent: 'flex-start', paddingTop: SPACE.xl },
   hero: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.lg, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm },
   heroTyping: { paddingTop: SPACE.lg },

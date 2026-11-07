@@ -73,7 +73,6 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
   const numbered = lines.length > 5;
   const wide = lines.some((l) => l.length > WIDE);
   const label = lang?.trim() ? lang.trim() : C.codeLang;
-  const frame = useWindowDimensions().width - SPACE.lg * 2;
   return (
     <View style={[st.code, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID="code-block">
       <View style={[st.codeHead, { borderBottomColor: c['well-border'] }]}>
@@ -88,22 +87,20 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
           <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{copied ? C.copied : C.copyCode}</T>
         </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: frame }} contentContainerStyle={st.codeInner}>
-        <View>
-          {lines.map((line, i) => (
-            <View key={i} style={st.diffRow}>
-              {numbered ? <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{i + 1}</T> : null}
-              <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={1}>{line.length > 0 ? line : ' '}</T>
-            </View>
-          ))}
-        </View>
-      </ScrollView>
+      <View style={st.codeInner}>
+        {lines.map((line, i) => (
+          <View key={i} style={st.diffRow}>
+            {numbered ? <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{i + 1}</T> : null}
+            <T style={[TYPE.code, s.grow, { color: c['well-foreground'] }]} selectable>{line.length > 0 ? line : ' '}</T>
+          </View>
+        ))}
+      </View>
       {every.length > CODE_SHOWN ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setAll((v) => !v)} testID="code-more" style={st.more}>
           <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{all ? C.showLess : C.showMore(every.length - CODE_SHOWN)}</T>
         </Pressable>
       ) : null}
-      {wide ? <T style={[TYPE.caption, st.hint, { color: c['well-muted'] }]}>{C.scrollHint}</T> : null}
+
       {/* Full screen: every line, wrapped, selectable (a long block is read here, not in a sideways scroll). */}
       {full ? <Sheet visible tall onClose={() => setFull(false)} testID="code-sheet">
         <View style={[st.sheetHead]}>
@@ -154,12 +151,15 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
       <View style={{ gap: SPACE.sm }} testID="md-table">
         {rows.map((row, r) => (
           <View key={r} style={[st.record, { backgroundColor: c.card, borderColor: c.separator }]}>
-            {widths.map((_, i) => (
-              <View key={i} style={st.recordRow}>
-                <T style={[TYPE.footnote, st.recordLabel, { color: c['muted-foreground'] }]}>{head[i]?.map((part) => ('s' in part ? part.s : part.href)).join('') ?? ''}</T>
-                <View style={s.grow}><Inlines items={row[i] ?? []} color={c.foreground} /></View>
-              </View>
-            ))}
+            {widths.map((_, i) => {
+              const name = head[i]?.map((part) => ('s' in part ? part.s : part.href)).join('') ?? '';
+              return (
+                <View key={i} style={st.recordRow}>
+                  <T style={[TYPE.footnote, st.recordLabel, { color: c['muted-foreground'] }]}>{name}</T>
+                  <View style={s.grow}><Inlines items={row[i] ?? []} color={c.foreground} /></View>
+                </View>
+              );
+            })}
           </View>
         ))}
       </View>
@@ -227,7 +227,7 @@ const st = StyleSheet.create({
   td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, flexShrink: 0 },
   record: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, gap: SPACE.xs },
   recordRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
-  recordLabel: { width: 88 },
+  recordLabel: { width: SPACE.xxl * 2 + SPACE.lg },
   link: { textDecorationLine: 'underline' },
   sheetHead: { flexDirection: 'row', alignItems: 'center' },
   sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
