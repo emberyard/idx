@@ -177,7 +177,7 @@ try {
   const eater = await until('usage table', () => C.eval(`!!document.querySelector('[data-eater]')`), 8000).catch(() => false);
   console.log('eater row', eater);
   await frames('usage', async () => {
-    await C.eval(`document.querySelector('[data-usage-eaters]')?.scrollIntoView({ block: 'start' })`);
+    await C.eval(`document.querySelector('[data-usage-eaters]')?.scrollIntoView({ block: 'end' })`);
     await sleep(150);
   });
   }

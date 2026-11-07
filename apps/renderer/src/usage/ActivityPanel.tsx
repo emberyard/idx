@@ -255,7 +255,7 @@ export function ActivityPanel() {
         ) : null}
       </div>}
 
-      {nothingEver ? null : <details className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-filters>
+      {nothingEver ? null : <details className="flex flex-col gap-2" data-activity-filters>
         <summary className="cursor-pointer rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.filters}{hasFilters(filters) ? <span className="ml-2 text-xs text-muted-foreground">On</span> : null}</summary>
         <div className="mt-2 flex flex-col gap-2">
         {clis.length > 0 ? (

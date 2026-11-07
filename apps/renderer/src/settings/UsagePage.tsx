@@ -250,13 +250,13 @@ export function UsagePage() {
         </div>
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
             <div className="max-w-full overflow-x-auto rounded-xl border border-border">
-              <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:whitespace-normal [&_th]:break-words [&_th]:align-bottom">
+              <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:align-bottom">
                 <thead><tr className="text-left text-xs text-muted-foreground">
-                  <th className="sticky left-0 z-10 w-[26%] bg-background px-3 py-2 font-normal">{C.colChat}</th>
+                  <th className="sticky left-0 z-10 w-[24%] whitespace-normal break-words bg-background px-3 py-2 font-normal">{C.colChat}</th>
                   <th className="w-[16%] px-3 py-2 font-normal">{C.colAccount}</th>
-                  <th className="w-[18%] px-3 py-2 text-right font-normal">{C.colShare} <Tag estimated /></th>
+                  <th className="w-[20%] whitespace-nowrap px-3 py-2 text-right font-normal" title={C.eatLead}>{C.colShare}</th>
                   <th className="w-[13%] px-3 py-2 text-right font-normal">{C.colTokens}</th>
-                  <th className="w-[14%] px-3 py-2 text-right font-normal">{C.colTime}</th>
+                  <th className="w-[14%] whitespace-nowrap px-3 py-2 text-right font-normal">{C.colTime}</th>
                   <th className="w-[13%] px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
                 <tbody>
                   {rows.map((r) => {
