@@ -98,9 +98,16 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     const captureSoon = () => { if (!anchorFrame) anchorFrame = requestAnimationFrame(capture); };
     el.addEventListener('scroll', onScroll, { passive: true });
     let width = el.clientWidth;
+    let height = el.scrollHeight;
     // Any content-height change re-pins while following (the working row adds height without a new message).
+    // When the reader has scrolled up, growth is the only signal that something new is below. The column
+    // shell does not re-render on a text token, so this observer owns that.
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      const h = el.scrollHeight;
+      const grew = h > height;
+      height = h;
       if (following.current) { pin(el); return; }
+      if (grew) setUnseen(true);
       const w = el.clientWidth;
       if (w === width) return;
       width = w;

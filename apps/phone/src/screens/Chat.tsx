@@ -48,6 +48,27 @@ export function workingLine(messages: readonly Message[], now: number): string {
   return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
 }
 
+/** Title and mode. A token in the thread does not redraw this row. */
+const ChatTop = memo(function ChatTop({ title, subtitle, mode, projectId, homeMode, onToggle }: {
+  title: string;
+  subtitle: string;
+  mode: string | undefined;
+  projectId: string;
+  homeMode: string | undefined;
+  onToggle: () => void;
+}) {
+  const label = permissionModeInfo((mode ?? 'ask') as PermissionModeId).label;
+  return (
+    <Header back title={title} subtitle={subtitle}
+      action={
+        <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${label}`} onClick={onToggle}>
+          <ModeBadge mode={mode} projectId={projectId} />
+          {mode === homeMode || !mode ? <span>{label}</span> : null}
+        </button>
+      } />
+  );
+});
+
 /** One chat: its messages (live), what it waits on, and the message box (Stop while it works). */
 export function ChatScreen({ id }: { id: string }) {
   const conn = useConn();
@@ -165,16 +186,11 @@ export function ChatScreen({ id }: { id: string }) {
   const agent = useCliName(session);
   // The thread line already says Working. The subtitle does not say it again.
   const word = session && !working ? statusWord(session.status) : null;
+  const toggleMode = useCallback(() => setPicking((v) => !v), []);
 
   return (
     <main className="screen screen-chat">
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')}
-        action={session ? (
-          <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-            <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
-            {session.permissionMode === startOf(safety, session.projectId) || !session.permissionMode ? <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span> : null}
-          </button>
-        ) : undefined} />
+      {session ? <ChatTop title={session.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')} mode={session.permissionMode} projectId={session.projectId} homeMode={startOf(safety, session.projectId)} onToggle={toggleMode} /> : <Header back title={GLOSSARY.newChat} />}
       {picking ? (
         <div className="sheet-back" role="presentation" onClick={() => setPicking(false)}>
           <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>

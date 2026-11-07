@@ -25,6 +25,10 @@ const PINNED_SHARE = 0.42;
  * IDX-746 P6, IDX-807: tool cards, a pinned approval (capped, scrolls inside, stays above the keyboard), model and mode chips,
  * Stop in place of Send while it works. The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
  */
+const ChatBar = memo(function ChatBar({ title, subtitle }: { title: string; subtitle: string }) {
+  return <Bar title={title} subtitle={subtitle} onBack={back} />;
+});
+
 export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -138,8 +142,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session && !working ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
-        onBack={back} />
+      <ChatBar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session && !working ? statusWord(session.status) : null].filter(Boolean).join(' · ')} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
           <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}

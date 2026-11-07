@@ -3,7 +3,7 @@ import { runFoldAllInRegion } from '../store/foldRegions';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { jumpPrompt } from '../chat/promptJump';
 import { PromptRail } from '../chat/PromptRail';
-import { usePrependOnly } from '../chat/useHistoryPaging';
+import { threadEdge, useEdgePrepend } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
 import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -31,7 +31,7 @@ import { AutonomousOffer, showAutonomousOffer } from '../settings/AutonomousOffe
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
-import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
+import { EMPTY_MESSAGES } from '../store/store';
 import { type DragEvent, useEffect, useRef, useState } from 'react';
 import { RewindPanel } from '../rewind/RewindPanel';
 import { useRewind } from '../rewind/rewindStore';
@@ -50,6 +50,16 @@ import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
 
+const answeredOnce = new WeakMap<object, true>();
+function sessionHasAnswer(session: { status: string } | undefined, messages: readonly { role: string }[] | undefined): boolean {
+  if (!session || session.status === 'error' || !messages || messages.length === 0) return false;
+  const head = messages[0] as object;
+  if (answeredOnce.has(head)) return true;
+  if (!messages.some((m) => m.role === 'assistant')) return false;
+  answeredOnce.set(head, true);
+  return true;
+}
+
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
   const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
@@ -64,15 +74,17 @@ export function ChatView() {
   const chatRoot = useRef<HTMLDivElement>(null);
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
-  const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
+  // The thread paints itself. This column only needs to know that a row was added or a history page landed.
+  const edge = useIdx((s) => threadEdge(sessionId ? s.messages[sessionId] : undefined));
+  const pendingCount = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const sessionTitle = useIdx((s) => (sessionId ? s.sessions[sessionId]?.title ?? '' : ''));
   // A history page prepended on scroll-up is not new output: it never lights the Latest pill.
-  const olderOnly = usePrependOnly(messages);
+  const olderOnly = useEdgePrepend(edge);
+  const store = useIdxStore();
   // Polish A: each chat reopens where it was left (this run and after a relaunch).
   const firstPageIn = useIdx((s) => (sessionId ? s.messagesLoad[sessionId]?.status === 'ready' : false));
-  const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn });
+  const follow = useFollowLatest(scroller, [edge, pendingCount, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn });
   // Sending a message (typed, queued, or sent now) from the composer takes the reader to the bottom, like the CLI: it never leaves them reading old output with their own message below the fold.
   useEffect(() => {
     const on = (e: Event) => { if (sessionId && (e as CustomEvent<string>).detail === sessionId) follow.jump(); };
@@ -80,18 +92,17 @@ export function ChatView() {
     return () => window.removeEventListener(RENDERER.ownSendEvent, on);
   }, [sessionId, follow.jump]);
   const client = useClient();
-  const store = useIdxStore();
   const sa = useSessionActions();
   // Session keys from the shortcut table (⌘⇧D/C/M/L); rename (⌘⇧E) is bound by the session header.
   useShortcuts({
     'session.fork': () => { if (sessionId) void sa.forkSession(sessionId); },
     'session.archive': () => { if (sessionId) void sa.archiveSession(sessionId); },
     'answer.copy': () => {
-      const md = lastAnswerMarkdown(messages);
+      const md = lastAnswerMarkdown(sessionId ? store.getState().messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES);
       if (md) void copyText(md, 'Answer');
     },
     // ticket 541: ⌥⌘R runs the last shell block of the last answer (the block's own confirm still applies).
-    'shell.runLast': () => { if (sessionId) runLastShell(projectId, lastAnswerMarkdown(messages)); },
+    'shell.runLast': () => { if (sessionId) runLastShell(projectId, lastAnswerMarkdown(store.getState().messages[sessionId] ?? EMPTY_MESSAGES)); },
     'session.copyTranscript': () => {
       if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all), 'Transcript'));
     },
@@ -107,13 +118,14 @@ export function ChatView() {
     'chat.width': () => { cycleChatWidth(projectId); },
     // ticket 247: Detail level (⌥⌘L) and Expand / Collapse all steps (⌥⌘E, ⇧⌥⌘E) for this chat.
     'detail.cycle': () => { if (sessionId) cycleChatDetailLevel(sessionId); },
-    'folds.expandAll': () => { if (runFoldAllInRegion(true)) return; if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), true); },
-    'folds.collapseAll': () => { if (runFoldAllInRegion(false)) return; if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), false); },
+    'folds.expandAll': () => { if (runFoldAllInRegion(true)) return; if (sessionId) { const live = store.getState(); setAllFolds(sessionId, buildTimeline(live.messages[sessionId] ?? EMPTY_MESSAGES, live.sessions[sessionId]?.status === 'working'), true); } },
+    'folds.collapseAll': () => { if (runFoldAllInRegion(false)) return; if (sessionId) { const live = store.getState(); setAllFolds(sessionId, buildTimeline(live.messages[sessionId] ?? EMPTY_MESSAGES, live.sessions[sessionId]?.status === 'working'), false); } },
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
     'transcript.find': () => { if (sessionId && !empty && !focusedTerminalView()) setFind((n) => n + 1); }, // ticket 315: in a terminal, ⌘F finds in the terminal
   }, focused);
   const [find, setFind] = useState(0);
   const [findOpen, setFindOpen] = useState(false);
+  const findVersion = useIdx((s) => (findOpen && sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : edge));
   useEffect(() => { setFindOpen(find > 0); }, [find]);
   useEffect(() => { setFindOpen(false); }, [sessionId]);
   // ticket 227: the Rewind panel belongs to the chat it was opened on; leaving the chat closes it.
@@ -140,7 +152,7 @@ export function ChatView() {
   const agyDraft = useIsAntigravityDraft(sessionId);
   const termDraft = useIsTerminalDraft(sessionId) && !home;
   // ticket 531: a chat that has really answered is the account New chat falls back to after a failed start.
-  const answered = useIdx((st) => { const x = sessionId ? st.sessions[sessionId] : undefined; return x !== undefined && x.status !== 'error' && (st.messages[x.id] ?? []).some((m) => m.role === 'assistant'); });
+  const answered = useIdx((st) => sessionHasAnswer(sessionId ? st.sessions[sessionId] : undefined, sessionId ? st.messages[sessionId] : undefined));
   const answeredProfile = useIdx((st) => (sessionId ? st.sessions[sessionId]?.profileId : undefined));
   const answeredMode = useIdx((st) => (sessionId ? st.sessions[sessionId]?.permissionMode : undefined));
   useEffect(() => { if (answered && sessionId && answeredProfile) markWorking({ sessionId, profileId: answeredProfile, surface: 'chat', mode: answeredMode ?? null }); }, [answered, sessionId, answeredProfile, answeredMode]);
@@ -198,7 +210,7 @@ export function ChatView() {
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
       <div className={cn('group/thread relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
-        {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
+        {!centred && findOpen ? <FindBar key={find} scope={scroller} version={findVersion} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller
           className={cn('min-h-0 overflow-y-auto', home ? 'flex-initial pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}

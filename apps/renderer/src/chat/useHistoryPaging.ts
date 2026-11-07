@@ -105,3 +105,24 @@ export function usePrependOnly(messages: readonly Message[]): boolean {
   useEffect(() => { prev.current = messages; }, [messages]);
   return prepended;
 }
+
+/** Length and the two end ids. A streamed token keeps the same last id, so the column shell does not wake up. */
+export function threadEdge(messages: readonly { id: string }[] | undefined): string {
+  if (!messages || messages.length === 0) return '';
+  return `${messages.length}\0${messages[0]!.id}\0${messages[messages.length - 1]!.id}`;
+}
+
+/** True when the edge grew by older rows at the top (same last id, new first id, longer). */
+export function edgePrepended(prev: string, next: string): boolean {
+  if (!prev || !next) return false;
+  const [pl, pf, plast] = prev.split('\0');
+  const [nl, nf, nlast] = next.split('\0');
+  return plast === nlast && pf !== nf && Number(nl) > Number(pl);
+}
+
+export function useEdgePrepend(edge: string): boolean {
+  const prev = useRef(edge);
+  const prepended = edgePrepended(prev.current, edge);
+  useEffect(() => { prev.current = edge; }, [edge]);
+  return prepended;
+}
