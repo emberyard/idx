@@ -58,7 +58,11 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
 /** Ticks only while the turn is open, so an idle chat does not re-render on the clock. */
 function OpenClock({ finishedMs, startedAt, live }: { finishedMs: number; startedAt: number; live: boolean }) {
   const now = useNow(RENDERER.clockTickMs);
-  return chatClockLabel(chatWallMs(finishedMs, { startedAt, now }), live);
+  const ms = chatWallMs(finishedMs, { startedAt, now });
+  const full = chatClockLabel(ms, live);
+  // The open fold already says Working. The header keeps the duration, and the full phrase for a pointer and a screen reader.
+  if (!live) return full;
+  return <span aria-label={full} title={full}>{measuredDuration(ms)}</span>;
 }
 
 /** ticket 732: "Time ledger: you 42m · agent 1h 10m · waited on you 18m" (null until read; nothing recorded says so). */

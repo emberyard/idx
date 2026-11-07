@@ -84,11 +84,27 @@ export function useMetered(sessionId: string | null | undefined): boolean {
   });
 }
 
+const usageHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; usage: Usage | null }>();
+
+const hasUsage = (m: Message | undefined): boolean => !!m && m.parts.some((p) => p.type === 'usage');
+
 /** The newest turn's usage: its running totals are the session's (the CLI reports them cumulatively). */
 export function latestUsage(messages: readonly Message[]): Usage | null {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const hit = head ? usageHit.get(head) : undefined;
+  // A streamed token replaces the last message. Usage lands on its own row, so the previous reading stays.
+  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasUsage(hit.last) && !hasUsage(last)))) {
+    if (hit.last !== last) usageHit.set(head, { len, prev, last, usage: hit.usage });
+    return hit.usage;
+  }
+  let usage: Usage | null = null;
   for (let i = messages.length - 1; i >= 0; i--) {
     const u = messages[i]?.parts.find((p): p is Usage => p.type === 'usage');
-    if (u) return u;
+    if (u) { usage = u; break; }
   }
-  return null;
+  if (head && last) usageHit.set(head, { len, prev, last, usage });
+  return usage;
 }

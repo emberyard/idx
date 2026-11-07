@@ -65,7 +65,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   const profiles = useIdx((s) => s.profiles);
   const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
   const details = useAccountMeta((s) => s.details);
-  const messages = useIdx((s) => (chatId ? s.messages[chatId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const ctx = useIdx((s) => latestContext(chatId ? s.messages[chatId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const { cli, model, options, loaded } = state;
   if (cli === null) return null;
 
@@ -156,7 +156,6 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     });
   }
 
-  const ctx = latestContext(messages);
   const ctxSupport = featureState(cli, 'context');
   if (!ctxSupport.supported) rows.push(dim('context', R.context, ctxSupport.reason, Gauge));
   else if (!ctx || ctx.maxTokens === 0) rows.push(dim('context', R.context, CLI_FEATURES.contextWaiting, Gauge));

@@ -43,6 +43,8 @@ export function useChatLinks(sessionId: string | null): { ticket: ChatTicket | n
       client.call('pr.status', { sessionId }).then((r) => { if (alive) setPr(r); }, () => { if (alive) setPr(null); });
     };
     ask();
+    // A live turn already saturates the host. Read the PR once, then wait until the turn is idle.
+    if (status === 'working') return () => { alive = false; };
     const t = window.setInterval(ask, JIRA_LINKS.gh.pollMs);
     return () => { alive = false; window.clearInterval(t); };
   }, [client, sessionId, allowed, status === 'working']);

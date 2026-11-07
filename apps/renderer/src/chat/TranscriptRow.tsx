@@ -45,10 +45,9 @@ import { isStatusQuestion, queueWait, type QueueWait } from './liveStatus';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
 
-/** Only a running turn ticks ("Working for 12s"); settled rows never re-render on the clock. */
+/** A running step draws its own elapsed time. The fold around it does not re-render on the clock. */
 function LiveWorkRow({ item, metered }: { item: WorkItem; metered: boolean }) {
-  const now = useNow(RENDERER.clockTickMs);
-  return <WorkRow item={item} now={now} metered={metered} />;
+  return <WorkRow item={item} now={0} metered={metered} />;
 }
 
 interface RowProps {
@@ -98,8 +97,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const heldHere = item.heldBy === 'host' && !waitingCard;
   const wait = useMemo<QueueWait | null>(() => (steering || heldHere ? queueWait(items, messages) : null), [steering, heldHere, items, messages]);
   const statusAsk = steering && isStatusQuestion(item.text);
-  // A queued row is rare and short-lived; its clock ticks like the live status line's.
-  const now = useNow(RENDERER.clockTickMs);
+  // A queued row ticks only while its label names a duration. An idle queue does not subscribe.
+  const now = useNow(steering || heldHere ? RENDERER.clockTickMs : 0);
   const waitingStep = steering && wait?.step != null && item.queuedAs !== 'now' ? wait.step : null;
   const state = item.heldBy === 'host' ? (heldHere && wait?.turnSince != null ? words.state.heldFor(formatDuration(Math.max(0, now - wait.turnSince))) : words.state.held)
     : waitingCard ? SENDING.state.waitingCard

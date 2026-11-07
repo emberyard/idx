@@ -39,6 +39,18 @@ it('marks a live turn and its trailing text as streaming', () => {
   expect(t.kind === 'text' && t.streaming).toBe(true);
 });
 
+it('replacing the streaming message keeps the closed turn the same objects', () => {
+  const u1 = makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 });
+  const a1 = makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('done'), { type: 'worked', durationMs: 10, toolCount: 0 }], ts: 2 });
+  const u2 = makeMessage({ id: 'u2', role: 'user', parts: [textPart('two')], ts: 3 });
+  const a2 = makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('partial')], ts: 4 });
+  const first = buildTimeline([u1, a1, u2, a2], true);
+  const second = buildTimeline([u1, a1, u2, makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('partial more')], ts: 4 })], true);
+  expect(second[0]).toBe(first[0]);
+  expect(second[1]).toBe(first[1]);
+  expect(second.map((i) => i.kind)).toEqual(first.map((i) => i.kind));
+});
+
 it('reuses the item objects of turns whose messages did not change (rows can skip re-rendering)', () => {
   const m = [
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 }),
@@ -102,6 +114,14 @@ it('ticket 80: the context meter skips a reading without usable numbers and show
     makeMessage({ id: 'c2', role: 'system', parts: [bad], ts: 2 }),
   ];
   expect(latestContext(messages)).toEqual(good);
+  const base = [
+    makeMessage({ id: 'c1', role: 'system', parts: [good], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('done')], ts: 2 }),
+  ];
+  const first = latestContext(base);
+  (good as { usedTokens: number }).usedTokens = Number.NaN;
+  const tail = makeMessage({ id: 'stream', role: 'assistant', parts: [textPart('still')], ts: 3 });
+  expect(latestContext([...base.slice(0, -1), tail])).toBe(first);
 });
 
 it("ticket 380: files Claude sent come under the turn's last text, not above it; with no text they stay under the work row", () => {

@@ -32,7 +32,11 @@ function endState(p: ShellItem['part'], elapsed: number | null): { word: string;
 function LiveOutput({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null);
   const tail = text.split('\n').slice(-RENDERER.toolOutputPreviewLines * 2).join('\n');
-  useEffect(() => { const el = ref.current; if (el) el.scrollTop = el.scrollHeight; }, [text]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
+  }, [text]);
   return (
     <pre ref={ref} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline text-well-foreground">
       <Linkified text={tail} />

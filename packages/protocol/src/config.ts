@@ -3797,6 +3797,8 @@ export const LONG_CHAT = {
   tailRows: 48,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
+  /** Scrolling above this distance from the top mounts another page of older rows. */
+  growNearTopPx: 160,
   showEarlier: 'Show earlier',
 } as const;
 

@@ -161,12 +161,29 @@ export const MessageView = memo(function MessageView({ m, results, followUp }: {
 const stepResult = new WeakMap<object, StepResult>();
 
 /** Every tool result in the chat, by its tool call's id (a step shows "failed" and its last lines when its result was an error). */
+const resultsCache = new WeakMap<Msg, { len: number; prev: Msg | undefined; last: Msg; map: Map<string, StepResult> }>();
+
+function hasToolResult(m: Msg | undefined): boolean {
+  return !!m && m.parts.some((p) => p.type === 'tool_result');
+}
+
 export function resultsOf(messages: readonly Msg[]): Map<string, StepResult> {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const hit = head ? resultsCache.get(head) : undefined;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  // A streamed token replaces the last message. Tool results live on earlier rows, so the map stays.
+  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasToolResult(hit.last) && !hasToolResult(last)))) {
+    if (hit.last !== last) resultsCache.set(head, { len, prev, last, map: hit.map });
+    return hit.map;
+  }
   const out = new Map<string, StepResult>();
   for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') {
     let row = stepResult.get(p);
     if (!row) { row = { isError: p.isError, output: p.output }; stepResult.set(p, row); }
     out.set(p.id, row);
   }
+  if (head && last) resultsCache.set(head, { len, prev, last, map: out });
   return out;
 }

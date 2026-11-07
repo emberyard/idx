@@ -17,8 +17,7 @@ import { useClient, useIdx } from '../store/context';
  * Click opens used/limit and, only when the CLI sent categories, that breakdown.
  */
 export function ContextRing({ sessionId }: { sessionId: string }) {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const ctx = latestContext(messages);
+  const ctx = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const cli = chatCli(kind, useIsAntigravityChat(sessionId));
   const [open, setOpen] = useState(false);

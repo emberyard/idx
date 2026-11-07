@@ -2,6 +2,7 @@ import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WOR
 import { tuned } from '../theme/prefs';
 import { Check, Code, Copy, PanelRight } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
+import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
@@ -363,6 +364,15 @@ export function ToolImages({ call, className = 'ml-6' }: { call: ToolCall; class
       ))}
     </ul>
   );
+}
+
+/** The elapsed label owns the clock. A parent that passes `now` (tests, a frozen frame) wins; a live row with now 0 ticks only this span. */
+function StepClock({ call, status, now }: { call: ToolCall; status: StepStatus; now: number }) {
+  const own = status === 'running' && now <= 0;
+  const clock = useNow(own && call.startedAt !== undefined ? RENDERER.clockTickMs : 0);
+  const elapsed = stepElapsed(call, status, own ? clock : now);
+  if (elapsed === null) return null;
+  return <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span>;
 }
 
 export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; now: number }) {

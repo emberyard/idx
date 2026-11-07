@@ -36,6 +36,15 @@ interface SpeechRec {
  * IDX-922: the live line of a running turn: how long since you sent it and the last step it took ("Working · 2m · Edited Usage.tsx"),
  * instead of a bare grey "Working". Pure, so a test can pin it.
  */
+const WorkingLine = memo(function WorkingLine({ messages }: { messages: readonly Message[] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
+    return () => window.clearInterval(t);
+  }, []);
+  return <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p>;
+});
+
 export function workingLine(messages: readonly Message[], now: number): string {
   let since: number | null = null;
   let step: string | null = null;
@@ -155,7 +164,9 @@ export function ChatScreen({ id }: { id: string }) {
 
   useLayoutEffect(() => {
     const el = list.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el || !stick.current) return;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (gap > 1) el.scrollTop = el.scrollHeight;
   }, [messages.length, streamChars, pending.length, result?.finishedAt]);
 
   const loadEarlier = async () => {
@@ -271,8 +282,8 @@ export function ChatScreen({ id }: { id: string }) {
         <div className="thread-fill">
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {visible.map((m) => <MessageView key={m.id} m={m} results={results} />)}
-        {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
-        {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
+        {streaming.map((t, i) => <div key={streaming.length === 1 ? 'live' : `live-${i}`} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
+        {working && streaming.length === 0 ? <WorkingLine messages={messages} /> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
         </div>

@@ -45,6 +45,18 @@ describe('Ticket chip and PR beside the chat (IDX-726 / IDX-627)', () => {
     expect(screen.queryByTestId('link-chips')).toBeNull();
   });
 
+  it('asks once while the turn is working and does not keep polling', async () => {
+    vi.useFakeTimers();
+    useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
+    const client = createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr });
+    const working = { ...state, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) } };
+    renderWithIdx(<Probe />, { client, state: working });
+    await vi.waitFor(() => expect(client.calls.filter((c) => c.method === 'pr.status')).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(JIRA_LINKS.gh.pollMs * 3);
+    expect(client.calls.filter((c) => c.method === 'pr.status')).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
   it('still asks the host when a snapshot says the switch is Off', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
     const client = createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr });

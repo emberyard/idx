@@ -65,6 +65,14 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     expect(screen.queryByTestId('session-usage')).toBeNull();
     expect(document.body.textContent).not.toMatch(/\$0\.85|587/);
   });
+  it('a streaming tail with no usage keeps the last reading', () => {
+    const messages = [...turn(1, usage()), ...turn(2, usage({ costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15_700 }))];
+    const first = latestUsage(messages);
+    const held = messages[messages.length - 1]!;
+    held.parts = held.parts.filter((p) => p.type !== 'usage');
+    const tail = makeMessage({ id: 'stream', sessionId: 's1', role: 'assistant', parts: [textPart('still writing')], ts: 99 });
+    expect(latestUsage([...messages.slice(0, -1), tail])).toBe(first);
+  });
   it('no usage yet: no total', () => {
     renderWithIdx(<SessionHeader />, { state: {
       activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, activeSessionByProject: { p1: 's1' },

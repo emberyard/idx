@@ -269,6 +269,8 @@ interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; dep
  * memoised rows skip re-rendering. While a reply streams only the last turn is rebuilt.
  */
 const turnCache = new WeakMap<Message, Cached>();
+/** A finished turn's reply messages, so the next token does not walk them again. `after` is the message that followed the turn. */
+const closedSpan = new WeakMap<Message, { msgs: readonly Message[]; startedAt: number; after: Message | null }>();
 
 function sameRefs(a: readonly Message[], b: readonly Message[]): boolean {
   if (a.length !== b.length) return false;
@@ -476,33 +478,55 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const tasks = new Map<string, TaskPart>();
   const taskMsgs = new Map<string, Message>();
   let g: Group | null = null;
-  for (const m of messages) {
-    // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
-    if (m.queued) { queued.push(m); continue; }
-    // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
+  const noteSide = (m: Message): boolean => {
     if (m.parentToolUseId) {
       const list = children.get(m.parentToolUseId);
       if (list) list.push(m); else children.set(m.parentToolUseId, [m]);
-      continue;
+      return true;
     }
     for (const p of m.parts) {
       if (p.type === 'task' && p.toolUseId) { tasks.set(p.toolUseId, p); taskMsgs.set(p.toolUseId, m); }
     }
-    if (divider && m.id === dividerAt) { groups.push({ synced: divider }); g = null; }
+    return false;
+  };
+  const rememberClosed = (after: Message | null) => {
+    if (g?.prompt && g.closed) closedSpan.set(g.prompt, { msgs: g.msgs, startedAt: g.startedAt, after });
+  };
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i]!;
+    // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
+    if (m.queued) { queued.push(m); continue; }
+    // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
+    if (noteSide(m)) continue;
+    if (divider && m.id === dividerAt) { rememberClosed(m); groups.push({ synced: divider }); g = null; }
     // ticket 357: a `!` run is its own row in the order it happened; it never joins or ends a turn.
     const ran = shellItem(m);
     if (ran) { groups.push({ synced: ran }); continue; }
     const synced = syncedPart(m);
     if (synced?.type === 'synced') {
+      rememberClosed(m);
       groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count, ...(synced.note ? { note: synced.note } : {}), ...(synced.fork ? { fork: true } : {}), ...(synced.fork && synced.chatLeaf ? { branchable: true } : {}), ...(synced.source === 'self' ? { self: true as const } : {}) } });
       g = null;
       continue;
     }
     if (isPrompt(m)) {
+      const hit = closedSpan.get(m);
+      const end = hit ? i + 1 + hit.msgs.length : -1;
+      const afterMsg = hit && end <= messages.length ? (end < messages.length ? messages[end]! : null) : undefined;
+      if (hit && hit.msgs.length > 0 && end <= messages.length && messages[i + 1] === hit.msgs[0] && messages[end - 1] === hit.msgs[hit.msgs.length - 1] && afterMsg === hit.after) {
+        rememberClosed(m);
+        for (const child of hit.msgs) noteSide(child);
+        g = { prompt: m, startedAt: hit.startedAt, msgs: hit.msgs as Message[], closed: true };
+        groups.push(g);
+        i = end - 1;
+        continue;
+      }
+      rememberClosed(m);
       g = { prompt: m, startedAt: m.ts, msgs: [], closed: false };
       groups.push(g);
     } else if (!g || (g.closed && !isMeta(m))) {
       // A reply after a finished turn with no prompt of its own: Claude went on by itself (a background task finished).
+      rememberClosed(m);
       g = { prompt: null, startedAt: m.ts, msgs: [m], closed: closesTurn(m) };
       groups.push(g);
     } else {
@@ -510,6 +534,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       if (closesTurn(m)) g.closed = true;
     }
   }
+  rememberClosed(null);
   const side: Side = { children, tasks };
   let lastTurn = -1;
   groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });
@@ -706,22 +731,52 @@ export function chatTasks(messages: readonly Message[]): TaskPart[] {
   return out;
 }
 
+type ContextPart = Extract<Part, { type: 'context' }>;
+const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; ctx: ContextPart | null }>();
+const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
+const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some(usableContext);
+
 /** ticket 62: the newest context-window reading, if any. */
-export function latestContext(messages: readonly Message[]): Extract<Part, { type: 'context' }> | null {
+export function latestContext(messages: readonly Message[]): ContextPart | null {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const hit = head ? contextHit.get(head) : undefined;
+  // A streamed token replaces the last message. A context reading arrives on its own row.
+  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasContext(hit.last) && !hasContext(last)))) {
+    if (hit.last !== last) contextHit.set(head, { len, prev, last, ctx: hit.ctx });
+    return hit.ctx;
+  }
+  let ctx: ContextPart | null = null;
   for (let i = messages.length - 1; i >= 0; i--) {
     // ticket 80: a reading without usable numbers is skipped (the meter shows the previous one).
-    const c = messages[i]!.parts.find((p): p is Extract<Part, { type: 'context' }> =>
-      p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage));
-    if (c) return c;
+    const c = messages[i]?.parts.find(usableContext);
+    if (c) { ctx = c; break; }
   }
-  return null;
+  if (head && last) contextHit.set(head, { len, prev, last, ctx });
+  return ctx;
 }
+
+const limitHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; notice: NoticePart | null }>();
+const hasLimit = (m: Message | undefined): boolean => !!m && m.parts.some((p) => p.type === 'notice' && p.kind === 'limit');
 
 /** ticket 62: the newest usage-limit state; the banner shows while it is a warning or a block that has not reset. */
 export function latestLimit(messages: readonly Message[]): NoticePart | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const n = messages[i]!.parts.find((p): p is NoticePart => p.type === 'notice' && p.kind === 'limit');
-    if (n) return n;
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const hit = head ? limitHit.get(head) : undefined;
+  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasLimit(hit.last) && !hasLimit(last)))) {
+    if (hit.last !== last) limitHit.set(head, { len, prev, last, notice: hit.notice });
+    return hit.notice;
   }
-  return null;
+  let notice: NoticePart | null = null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const n = messages[i]?.parts.find((p): p is NoticePart => p.type === 'notice' && p.kind === 'limit');
+    if (n) { notice = n; break; }
+  }
+  if (head && last) limitHit.set(head, { len, prev, last, notice });
+  return notice;
 }
