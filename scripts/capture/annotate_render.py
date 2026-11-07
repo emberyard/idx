@@ -342,6 +342,8 @@ def render_composite(
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.convert("RGB").save(out_path, "PNG", optimize=True)
+    boxes = [{**r, "caption": caps[i]} for i, r in enumerate(regions)] if regions else []
+    out_path.with_suffix(".regions.json").write_text(json.dumps(boxes, indent=2))
     jira = out_path.with_name(out_path.stem + "-jira.jpg")
     write_jira_jpeg(out_path, jira)
     return {
@@ -358,7 +360,7 @@ def render_composite(
         "width": info["width"],
         "title": title,
         "commit": commit,
-        "boxes": [{**r, "caption": caps[i]} for i, r in enumerate(regions)] if regions else [],
+        "boxes": boxes,
     }
 
 

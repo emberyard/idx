@@ -142,6 +142,7 @@ class DiffRegionsTest(unittest.TestCase):
             self.assertFalse(info["identical"])
             self.assertTrue((folder / "out-jira.jpg").exists())
             self.assertLess((folder / "out-jira.jpg").stat().st_size, 300 * 1024)
+            self.assertTrue((folder / "out.regions.json").exists())
 
 
 if __name__ == "__main__":
