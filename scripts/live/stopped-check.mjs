@@ -8,7 +8,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stopped-'));
 mkdirSync(OUT, { recursive: true });
@@ -89,7 +89,8 @@ try {
   rmSync(join(DIR, 'data', 'host.json'), { force: true }); // the dead host's lockfile
   run = null;
   await boot();
-  await sleep(1500);
+  const startsAtBoot = clog().filter((e) => e.event === 'start').length;
+  await hold('no resume after boot', () => clog().filter((e) => e.event === 'start').length === startsAtBoot, 1500);
   const starts0 = clog().filter((e) => e.event === 'start').length;
   log('DEBUG after kill+boot: status', await status(ask.id), 'starts', JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode)), 'perm', JSON.stringify((await host.call('session.messages', { id: ask.id })).pendingPermissions.length), 'live', JSON.stringify(await host.call('session.liveIds', {})), 'err', JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0]?.lastError));
   await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
