@@ -10620,7 +10620,7 @@ export const CHAT_WIDTH = {
   resetLabel: 'Reset',
   copy: {
     section: 'Chat width',
-    settingsHint: 'How much of the window the chat uses. Auto follows the window; Narrow, Medium, Wide and Full pin it. A project or a window can have its own (the width button in the chat header).',
+    settingsHint: 'How much of the window the chat uses. Auto follows the window. Narrow, Medium, Wide and Full pin it.',
     menu: 'Chat width',
     thisWindow: 'Only this window',
     thisProject: 'Remember for this project',
@@ -10933,7 +10933,7 @@ export const DETAIL_LEVEL = {
   minFolds: 4,
   copy: {
     section: 'Detail level',
-    settingsHint: 'How much of Claude\'s work shows in a chat. Summary and Normal keep steps closed (each closed row says what is inside, and a failed step always shows); Everything opens every step. A chat can have its own (the chat menu).',
+    settingsHint: 'How much of a turn shows. Summary and Normal keep steps closed. Everything opens them. A failed step always shows.',
     menu: 'Detail level',
     useDefault: 'Use the Settings default',
     command: 'Detail level: next',
