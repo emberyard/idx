@@ -26,6 +26,39 @@ const serious = { command: 'sudo rm -rf /' };
 beforeEach(() => { vi.useFakeTimers(); dir = mkdtempSync(join(tmpdir(), 'idx-appr-')); allowed.length = 0; settings = {}; mode = 'ask'; now = 1_000_000; });
 afterEach(() => { vi.useRealTimers(); rmSync(dir, { recursive: true, force: true }); });
 
+describe('IDX-1002 a shell command that arrives late', () => {
+  it('Bypass records the placeholder as caution and does not ask; the real command rewrites the row and a destructive one is reported', () => {
+    mode = 'bypass';
+    settings = { approvalBypassHeld: [...ALL_HELD] };
+    const ran: string[] = [];
+    const a = new ApprovalService({
+      now: () => now, log: () => {}, home: '/Users/me', file: null,
+      settings: { get: () => ({ sandboxCleanupDays: 14, ...settings }) },
+      session: () => ({ cwd: '/Users/me/proj', mode, projectId: 'pr1' }),
+      allow: async () => {},
+      ran: (r) => { ran.push(r.command); },
+    });
+    expect(a.bypassAllows('s1', req('p', 'Bash', { title: 'Bash', commandPending: true }))).toBe('noted');
+    expect(a.entries()[0]).toMatchObject({ ruleId: 'bash.pending', level: 'caution', outcome: 'allowed-bypass' });
+    expect(a.revealCommand('s1', 'p', 'Bash', { command: 'pwd' })).toBeUndefined();
+    expect(a.entries()[0]).toMatchObject({ summary: 'pwd', outcome: 'allowed-bypass', level: 'safe' });
+    expect(ran).toEqual([]);
+    const notices = a.revealCommand('s1', 'nope', 'Bash', { command: 'sudo true' });
+    expect(notices).toBeUndefined();
+    a.bypassAllows('s1', req('d', 'Bash', { commandPending: true }));
+    const raised = a.revealCommand('s1', 'd', 'Bash', { command: 'sudo true' });
+    expect(raised?.[0]).toMatchObject({ category: 'system' });
+    expect(a.entries().find((e) => e.id === 'd')).toMatchObject({ level: 'serious', outcome: 'allowed-bypass' });
+    expect(ran).toEqual(['sudo true']);
+    a.bypassAllows('s1', req('f', 'Bash', { commandPending: true }));
+    expect(a.revealCommand('s1', 'f', 'Bash', { command: 'git push --force origin main' })?.[0]?.category).toBe('force-push');
+    a.bypassAllows('s1', req('u', 'Bash', { commandPending: true }));
+    expect(a.revealCommand('s1', 'u', 'Bash', { command: 'npm publish' })?.[0]?.category).toBe('publish');
+    a.bypassAllows('s1', req('r', 'Bash', { commandPending: true }));
+    expect(a.revealCommand('s1', 'r', 'Bash', { command: 'rm -rf /Users/me/Downloads/x' })?.[0]?.category).toBe('delete-outside');
+  });
+});
+
 describe('smart approvals (ticket 179)', () => {
   it('window focused on the chat: SAFE shows a card with a countdown and is allowed after the timeout (default 30 s)', async () => {
     const a = make();

@@ -15,7 +15,7 @@ import type {
 } from '../types.js'
 import type { AcpHarnessConfig, HarnessUsage } from './config.js'
 import {
-  aggregateChanges, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
+  aggregateChanges, allowKey, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
   type HarnessSetup,
 } from './map.js'
 
@@ -44,6 +44,8 @@ interface Turn {
   startedAt: number
   open: DriverMessage | undefined
   tools: Map<string, AcpToolCall>
+  /** The assistant message that carries each tool_use, so a later command can replace the placeholder on the same row. */
+  toolMsgs: Map<string, DriverMessage>
   toolCount: number
   changes: FileChange[]
   text: string
@@ -53,7 +55,7 @@ interface Turn {
   endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
 }
-interface PendingPermission { options: AcpRequestPermission['options']; key: string; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; key: string | null; card: DriverPermission; resolve(o: AcpPermissionOutcome): void }
 
 /**
  * IDX-968: one ACP harness driver for every CLI that speaks the Agent Client Protocol over stdio, configured by `AcpHarnessConfig`.
@@ -144,7 +146,7 @@ export class AcpHarnessDriver implements SessionDriver {
     if (input.context && this.acceptsContext) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', usage: undefined, interrupted: false, quiet: undefined, endTimer: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolMsgs: new Map(), toolCount: 0, changes: [], text: '', usage: undefined, interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
@@ -171,7 +173,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.add(p.key)
+    if (answer.decision === 'always' && p.key !== null) this.#alwaysAllowed.add(p.key)
     p.resolve(permissionOutcome(this.#cfg, p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -376,17 +378,19 @@ export class AcpHarnessDriver implements SessionDriver {
     // The request carries a thin tool call (Kimi 0.20.1: id, title, text; no kind). The kind comes from the `tool_call` update that came first.
     const known = this.#trackTool(turn, req.toolCall)
     const kind = known.kind ?? req.toolCall.kind
-    const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
-    if (this.#alwaysAllowed.has(key) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
-    const id = (this.#d.newId ?? randomUUID)()
     const { name, input } = presentTool(known)
+    const command = typeof input.command === 'string' ? input.command : undefined
+    const key = allowKey(kind, req.toolCall.title, command, req.toolCall.toolCallId)
+    if ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
+    const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,
-      allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
+      // A placeholder has no command to remember. "Always" would otherwise store a key that matches every later shell call.
+      allowAlways: key !== null && req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, key, resolve })
+      this.#permissions.set(id, { options: req.options, key, card: permission, resolve })
       this.events.emit('permission', permission)
       // Bypass may answer inside the emit above; a late needs_you would then outlive the request.
       if (this.#permissions.has(id)) this.#setStatus('needs_you')
@@ -462,6 +466,9 @@ export class AcpHarnessDriver implements SessionDriver {
     if (prev) {
       const merged: AcpToolCall = { ...prev, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) }
       turn.tools.set(t.toolCallId, merged)
+      const before = presentTool(prev).input.command
+      const next = presentTool(merged)
+      if (typeof next.input.command === 'string' && next.input.command !== before) this.#commandArrived(turn, merged, next)
       return merged
     }
     turn.tools.set(t.toolCallId, t)
@@ -476,8 +483,33 @@ export class AcpHarnessDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `${this.kind}-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     turn.open = undefined
-    this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
+    const message: DriverMessage = { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false }
+    turn.toolMsgs.set(t.toolCallId, message)
+    this.events.emit('message', message)
     return t
+  }
+
+  /** IDX-1002: `tool_call_update` carried the real command. The step and any open card show it; "Always" remembers that command only. */
+  #commandArrived(turn: Turn, t: AcpToolCall, presented: { name: string; input: Record<string, unknown> }): void {
+    const stored = turn.toolMsgs.get(t.toolCallId)
+    if (stored) {
+      const parts = stored.parts.map((p) => (p.type === 'tool_use' && p.id === t.toolCallId ? { ...p, name: presented.name, input: presented.input } : p))
+      const message = { ...stored, parts }
+      turn.toolMsgs.set(t.toolCallId, message)
+      this.events.emit('message', message)
+    }
+    const command = presented.input.command
+    if (typeof command !== 'string') return
+    for (const pending of this.#permissions.values()) {
+      if (pending.card.toolUseId !== t.toolCallId) continue
+      pending.key = allowKey(t.kind, t.title, command, t.toolCallId)
+      const card: DriverPermission = {
+        ...pending.card, input: presented.input, title: t.title ?? pending.card.title,
+        allowAlways: pending.key !== null && pending.options.some((o) => o.kind === 'allow_always'),
+      }
+      pending.card = card
+      this.events.emit('permission', card)
+    }
   }
 
   #toolUpdate(turn: Turn, u: AcpToolCall): void {

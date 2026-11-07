@@ -5,6 +5,12 @@ import { BYPASS_HELD, heldCategoryOf, heldKeyLabel, type HeldCategory } from '..
 const ctx: BypassContext = { cwd: '/Users/me/proj', home: '/Users/me' };
 const sh = (command: string, c: BypassContext = ctx) => bypassVerdict('Bash', { command }, c);
 
+it('IDX-1002: a shell request with no command yet is caution and is not held', () => {
+  const v = bypassVerdict('Bash', { title: 'Bash', commandPending: true }, ctx);
+  expect(v).toMatchObject({ held: false, level: 'caution', ruleId: 'bash.pending', pendingCommand: true });
+  expect(v.notices).toBeUndefined();
+});
+
 /** [command, held category or null = allowed]. The table IDX-739 asked for, tricky ones included. */
 const BASH: ReadonlyArray<[string, HeldCategory | null]> = [
   // Routine work stays allowed.
