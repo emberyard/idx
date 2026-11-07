@@ -30,9 +30,11 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const quick = isQuickChat(project);
   const chatId = useChatSessionId();
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
+  const title = existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`;
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-start gap-1 px-gutter pb-2 text-left">
-      <h1 className="sr-only">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
+      {/* An existing chat already has its hint. A new one needs the one line, or the page is only a box. */}
+      <h1 className={existing ? 'sr-only' : 'text-sm font-medium text-foreground'}>{title}</h1>
       {existing ? <p className="text-sm text-muted-foreground">{START_OVER.copy.emptyChatHint}</p> : quick ? <p className="text-sm text-muted-foreground">No project needed. Move it to a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Move it to a project to put it somewhere of yours.</p> : null}
     </div>

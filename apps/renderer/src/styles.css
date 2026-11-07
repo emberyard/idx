@@ -428,7 +428,7 @@ nav[aria-label='Sidebar'] { padding-top: var(--idx-size-spacing); }
    The transcript column must not keep growing, or justify-end parks the title at the bottom of the window. */
 [data-placement='center'] { justify-content: center; }
 [data-placement='center'] > .relative { flex: 0 1 auto; }
-[data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; justify-content: flex-start; }
+[data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; min-height: min-content; justify-content: flex-start; }
 /* A short thread sits with the composer. A long one still scrolls from the top (auto margin is zero once it overflows). */
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
 [data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: auto; }
