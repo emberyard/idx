@@ -292,13 +292,14 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
   const need = inbox.needsYou[0];
   const run = inbox.running[0];
   const focus = need?.session ?? run?.session;
-  const chat = usePhone((s) => (focus ? s.chats[focus.id] : undefined));
+  const focusId = focus?.id;
+  const chat = usePhone((s) => (focusId ? s.chats[focusId] : undefined));
   useEffect(() => {
-    if (!focus) return undefined;
-    if (usePhone.getState().chats[focus.id]?.loaded) return undefined;
-    void loadChat(conn, focus.id).catch(() => undefined);
+    if (!focusId) return undefined;
+    if (usePhone.getState().chats[focusId]?.loaded) return undefined;
+    void loadChat(conn, focusId).catch(() => undefined);
     return undefined;
-  }, [conn, focus]);
+  }, [conn, focusId]);
   const waiting = usePhone((s) => (need ? s.waiting[need.session.id] : undefined));
   const command = waiting && !waiting.isQuestion ? waiting.description : undefined;
   const ask = waiting?.title ?? waiting?.displayName ?? waiting?.tool;
