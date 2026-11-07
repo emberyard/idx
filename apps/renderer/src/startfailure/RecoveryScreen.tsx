@@ -125,7 +125,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
       e.preventDefault();
       const name = restoreName();
       if (name) void run('restoreBackup', name);
-      else if (!showList) onExit(exits[0]!);
+      else if (!(showList && first === 'restoreLatest')) onExit(exits[0]!);
     }
   };
   const newest = some[0];
@@ -170,7 +170,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
               <Button size="sm" variant="primary" disabled={busy || (showList && first === 'restoreLatest' && !restoreName())} data-testid={showList && first === 'restoreLatest' ? 'recovery-pick' : undefined} onClick={() => {
                 const name = restoreName();
                 if (name) void run('restoreBackup', name);
-                else if (!showList || first !== 'restoreLatest') onExit(first);
+                else if (!(showList && first === 'restoreLatest')) onExit(first);
               }}>{busy ? C.screen.busy : (showList && first === 'restoreLatest' ? C.screen.pickerRestore : label(first))}</Button>
               {rest.map((a) => (
                 <Button key={a} size="sm" variant="outline" data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>{label(a)}</Button>

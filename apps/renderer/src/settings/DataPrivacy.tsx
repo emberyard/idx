@@ -89,7 +89,7 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
   };
   return (
     <>
-      <Button size="sm" variant="destructive" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
       <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
           <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
@@ -103,8 +103,8 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
             <Input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={C.typeToConfirm(plan.productName)} autoComplete="off" spellCheck={false} />
           </label>
           <div className="flex justify-end gap-2">
-            <Button ref={cancel} variant="outline" onClick={() => close(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={!armed} onClick={() => void confirm()}>{C.confirm}</Button>
+            <Button ref={cancel} variant="primary" onClick={() => close(false)}>Cancel</Button>
+            <Button variant="outline" disabled={!armed} onClick={() => void confirm()}>{C.confirm}</Button>
           </div>
         </div>
       </Dialog>

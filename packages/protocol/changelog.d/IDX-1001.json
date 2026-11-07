@@ -9,7 +9,7 @@
     "Settings lists each backup on the Data page. The folder path stays behind Show in Finder. A plain HTTP pairing code is shown first, with a warning.",
     "When the chats file will not open, the backup list fills the window. Replacing the open file is the quiet button.",
     "Settings lets you choose how many days old a large tool result must be before it can be shortened. Messages stay.",
-    "When the chats file will not open, the reason stays on the left and the copies fill the rest of the window. The safer phone pairing route is the one button that stands out. A backup you cannot open is grouped under Leave these."
+    "When the chats file will not open, the reason stays on the left and the copies you can open sit above the ones you should leave. The pairing route that works is the button that stands out. Removing all data is not a filled red button."
   ],
   "behind": [
     "Backups keep the newest copy of each database version and the copy taken before an upgrade. A restore saves the current file first."
