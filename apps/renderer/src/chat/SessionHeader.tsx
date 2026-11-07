@@ -333,7 +333,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {toggle.state !== 'hidden' ? (
         // ticket 115 / ticket 468: Claude, Gemini, Grok and Cursor chats can run in their own CLI (same conversation); the switch says why when it cannot yet.
         // ticket 577: one line always (the control wraps by default, and two lines made the header taller than its row, over the transcript at narrow widths); the title gives way instead.
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap opacity-0 transition-quick group-hover/hdr:opacity-100 focus-within:opacity-100', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
+        <Segmented<ChatSurface> label="Show this chat as" className={cn('w-0 min-w-0 shrink-0 flex-nowrap overflow-hidden p-0 opacity-0 transition-quick group-hover/hdr:w-auto group-hover/hdr:overflow-visible group-hover/hdr:opacity-100 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
           options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[session.kind] ?? CHAT_TERMINAL.name.claude!), hint: toggle.state === 'disabled' && !chatTerm ? toggle.reason : toggle.hint, disabled: toggle.state === 'disabled' && !chatTerm }]}
           onValueChange={(v) => {
             if (v === 'terminal' && !chatTerm) {
