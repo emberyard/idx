@@ -52,7 +52,7 @@ function Tile({ id, label, value, sub, onClick, title }: { id: string; label: st
       {sub ? (sub.length > 28 ? <span className="sr-only">{sub}</span> : <span className="truncate text-xs text-muted-foreground" title={sub}>{sub}</span>) : null}
     </>
   );
-  const cls = 'flex min-w-0 flex-col gap-0.5 py-1 text-left';
+  const cls = 'flex min-w-16 shrink-0 flex-col gap-0.5 py-1 text-left';
   return onClick
     ? <button type="button" data-activity-tile={id} title={title} onClick={onClick} className={cn(cls, 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
     : <div data-activity-tile={id} className={cls}>{body}</div>;
@@ -325,7 +325,7 @@ export function ActivityPanel() {
         </div>
       ) : (
         <div className={cn('flex flex-col gap-3', data.status === 'loading' && 'opacity-70')} data-activity-body aria-busy={data.status === 'loading'}>
-          <div className="grid grid-cols-3 gap-x-4 border-b border-border pb-3 sm:grid-cols-6" data-activity-figures>
+          <div className="flex flex-wrap gap-x-6 gap-y-3 border-b border-border pb-3" data-activity-figures>
             <Tile id="out" label={C.tileOut} value={tokenText(t!.out)} sub={changeText(t!.out, res.previous?.out ?? null, hasPrev) === C.noPrevious ? undefined : changeText(t!.out, res.previous?.out ?? null, hasPrev)} />
             <Tile id="in" label={C.tileIn} value={tokenText(t!.inTotal)} />
             <Tile id="cost" label={C.tileCost} value={t!.costCliUsd === null ? '—' : costText(t!)}

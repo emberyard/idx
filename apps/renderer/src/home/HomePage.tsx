@@ -176,8 +176,8 @@ function EmptyNext() {
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-8">
-      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex w-full max-w-md flex-col items-start gap-3 text-left">
-        <p className="text-sm text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
+      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex w-full max-w-md flex-col items-center gap-3 text-center">
+        {hasProjects ? <p className="text-sm text-muted-foreground">{C.closedHint}</p> : null}
         <div>
           {hasProjects
             ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
