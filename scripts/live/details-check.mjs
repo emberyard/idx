@@ -537,7 +537,7 @@ try {
   // Columns: a column is shown only when it keeps 640 px, so the count steps down when the panel takes room; whatever the count, no column may run under the panel.
   await setBounds(3840, 2160);
   await M.eval(`__idxTest.actions.openInColumn('chat-b')`);
-  await until('a second column', () => M.eval(`document.querySelectorAll('[data-chat-column]').length >= 2`), 8000).catch(() => null);
+  await until('a second column', () => M.eval(`document.querySelectorAll('[data-chat-column]').length >= 2`), 8000);
   const cols = await M.eval(PROBE);
   const roomForTwo = cols.main && cols.main.w >= 1280;
   check('6 chat columns beside the panel (3840 wide): as many columns as fit, every one inside the chat area and none under the panel', cols.logs.length >= (roomForTwo ? 2 : 1) && cols.logs.every((l) => cols.aside && l.r <= cols.aside.l + 1) && !cols.overflow, cols);
