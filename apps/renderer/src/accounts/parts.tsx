@@ -116,12 +116,12 @@ export function clockText(at: number, now = Date.now()): string {
 }
 /** "in 0.3 s" style duration for a check. */
 const tookText = (ms: number): string => `${(ms / UNITS.secondMs).toFixed(ms < UNITS.secondMs ? 1 : 0)} s`;
-export function StatusLine({ status, pending = false, omit, compact = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean }) {
+export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean }) {
   // ticket 274: a check in progress always says so, even when an older answer is on screen.
   if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
   const label = stateLabel(status);
-  const detail = detailWithout(status.detail, omit);
+  const detail = hideDetail ? '' : detailWithout(status.detail, omit);
   const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
