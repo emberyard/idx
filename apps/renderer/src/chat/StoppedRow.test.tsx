@@ -52,6 +52,13 @@ describe('IDX-221: "Stopped by you"', () => {
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true })); });
     expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'Continue', attachments: [] } });
     expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('aria-keyshortcuts', 'Alt+Enter');
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
+    const before = client.calls.length;
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true })); });
+    expect(client.calls.length).toBe(before);
+    dialog.remove();
   });
   it('keeps Continue when the only later message is which files changed', () => {
     const files = makeMessage({ id: 'f1', sessionId: 's1', role: 'system', ts: 5, parts: [{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }] }] });

@@ -27,6 +27,8 @@
     "Undo can see a relative file change from Grok and Gemini too.",
     "Continue on a stop you can still act on also runs from Option-Return. On the desktop the keys sit on the button. On the phone they stay on the button label so the row does not wrap.",
     "A picture that was not sent is the file name and Not sent. There is no empty picture box.",
-    "A stop does not fade in. It is a status line, and an older stop stays a status line."
+    "A stop does not fade in. It is a status line, and an older stop stays a status line.",
+    "Continue sits next to Stopped by you. The line about what was kept follows the actions.",
+    "Option-Return does nothing while a dialog is open."
   ]
 }

@@ -149,6 +149,7 @@ export function ChatScreen({ id }: { id: string }) {
     if (!liveStop) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.repeat) return;
+      if (document.querySelector('[role="dialog"]')) return;
       e.preventDefault();
       void sendText(INTERRUPT.continuePrompt, false);
     };

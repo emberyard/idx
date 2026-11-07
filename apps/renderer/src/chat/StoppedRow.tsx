@@ -40,6 +40,7 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     if (!live) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing || e.repeat) return;
+      if (document.querySelector('[role="dialog"]')) return;
       e.preventDefault();
       run(() => sa.continueTurn(sessionId));
     };
@@ -50,9 +51,9 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     <div role={live ? 'status' : undefined} aria-busy={busy || undefined} data-notice="stopped" data-live={live ? '' : undefined} className="-mt-3 flex min-w-0 flex-col text-xs text-muted-foreground">
       <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
         <span>{INTERRUPT.copy.stoppedRow}</span>
-        {live ? <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span> : null}
         {live ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" aria-keyshortcuts="Alt+Enter" title={INTERRUPT.copy.continueHint} className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}<span aria-hidden className="ml-1.5 font-normal text-subtle-foreground">{INTERRUPT.copy.continueHint}</span></Button> : null}
         {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" className="px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
+        {live ? <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span> : null}
       </div>
     </div>
   );
