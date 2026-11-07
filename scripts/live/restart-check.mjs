@@ -17,7 +17,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
 if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
@@ -208,7 +208,7 @@ async function terminalPhase() {
   install('fake-claude-hooks.mjs');
   ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_HOOK_CTL: CTL, PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
   await boot();
-  await sleep(2000);
+  await skipIntro(M);
   const path = join(DIR, 'projects', 'alpha'); mkdirSync(path, { recursive: true });
   const alpha = await host.call('project.create', { path });
   await openProject(M, alpha.id);

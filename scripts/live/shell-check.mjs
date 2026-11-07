@@ -290,7 +290,6 @@ try {
   host = await hostRpc(DIR);
   await until('host ready again', () => host.call('host.ping', {}).then(() => true), 20000);
   await open();
-  await sleep(1500);
   await openChat(chat.id);
   await until('rows after relaunch', async () => (await rows()).length >= snapshot.length, 10000);
   const back = (await rows()).filter((r) => r.cmd !== 'sleep 40.3').map((r) => ({ cmd: r.cmd, status: r.status, state: r.state }));
