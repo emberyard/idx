@@ -187,7 +187,7 @@ try {
   await host.call('session.send', { id: g1.id, input: { text: '!permission aws ec2 describe-snapshots --region us-east-1' } });
   check('Gemini: after "Always allow aws ec2 describe-*", describe-snapshots asks no second card', await hold('describe-snapshots stays quiet', async () => (await pendingOf(g1.id)).length === 0, 2500));
   await host.call('session.send', { id: g1.id, input: { text: '!permission curl https://example.com' } });
-  await until('a different command still asks', async () => (await pendingOf(g1.id)).length === 1, 15000).catch(() => undefined);
+  await until('a different command still asks', async () => (await pendingOf(g1.id)).length === 1, 15000);
   check('Gemini: a different command (curl) still asks', (await pendingOf(g1.id)).length === 1);
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(g1.id)}); 0`); await sleep(900); await M.eval(`document.activeElement?.blur?.(); 0`);
   await press('3');
@@ -196,8 +196,8 @@ try {
   const cu = await ask('cursor', 'aws s3 ls');
   await open(cu);
   await press('2');
-  await until('cursor answered', async () => (await pendingOf(cu.id)).length === 0, 15000).catch(() => undefined);
-  check('Cursor: Always allow is answered with a shape Cursor accepts (never allow-always)', await hold('cursor answer stays valid', async () => !events('cursor').some((e) => e.event === 'bad_answer'), 500));
+  await until('cursor answered', async () => (await pendingOf(cu.id)).length === 0, 15000);
+  check('Cursor: Always allow is answered with a shape Cursor accepts (never allow-always)', (await pendingOf(cu.id)).length === 0 && await hold('cursor answer stays valid', async () => !events('cursor').some((e) => e.event === 'bad_answer'), 500));
 
   // Grok in Bypass that asks anyway: IDX answers it (IDX-660 #427, live:grok covers that), except a secret leaving this Mac,
   // which still waits on the card and says why.

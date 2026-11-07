@@ -149,7 +149,7 @@ try {
       probe.close();
       return true;
     } catch { return null; }
-  }, 8000).catch(() => null);
+  }, 8000);
   const db = new Database(join(DIR, 'data', 'idx.db'));
   const OLD = 'Fix the thing where the sidebar shows…'; // what the 40-character cut of an older build made
   const HAND = 'Fix the thing where the sidebar shows lo…'; // looks similar, but no older build made it: a person typed it

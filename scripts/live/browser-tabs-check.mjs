@@ -140,9 +140,9 @@ try {
   // IDX-658: the tab row holds the sites, so open three more and act on them; the ten reports stay open (they are the Reports list).
   for (let n = 1; n <= 3; n += 1) { await open(`${SITE}?n=${n}`); await sleep(150); }
   await until('14 tabs', async () => (await tabs()).length === 14, WAIT);
-  await until('sites row of 4', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length === 4`), 5000).catch(() => {});
+  await until('sites row of 4', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length === 4`), 5000);
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`); // the first site: it has tabs to its right
-  await until('first site in front', async () => (await activeTab())?.id === siteTab.id, 5000).catch(() => {});
+  await until('first site in front', async () => (await activeTab())?.id === siteTab.id, 5000);
   const before = (await activeTab()).id;
   const orderBefore = (await tabs()).map((t) => t.url);
   await M.eval(`document.querySelector('[data-browser-tab="${before}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 1000, clientY: 150 }))`);
@@ -191,9 +191,9 @@ try {
   await open(`${SITE}e`); await open(`${SITE}f`);
   await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
   await radio('Sites');
-  await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000).catch(() => {});
+  await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000);
   await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
-  await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000).catch(() => {});
+  await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
   const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: document.querySelectorAll('[data-browser-tab]').length }))()`);
   const siteCount = (await tabs()).filter((t) => !/^file:/.test(t.url)).length;
   check('7 site tabs down the side: every site listed, the strip holds none', side.rows === siteCount && siteCount >= 2 && side.strip === 0, { ...side, siteCount });

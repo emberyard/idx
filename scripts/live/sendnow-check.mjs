@@ -224,7 +224,7 @@ try {
 
   // ---------- 4b. stopped chat ----------
   await host.call('session.release', { id: a.id });
-  await until('chat released', async () => (await status(a)) !== 'working' ? true : null, 8000).catch(() => null);
+  await until('chat released', async () => (await status(a)) !== 'working' ? true : null, 8000);
   const startsBefore = cl(a).filter((x) => x.event === 'start').length;
   await send(a, 'back again', 'now');
   await until('resumed and answered', async () => (await messages(a)).messages.some((m) => m.role === 'assistant' && /back again/.test(textOf(m))), 20000);

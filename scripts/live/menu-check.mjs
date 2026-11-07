@@ -124,7 +124,7 @@ async function allTooltips(C, ctx, max = 40) {
   }
 }
 
-const rowContext = (sel, key) => ({ optional: true, ref: `document.querySelector(${JSON.stringify(sel)})`, open: `t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${key?.x ?? 'tr.l + 20'}, clientY: ${key?.y ?? 'tr.t + 8'} }));`, loose: true });
+const rowContext = (sel, key) => ({ ref: `document.querySelector(${JSON.stringify(sel)})`, open: `t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${key?.x ?? 'tr.l + 20'}, clientY: ${key?.y ?? 'tr.t + 8'} ));`, loose: true });
 
 let run;
 try {
@@ -174,7 +174,7 @@ try {
       await sleep(400);
     }
     await C.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`);
-    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000).catch(() => undefined);
+    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000);
     await sleep(500);
   };
   const scrollChat = (C, frac) => C.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = s.scrollHeight * ${frac}; return !!s; })()`);
@@ -219,14 +219,14 @@ try {
 
     // composer: model / mode / account chips open upward; slash and @ lists
     const tx = `document.querySelector('[data-testid=composer-slot] textarea')`;
-    await probe(M, ctx, 'composer slash list', { optional: true, ref: tx, open: `t.focus(); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, '/'); t.setSelectionRange(1, 1); t.dispatchEvent(new Event('input', { bubbles: true }));`, loose: true });
+    await probe(M, ctx, 'composer slash list', { ref: tx, open: `t.focus(); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, '/'); t.setSelectionRange(1, 1); t.dispatchEvent(new Event('input', { bubbles: true }));`, loose: true });
     await M.eval(`(() => { const t = ${tx}; if (!t) return; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 
     // links in the transcript
     await scrollChat(M, 1);
     await sleep(300);
     await probe(M, ctx, 'chat link (right-click)', rowContext('[role=log] a[href^="https://example.com"]'));
-    await probe(M, ctx, 'file path in chat (right-click)', { ...rowContext('[role=log] [data-file-link], [role=log] button[data-path]'), expect: false });
+    await probe(M, ctx, 'file path in chat (right-click)', { ...rowContext('[role=log] [data-file-link], [role=log] button[data-path]'), expect: false, optional: true });
 
     // ⌘K palette: inside the window, near the top, centred
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);

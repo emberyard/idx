@@ -175,14 +175,16 @@ try {
 
   // ---- 6. terminal keeps typing the path ----
   const termOpen = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Terminal|New terminal)$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
-  await until('terminal surface', () => M.eval(`!!document.querySelector('.xterm')`), 8000).catch(() => null);
+  check('terminal: the Terminal button is on screen', termOpen === true, { termOpen });
+  await until('terminal surface', () => M.eval(`!!document.querySelector('.xterm')`), 8000);
   const term = await centre('.xterm');
-  if (termOpen && term) {
+  check('terminal: the surface has a place to drop', !!term);
+  if (term) {
     const before = (await projects()).length;
     await dropOn({ x: term.x, y: term.y }, [dirs.dock]);
     await until('path typed in the terminal', () => M.eval(`(document.querySelector('.xterm')?.innerText ?? '').includes('drop-dock')`), 8000);
     check('terminal: a dropped folder types its path and does not open a project', (await projects()).length === before && (await M.eval(`document.querySelector('.xterm')?.innerText ?? ''`)).includes('drop-dock'));
-  } else check('terminal: the button or the screen was not there, so the drop was not tried', !termOpen || !term, { termOpen, term: !!term });
+  }
 
   // ---- 7. macOS open-file (Dock icon, open -a) ----
   const dockedBefore = await projects();
