@@ -33,6 +33,7 @@
     "On a wide window the inbox is a list and a letter. The decision sits with the letter. The phone keeps the card."
   ],
   "improved": [
-    "On a wide window a running chat's letter says the project and the time. The open row is marked, and those rows have no chevron. The phone still uses the chevron."
+    "On a wide window a running chat's letter says the project and the time. The open row is marked, and those rows have no chevron. The phone still uses the chevron.",
+    "When the lists fail, Inbox says the failure and offers Try again. It does not also offer a new chat."
   ]
 }

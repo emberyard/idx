@@ -33,8 +33,8 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading, lis
   const conn = useConn();
   if (failed !== null) {
     return (
-      <div className="quiet-cta" role="alert" data-testid="lists-failed" title={failed}>
-        <p className="empty empty-lead">{W.mac.listsFailed}</p>
+      <div className="quiet-cta" role="alert" data-testid="lists-failed">
+        <p className="empty empty-lead">{failed}</p>
         <button type="button" className="btn btn-primary" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{W.mac.retry}</button>
       </div>
     );
@@ -148,6 +148,7 @@ export function Home() {
   const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
   const needsRest = inbox.needsYou.length - needs.length;
   const nothingYet = loadedAt === null;
+  const listsFailed = usePhone((s) => s.loadFailed);
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   const wide = useWide();
@@ -165,7 +166,7 @@ export function Home() {
           {inbox.needsYou.length > 1 || inbox.running.length > 1 ? <p className="glance" data-testid="inbox-glance">{W.glance(inbox.needsYou.length, inbox.running.length)}</p> : null}
         </div>
         <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
-        {v2On && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
+        {v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       {state === 'online' ? null : <MacCard />}
       {nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
