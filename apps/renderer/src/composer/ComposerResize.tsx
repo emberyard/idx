@@ -1,3 +1,4 @@
+import { COMPOSER } from '#config';
 import { type CSSProperties, useState } from 'react';
 import { useWindowSize } from '../lib/useWindowSize';
 import { clamp, composerBounds, DEFAULT_SIZES } from '../shell/layout';
@@ -17,7 +18,7 @@ export function useComposerResize() {
   const maxHeight = clamp(stored, bounds);
   const style: CSSProperties = dragging ? { maxHeight, minHeight: maxHeight } : { maxHeight };
   const edge = (
-    <ResizeHandle orientation="horizontal" label="Resize message box" direction={-1}
+    <ResizeHandle orientation="horizontal" label={COMPOSER.resizeLabel} direction={-1}
       value={maxHeight} min={bounds.min} max={bounds.max} defaultValue={DEFAULT_SIZES.composer}
       onChange={(v) => actions.resize('composer', v)}
       onDragChange={(d) => { setDragging(d); actions.setResizing(d); }}

@@ -12,7 +12,7 @@ const state = (kind: 'repo' | 'sandbox', withMessages = false) => ({
   projects: { p1: makeProject({ id: 'p1', name: 'site', kind }) },
   activeSessionByProject: { p1: 's1' },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) },
-  messages: { s1: withMessages ? [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('hello')] })] : [] },
+  messages: { s1: withMessages ? [makeMessage({ id: 'm1', sessionId: 's1', role: 'user', parts: [textPart('hello')] }), makeMessage({ id: 'm2', sessionId: 's1', role: 'user', parts: [textPart('and the follow-up')] })] : [] },
   messagesLoad: { s1: ready },
 });
 const placement = () => document.querySelector('[data-placement]')?.getAttribute('data-placement');
@@ -32,8 +32,7 @@ describe('new-chat placement (IDX-15)', () => {
 
   it('a quick chat uses the quick-chat copy, not its generated folder name', () => {
     renderWithIdx(<ChatView />, { state: { ...state('sandbox'), activeSessionByProject: {} } });
-    expect(screen.getByRole('heading', { name: 'Start a chat' })).toBeInTheDocument();
-    expect(screen.getByText(/no project needed/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Start a chat. No project needed.' })).toBeInTheDocument();
     expect(screen.queryByText(/site/)).toBeNull();
   });
 
@@ -41,6 +40,13 @@ describe('new-chat placement (IDX-15)', () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), activeSessionByProject: {} } });
     expect(placement()).toBe('center');
     expect(screen.getByRole('heading', { name: 'Start a chat in site' })).toBeInTheDocument();
+  });
+
+  it('one turn keeps the composer in the centre', () => {
+    renderWithIdx(<ChatView />, { state: { ...state('repo'), messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('hello')] })] } } });
+    expect(placement()).toBe('center');
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow');
+    expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
   });
 
   it('one exchange sits with the composer; a longer thread docks it', () => {

@@ -176,15 +176,15 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           </span>
         ) : null}
         {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
-        <span data-queued-state className="min-w-0 px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
+        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         {nowOffered ? (
           <Button size="xs" variant="ghost-muted" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
           <>
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>Cancel</Button>
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </>
         ) : null}
       </div>

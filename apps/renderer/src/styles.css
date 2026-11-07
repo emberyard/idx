@@ -401,10 +401,24 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 .composer-surface {
   border-radius: 10px;
   background-color: var(--idx-card);
-  /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone (dark-vercel-projects, chat-claude-dark-thread). */
+  /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone. */
   backdrop-filter: none;
   box-shadow: none;
   border: 1px solid var(--idx-border);
+}
+/* Resting chips stay quiet. The disclosure mark appears when the chip is the pointer or keyboard target. */
+.composer-surface [data-picker] .lucide-chevron-down {
+  opacity: 0.35;
+  transition: opacity var(--idx-motion-fast, 120ms) ease;
+}
+.composer-surface [data-picker]:hover .lucide-chevron-down,
+.composer-surface [data-picker]:focus-visible .lucide-chevron-down,
+.composer-surface [data-picker][aria-expanded='true'] .lucide-chevron-down {
+  opacity: 1;
+}
+/* Stop sits beside Send for the whole turn. Ink, not a red disc: the confirm is where the warning lives. */
+.composer-surface [data-stop] {
+  color: var(--idx-foreground);
 }
 [data-permission-card] {
   background: var(--idx-card);

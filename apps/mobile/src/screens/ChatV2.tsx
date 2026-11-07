@@ -137,7 +137,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
+      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[session ? statusWord(session.status) : null, session?.model, project?.name].filter(Boolean).join(' · ')}
         onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
@@ -179,7 +179,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
           <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
             <TextInput style={[st.input, TYPE.body, { color: c.foreground }]} multiline value={text} onChangeText={setText}
-              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
+              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['muted-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             <View style={st.meta}>
               <Pressable accessibilityRole="button" accessibilityLabel={`${C.model}: ${label.full}`} accessibilityHint={label.full} onPress={() => setSettings(true)} testID="chip-model" hitSlop={SPACE.xs}
                 style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
@@ -194,15 +194,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               <View style={s.grow} />
               {working ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                  style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                  <Icon name="stop" color={c['error-foreground']} size={SPACE.xl} />
+                  style={({ pressed }) => [st.round, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
+                  <Icon name="stop" color={c.foreground} size={SPACE.xl} />
                 </Pressable>
               ) : null}
               {!working || text.trim() !== '' ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={offline ? CN.offline : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
                   style={({ pressed }) => [st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
-                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.xl} />
+                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['muted-foreground']} size={SPACE.xl} />
                 </Pressable>
               ) : null}
             </View>

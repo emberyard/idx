@@ -54,11 +54,16 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
 
   const options = useMemo<ListboxOption[]>(() => {
     if (isAt) {
-      return rankPaths(files.data ?? [], trigger.query, COMPOSER.mentionLimit, (e) => e.path).map((e) => ({
-        id: e.kind === 'dir' ? `${e.path}/` : e.path,
-        label: e.kind === 'dir' ? `${e.path}/` : e.path,
-        icon: e.kind === 'dir' ? <Folder aria-hidden /> : <File aria-hidden />,
-      }));
+      return rankPaths(files.data ?? [], trigger.query, COMPOSER.mentionLimit, (e) => e.path).map((e) => {
+        const base = e.path.split('/').pop() || e.path;
+        const dir = e.path.slice(0, Math.max(0, e.path.length - base.length)).replace(/\/$/, '');
+        return {
+          id: e.kind === 'dir' ? `${e.path}/` : e.path,
+          label: e.kind === 'dir' ? `${base}/` : base,
+          ...(dir ? { description: dir } : {}),
+          icon: e.kind === 'dir' ? <Folder aria-hidden /> : <File aria-hidden />,
+        };
+      });
     }
     return rankCommands(withRewind ?? [], trigger.query, COMPOSER.commandLimit).map((c) => {
       const terminal = isTerminalOnly(c);
@@ -75,15 +80,15 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
   useEffect(() => onOptions(options), [options, onOptions]);
 
   const emptyText = isAt
-    ? (root ? 'No matching files' : 'Open a folder to mention its files')
-    : (commands.data?.length === 0 && !trigger.query ? 'Commands appear once a chat has started' : 'No matching commands');
+    ? (root ? COMPOSER.mentionEmpty : COMPOSER.mentionNeedsFolder)
+    : (commands.data?.length === 0 && !trigger.query ? COMPOSER.commandWaiting : COMPOSER.commandEmpty);
 
   return (
     // ticket 82: opaque, not glass. It sits inside the composer slab, whose own backdrop blur is the backdrop root for
     // anything inside it, so a glass menu here could not blur what is behind it: text showed through, crisp, in dark.
     <div ref={box} data-composer-menu style={{ maxHeight }} className="bg-popover absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain rounded-xl border border-border shadow-none">
       {source.status === 'loading' && !source.data ? (
-        <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label="Loading suggestions" /></div>
+        <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label={COMPOSER.mentionLoading} /></div>
       ) : source.status === 'error' ? (
         <p role="alert" className="px-3 py-4 text-center text-sm text-error-foreground">
           {source.error} · <button type="button" className="underline" onClick={source.retry}>Retry</button>

@@ -28,6 +28,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
   const [text, setText] = useState('');
+  const [modelsOpen, setModelsOpen] = useState(false);
   const [model, setModel] = useState('');
   const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
   const [busy, setBusy] = useState(false);
@@ -62,13 +63,19 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
     }
   };
 
+  const modelHead = models.slice(0, V.modelChipCap);
+  const pickedModel = models.find((m) => m.id === model);
+  const shownModels = modelsOpen || !pickedModel || modelHead.some((m) => m.id === pickedModel.id)
+    ? (modelsOpen ? models : modelHead)
+    : [...modelHead, pickedModel];
+
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline autoFocus value={text} onChangeText={setText}
-            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
+            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['muted-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           <SectionTitle title={A.agent} inset={false} />
           <View style={st.chips}>
             {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
@@ -80,9 +87,12 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               <SectionTitle title={V.model} inset={false} />
               <View style={st.chips}>
                 <Chip on={model === ''} label={V.modelDefault} onPress={() => setModel('')} testID="model-default" />
-                {models.map((m) => (
+                {shownModels.map((m) => (
                   <Chip key={m.id} on={model === m.id} label={m.label || m.id} onPress={() => setModel(m.id)} testID={`model-${m.id}`} />
                 ))}
+                {models.length > V.modelChipCap ? (
+                  <Chip on={false} label={modelsOpen ? V.fewerModels : V.moreModels(models.length - V.modelChipCap)} onPress={() => setModelsOpen((v) => !v)} testID="models-more" />
+                ) : null}
               </View>
             </>
           ) : null}

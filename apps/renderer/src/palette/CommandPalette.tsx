@@ -187,6 +187,9 @@ export function CommandPalette() {
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
       ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
+      cmd('composer.cli', 'Change CLI', () => document.querySelector<HTMLElement>('[data-picker="profile"]')?.click()),
+      cmd('composer.effort', 'Effort', () => document.querySelector<HTMLElement>('[data-picker="effort"]')?.click()),
+      cmd('composer.options', 'Chat options', () => document.querySelector<HTMLElement>('[data-testid="chat-settings-chip"]')?.click()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => { if (activeSession) askStop(activeSession); })] : []),
@@ -443,12 +446,12 @@ export function CommandPalette() {
   return (
     <>
         <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
-      <div className="flex h-control shrink-0 items-center gap-2 border-b border-border px-4">
+      <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2 focus-within:border-foreground">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
+          className="h-full flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" />
       </div>
       <div data-testid="palette-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (
@@ -470,8 +473,9 @@ export function CommandPalette() {
           })} />
         )}
       </div>
-      <footer ref={footer} className="flex min-h-control shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
+      <footer ref={footer} className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
+        <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
         {showHint(LAYOUT.paletteFooter.newWindow) ? <span title={ACTION_COPY.openNewWindow} className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}
         {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
@@ -479,7 +483,9 @@ export function CommandPalette() {
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
-        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
+        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="shrink-0 tabular-nums">{`Type to search ${searchable} more`}</span> : null}
+        </div>
+        <span data-testid="palette-count" role="status" className="shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
       </footer>
     </Dialog>
     {handoff.dialog}

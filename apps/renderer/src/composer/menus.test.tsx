@@ -123,7 +123,7 @@ describe('slash and @ menus (composer input)', () => {
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     const box = screen.getByRole('textbox', { name: 'Message' });
     await user.type(box, 'fix @butn');
-    expect(await screen.findByRole('option', { name: 'src/components/Button.tsx' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('option', { name: /Button\.tsx/ })).toHaveAttribute('aria-selected', 'true');
     expect(client.calls.find((c) => c.method === 'files.scan')?.params).toEqual({ root: '/work/idx', depth: 8 });
     await user.keyboard('{Tab}');
     expect(box).toHaveValue('fix @src/components/Button.tsx ');
@@ -190,7 +190,7 @@ describe('menu edge cases (verifier findings)', () => {
     await user.type(box, 'see  please');
     box.setSelectionRange(4, 4);
     await user.type(box, '@butn', { initialSelectionStart: 4, initialSelectionEnd: 4 });
-    await screen.findByRole('option', { name: 'src/components/Button.tsx' });
+    await screen.findByRole('option', { name: /Button\.tsx/ });
     await user.keyboard('{Enter}');
     expect(box).toHaveValue('see @src/components/Button.tsx please');
   });

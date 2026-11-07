@@ -204,7 +204,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           active ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover',
         )}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-start gap-2">
           <StatusGlyph kind={glyph.kind} label={interrupted ? `${glyph.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${glyph.label}, ${CHAT_STOP.copy.stoppedLabel}` : glyph.label} hollow={stopped || interrupted} quiet={quietMark} {...(interrupted || stopped || limitTip || quietMark ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
           <Truncate lines={2} text={title} full={!simpler && about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {slim ? null : <BranchBadge sessionId={session.id} />}

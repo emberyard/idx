@@ -1,4 +1,4 @@
-import { PASTE_CHIP } from '#config';
+import { COMPOSER, PASTE_CHIP } from '#config';
 import { Check, ClipboardList, Copy, FileText, Folder, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
@@ -50,9 +50,9 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
   const expanded = items.find((a): a is TextAttachment => a.kind === 'text' && a.id === open) ?? null;
   return (
     <div className="flex flex-col gap-2 px-3 pt-3">
-      <ul ref={list} aria-label="Attachments" className="flex flex-wrap gap-2">
+      <ul ref={list} aria-label={COMPOSER.attachmentsLabel} className="flex flex-wrap gap-2">
         {items.map((a) => (
-          <li key={a.id} data-kind={a.kind} onKeyDown={(e) => onChipKey(e, a.id)} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-card pr-1 text-xs'}>
+          <li key={a.id} data-kind={a.kind} onKeyDown={(e) => onChipKey(e, a.id)} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted pr-1 text-xs'}>
             {a.kind === 'text' ? (
               <button
                 type="button"
@@ -65,7 +65,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
               >
                 <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                 <span className="shrink-0 font-medium">{PASTE_CHIP.label(a.lines)}</span>
-                <span className="min-w-0 truncate font-mono text-subtle-foreground">{a.preview}</span>
+                <span className="min-w-0 truncate font-mono text-muted-foreground">{a.preview}</span>
               </button>
             ) : a.kind === 'image' ? (
               <ImageChip path={a.path} name={a.name} source={a.source} failed={a.error} onRemove={() => onRemove(a.id)}
@@ -87,12 +87,12 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
         ))}
       </ul>
       {expanded ? (
-        <section id={PREVIEW_ID} aria-label={`${expanded.name} preview`} className="rounded-lg border border-border bg-card">
+        <section id={PREVIEW_ID} aria-label={`${expanded.name} preview`} className="rounded-lg border border-border bg-muted">
           <pre className="max-h-composer-max overflow-auto whitespace-pre p-2 font-mono text-xs text-foreground">{expanded.text}</pre>
           <div className="flex justify-end gap-1 border-t border-border p-1">
             <Button size="xs" variant="ghost-muted" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
               onClick={() => { void navigator.clipboard?.writeText(expanded.text).then(() => setCopied(true), () => setCopied(false)); }}>
-              {copied ? <Check /> : <Copy />}{copied ? PASTE_CHIP.copied : 'Copy'}
+              {copied ? <Check /> : <Copy />}{copied ? PASTE_CHIP.copied : PASTE_CHIP.copyShort}
             </Button>
             {onInline ? (
               <button type="button" onClick={() => { setOpen(null); onInline(expanded); }}

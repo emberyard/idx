@@ -145,7 +145,7 @@ export function ChatScreen({ id }: { id: string }) {
 
   return (
     <main className="screen screen-chat">
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')}
+      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[word, session?.model, project?.name, agent].filter(Boolean).join(' · ')}
         action={session ? (
           <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
             <ModeBadge mode={session.permissionMode} projectId={session.projectId} />

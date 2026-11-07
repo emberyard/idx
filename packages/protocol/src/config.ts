@@ -617,6 +617,8 @@ export const SENDING = {
   },
   /** IDX-839: Cancel on a waiting message always answers, including when it is too late. */
   withdraw: {
+    edit: 'Edit',
+    cancel: 'Cancel',
     cancelled: 'Cancelled · not sent',
     tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
@@ -1342,6 +1344,10 @@ export const PHONE_REMOTE = {
       cli: 'CLI',
       model: 'Model',
       modelDefault: 'Default',
+      /** The new-chat sheet shows this many models, then one chip for the rest. */
+      modelChipCap: 6,
+      moreModels: (n: number) => `More models (${n})`,
+      fewerModels: 'Fewer models',
       modelsLoading: 'Reading the models this account offers…',
       modelsNone: 'This account lists no models. It starts on its default.',
       mode: 'Mode',
@@ -3567,6 +3573,10 @@ export const COMPOSER = {
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
   placeholder: 'Message · @ for files · / for commands',
   placeholderNew: 'Start a chat · @ for files · / for commands',
+  /** Shown while the first send is still creating the chat. */
+  startingPlaceholder: 'Starting a new chat…',
+  dropToAttach: 'Drop to attach',
+  attachFiles: 'Attach files',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
@@ -3606,7 +3616,18 @@ export const COMPOSER = {
   /** Ticket 352: Ctrl+R lists this many matching earlier prompts, newest first. */
   historySearchLimit: 8,
   historySearchPlaceholder: 'Search earlier prompts…',
+  historySearchLabel: 'Earlier prompts',
+  mentionLoading: 'Loading suggestions',
+  shellRun: 'Run',
+  shellRunTooltip: 'Run on this Mac (↵)',
+  resizeLabel: 'Resize message box',
+  attachmentsLabel: 'Attachments',
   historySearchEmpty: 'No earlier prompt matches',
+  historyMoreLines: (n: number) => `+${n} ${n === 1 ? 'line' : 'lines'}`,
+  mentionEmpty: 'No matching files',
+  mentionNeedsFolder: 'Open a folder to mention its files',
+  commandEmpty: 'No matching commands',
+  commandWaiting: 'Commands appear once a chat has started',
   /** `/` menu: how many commands show. */
   commandLimit: 80,
   /** Host cache of the last `/` command list per project (and the last one seen anywhere), under the data dir. */
@@ -3623,6 +3644,7 @@ export const PASTE_CHIP = {
   show: 'Show text',
   hide: 'Hide text',
   copy: 'Copy full text',
+  copyShort: 'Copy',
   copied: 'Copied',
   inline: 'Paste as text instead',
   /** A sent message that is long but carries no marked paste (a prompt read back from a terminal chat, an older version) folds past these. */
@@ -7615,6 +7637,8 @@ export const SEARCH = {
     building: (done: number, total: number) => `Indexing\u2026 ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} messages`,
     paletteBuilding: (done: number, total: number) => `Search index is still being built (${total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0}%). Older chats may not show yet.`,
     searching: 'Searching messages\u2026',
+    /** ⌘K footer: how many rows are on screen. */
+    resultCount: (n: number) => (n === 1 ? '1 result' : `${n.toLocaleString('en-US')} results`),
     filterHint: 'Tip: in:project and cli:grok narrow the search.',
     noTerm: 'Add a word to search for.',
   },
@@ -7969,6 +7993,7 @@ export const SHELL_MODE = {
   copy: {
     label: (folder: string) => `Shell \u00b7 runs on this Mac in ${folder}`,
     labelShort: 'Shell',
+    leave: 'Esc leaves',
     placeholder: 'A command to run on this Mac. Esc leaves shell mode.',
     rowTitle: 'You ran',
     running: 'Running',
