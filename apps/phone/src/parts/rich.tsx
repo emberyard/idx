@@ -209,6 +209,22 @@ function BlockView({ block }: { block: Block }) {
   if (block.kind === 'code') {
     return block.lang === ANSWER_MARKUP.diagramLang ? <Diagram code={block.text} /> : <CodeFence lang={block.lang} text={block.text} />;
   }
+  if (block.kind === 'table' && block.head.length > 2) {
+    return (
+      <div className="md-records" data-testid="md-table">
+        {block.rows.map((row, r) => (
+          <div key={r} className="md-record">
+            {block.head.map((label, i) => (
+              <div key={i} className="md-record-row">
+                <span className="md-record-label">{inline(label)}</span>
+                <span>{inline(row[i] ?? '')}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (block.kind === 'table') {
     return (
       <div className="md-table" role="region" aria-label={ANSWER_MARKUP.copy.table} tabIndex={0} data-testid="md-table">
