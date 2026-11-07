@@ -1,4 +1,4 @@
-import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
@@ -22,6 +22,7 @@ import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
+import { latestContext } from '../chat/timeline';
 import { isQuickChat, otherChatWorking } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
@@ -35,14 +36,14 @@ import { classifyPaste, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
+import { ChatSettingsChip } from './ChatSettings';
+import { EffortPicker } from './ChatOptionsPickers';
 import { CliPicker, ModelPicker, ModePicker } from './Pickers';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
 import { searchPrompts } from './historySearch';
-import { EffortPicker } from './ChatOptionsPickers';
-import { ChatSettingsChip } from './ChatSettings';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { ContextRing } from './ContextRing';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
@@ -52,13 +53,13 @@ import { useRewind } from '../rewind/rewindStore';
 import { SendChoice, type BlockedChoice } from './SendChoice';
 import { StopConfirm } from './StopConfirm';
 import { parseQuestions } from '../chat/toolSteps';
-import { queuedMessages, useStopConfirm } from './stopState';
+import { queuedCount as countQueued, useStopConfirm } from './stopState';
 import { useAskStop, useRequestStop } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
-import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
+import { HISTORY_IDLE, type HistoryState, historySig, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 import { ShellFirstUse } from './ShellFirstUse';
 import { EditingNote, StashNote } from './DraftNotes';
 import { NextStepChips } from './NextStepChips';
@@ -107,7 +108,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
   const simplerHeader = useSimpler();
   const headerShown = usePrefs((p) => p.sessionHeader) || simplerHeader;
-  const statusHere = useIdx((s) => !headerShown && s.windowKind !== 'view');
+  const windowKind = useIdx((s) => s.windowKind);
+  const statusHere = !headerShown && windowKind !== 'view';
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
   // ticket 314: a reached plan limit: sending stays allowed, the box says so quietly.
@@ -122,7 +124,16 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const handedOff = useIdx((s) => (sessionId ? s.sessions[sessionId]?.handoff !== undefined : false));
   const [returning, setReturning] = useState(false);
   const blocked = handedOff;
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  // Length and history signature stay put while a reply streams, so the box does not re-render on every token.
+  const messageCount = useIdx((s) => (sessionId ? s.messages[sessionId]?.length ?? 0 : 0));
+  const promptSig = useIdx((s) => historySig(sessionId ? s.messages[sessionId] : undefined));
+  const idxStoreForDraft = useIdxStore();
+  const contextPct = useIdx((s) => {
+    if (!sessionId) return null;
+    const ctx = latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES);
+    return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
+  });
+  const ringYields = contextPct !== null && contextPct >= AGENT_ACTIVITY.contextWarnPercent && (headerShown || windowKind !== 'view');
   // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
   const client = useClient();
   const [projectPrompts, setProjectPrompts] = useState<readonly string[]>([]);
@@ -134,7 +145,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   }, [client, projectId, sessionId]);
   /** Ticket 351: text cleared with Esc Esc or Ctrl+C (oldest first). The CLI saves it to history so Up brings it back. */
   const [cleared, setCleared] = useState<readonly string[]>([]);
-  const prompts = useMemo(() => mergeHistory(projectPrompts, [...promptHistory(messages, tuned('promptHistory')), ...cleared], tuned('promptHistory')), [projectPrompts, messages, cleared]);
+  const prompts = useMemo(() => {
+    const messages = sessionId ? idxStoreForDraft.getState().messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES;
+    return mergeHistory(projectPrompts, [...promptHistory(messages, tuned('promptHistory')), ...cleared], tuned('promptHistory'));
+    // promptSig is the value of the user/`!` lines; assistant tokens do not change it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectPrompts, promptSig, cleared, sessionId, idxStoreForDraft]);
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
   const agentModes = useIdx((s) => s.agentModes);
@@ -142,10 +158,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [modeNote, setModeNote] = useState('');
   /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
   const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
-  const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messages.length === 0;
+  const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messageCount === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
-  const idxStoreForDraft = useIdxStore();
   // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
   const key = sessionId ?? projectId ?? '';
   const draftKey = useRef(key);
@@ -187,7 +202,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const geminiChat = kind === 'gemini' || grokChat || cursorChat || kimiChat || opencodeChat;
   // ticket 505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
   const words = sendingCopyFor(kind);
-  const hint = words.hint;
+  const hint = words.sendExplain;
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
   useEffect(() => { if (!pending) setChoice(null); }, [pending]);
@@ -199,7 +214,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   }, [pending, focused]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
   const confirmOpen = useStopConfirm((s) => sessionId !== null && s.sessionId === sessionId) && working;
-  const queuedCount = useIdx((s) => (sessionId ? queuedMessages(s.messages[sessionId] ?? EMPTY_MESSAGES).length : 0));
+  const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES) : 0));
   const requestStop = useRequestStop();
   const askStop = useAskStop();
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
@@ -767,7 +782,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ? <CursorSetupNotice kind="old-build" version={cursorVersionFromHint(stoppedReason)} className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : stoppedReason === GEMINI_CLI.notFoundMessage
           ? <GeminiSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : sessionId && messages.length === 0
+          : sessionId && messageCount === 0
           ? <StartFailure sessionId={sessionId} message={stoppedReason} surface="chat" onRetry={() => { void actions.retrySession(); }} />
           // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
           : null
@@ -782,7 +797,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       {suggested && suggested.held && text === suggested.text ? <p role="status" data-testid="next-step-review" className="mb-2 px-1 text-xs text-muted-foreground">{NEXT_STEPS.copy.reviewNote}</p> : null}
       {steps.length > 0 && sessionId ? <NextStepChips steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} /> : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
-      <ContextReviewAboveSend draftText={text} setDraftText={(t) => { setText(t); textRef.current = t; }} sessionId={sessionId} projectId={projectId} refreshKey={messages.length} />
+      <ContextReviewAboveSend draftText={text} setDraftText={(t) => { setText(t); textRef.current = t; }} sessionId={sessionId} projectId={projectId} refreshKey={messageCount} />
       {explaining && shell ? (
         <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
           onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
@@ -809,18 +824,18 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
         }}
         className={cn(
-          'composer-surface relative flex flex-col rounded-3xl transition-quick',
+          'composer-surface relative flex flex-col rounded-lg transition-quick',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
         {dragging ? (
-          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-background/80 text-sm font-medium text-foreground">
-            Drop to attach
+          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-lg bg-background/80 text-sm font-medium text-foreground">
+            {COMPOSER.dropToAttach}
           </div>
         ) : null}
         {sizing.edge}
         {vimOn && !shell ? (
-          <div data-vim-mode={vimMode} className="flex items-center px-4 pt-2 text-2xs font-medium tracking-wide text-muted-foreground">
+          <div data-vim-mode={vimMode} className="flex items-center px-4 pt-2 text-xs text-muted-foreground">
             <span aria-live="polite">{vimMode === 'normal' ? VIM_COMPOSER.copy.normal : VIM_COMPOSER.copy.insert}</span>
           </div>
         ) : null}
@@ -828,7 +843,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground/80">
             <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
             <span className="min-w-0 truncate" title={projectEntry?.path}>{folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort}</span>
-            <span className="ml-auto shrink-0 font-normal text-muted-foreground">Esc leaves</span>
+            <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
           </div>
         ) : null}
         {search ? (
@@ -889,15 +904,16 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
+          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><EffortPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>
-          {/* ticket 368: the shell hint obeys the same measured rule as the queue hint: it shows only while the toolbar can hold it beside the chips and buttons.
-              ticket 926: the queue hint obeys it too (at 1440 while working it ran into "Setti…"). */}
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1 overflow-hidden">
+            <ModelPicker compact={compact} /><ModePicker />
+            <div className="hidden" data-composer-palette><CliPicker compact={compact} /><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
+          </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
           {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
@@ -905,15 +921,16 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
           {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
-          <Tooltip label="Attach files">
-            <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+          <Tooltip label={COMPOSER.attachFiles}>
+            <IconButton label={COMPOSER.attachFiles} size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-          {sessionId ? <ContextRing sessionId={sessionId} /> : null}
+          {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
+          {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
           {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>
-              <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => { if (sessionId) askStop(sessionId); }}><Square /></IconButton>
+              <IconButton label="Stop" shape="round" size="sm" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}><Square /></IconButton>
             </Tooltip>
           ) : null}
           {canCorrect && correctPlan.ok ? (
@@ -929,8 +946,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ) : null}
           {shell ? (
             text.trim() ? (
-              <Tooltip label="Run on this Mac (↵)">
-                <IconButton type="submit" label="Run" shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+              <Tooltip label={COMPOSER.shellRunTooltip}>
+                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
               </Tooltip>
             ) : null
           ) : !midTurn || text.trim() || att.items.length > 0 ? (

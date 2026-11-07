@@ -56,7 +56,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<SectionLabel label={label} count={SIDEBAR_NAV.copy.sectionCount(ordered.length)} />}
+        label={<SectionLabel label={label} count={ordered.length > 0 ? SIDEBAR_NAV.copy.sectionCount(ordered.length) : undefined} />}
         headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
         actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
         {pinned.length > 0 ? (
@@ -102,7 +102,7 @@ function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; cur
   if (rows.length === 0) return null;
   return (
     <div data-closed-running className="mt-1 flex flex-col gap-px">
-      <p className="px-2.5 pt-1 text-2xs font-medium uppercase tracking-wide text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.closedRunning}</p>
+      <p className="px-2.5 pt-1 text-2xs font-medium text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.closedRunning}</p>
       {rows.map((r) => (
         <button key={r.projectId} type="button" data-closed-running-row={r.projectId} onClick={() => void actions.openChat(r.projectId, r.sessionId)}
           title={`${projectLabel(projects[r.projectId]!)} is closed; ${r.n === 1 ? 'a chat is' : `${r.n} chats are`} still working. Click to reopen it.`}

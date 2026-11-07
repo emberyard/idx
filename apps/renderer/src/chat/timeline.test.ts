@@ -247,3 +247,13 @@ describe('IDX-941: Bypass lines', () => {
     expect(n[0]!.repeat).toBe(3);
   });
 });
+
+it('IDX-1043: the same message array builds once', () => {
+  const messages = Array.from({ length: 80 }, (_, i) => makeMessage({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user', parts: [textPart(`line ${i}`)], ts: i + 1 }));
+  const first = buildTimeline(messages, false);
+  const t0 = performance.now();
+  const second = buildTimeline(messages, false);
+  const againMs = performance.now() - t0;
+  expect(second).toBe(first);
+  expect(againMs).toBeLessThan(5);
+});

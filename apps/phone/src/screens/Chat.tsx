@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { GLOSSARY, LONG_CHAT, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
@@ -29,8 +29,10 @@ export function workingLine(messages: readonly Message[], now: number): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (step === null && m.role === 'assistant') {
-      const last = [...m.parts].reverse().find((x) => x.type === 'tool_use');
-      if (last && last.type === 'tool_use') step = stepTitle(last.name, last.input);
+      for (let j = m.parts.length - 1; j >= 0 && step === null; j--) {
+        const part = m.parts[j]!;
+        if (part.type === 'tool_use') step = stepTitle(part.name, part.input);
+      }
     }
     if (m.role === 'user') { since = m.ts; break; }
   }
@@ -96,17 +98,31 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
-  const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
-  const replyText = lastReply?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '';
+  const [tail, setTail] = useState(LONG_CHAT.tailRows);
+  useEffect(() => { setTail(LONG_CHAT.tailRows); }, [id]);
+  const start = Math.max(0, messages.length - tail);
+  const visible = start === 0 ? messages : messages.slice(start);
+  let replyText = '';
+  if (result) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (!m || m.role !== 'assistant') continue;
+      for (const p of m.parts) if (p.type === 'text') replyText += (replyText ? '\n' : '') + p.text;
+      replyText = replyText.trim();
+      break;
+    }
+  }
   const repeats = resultRepeats(result?.spokenSummary, replyText);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
+  let streamChars = 0;
+  for (const part of streaming) streamChars += part.length;
   const pending = chat?.pending ?? [];
 
   useLayoutEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt]);
+  }, [messages.length, streamChars, pending.length, result?.finishedAt]);
 
   const loadEarlier = async () => {
     const oldest = messages[0];
@@ -117,7 +133,7 @@ export function ChatScreen({ id }: { id: string }) {
     prependChat(id, page.messages);
   };
 
-  const send = async () => {
+  const send = useCallback(async () => {
     const t = text.trim();
     if (!t) return;
     setSending(true);
@@ -130,8 +146,8 @@ export function ChatScreen({ id }: { id: string }) {
       setError(e instanceof Error ? e.message : String(e));
     }
     setSending(false);
-  };
-  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+  }, [text, conn, id]);
+  const stop = useCallback(() => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [conn, id]);
 
   const working = session?.status === 'working';
   const [now, setNow] = useState(() => Date.now());
@@ -145,7 +161,7 @@ export function ChatScreen({ id }: { id: string }) {
 
   return (
     <main className="screen screen-chat">
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')}
+      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[word, session?.model, project?.name, agent].filter(Boolean).join(' · ')}
         action={session ? (
           <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
             <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
@@ -167,24 +183,41 @@ export function ChatScreen({ id }: { id: string }) {
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
-        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
+        {start > 0 ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => setTail((t) => Math.min(messages.length, t + LONG_CHAT.tailPage))}>{LONG_CHAT.showEarlier}</button> : null}
+        {chat?.loaded && more && start === 0 && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
-        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {visible.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
-        {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
-        <div className="composer-row">
-          <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
-            onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
-          <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>
-        </div>
-      </form>
+      <PhoneBox text={text} setText={setText} error={error} online={online} sending={sending} working={!!working} onSend={send} onStop={stop} />
     </main>
   );
 }
+
+/** The message box stays mounted while the thread streams. Props change only when the draft, the link, or working does. */
+const PhoneBox = memo(function PhoneBox({ text, setText, error, online, sending, working, onSend, onStop }: {
+  text: string;
+  setText: (v: string) => void;
+  error: string | null;
+  online: boolean;
+  sending: boolean;
+  working: boolean;
+  onSend: () => void;
+  onStop: () => void;
+}) {
+  return (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); void onSend(); }}>
+      {error ? <p className="error-text" role="alert">{error}</p> : null}
+      {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
+      <div className="composer-row">
+        <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
+          onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+        {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={onStop}><Icon name="stop" /></button> : null}
+        {!working || text.trim() ? <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button> : null}
+      </div>
+    </form>
+  );
+});

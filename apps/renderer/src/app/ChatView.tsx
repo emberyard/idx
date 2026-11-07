@@ -22,7 +22,6 @@ import { Transcript } from '../chat/Transcript';
 import { OutgoingRows } from '../chat/OutgoingRows';
 import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
-import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 import { InRow } from '../newchat/InRow';
@@ -65,9 +64,6 @@ export function ChatView() {
   const chatRoot = useRef<HTMLDivElement>(null);
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
-  // ticket 218: lines scrolled up under the header fade out over its strip instead of being cut by a hard edge, so the header
-  // and the transcript never read as one block of text. Only the top edge fades (the bottom is the composer's).
-  const topFade = useEdgeFadeY(scroller);
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
@@ -130,7 +126,21 @@ export function ChatView() {
   // ticket 643: with chat columns only the focused column asks (one question on screen, not one per column).
   const askHere = !!projectId && (focused || !multi);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
-  const centred = (home || empty) && !draftSending;
+  // A thread of one turn sits with the box. A longer thread docks the box.
+  const short = useIdx((s) => {
+    if (!sessionId || empty) return false;
+    if (s.messagesLoad[sessionId]?.status !== 'ready') return false;
+    const msgs = s.messages[sessionId] ?? EMPTY_MESSAGES;
+    const users = msgs.filter((m) => m.role === 'user').length;
+    return users <= 1 && msgs.length > 0 && msgs.length <= 3 && (s.permissions[sessionId]?.length ?? 0) === 0;
+  });
+  const centred = (home || empty || short) && !draftSending;
+  // A short exchange sits on the composer. A long one keeps the reading column at the top.
+  const hug = useIdx((st) => {
+    if (!sessionId || centred) return false;
+    const n = st.messages[sessionId]?.length ?? 0;
+    return n > 0 && n <= 6;
+  });
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -194,18 +204,17 @@ export function ChatView() {
       // The composer slab handles its own drops (and stops them); capture still clears this zone.
       onDropCapture={() => setDragDepth(0)} onDragEndCapture={() => setDragDepth(0)}>
       {dragDepth > 0 && !windowFolderish ? (
-        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
+        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
           Drop files or images to attach
         </div>
       ) : null}
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
-      <div className={cn('relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
+      <div className={cn('group/thread relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
-        <div ref={scroller} data-transcript-scroller onScroll={topFade.onScroll}
-          data-fade={!home && !centred && (topFade.fade === 'start' || topFade.fade === 'both') ? 'start' : undefined}
-          className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-initial pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>
+        <div ref={scroller} data-transcript-scroller
+          className={cn('min-h-0 overflow-y-auto', home ? 'flex-initial pt-8' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>

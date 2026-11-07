@@ -35,6 +35,28 @@ export function historyStep(s: HistoryState, dir: 'prev' | 'next', prompts: read
   return { state: { ...s, index }, text: prompts[index] ?? current };
 }
 
+/**
+ * Stable while an assistant reply streams. Composer history only changes when a user line or a `!` command
+ * changes, so a token delta must not subscribe the input to the whole transcript.
+ */
+export function historySig(messages: readonly Message[] | undefined): string {
+  if (!messages || messages.length === 0) return '0';
+  let n = 0;
+  let chars = 0;
+  let last = '';
+  for (const m of messages) {
+    if (m.role === 'user') {
+      n += 1;
+      last = m.id;
+      for (const p of m.parts) if (p.type === 'text') chars += p.text.length;
+    } else if (m.role === 'system') {
+      const ran = m.parts.find((p) => p.type === 'shell');
+      if (ran?.type === 'shell') { n += 1; last = m.id; chars += ran.command.length; }
+    }
+  }
+  return `${messages.length}:${n}:${chars}:${last}`;
+}
+
 export function promptHistory(messages: readonly Message[], limit: number): string[] {
   return messages
     .flatMap((m) => {

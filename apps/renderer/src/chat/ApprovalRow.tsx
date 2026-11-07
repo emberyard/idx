@@ -22,7 +22,7 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
   return (
     <div data-approval-row data-level={a.level} data-bypass-ran={ran ? ran.kinds.join(' ') : undefined} className="text-xs text-muted-foreground">
       <button {...fold.buttonProps} aria-expanded={more ? fold.open : undefined} disabled={!more} title={more ? (fold.open ? C.hideCommand : C.showCommand) : undefined}
-        className={cn(FOLD_HEADER, 'min-h-control-xs text-xs enabled:hover:text-foreground')}>
+        className={cn(FOLD_HEADER, 'min-h-control-xs rounded-md px-1 text-xs enabled:hover:bg-hover enabled:hover:text-foreground')}>
         {more ? <FoldChevron open={fold.open} /> : <span aria-hidden className="size-icon shrink-0" />}
         <Icon aria-hidden className={cn('size-icon-sm shrink-0', ran && 'text-error-foreground')} />
         <span className={cn('shrink-0', ran && 'font-medium text-foreground')}>{part.title}</span>

@@ -66,7 +66,7 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
         <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 text-foreground/80 hover:text-foreground')}>
           <FoldChevron open={fold.open} />
           <SquareTerminal aria-hidden className={cn('size-icon shrink-0', failed ? 'text-error-foreground' : 'text-muted-foreground')} />
-          <span className="shrink-0 font-medium">{C.rowTitle}</span>
+          <span className="shrink-0 font-normal">{C.rowTitle}</span>
           <span data-shell-command title={part.command} className="min-w-0 truncate font-mono text-code-inline text-muted-foreground">{firstLine}{multi ? ' …' : ''}</span>
           <span className="flex-1" />
           {running ? <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span> : null}

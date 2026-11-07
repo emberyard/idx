@@ -245,7 +245,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('glass app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}
+            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm shadow-none outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}
           >
             {filtering && search ? (
               <input
@@ -258,7 +258,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 value={query}
                 onChange={(ev) => setQuery(ev.target.value)}
                 onKeyDown={onKeyDown}
-                className="sticky top-0 z-10 mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-subtle-foreground"
+                className="sticky top-0 z-10 mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
             ) : null}
             <div className={filtering ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'contents'}>

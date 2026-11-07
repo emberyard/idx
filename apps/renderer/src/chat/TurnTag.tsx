@@ -23,7 +23,7 @@ const TONE: Record<TurnInfo['turn'], string> = {
   you: 'bg-primary/12 text-primary',
   ai: 'bg-hover text-muted-foreground',
   idle: 'bg-hover text-muted-foreground',
-  unknown: 'border border-dashed border-border text-muted-foreground',
+  unknown: 'border border-border text-muted-foreground',
 };
 
 /**

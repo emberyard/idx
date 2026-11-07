@@ -254,7 +254,7 @@ export function ChatSettingsChip({ compact = false, toolbar = true }: { compact?
       </Button>
       <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title}>
         <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
-          <p className="px-2 pt-1 text-xs font-medium text-subtle-foreground">{CHAT_SETTINGS.title}</p>
+          <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>
           <ul className="flex flex-col">
             {view.rows.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={row === r.id} onToggle={() => setRow(row === r.id ? null : r.id)} onClose={close} />)}
           </ul>

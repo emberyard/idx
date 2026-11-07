@@ -34,7 +34,7 @@ export function readTheme(): ThemeChoice {
   } catch { return 'system'; }
 }
 
-/** System default = no `data-theme`, so the tokens follow the phone's own setting. */
+/** System (the default) leaves `data-theme` unset, so `@media (prefers-color-scheme)` follows the phone live. */
 export function applyTheme(t: ThemeChoice): void {
   if (t === 'system') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);

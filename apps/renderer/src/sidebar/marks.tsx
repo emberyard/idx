@@ -13,7 +13,7 @@ import type { ModeBadgeInfo } from './rowDetail';
  * Recency: always the time since the LAST ACTIVITY (never created), in one short form, with the full date on hover. The one exception
  * is Needs you, whose rows count from when the request came in (`what` says so on hover).
  */
-export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string }) {
+export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string | undefined }) {
   const when = new Date(at);
   return (
     <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="tabular-nums">

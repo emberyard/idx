@@ -1,0 +1,12 @@
+{
+  "headline": "Appearance is System, Light, or Dark",
+  "improved": [
+    "Settings offers System, Light, and Dark. A saved Balanced choice becomes Dark.",
+    "Usage bars stay inside the track. CLI read switches sit in one disclosure. A chat name in the usage table opens that chat.",
+    "Empty usage and activity use the shared empty state. Home sections are lists, not boxed cards.",
+    "Activity filters stay closed until you open them, and say On when a filter is set. Phone empty lists use the empty card. Escape dismisses a toast.",
+    "The chat name stays visible when a usage or activity table scrolls sideways. A failed read uses the error colour.",
+    "The usage bar stays hidden until a figure or a failed check exists. A reached plan limit stays a warning, not an error. A one-line notice reads as a sentence.",
+    "An empty Home is one line and one action. A short chat sits on the composer. Unread accounts share one status line. Sidebar and activity names wrap. What used it is this week. Usage headers stay on one line. What IDX reads is a short disclosure. Phone lists with nothing to do are a line. iOS empty states drop the icon disc."
+  ]
+}

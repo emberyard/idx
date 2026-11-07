@@ -146,6 +146,9 @@ interface Entry {
   opening: Promise<void> | null
   replayEnd: number
   queued: TerminalStreamEvent[]
+  /** Data chunks waiting for one xterm write (a burst is one parse). */
+  paint: string
+  paintQueued: boolean
   /**
    * The PTY's size as the HOST knows it: from the open result, every `terminal.resized` broadcast (whichever window
    * caused it) and our own resize requests. Never a per-window "last sent" cache: another window may have resized
@@ -529,7 +532,7 @@ export class TerminalRegistry {
     root.setAttribute(FOLDER_DROP.ownerAttr, 'terminal') // ticket 390: a drop here types the path; the window leaves it alone
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), exitListeners: new Set(), openedAt: Date.now(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], paint: '', paintQueued: false, hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), exitListeners: new Set(), openedAt: Date.now(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
     if (search) {
       const sub = search.onDidChangeResults((r) => this.#emitFind(id, { index: r.resultIndex, count: r.resultCount }))
       e.cleanup.push(() => sub.dispose())
@@ -667,16 +670,29 @@ export class TerminalRegistry {
     return watch
   }
 
+  #flushPaint(e: Entry): void {
+    e.paintQueued = false
+    const data = e.paint
+    if (!data) return
+    e.paint = ''
+    e.term.write(data)
+  }
+
   #write(e: Entry, ev: TerminalStreamEvent): void {
     if (ev.type === 'data') {
       const end = ev.offset + ev.data.length
       if (end > e.replayEnd) {
         const fresh = ev.offset < e.replayEnd ? ev.data.slice(e.replayEnd - ev.offset) : ev.data
-        e.term.write(fresh)
         e.replayEnd = end
         this.#remember(e, fresh)
+        e.paint += fresh
+        if (!e.paintQueued) {
+          e.paintQueued = true
+          queueMicrotask(() => { if (this.#entries.get(e.id) === e) this.#flushPaint(e) })
+        }
       }
     } else if (ev.type === 'exit') {
+      this.#flushPaint(e)
       e.term.write(`\r\n[process exited with code ${ev.exitCode ?? 'unknown'}]\r\n`)
       for (const cb of [...e.exitListeners]) cb({ code: ev.exitCode ?? null, sinceOpenMs: Date.now() - e.openedAt })
     }

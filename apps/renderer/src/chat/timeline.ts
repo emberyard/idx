@@ -39,7 +39,7 @@ export type TimelineItem =
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
   /** Rows a CLI replay repeated are left out of the view (`hidden`), or shown as stored (`raw`); the divider offers the other view. */
   | { kind: 'repaired'; id: string; hidden: number; raw: boolean }
-  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
+  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
   | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
@@ -206,11 +206,11 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     if (part.type === 'notice') { notice(entry); return; }
     if (part.type === 'text' && part.text.trim()) { const t: Extract<TimelineItem, { kind: 'text' }> = { kind: 'text', id: `${messageId}-${i}`, text: part.text, streaming: false }; items.push(t); finals.push(t); }
     if (part.type === 'files_changed') {
-      items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
-      // ticket 505: the turn's "Worked for … · N files" and its "N changed files" card are the same number (the CLI's own report wins over a count of edit tool calls).
+      // ticket 505: the work row says the count. A second card is only kept when this turn has no work row to carry it.
       // ticket 661: a turn split by the agent's sentences has a row per run of steps; each counts its own edits, the card holds the total.
       const row = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
-      if (row && !multi) row.fileCount = part.files.length;
+      if (row && !multi) { row.fileCount = part.files.length; if (part.diff === true) row.diffMessageId = messageId; }
+      else items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
     }
   });
   // ticket 402: a finished turn with steps ends with its summary (what failed, what still runs; the files are the card above, ticket 577), from the turn's own data.
@@ -284,7 +284,23 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
  * ticket 148: what each image in the chat is called: its file name when it has a real one (a file dropped in), else
  * "Screenshot N", numbered through the chat in the order they were sent (stable: earlier rows never renumber).
  */
+const namesCache = new WeakMap<Message, { len: number; last: Message; msgs: readonly Message[]; names: Map<string, string> }>();
+
+function hasImage(m: Message | undefined): boolean {
+  return !!m && m.role === 'user' && m.parts.some((p) => p.type === 'image');
+}
+
 export function imageNames(messages: readonly Message[]): Map<string, string> {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const hit = head && last ? namesCache.get(head) : undefined;
+  // A streamed token replaces the last message. The ends matching is enough: the middle is the same array the host copied forward.
+  const len = messages.length;
+  const prefixSame = !!hit && !!last && hit.len === len && len > 0 && messages[0] === hit.msgs[0] && (len < 2 || messages[len - 2] === hit.msgs[len - 2]);
+  if (hit && last && prefixSame && (hit.last === last || (!hasImage(hit.last) && !hasImage(last)))) {
+    if (hit.last !== last) namesCache.set(head!, { len: messages.length, last, msgs: messages, names: hit.names });
+    return hit.names;
+  }
   const names = new Map<string, string>();
   let n = 0;
   for (const m of messages) {
@@ -295,6 +311,7 @@ export function imageNames(messages: readonly Message[]): Map<string, string> {
       names.set(p.path, GENERATED_NAME.test(base) ? `Screenshot ${++n}` : base);
     }
   }
+  if (head && last) namesCache.set(head, { len: messages.length, last, msgs: messages, names });
   return names;
 }
 
@@ -436,7 +453,12 @@ function repairDividerAt(stored: readonly Message[], firstHiddenId: string, show
  * `summaryLimits` (ticket 402): given, a finished turn past them ends with its summary card; left out, no card is built (copy, export, fold-all).
  * `rawTranscript`: rows a CLI replay repeated are shown as stored; by default the chat view shows each once (replayRepair).
  */
+const timelineCache = new WeakMap<object, { key: string; len: number; last: Message | undefined; items: TimelineItem[] }>();
+
 export function buildTimeline(stored: readonly Message[], working: boolean, summaryLimits?: EndOfTurnLimits, rawTranscript = false): TimelineItem[] {
+  const cacheKey = `${working}|${rawTranscript}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
+  const cached = timelineCache.get(stored);
+  if (cached && cached.key === cacheKey && cached.len === stored.length && cached.last === stored[stored.length - 1]) return cached.items;
   const repair = repairReplays(stored);
   const raw = rawTranscript ? stored : repair.messages;
   const dividerAt = repair.firstHiddenId ? repairDividerAt(stored, repair.firstHiddenId, raw) : null;
@@ -515,6 +537,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     if (!item) { item = userItem(m, names); queuedCache.set(m, item); }
     out.push(item);
   }
+  timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: out });
   return out;
 }
 

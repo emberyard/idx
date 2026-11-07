@@ -18,7 +18,7 @@ function TagChip({ step }: { step: CommandStep }) {
   return (
     <span data-step-tag={step.tag} title={t.hint}
       className={cn('inline-flex h-fit shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 font-sans text-xs leading-5',
-        t.danger ? 'border-attn-error/60 text-attn-error-foreground' : step.tag === 'unknown' ? 'border-attn-needs/60 text-attn-needs-foreground' : 'border-border text-muted-foreground')}>
+        t.danger ? 'border-attn-error/60 text-attn-error-foreground' : 'border-border text-muted-foreground')}>
       {step.provider ? `${step.provider} · ${t.label}` : t.label}
     </span>
   );
@@ -52,6 +52,18 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
   const shown = !open && foldReads ? ordered.filter((s) => s.heldReason || !readOnly(s.step))
     : !open && many && heldRows.length === 0 ? ordered.slice(0, APPROVAL_CARD.collapsedSteps) : ordered;
   const copy = async () => { if (await copyText(command, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
+  // One short step is a line, not a black well with its own footer.
+  if (!foldable && d.steps.length === 1 && !heldRows.length) {
+    const row = ordered[0]!;
+    return (
+      <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
+        <span className="min-w-0 whitespace-pre-wrap wrap-anywhere bg-transparent font-mono text-code text-foreground">{row.step.text}</span>
+        <Button size="xs" variant="ghost-muted" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className="mt-2 rounded-md bg-well text-well-foreground">
       <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex flex-col gap-1 px-3 py-2">

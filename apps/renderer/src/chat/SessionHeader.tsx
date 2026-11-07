@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
@@ -76,7 +76,6 @@ import { buildChatMenu } from './chatMenu';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
-import { CliMark } from '../ui/CliMark';
 import { useSimpler } from '../store/labs';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
@@ -278,7 +277,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
-      className={embedded ? 'flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'flex min-h-row-slim shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-border px-3 py-0.5'}>
+      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-hidden' : 'group/hdr relative z-10 flex min-h-row-slim shrink-0 flex-nowrap items-center gap-x-2 overflow-hidden border-b border-border bg-background px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
@@ -300,7 +299,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         )}
         {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
         {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
-        {rowW !== null && rowW < CLI_MARK.headerHideBelow ? null : <CliMark session={session} always size="md" surface="panel" words className="ml-0.5" />}
+        {/* The model chip on the composer already names the CLI. A second mark in the title row is a badge. */}
         {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
         {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
       </div>
@@ -313,7 +312,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" sessionId={sessionId} column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
-        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
+        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 border border-border bg-card px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
           <ShieldAlert aria-hidden />{pendingHere}
         </span>
       ) : null}
@@ -334,7 +333,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {toggle.state !== 'hidden' ? (
         // ticket 115 / ticket 468: Claude, Gemini, Grok and Cursor chats can run in their own CLI (same conversation); the switch says why when it cannot yet.
         // ticket 577: one line always (the control wraps by default, and two lines made the header taller than its row, over the transcript at narrow widths); the title gives way instead.
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
+        <Segmented<ChatSurface> label="Show this chat as" className={cn('w-0 min-w-0 shrink-0 flex-nowrap overflow-hidden p-0 opacity-0 transition-quick group-hover/hdr:w-auto group-hover/hdr:overflow-visible group-hover/hdr:opacity-100 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
           options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[session.kind] ?? CHAT_TERMINAL.name.claude!), hint: toggle.state === 'disabled' && !chatTerm ? toggle.reason : toggle.hint, disabled: toggle.state === 'disabled' && !chatTerm }]}
           onValueChange={(v) => {
             if (v === 'terminal' && !chatTerm) {

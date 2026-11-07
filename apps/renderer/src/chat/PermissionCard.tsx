@@ -2,6 +2,7 @@ import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcut
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { useNow } from '../lib/useNow';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
 import { useActions, useIdx } from '../store/context';
@@ -92,7 +93,7 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
       <textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
         onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-        className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-xs placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       <div className="flex gap-2">
         <Button size="sm" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
         <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>
@@ -108,9 +109,9 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, ch
 }) {
   const st = risk ? riskStyle(risk) : null;
   return (
-    <section role="group" aria-label={label} data-permission-card={sessionId} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
-      className={cn('transcript-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', st ? st.shell : tone === 'warning' ? 'border-warning-border bg-warning-surface' : 'border-border bg-card', enter && 'animate-message-in')}>
-      <header className={cn('flex items-center gap-2 text-sm font-medium', st ? st.head : tone === 'warning' ? 'text-warning-foreground' : 'text-foreground')}>
+    <section role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
+      className={cn('transcript-card border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', st?.shell, enter && 'animate-message-in')}>
+      <header className={cn('flex items-center gap-2 text-sm font-medium text-foreground', st?.head)}>
         {icon}
         <span className="min-w-0">{title}</span>
       </header>
@@ -152,8 +153,8 @@ function PermissionBody({ permission }: { permission: Permission }) {
   return (
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
-      {/* The whole command is what is being approved: it wraps (never truncates) at any width; very long input scrolls. */}
-      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
+      {/* The whole command wraps in the page. A max-height here was a second scrollbar inside the transcript. */}
+      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
         {toolSummary(tool, input)}
       </div>
     </>
@@ -171,12 +172,8 @@ export function PermissionCard({ permission, active, enter: enterProp = false }:
 
 /** ticket 190: a quiet countdown, only when the judge will allow this request itself (never for a serious one). */
 function AutoAllowNote({ at }: { at: number | undefined }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (at === undefined) return;
-    const t = setInterval(() => setNow(Date.now()), APPROVALS.secondMs);
-    return () => clearInterval(t);
-  }, [at]);
+  // Same shared clock as the header. No private interval, and nothing ticks once the note has no deadline.
+  const now = useNow(at === undefined ? 0 : APPROVALS.secondMs);
   const left = at === undefined ? 0 : Math.ceil((at - now) / APPROVALS.secondMs);
   if (at === undefined || left <= 0) return null;
   return <p role="timer" data-auto-allow className="mt-2 text-xs text-muted-foreground">{APPROVALS.copy.countdown(left)}</p>;
@@ -310,7 +307,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
             <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
           </>
         )}
-        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} className="underline decoration-border underline-offset-4" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       {serious && review ? <p data-hold-hint className="mt-2 text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
       {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}

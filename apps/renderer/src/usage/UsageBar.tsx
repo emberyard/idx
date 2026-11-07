@@ -17,13 +17,17 @@ const C = USAGE_BAR.copy;
 const S = USAGE_STRIP.copy;
 
 /** A window's bar with the even-pace marker. Same meaning as the strip's: where usage would stand if spread evenly over the window. */
+const clampPct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0);
+
 function Bar({ w, className }: { w: StripWindow; className?: string }) {
   const p = w.percent ?? 0;
+  const fill = clampPct(p);
+  const pace = w.evenPace === undefined ? undefined : clampPct(w.evenPace);
   return (
     <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.percent === undefined ? undefined : p}
       aria-valuetext={w.percent === undefined ? S.notReported : S.used(p)} data-testid="usage-bar-meter" className={cn('relative h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-muted', className)}>
-      {w.percent !== undefined ? <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${p}%` }} /> : null}
-      {w.evenPace !== undefined ? <span aria-hidden data-testid="usage-bar-even-pace" data-pace={w.evenPace} title={S.paceTick(w.evenPace)} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${w.evenPace}%` }} /> : null}
+      {w.percent !== undefined ? <span className={cn('absolute inset-y-0 left-0 max-w-full rounded-full', meterTone(p))} style={{ width: `${fill}%` }} /> : null}
+      {pace !== undefined && w.evenPace !== undefined ? <span aria-hidden data-testid="usage-bar-even-pace" data-pace={w.evenPace} title={S.paceTick(w.evenPace)} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${pace}%` }} /> : null}
     </span>
   );
 }
@@ -106,8 +110,9 @@ export function UsageBar() {
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
-  const now = useNow(USAGE_STRIP.tickMs);
   const open = useUsagePanel((s) => s.open);
+  // No figure on the bar and the panel shut: do not keep a clock for a footer that is not there.
+  const now = useNow(lab.state !== 'off' && (open || Object.keys(usage).length > 0) ? USAGE_STRIP.tickMs : 0);
   const anchor = useRef<HTMLButtonElement>(null);
   const { busy, run } = useRecheck();
   const actions = useActions();
@@ -120,12 +125,15 @@ export function UsageBar() {
   // one never read, or not installed, stays off the bar (the panel still lists it).
   const onBar = (a: StripAccount): boolean => (a.planWindows ? a.reported || a.check?.ok === false : a.check !== undefined || a.asOf !== undefined);
   const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
+  // Nothing read yet is not a status. The bar appears when a number or a failed check exists.
+  if (shown.length === 0) return null;
   const more = accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
   const checked = checkedText(newestCheck(accounts), now);
   const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
-  const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => {
+
+  const summary = shown.map((a) => {
     if (absentCommand(a) !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
     return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
@@ -135,11 +143,11 @@ export function UsageBar() {
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setUsagePanelOpen(!open)}
         className="flex h-control-xs min-w-0 flex-1 items-center gap-3.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
-        {shown.length === 0 ? <span>{C.nothingYet}</span> : shown.map((a) => <Item key={a.id} a={a} now={now} />)}
+        {shown.map((a) => <Item key={a.id} a={a} now={now} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
-      {checksFailed ? <button type="button" className="shrink-0 underline" onClick={openAccounts}>{C.openAccounts}</button> : shown.length === 0 ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {checksFailed ? <button type="button" className="shrink-0 rounded-sm underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={openAccounts}>{C.openAccounts}</button> : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">

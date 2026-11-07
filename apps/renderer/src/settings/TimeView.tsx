@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { TIME_LEDGER, UNITS, USAGE_TIMELINE } from '#config';
 import { rangeOf, type TimeDay, type TimeGapKey, type TimeGroupRow } from '@idx/protocol/time-ledger';
@@ -7,7 +7,7 @@ import { formatDuration } from '../lib/format';
 import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Button, IconButton, Segmented, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, EmptyState, IconButton, Segmented, SkeletonList } from '../ui';
 import { Card } from './parts';
 import { WorklogCards } from './WorklogCards';
 import { HowIUse } from './HowIUse';
@@ -94,7 +94,7 @@ function Body({ s, span }: { s: TimeSummary; span: Span }) {
       ) : null}
       <Lanes days={s.days} week={span === 'week'} />
       <WorklogCards ticketDays={s.ticketDays} />
-      {nothing ? <p className="text-sm text-muted-foreground">{C.empty}</p> : <Groups s={s} />}
+      {nothing ? <EmptyState compact icon={Clock} title={C.empty} /> : <Groups s={s} />}
     </>
   );
 }

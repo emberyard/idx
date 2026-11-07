@@ -32,7 +32,7 @@ describe('IDX-237 workflow rows', () => {
     expect(screen.getByText('review-changes')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: C.expand('review-changes') }));
     expect(container.querySelector('[data-workflow-phases]')!.textContent).toContain('Review');
-    for (const k of ['current', 'agents', 'cost']) expect(container.querySelector(`[data-workflow-${k}]`)!.textContent).toContain(C.unknown);
+    for (const k of ['current', 'agents', 'cost']) expect(container.querySelector(`[data-workflow-${k}]`)).toBeNull();
     expect(screen.getByRole('button', { name: C.transcripts })).toBeInTheDocument();
   });
   it('without a transcripts folder or phases it says so instead of inventing', async () => {

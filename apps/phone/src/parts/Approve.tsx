@@ -37,6 +37,15 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const folded = fold && !open && text.length > FOLD_CHARS;
+  // One short command is a line. A well is for a script.
+  if (!text.includes('\n') && text.length <= 120) {
+    return (
+      <div className="cmd cmd-line">
+        <code className="cmd-inline" data-testid={testId}>{text}</code>
+        <button type="button" className="link-btn" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? W.copied : W.copy}</button>
+      </div>
+    );
+  }
   return (
     <div className="cmd">
       <div className="cmd-bar">

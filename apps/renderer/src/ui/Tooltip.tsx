@@ -54,7 +54,7 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
             id={id}
             role="tooltip"
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-tooltip-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-1.5 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-menu"
+            className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-1.5 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-none"
           >
             {label}
             {keys ? <Kbd keys={keys} tone="on-inverse" /> : null}

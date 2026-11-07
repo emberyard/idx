@@ -34,9 +34,9 @@ export function HomeHero() {
   const quiet = FOLDABLE.filter((cli) => problems[cli] && folded(cli));
   const fold = (cli: Foldable) => ({ folded: folded(cli), onProblem });
   return (
-    <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-3 text-center">
-      {/* ticket 66: quiet; the projects below are the page. ticket 926: the same title style as "Start a chat" (it was body size, no hierarchy at 4K). */}
-      <h1 className="text-xl font-semibold text-foreground">{NEW_CHAT_TITLE}</h1>
+    <div className="mx-auto flex w-full max-w-chat flex-col items-start gap-1 px-gutter pb-3 text-left">
+      {/* ticket 66: quiet; the projects below are the page. IDX-962: one line, not a centred title. */}
+      <h1 className="text-sm font-medium text-foreground">{NEW_CHAT_TITLE}</h1>
       <p className="text-sm text-muted-foreground">{GLOSSARY.newChatHint}</p>
       {/* ticket 631: no standing "where every key lives" line: the sidebar's Shortcuts button and ⌘/ (Help menu) say it. */}
       <ClaudePreflight {...fold('claude')} />
@@ -45,7 +45,7 @@ export function HomeHero() {
       <GrokPreflight {...fold('grok')} />
       <CursorPreflight {...fold('cursor')} />
       {quiet.length > 0 ? (
-        <p data-testid="cli-not-set-up" className="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-muted-foreground">
+        <p data-testid="cli-not-set-up" className="mt-2 flex flex-wrap items-center justify-start gap-x-1.5 text-xs text-muted-foreground">
           <span>{CLI_READINESS.notSetUp(quiet.map((cli) => AGENT_CHOICE_LABEL[cli]).join(', '))}</span>
           <span aria-hidden>·</span>
           <button type="button" data-action="cli-set-up" onClick={() => setExpanded(true)}

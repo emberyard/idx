@@ -113,7 +113,7 @@ describe('Usage page (IDX-747 P4)', () => {
     expect(row).toHaveTextContent(C.plan);
     const second = document.querySelector('[data-eater="s2"]') as HTMLElement;
     expect(second).toHaveTextContent(C.deletedChat);
-    expect(second).toHaveTextContent(C.notReported);
+    expect(second.querySelector(`[title="${C.notReported}"]`)).not.toBeNull();
     expect(screen.getByTestId('usage-unassigned')).toHaveTextContent('3% of the week');
   });
   it('a card whose name is the CLI name does not repeat it, and a blank name does not start with a verb', async () => {
@@ -121,17 +121,18 @@ describe('Usage page (IDX-747 P4)', () => {
     const client = host();
     client.handlers['profile.list'] = () => [anti];
     renderWithIdx(<SettingsView />, { state: { ...state.state, profiles: [anti] }, client });
-    const card = await waitFor(() => document.querySelector('[data-usage-card="agy"]') as HTMLElement);
-    expect(card.querySelector('[data-usage-cli]')).toBeNull();
-    expect(card).toHaveTextContent(C.neverRead);
-    expect(card).not.toHaveTextContent(/^does not report/);
+    const line = await waitFor(() => document.querySelector('[data-usage-unread]') as HTMLElement);
+    expect(document.querySelector('[data-usage-card="agy"]')).toBeNull();
+    expect(line).toHaveTextContent(C.neverRead);
+    expect(line).toHaveTextContent('Antigravity');
   });
   it('a card that has never been read says that once', async () => {
     useAccountMeta.setState({ usage: {}, loaded: true });
     renderWithIdx(<SettingsView />, { ...state, client: host() });
-    const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
-    expect(within(card).getAllByText(C.neverRead)).toHaveLength(1);
-    expect(within(card).queryByTestId('usage-checked')).toBeNull();
+    const line = await waitFor(() => document.querySelector('[data-usage-unread]') as HTMLElement);
+    expect(line).toHaveTextContent(C.neverRead);
+    expect(document.querySelector('[data-usage-card="personal"]')).toBeNull();
+    expect(document.querySelector('[data-testid="usage-checked"]')).toBeNull();
   });
   it('a failed check with no figures is one line, and the time matches the bar', async () => {
     useAccountMeta.setState({

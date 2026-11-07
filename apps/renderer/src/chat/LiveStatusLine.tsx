@@ -56,7 +56,7 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
       <div data-testid="live-status" data-kind={s.kind} data-quiet="quiet" data-stalled className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
-          <span aria-hidden data-live-stalled className="shrink-0 tabular-nums font-medium text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
+          <span aria-hidden data-live-stalled className="shrink-0 tabular-nums text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
           {step ? <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={step}>{`· ${step}`}</span> : null}
           <span role="status" aria-live="polite" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(ago)}. ${why}`}</span>
         </div>
@@ -76,7 +76,7 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-xs text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
-      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums text-foreground/90" title={text}>{text}</span>
+      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={text}>{text}</span>
       {quiet === 'age' && s.quietMs !== null ? <span aria-hidden data-live-age className="shrink-0 tabular-nums">{`· ${LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs))}`}</span> : null}
       {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
@@ -94,12 +94,16 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const approval = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).some(isToolApproval));
   const sending = useIdx((s) => s.sending[sessionId] ?? 0);
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const now = Date.now();
-  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, waiting, approval, sending, sessionId, now]);
+  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, items, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
   // ticket 793: while the work fold is open the step row already names the running tool. The header keeps the clock.
-  const liveWork = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work' && i.live && i.entries.length > 0);
+  // The open fold follows the latest live run (followTarget). Matching the first run left this line up beside that fold.
+  let liveWork: Extract<TimelineItem, { kind: 'work' }> | undefined;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item && item.kind === 'work' && item.live && item.entries.length > 0) { liveWork = item; break; }
+  }
   const scope = useFoldScope();
   const follow = useFollow();
   const workDefault = useFoldDefault('work');

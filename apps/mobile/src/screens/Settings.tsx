@@ -56,12 +56,14 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <SectionTitle title={S.thisPhone} />
         <Group>
           <Fact label={S.alerts} value={alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff} testID="settings-alerts" first />
-          <View style={{ padding: SPACE.lg, gap: SPACE.sm, borderTopWidth: HAIRLINE, borderTopColor: c.separator }} testID="settings-appearance">
-            <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{S.appearance}</T>
-            <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" />
-          </View>
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.alertsFootnote}</T>
+        <SectionTitle title={S.appearance} />
+        <Group>
+          <View style={{ padding: SPACE.lg, gap: SPACE.sm }} testID="settings-appearance">
+            <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" label={S.appearance} />
+          </View>
+        </Group>
         <SectionTitle title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />

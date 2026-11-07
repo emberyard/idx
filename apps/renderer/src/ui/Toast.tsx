@@ -137,7 +137,7 @@ export function ToastViewport() {
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
-      <div ref={topRef} aria-live="polite" data-toast-region="top" style={topMax === null ? style : { ...style, maxHeight: topMax }}
+      <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" style={topMax === null ? style : { ...style, maxHeight: topMax }}
         className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2 overflow-hidden">
         {view([...topItems].reverse())}
       </div>
@@ -157,10 +157,11 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
-      className="glass pointer-events-auto flex animate-toast-in gap-2.5 rounded-xl border border-border p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
+      className="pointer-events-auto flex animate-toast-in gap-2.5 rounded-lg border border-border bg-popover p-3 shadow-none data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
       <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{t.title}</p>
+        <p className="text-sm">{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").

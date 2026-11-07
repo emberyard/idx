@@ -26,11 +26,20 @@ export const projectSessions = (sessions: Record<string, Session>, projectId: st
   Object.values(sessions).filter((x) => x.projectId === projectId);
 
 // ticket 410: "waiting on you" is counted in `./needsYou` only (the selector); nothing here decides it.
-export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'working' | 'done' | null {
-  if (waitingCount(s, [projectId]) > 0) return 'needs_you';
-  if (Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working')) return 'working';
-  // ticket 416: a finished reply nobody has looked at yet (the host's `done` attention item).
-  return s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done' : null;
+type Busy = 'needs_you' | 'working' | 'done' | null;
+let busySnap: { sessions: IdxState['sessions']; attention: IdxState['attention']; permissions: IdxState['permissions'] | undefined; map: Map<string, Busy> } | null = null;
+export function isProjectBusy(s: IdxState, projectId: string): Busy {
+  // One answer per project while sessions, attention and permissions are the same objects. A streamed token does not rescan.
+  if (!busySnap || busySnap.sessions !== s.sessions || busySnap.attention !== s.attention || busySnap.permissions !== s.permissions) {
+    busySnap = { sessions: s.sessions, attention: s.attention, permissions: s.permissions, map: new Map() };
+  }
+  if (busySnap.map.has(projectId)) return busySnap.map.get(projectId) ?? null;
+  const value: Busy = waitingCount(s, [projectId]) > 0 ? 'needs_you'
+    : Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working') ? 'working'
+    : s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done'
+    : null;
+  busySnap.map.set(projectId, value);
+  return value;
 }
 
 /** ticket 416: a chat whose last reply has not been looked at (the host keeps a `done` attention item until it has). */
@@ -71,14 +80,17 @@ export function windowPlaces(ids: readonly string[], projects: Record<string, Pr
 /** One row of the sidebar's Quick chats: a quick chat (ticket 110), its newest session and when it last moved. */
 export interface ChatRow { project: Project; session: Session | undefined; lastAt: number; /** ticket 76: sort key (never bumped by a click). */ activity?: number }
 /** Every live quick chat, newest activity first (Claude Desktop Recents); sessions mid-Undo are skipped. */
+let sidebarChatCache: { projects: IdxState['projects']; sessions: IdxState['sessions']; pendingArchive: IdxState['pendingArchive']; rows: ChatRow[] } | null = null;
 export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive'>): ChatRow[] {
+  const hit = sidebarChatCache;
+  if (hit && hit.projects === s.projects && hit.sessions === s.sessions && hit.pendingArchive === s.pendingArchive) return hit.rows;
   const newest = new Map<string, Session>();
   for (const x of Object.values(s.sessions)) {
     if (x.archived || s.pendingArchive[x.id] || x.kind === 'shell') continue;
     const cur = newest.get(x.projectId);
     if (!cur || activityAt(x) > activityAt(cur)) newest.set(x.projectId, x);
   }
-  return Object.values(s.projects)
+  const rows = Object.values(s.projects)
     .filter((p) => isQuickChat(p) && !p.archived)
     .map((project) => {
       const session = newest.get(project.id);
@@ -86,6 +98,8 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
     })
     // ticket 76 / ticket 653: ordered by genuine activity (a message sent or a reply, or creation), never by the last click or a status change.
     .sort((a, b) => b.activity - a.activity || b.project.createdAt - a.project.createdAt);
+  sidebarChatCache = { projects: s.projects, sessions: s.sessions, pendingArchive: s.pendingArchive, rows };
+  return rows;
 }
 /** A chat's display title: its newest session's title, else the sandbox name. */
 export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => {

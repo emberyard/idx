@@ -258,7 +258,7 @@ function DiffEnd({ files }: { files: readonly { add: number; del: number }[] }) 
   const add = files.reduce((n, f) => n + f.add, 0);
   const del = files.reduce((n, f) => n + f.del, 0);
   return (
-    <div data-testid="diff-end" className="flex flex-col items-center gap-1 px-4 py-8 text-center text-xs text-subtle-foreground">
+    <div data-testid="diff-end" className="flex flex-col items-start gap-1 px-4 py-6 text-left text-xs text-subtle-foreground">
       <FileDiff aria-hidden className="size-icon-sm" />
       <p>
         End of changes · {plural(files.length, 'file')} ·{' '}

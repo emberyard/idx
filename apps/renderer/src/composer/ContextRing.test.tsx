@@ -65,6 +65,11 @@ describe('ticket 810: context ring', () => {
     expect(screen.queryByRole('dialog', { name: 'Context 40k/1M' })).toBeNull();
   });
 
+  it('steps aside once the header meter is the readout', () => {
+    renderWithIdx(<Composer />, { state: chat('claude', 720_000, 1_000_000) });
+    expect(screen.queryByTestId('context-ring')).toBeNull();
+  });
+
   it('turns amber only near the limit', () => {
     renderWithIdx(<ContextRing sessionId="s1" />, { state: chat('claude', 720_000, 1_000_000) });
     expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'near');

@@ -7,7 +7,7 @@ const px = (v: string) => Number.parseInt(v, 10);
 
 describe('layout bounds (config LAYOUT)', () => {
   it('config defaults and minimums agree with the size tokens', () => {
-    expect(LAYOUT.sidebar).toEqual({ min: 200, max: 420, default: 256 });
+    expect(LAYOUT.sidebar).toEqual({ min: 200, max: 420, default: 220 });
     expect(LAYOUT.sidebar.default).toBe(px(size.sidebar));
     expect(LAYOUT.sidebar.min).toBe(px(size['sidebar-min']));
     expect(LAYOUT.rightPanel.default).toBe(px(size.panel));
@@ -15,7 +15,7 @@ describe('layout bounds (config LAYOUT)', () => {
     expect(LAYOUT.composer.default).toBe(px(size['composer-max']));
     expect(LAYOUT.composer.min).toBe(px(size['composer-min']));
     // The panel has no fixed default: an undragged panel scales with the window (defaultPanelWidth).
-    expect(DEFAULT_SIZES).toEqual({ sidebar: 256, panel: null, composer: 320 });
+    expect(DEFAULT_SIZES).toEqual({ sidebar: 220, panel: null, composer: 320 });
   });
   it('sidebar 200–420; panel ≤ 60% of the window and leaves the chat column its minimum', () => {
     expect(sidebarBounds()).toEqual({ min: 200, max: 420 });
@@ -30,7 +30,7 @@ describe('layout bounds (config LAYOUT)', () => {
   it('saved sizes are validated', () => {
     expect(sizesFromSaved({})).toEqual(DEFAULT_SIZES);
     expect(sizesFromSaved({ rightPanelWidth: 0 }).panel).toBeNull();
-    expect(sizesFromSaved({ sidebarWidth: Number.NaN, rightPanelWidth: 900.4, composerMaxHeight: 40 })).toEqual({ sidebar: 256, panel: 900, composer: 72 });
+    expect(sizesFromSaved({ sidebarWidth: Number.NaN, rightPanelWidth: 900.4, composerMaxHeight: 40 })).toEqual({ sidebar: 220, panel: 900, composer: 72 });
   });
 });
 

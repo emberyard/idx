@@ -1,7 +1,7 @@
 import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Cpu, Plus, UserRound } from 'lucide-react';
+import { ChevronDown, Plus, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
@@ -135,11 +135,17 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
         // ticket 470: the chip says "Auto"; the hover title says what Auto means right now.
         // ticket 504: an explicit model also carries the CLI's own words about it (Grok: "Fast variant. 2x the price."), quoted from its list.
-        const said = isAutoChoice(current, menu) ? menu.auto.description : models.find((m) => m.value === current)?.description?.trim();
-        const title = said ? `${name}. ${said}` : name;
+        const row = models.find((m) => m.value === current);
+        const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description?.trim();
+        const early = row !== undefined && 'early' in row && row.early === true;
+        const billed = row !== undefined && 'billing' in row && row.billing !== 'included' && row.billing !== undefined;
+        const mark = !isAutoChoice(current, menu) && row
+          ? (early ? MODELS.early.tag : menu.provider === 'cursor' && billed ? MODELS.cursorGroups.billedTag : null)
+          : null;
+        const title = [name, mark, said].filter(Boolean).join('. ');
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
-            {brandIconForAgent(provider) ? <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> : <Cpu />}{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
+            {compact ? null : <ChipLabel>{label}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
           </Button>
         );
       }} />

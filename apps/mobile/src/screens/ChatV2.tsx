@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
@@ -137,13 +137,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
+      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[session ? statusWord(session.status) : null, session?.model, project?.name].filter(Boolean).join(' · ')}
         onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
           <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
-            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={3} removeClippedSubviews
             onScroll={(e) => {
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;
@@ -179,7 +179,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
           <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
             <TextInput style={[st.input, TYPE.body, { color: c.foreground }]} multiline value={text} onChangeText={setText}
-              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
+              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['muted-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             <View style={st.meta}>
               <Pressable accessibilityRole="button" accessibilityLabel={`${C.model}: ${label.full}`} accessibilityHint={label.full} onPress={() => setSettings(true)} testID="chip-model" hitSlop={SPACE.xs}
                 style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
@@ -194,15 +194,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               <View style={s.grow} />
               {working ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                  style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                  <Icon name="stop" color={c['error-foreground']} size={SPACE.xl} />
+                  style={({ pressed }) => [st.round, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
+                  <Icon name="stop" color={c.foreground} size={SPACE.xl} />
                 </Pressable>
               ) : null}
               {!working || text.trim() !== '' ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={offline ? CN.offline : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
                   style={({ pressed }) => [st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
-                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.xl} />
+                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['muted-foreground']} size={SPACE.xl} />
                 </Pressable>
               ) : null}
             </View>
@@ -216,7 +216,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   );
 }
 
-function ThreadRow({ item }: { item: ThreadItem }) {
+const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
   if (item.kind === 'user') return <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={item.text} color={c['foreground-strong']} /></View>;
   if (item.kind === 'stream') return <View style={st.agent}><Prose text={item.text} /></View>;
@@ -245,7 +245,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
       })}
     </Pressable>
   );
-}
+});
 
 function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: string }) {
   const { c } = useTheme();
@@ -265,14 +265,14 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  user: { alignSelf: 'flex-start', maxWidth: '85%', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
-  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
+  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   chip: { minHeight: ROUND - SPACE.xs, maxWidth: '40%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, flexShrink: 1 },
   input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },

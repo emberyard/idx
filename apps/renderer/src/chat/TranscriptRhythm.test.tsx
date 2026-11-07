@@ -61,7 +61,7 @@ describe('transcript rhythm (IDX-27)', () => {
     const msgs = [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('look'), { type: 'image', path: '/Users/r/Shots/a b.png' }], ts: 1 })];
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
     const bubble = log().querySelector('[data-bubble]') as HTMLElement;
-    expect(bubble).toHaveClass('rounded-2xl', 'text-prose');
+    expect(bubble).toHaveClass('border-l-2', 'text-prose');
     expect(bubble.parentElement).toHaveClass('max-w-bubble-max'); // ticket 326: the cap is on the column
     const chips = within(bubble).getByRole('list', { name: 'Attached images' });
     const thumb = chips.querySelector('img') as HTMLImageElement;
@@ -113,7 +113,8 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(block).toHaveAttribute('data-block');
     expect(block.className).not.toMatch(/\bmy-\d/);
     const header = block.querySelector('[data-code-header]') as HTMLElement;
-    expect(header).toHaveClass('bg-well-raised', 'border-b');
+    expect(header).toHaveClass('bg-well-raised', 'absolute');
+    expect(header.className).not.toMatch(/\bborder-b\b/);
     expect(header).toHaveTextContent('ts');
     expect(within(header).getByRole('button', { name: 'Copy code' })).toHaveClass('text-well-muted');
   });

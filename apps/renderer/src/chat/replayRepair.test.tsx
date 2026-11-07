@@ -69,11 +69,14 @@ describe('repair view of a chat a CLI replay wrote twice (live Gemini chat, 4 No
     const divider = screen.getByRole('separator', { name: /Replayed rows hidden/ });
     expect(screen.getByText(TRANSCRIPT_REPAIR.copy.unanswered(4))).toBeInTheDocument();
     expect(divider).toBeInTheDocument();
+    const mounted = () => document.querySelectorAll('[data-row-id]').length;
+    const before = mounted();
     await user.click(screen.getByRole('button', { name: TRANSCRIPT_REPAIR.copy.showRaw }));
-    expect(screen.getAllByText(/Updated from terminal/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('separator', { name: TRANSCRIPT_REPAIR.copy.showingRaw })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: TRANSCRIPT_REPAIR.copy.hideRepeats }));
-    expect(screen.queryByText(/Updated from terminal/)).toBeNull();
+    // Show raw switches the model. It does not mount the stored history. Show earlier adds one page.
+    expect(mounted()).toBeLessThan(before + 80);
+    await user.click(screen.getByRole('button', { name: /Show earlier/ }));
+    expect(mounted()).toBeGreaterThan(before);
+    expect(mounted()).toBeLessThan(400);
     act(() => useRawTranscript.setState({ raw: {} }));
   });
 });

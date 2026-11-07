@@ -52,7 +52,12 @@ export function ProjectsScreen() {
       <MacCard />
       {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
         <section className="section">
-          {all.length === 0 && quick.length === 0 ? (known ? <p className="empty" data-testid="no-projects">{W.projectsEmpty}</p> : null) : (
+          {all.length === 0 && quick.length === 0 ? (known ? (
+            <div className="empty-hero" data-testid="no-projects">
+              <p>{W.projectsEmpty}</p>
+              <a className="btn btn-primary" href={hrefOf({ name: 'new-project' })}>{A.newProject}</a>
+            </div>
+          ) : null) : (
             <ul className="list" data-testid="projects">
               {all.map((r) => (
                 <li key={r.project.id}>

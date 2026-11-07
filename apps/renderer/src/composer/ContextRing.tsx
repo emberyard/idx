@@ -48,7 +48,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
         )}
       >
         <svg viewBox="0 0 20 20" className="size-icon" aria-hidden>
-          <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2" opacity="0.25" />
+          <circle cx="10" cy="10" r="7" fill="none" stroke="var(--idx-border)" strokeWidth="2" />
           <circle
             cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2" pathLength={100}
             strokeDasharray={`${pct} 100`} strokeLinecap="round" transform="rotate(-90 10 10)"

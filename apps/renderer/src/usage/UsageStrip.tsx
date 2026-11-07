@@ -17,13 +17,17 @@ import { stripAccounts, type StripAccount, type StripWindow } from './stripModel
 const C = USAGE_STRIP.copy;
 
 /** A window's bar with the "even pace" tick: where usage would stand if spread evenly over the window. */
+const clampPct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0);
+
 export function Bar({ w, className }: { w: StripWindow; className?: string }) {
   const p = w.percent ?? 0;
+  const fill = clampPct(p);
+  const pace = w.evenPace === undefined ? undefined : clampPct(w.evenPace);
   return (
     <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.percent === undefined ? undefined : p}
       aria-valuetext={w.percent === undefined ? C.notReported : C.used(p)} data-testid="usage-bar" className={cn('relative h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-muted', className)}>
-      {w.percent !== undefined ? <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${p}%` }} /> : null}
-      {w.evenPace !== undefined ? <span aria-hidden data-testid="even-pace" data-pace={w.evenPace} title={C.paceTick(w.evenPace)} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${w.evenPace}%` }} /> : null}
+      {w.percent !== undefined ? <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${fill}%` }} /> : null}
+      {pace !== undefined && w.evenPace !== undefined ? <span aria-hidden data-testid="even-pace" data-pace={w.evenPace} title={C.paceTick(w.evenPace)} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${pace}%` }} /> : null}
     </span>
   );
 }

@@ -1,4 +1,4 @@
-import { CircleAlert, Copy, LifeBuoy, RotateCw } from 'lucide-react';
+import { Copy, LifeBuoy, RotateCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
@@ -41,14 +41,13 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const [open, setOpen] = useState(false);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
-    <div role="alert" data-testid="session-stopped" className="rounded-xl border border-error/25 bg-error-surface px-3 py-2.5 text-sm text-foreground">
+    <div role="alert" data-testid="session-stopped" className="transcript-card border-border border-l-[3px] border-l-[var(--idx-error)] bg-card px-3 py-2.5 text-sm text-foreground">
       <div className="flex items-start gap-2">
-        <CircleAlert aria-hidden className="mt-0.5 size-icon shrink-0 text-error-foreground" />
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-error-foreground">{STOP_ERROR.title}</p>
+          <p className="font-medium">{STOP_ERROR.title}</p>
           <p data-testid="stop-reason" className="mt-0.5">{reason}</p>
           {detail !== null && (!long || open) ? (
-            <pre data-testid="stop-detail" className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-well px-2 py-1.5 font-mono text-xs text-well-foreground">{detail}</pre>
+            <pre data-testid="stop-detail" className="mt-1.5 whitespace-pre-wrap break-words rounded-md bg-well px-2 py-1.5 font-mono text-xs text-well-foreground">{detail}</pre>
           ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>

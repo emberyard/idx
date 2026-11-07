@@ -119,12 +119,12 @@ describe('HomePage', () => {
     await waitFor(() => expect(store.getState().view).toBe('chat'));
   });
 
-  it('IDX-790 D20: an empty Home is one next step, not six zero cards', async () => {
-    const { user, store } = renderWithIdx(<HomePage />, { state: { ...ready, projects: {}, sessions: {}, view: 'home' as const, windowProjectIds: [] } });
+  it('IDX-790 D20: an empty Home is one next step, not six zero cards', () => {
+    renderWithIdx(<HomePage />, { state: { ...ready, projects: {}, sessions: {}, view: 'home' as const, windowProjectIds: [] } });
     expect(screen.getByTestId('home-next')).toBeInTheDocument();
     expect(document.querySelector('[data-home-section]')).toBeNull();
-    await user.click(screen.getByTestId('home-new-chat'));
-    expect(store.getState().view).toBe('chat');
+    expect(screen.queryByTestId('home-new-chat')).toBeNull();
+    expect(screen.getByTestId('home-open-folder')).toBeInTheDocument();
   });
 
   it('ticket 925: Recent chats is the section name, and a recent chat that stopped with an error says Error (as its row and header do)', () => {

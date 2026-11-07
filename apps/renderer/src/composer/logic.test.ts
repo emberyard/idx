@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { makeMessage, textPart } from '../test/fixtures';
-import { HISTORY_IDLE, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
+import { HISTORY_IDLE, historySig, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 
 const k = (key: string, o: Partial<{ shiftKey: boolean; metaKey: boolean; isComposing: boolean }> = {}) => ({ key, shiftKey: false, metaKey: false, isComposing: false, ...o });
 const ctx = (o: Partial<Parameters<typeof keyIntent>[1]> = {}) => ({ working: false, menuOpen: false, caretAtStart: false, caretAtEnd: true, empty: false, browsingHistory: false, ...o });
@@ -25,6 +25,13 @@ it('walks prompt history with ↑/↓', () => {
   expect(r.text).toBe('two');
   r = historyStep(r.state, 'next', prompts, r.text);
   expect(r).toEqual({ state: HISTORY_IDLE, text: 'draft' });
+});
+it('historySig ignores assistant token growth', () => {
+  const user = makeMessage({ id: 'u', role: 'user', parts: [textPart('a')] });
+  const short = makeMessage({ id: 'a', role: 'assistant', parts: [textPart('x')] });
+  const long = makeMessage({ id: 'a', role: 'assistant', parts: [textPart('x'.repeat(4000))] });
+  expect(historySig([user, short])).toBe(historySig([user, long]));
+  expect(historySig([user, short])).not.toBe(historySig([user, long, makeMessage({ id: 'u2', role: 'user', parts: [textPart('b')] })]));
 });
 it('derives history from user messages', () => {
   const msgs = [makeMessage({ role: 'user', parts: [textPart('a')] }), makeMessage({ role: 'assistant', parts: [textPart('x')] }), makeMessage({ role: 'user', parts: [textPart('b')] })];

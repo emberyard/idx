@@ -13,7 +13,7 @@ export function ScrollToBottom({ terminalId }: { terminalId: string }) {
   if (v.atBottom) return null
   return (
     <Button size="xs" variant="outline" data-testid="terminal-scroll-bottom" title={TERMINAL_SCROLL.hint}
-      className="absolute bottom-3 right-5 z-10 shadow-menu" onClick={() => { registry.scrollToBottom(terminalId); registry.focus(terminalId) }}>
+      className="absolute bottom-3 right-5 z-10 shadow-none" onClick={() => { registry.scrollToBottom(terminalId); registry.focus(terminalId) }}>
       <ArrowDown aria-hidden />{v.newOutput ? TERMINAL_SCROLL.labelNew : TERMINAL_SCROLL.label}
     </Button>
   )
