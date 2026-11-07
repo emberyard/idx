@@ -67,7 +67,7 @@ setPreloadForTests(new Proxy(stub, {
   },
 }) as IdxPreload);
 
-const project = makeProject({ id: 'p1', name: 'Billing', path: '/tmp/idx-capture/billing', kind: 'sandbox', createdAt: Date.now(), lastOpenedAt: Date.now() });
+const project = makeProject({ id: 'p1', name: 'Billing', path: '/tmp/idx-capture/billing', kind: 'repo', createdAt: Date.now(), lastOpenedAt: Date.now() });
 const session = makeSession({
   id: 's1', projectId: 'p1', title: scene === 'error' ? 'Invoice export failed' : 'Trim the long chat',
   createdAt: Date.now(), updatedAt: Date.now(), lastEventAt: Date.now(),
