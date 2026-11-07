@@ -208,6 +208,11 @@ const ROWS: SettingEntry[] = [
   { id: 'past-chats', page: 'data', title: 'Past chats', words: 'recall history' },
   { id: 'chat-copies', page: 'data', title: 'Chat copies', words: 'export transcripts' },
   { id: 'backups', page: 'data', title: 'Backups', words: 'backup restore safety' },
+  { id: 'backup-messages', page: 'data', title: 'Messages', row: 'Messages', words: 'never deleted conversation text' },
+  { id: 'backup-shorten', page: 'data', title: 'Shorten tool output after', row: 'Shorten tool output after', words: 'retention days tool result', sometimes: true },
+  { id: 'backup-keep', page: 'data', title: 'Backups to keep', row: 'Backups to keep', words: 'how many copies prune', sometimes: true },
+  { id: 'backup-maintenance', page: 'data', title: 'Old tool output', row: 'Old tool output', words: 'quiet maintenance shortened', sometimes: true },
+  { id: 'backup-folder', page: 'data', title: 'Backups folder', row: 'Backups folder', words: 'where copies live reveal', sometimes: true },
   { id: 'outside-data', page: 'data', title: `Not part of ${product} data`, words: 'other files' },
   { id: 'uninstall', page: 'data', title: `Uninstall ${product}`, words: 'remove delete everything' },
   // Diagnostics, About
