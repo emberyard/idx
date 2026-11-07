@@ -17,8 +17,8 @@ export const NO_PURPLE = { from: 270, to: 320, maxChroma: 0.05 } as const;
 const oklch = (l: number, c: number, h: number, a?: number) => `oklch(${l} ${c} ${h}${a === undefined ? '' : ` / ${a}`})`;
 const tint = (role: string, pct: number) => `color-mix(in srgb, var(--idx-${role}) ${pct}%, transparent)`;
 
-/** Warm neutral (Proposal A): hue 85, a hair of chroma so greys read as paper/charcoal, not blue-black. */
-const NH = 85;
+/** IDX-962: cool ink (hue 250), a hair of chroma. Was warm hue 85. Status hues stay. Not purple, not a blue button. */
+const NH = 250;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
 export const COLOR_ROLES = [
@@ -57,7 +57,7 @@ const onWellDark = {
   'syntax-keyword': oklch(0.8, 0.085, 195),
   'syntax-string': oklch(0.83, 0.11, 150),
   'syntax-comment': n(0.68, 0.012),
-  'syntax-function': oklch(0.82, 0.09, 240),
+  'syntax-function': oklch(0.82, 0.09, 220),
   'syntax-constant': oklch(0.83, 0.1, 55),
   'syntax-parameter': oklch(0.8, 0.09, 15),
   'syntax-punctuation': n(0.76, 0.008),
@@ -65,13 +65,13 @@ const onWellDark = {
 /** Light: the same hues, deepened to ink weight so each clears 4.5:1 on the near-white well. */
 const onWellLight = {
   'well-foreground': n(0.27, 0.0075), 'well-muted': n(0.5, 0.012),
-  'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.3, 0.02, 0.05),
+  'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.42, 0.015, 0.22),
   'diff-add': oklch(0.56, 0.13, 152), 'diff-add-surface': tint('diff-add', 16),
   'diff-del': oklch(0.56, 0.17, 22), 'diff-del-surface': tint('diff-del', 14),
   'syntax-keyword': oklch(0.48, 0.085, 200),
   'syntax-string': oklch(0.5, 0.12, 150),
   'syntax-comment': n(0.53, 0.012),
-  'syntax-function': oklch(0.5, 0.12, 250),
+  'syntax-function': oklch(0.5, 0.12, 220),
   'syntax-constant': oklch(0.52, 0.12, 50),
   'syntax-parameter': oklch(0.52, 0.14, 18),
   'syntax-punctuation': n(0.42, 0.008),
@@ -111,7 +111,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     /* Graphite ink, like the icon tile; hover lifts a step. */
     primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
     'primary-hover': n(0.36, 0.008),
-    secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.52, 0.012),
+    secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.46, 0.012), 'subtle-foreground': n(0.44, 0.012),
     hover: n(0.3, 0.02, 0.065), message: n(0.935, 0.011),
     border: n(0.87, 0.012), input: n(0.82, 0.013),
     /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
@@ -123,7 +123,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     warning: oklch(0.72, 0.15, 62), 'warning-foreground': oklch(0.48, 0.12, 55), 'warning-surface': tint('warning', 10),
     'warning-border': tint('warning', 55),
     info: oklch(0.58, 0.14, 240), 'info-foreground': oklch(0.48, 0.14, 245), 'info-surface': tint('info', 8),
-    sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.48, 0.012),
+    sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.42, 0.012), 'sidebar-subtle-foreground': n(0.4, 0.012),
     'sidebar-border': n(0.87, 0.012), 'sidebar-row-hover': n(0.3, 0.02, 0.06), 'sidebar-row-active': n(1, 0),
     'sidebar-row-selected': n(0.985, 0.004),
     /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the raised tab in front, the one folder colour. */
@@ -149,14 +149,16 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     ...cliAccents(0.55, 0.13),
   },
   dark: {
-    /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
-    background: n(0.245), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
-    card: n(0.28), popover: n(0.305),
+    /* IDX-962 dark is the primary theme (cool ink, hue 250). Elevation, lightest at the top of a stack:
+       well 0.11 < sidebar 0.13 < background 0.20 < card 0.27 < popover 0.31 < message 0.35.
+       Not pure black, not one muddy grey. Status hues stay off the page colour. Light is the same roles, retuned, not an invert. */
+    background: n(0.2), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
+    card: n(0.27), popover: n(0.31),
     /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
     primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
     'primary-hover': n(0.85, 0.01),
     secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.8, 0.011), 'subtle-foreground': n(0.73, 0.011),
-    hover: n(0.95, 0.01, 0.07), message: n(0.33, 0.0065),
+    hover: n(0.95, 0.01, 0.07), message: n(0.35, 0.0065),
     border: n(0.95, 0.01, 0.11), input: n(0.95, 0.01, 0.16),
     'field-border': n(0.95, 0.01, 0.46),
     ring: oklch(0.72, 0.07, FOCUS_HUE), selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
@@ -166,10 +168,10 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     warning: oklch(0.76, 0.13, 65), 'warning-foreground': oklch(0.85, 0.1, 70), 'warning-surface': tint('warning', 9),
     'warning-border': tint('warning', 32),
     info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
-    sidebar: n(0.19), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.74, 0.011), 'sidebar-subtle-foreground': n(0.68, 0.011),
+    sidebar: n(0.13), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.74, 0.011), 'sidebar-subtle-foreground': n(0.68, 0.011),
     'sidebar-border': n(0.95, 0.01, 0.09),
     /* IDX-424: hover was 1.06:1 (hard to see); selected a step higher so it reads as "raised", like the tab in front. */
-    'sidebar-row-hover': n(0.24), 'sidebar-row-active': n(0.295), 'sidebar-row-selected': n(0.25),
+    'sidebar-row-hover': n(0.2), 'sidebar-row-active': n(0.25), 'sidebar-row-selected': n(0.22),
     'sidebar-guide': n(0.95, 0.01, 0.12), 'tab-active': n(0.315), 'project-icon': n(0.72, 0.02),
     'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
     'status-working': oklch(0.78, 0.11, 205), 'status-approval': oklch(0.8, 0.14, 68),
@@ -178,7 +180,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'attn-needs': oklch(0.8, 0.14, 68), 'attn-needs-foreground': oklch(0.85, 0.1, 70),
     'attn-error': oklch(0.7, 0.16, 18), 'attn-error-foreground': oklch(0.78, 0.12, 18),
     'attn-new': n(0.975, 0.006), 'attn-running': n(0.6, 0.01), 'attn-info': n(0.8, 0.011),
-    well: n(0.18),
+    well: n(0.11),
     ...onWellDark,
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
     backdrop: n(0.13, 0.005, 0.55),
@@ -213,8 +215,8 @@ export const text = {
   'code-inline': ['13px', '18px'],
   code: ['13px', '20px'],
   sm: ['14px', '20px'],
-  prompt: ['15px', '24px'],
-  prose: ['15px', '24px'],
+  prompt: ['16px', '26px'],
+  prose: ['16px', '26px'],
   base: ['16px', '24px'],
   lg: ['18px', '26px'],
   xl: ['22px', '30px'],
@@ -269,7 +271,7 @@ export const size = {
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '1px',
   topbar: '52px', 'traffic-inset': '80px',
-  sidebar: '256px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '36px',
+  sidebar: '220px', 'sidebar-min': '200px', 'session-card': '64px', 'row-slim': '32px',
   control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '30px',
   'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
@@ -297,7 +299,7 @@ export const size = {
    * a bubble are `attachment` thumbnails with the name capped at `attachment-name-max`; the preview fits `lightbox-*`.
    * IDX-152: an image Claude sent shows as a thumbnail up to `sent-thumb` on its longer side.
    */
-  transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
+  transcript: '32px', 'block-gap': '20px', 'bubble-max': '70%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
   /** IDX-263-266 file previews in Details: the HTML frame's least height, a CSV cell's widest text, a notebook image output's tallest. */
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
@@ -323,9 +325,9 @@ export const size = {
    * `page-side` the side column (Recent chats); it shows from pane width `RENDERER.projects.recentChatsMinWidth`.
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
-  palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
-  /** IDX-792: Settings stays a readable column on a 4K window. */
-  'settings-column': '840px',
+  palette: '640px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
+  /** IDX-962: Settings is a 640 px column (Linear preferences), not an 840 px form. */
+  'settings-column': '640px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',

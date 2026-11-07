@@ -265,14 +265,14 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  user: { alignSelf: 'flex-start', maxWidth: '85%', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
-  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
+  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   chip: { minHeight: ROUND - SPACE.xs, maxWidth: '40%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, flexShrink: 1 },
   input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },

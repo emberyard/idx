@@ -245,7 +245,7 @@ export function Chip({ label, on, onPress, testID, mark }: { label: string; on: 
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
       style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
-      <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
+      <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
     </Pressable>
   );
 }
@@ -260,7 +260,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
             style={[s.segmentPart, on ? { backgroundColor: c.raised, borderColor: c.separator, borderWidth: HAIRLINE } : null]}>
-            <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
+            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -272,8 +272,8 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
-      {title.toUpperCase()}{count ? `  ${count}` : ''}
+    <T style={[TYPE.footnote, MEDIUM, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
+      {title}{count ? `  ${count}` : ''}
     </T>
   );
 }
@@ -377,16 +377,16 @@ export function markText(text: string, mark: string | undefined, color: string):
     : part);
 }
 
-/** A calm centred state: an icon, a title, one line, and at most one action. */
+/** A calm left state: one icon, a title, one line, and at most one action. */
 export function EmptyState({ title, hint, busy, testID, actionLabel, onAction, icon = 'inbox' }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void; icon?: IconName }) {
   const { c } = useTheme();
   return (
     <View style={s.emptyState} testID={testID}>
-      <View style={[s.emptyIcon, { backgroundColor: c.muted }]} accessibilityElementsHidden>
-        {busy ? <ActivityIndicator color={c['muted-foreground']} /> : <Icon name={icon} color={c['muted-foreground']} size={SPACE.xl + SPACE.xs} />}
+      <View style={s.emptyIcon} accessibilityElementsHidden>
+        {busy ? <ActivityIndicator color={c['muted-foreground']} /> : <Icon name={icon} color={c['muted-foreground']} size={SPACE.lg} />}
       </View>
-      <T style={[TYPE.title3, s.center, { color: c['foreground-strong'] }]}>{title}</T>
-      {hint ? <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]}>{hint}</T> : null}
+      <T style={[TYPE.title3, { color: c['foreground-strong'], textAlign: 'left' }]}>{title}</T>
+      {hint ? <T style={[TYPE.subhead, { color: c['muted-foreground'], textAlign: 'left' }]}>{hint}</T> : null}
       {actionLabel && onAction ? <Btn kind="primary" label={actionLabel} onPress={onAction} testID={`${testID}-action`} style={s.emptyAction} /> : null}
     </View>
   );
@@ -555,7 +555,7 @@ export const s = StyleSheet.create({
   chip: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.sm },
   segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
   segmentPart: { flex: 1, minHeight: HIT - SPACE.xs, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },
-  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.4 },
+  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0 },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.md, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
@@ -572,8 +572,8 @@ export const s = StyleSheet.create({
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'center', marginTop: SPACE.sm, marginHorizontal: SPACE.lg, paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
-  emptyState: { alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.xxl },
-  emptyIcon: { width: HIT + SPACE.lg, height: HIT + SPACE.lg, borderRadius: (HIT + SPACE.lg) / 2, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.xs },
+  emptyState: { alignItems: 'flex-start', justifyContent: 'flex-start', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.xl },
+  emptyIcon: { alignItems: 'flex-start', justifyContent: 'center', marginBottom: SPACE.xs },
   emptyAction: { marginTop: SPACE.sm, minWidth: HIT * 3 },
   bone: { height: SPACE.md, borderRadius: RADIUS.control },
   boneShort: { width: '40%', height: SPACE.sm + SPACE.xs / 2 },

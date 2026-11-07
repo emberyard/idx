@@ -14,7 +14,7 @@ import { formatShortcut } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
-import { Button, IconButton, Tooltip, Truncate } from '../ui';
+import { IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
@@ -43,7 +43,7 @@ function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNo
   return (
     <button type="button" aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
-        current ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
+        current ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')}>
       {icon}
       <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-subtle-foreground">{' '}{count}</span> : null}</span>
       <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{keys ? formatShortcut(keys) : null}</span>
@@ -130,7 +130,7 @@ export function Sidebar() {
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
-            <div className="flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:border-sidebar-border [&>*+*]:pt-2">
+            <div className="flex flex-col gap-3">
               {/* ticket 564: Chats (no project) sit above Open projects by default; ticket 617: the order is the person's (Move section up / down). */}
               {order.map((id) => (
                 id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
@@ -146,10 +146,10 @@ export function Sidebar() {
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control min-w-0 items-center gap-1 px-2 pb-2">
-          <Tooltip label="Settings" keys={keysFor('settings.open')} className="min-w-0">
-            <Button size="sm" variant="ghost-muted" title="Settings" data-testid="settings-button" className="min-w-0 shrink overflow-hidden text-ellipsis" onClick={() => actions.openSettings()}>
-              <Settings aria-hidden />Settings
-            </Button>
+          <Tooltip label="Settings" keys={keysFor('settings.open')}>
+            <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
+              <Settings />
+            </IconButton>
           </Tooltip>
           {/* ticket 732: "Where did my time go", next to Settings in the quiet footer. ticket 737 (Simpler layout): gone; Diagnostics and ⌘K open it. */}
           {simpler ? null : (
@@ -158,10 +158,10 @@ export function Sidebar() {
             </Tooltip>
           )}
           {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
-          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')} className="min-w-0">
-            <Button size="sm" variant="ghost-muted" title={SHORTCUT_LEARNING.copy.shortcutsButton} data-testid="shortcuts-button" className="min-w-0 shrink overflow-hidden text-ellipsis" onClick={() => openShortcutsGuide()}>
-              <Keyboard aria-hidden />{SHORTCUT_LEARNING.copy.shortcutsButton}
-            </Button>
+          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>
+            <IconButton label={SHORTCUT_LEARNING.copy.shortcutsButton} size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>
+              <Keyboard />
+            </IconButton>
           </Tooltip>
         </footer>
       </nav>
@@ -215,7 +215,7 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-0.5 px-2 pt-2" data-project-switcher={projectId}>
       <button type="button" aria-haspopup="dialog" aria-label={`Project: ${name}. Switch project`} onClick={() => actions.openBrowser({ kind: 'projects' })}
-        className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-semibold text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
+        className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
         <PlaceIcon project={project} className="size-icon shrink-0 text-sidebar-muted-foreground" />
         <Truncate text={name} className="min-w-0 flex-1" />
         <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />

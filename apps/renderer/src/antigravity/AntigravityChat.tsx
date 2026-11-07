@@ -75,7 +75,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
       ) : resumeError !== null ? (
         <div className="m-auto flex min-h-0 flex-1 items-center">{failure(resumeError, resume, busy)}</div>
       ) : (
-        <div className="m-auto flex max-w-md flex-col items-center gap-2 px-gutter text-center">
+        <div className="m-auto flex w-full max-w-md flex-col items-start gap-2 px-gutter text-left">
           <Orbit aria-hidden className="size-6 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">Antigravity is not running</p>
           <p className="text-xs text-muted-foreground">{resumable ? ANTIGRAVITY.copy.resumeHint : 'No conversation was recorded for this chat, so this starts a new one.'}</p>
@@ -111,7 +111,7 @@ export function AntigravityStart() {
   // ticket 531: a failed start shows why and the way out (Retry, another CLI, Back), never only a toast.
   if (failure !== null) return <div data-testid="antigravity-start" className="flex w-full flex-col items-center pb-4"><StartFailure sessionId={null} message={failure} surface="terminal" canSwitch={false} onRetry={start} retrying={busy} /></div>;
   return (
-    <div data-testid="antigravity-start" data-starting={busy || undefined} className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
+    <div data-testid="antigravity-start" data-starting={busy || undefined} className="mx-auto flex w-full max-w-chat flex-col items-start gap-2 px-gutter pb-4 text-left">
       <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
       <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
       {kept ? (

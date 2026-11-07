@@ -35,14 +35,12 @@ import { classifyPaste, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
-import { CliPicker, ModelPicker, ModePicker } from './Pickers';
+import { ModelPicker, ModePicker } from './Pickers';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
 import { searchPrompts } from './historySearch';
-import { EffortPicker } from './ChatOptionsPickers';
-import { ChatSettingsChip } from './ChatSettings';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { ContextRing } from './ContextRing';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
@@ -809,12 +807,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
         }}
         className={cn(
-          'composer-surface relative flex flex-col rounded-3xl transition-quick',
+          'composer-surface relative flex flex-col rounded-lg transition-quick',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
         {dragging ? (
-          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-background/80 text-sm font-medium text-foreground">
+          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-lg bg-background/80 text-sm font-medium text-foreground">
             Drop to attach
           </div>
         ) : null}
@@ -894,11 +892,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><EffortPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-wrap items-center gap-1 px-2.5 pt-1 pb-2">
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><ModePicker /></div>
           {/* ticket 368: the shell hint obeys the same measured rule as the queue hint: it shows only while the toolbar can hold it beside the chips and buttons.
               ticket 926: the queue hint obeys it too (at 1440 while working it ran into "Setti…"). */}
-          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
+          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && working && !pending && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
           {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}

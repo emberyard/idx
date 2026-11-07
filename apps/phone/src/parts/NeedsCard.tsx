@@ -41,7 +41,7 @@ export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
           <span>{when(row.item.since, now)}</span>
         </span>
         {failed ? <span className="pill pill-high">{A.failed}</span>
-          : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
+          : kind === 'low' || kind === 'medium' ? <RiskPill risk={kind} />
             : kind === 'question' || kind === 'plan' ? <span className="pill pill-quiet">{PHONE_V2.copy.risk[kind]}</span> : null}
       </div>
       <a className="needs-title" dir="auto" href={hrefOf({ name: 'chat', id: row.session.id })}><span>{row.session.title || GLOSSARY.newChat}</span></a>

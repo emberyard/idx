@@ -168,19 +168,19 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
 
 /**
  * ticket 790 / ticket 925: nothing listed and no project open. A first run gets the one next step (open a folder, or a chat with no project),
- * centred on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
+ * left on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
  */
 function EmptyNext() {
   const actions = useActions();
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
   const primary = 'inline-flex h-control items-center gap-2 rounded-md bg-foreground px-3.5 text-sm font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-  const secondary = 'inline-flex h-control items-center gap-2 rounded-md border border-border px-3.5 text-sm text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const secondary = 'inline-flex h-control items-center gap-2 rounded-md px-1.5 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center pb-[12vh]">
-      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-md flex-col items-center gap-3 text-center">
-        <h2 className="text-lg font-semibold text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
-        <p className="text-sm text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
-        <div className="flex flex-wrap justify-center gap-2 pt-1">
+    <div className="flex min-h-0 flex-1 items-start pt-16">
+      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-lg flex-col items-start gap-2 text-left">
+        <h2 className="text-sm font-medium text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
+        <p className="text-sm leading-relaxed text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
+        <div className="flex flex-wrap justify-start gap-2 pt-1">
           {hasProjects
             ? <button type="button" data-testid="home-projects" onClick={() => actions.openProjects()} className={primary}>{C.openProjects}</button>
             : <button type="button" data-testid="home-open-folder" onClick={() => void actions.addFolder()} className={primary}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></button>}
@@ -249,8 +249,8 @@ export function HomePage() {
   useProjectCardsSync();
   return (
     <SidebarHold.Provider value={hold}>
-      <section ref={root} aria-label={C.title} data-home-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pt-3">
-        <h1 className="text-base font-semibold text-foreground">{C.title}</h1>
+      <section ref={root} aria-label={C.title} data-home-page className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-6">
+        <h1 className="text-xs font-medium text-muted-foreground">{C.title}</h1>
         <Body width={width} />
       </section>
     </SidebarHold.Provider>

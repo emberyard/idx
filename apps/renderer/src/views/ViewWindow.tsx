@@ -128,7 +128,7 @@ export function ViewWindow() {
         {view ? (
           <ErrorBoundary label="This view"><ViewBody view={view} /></ErrorBoundary>
         ) : (
-          <div className="flex flex-1 items-center justify-center">
+          <div className="flex flex-1 items-start justify-start p-6">
             <EmptyState compact icon={PictureInPicture2} title="Opening…" />
           </div>
         )}

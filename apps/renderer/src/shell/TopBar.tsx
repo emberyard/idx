@@ -45,8 +45,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
               <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
             </Button>
           </Tooltip>
-          {/* ticket 424: an action is not a tab: a hairline keeps New chat apart from the project tabs that follow it. */}
-          {strip ? <div aria-hidden data-strip-divider className="h-4 w-px shrink-0 bg-border" /> : null}
+
         </>
       )}
       <div className="min-w-strip-min flex-1">{strip}</div>
@@ -68,7 +67,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {sidebarShown ? null : <UpdatePill compact={compact} />}
       <button type="button" aria-label="Search projects, chats and commands" onClick={() => actions.setPaletteOpen(true)}
         title={compact ? `Search (${formatShortcut(keysFor('palette'))})` : undefined}
-        className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control border border-border px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover">
+        className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover">
         <Search aria-hidden className="size-icon-sm" />
         {compact ? null : <><span>Search</span><Kbd keys={keysFor('palette')} /></>}
       </button>

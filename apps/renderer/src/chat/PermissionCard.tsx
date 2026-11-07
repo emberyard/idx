@@ -92,7 +92,7 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
       <textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
         onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-        className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-xs placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       <div className="flex gap-2">
         <Button size="sm" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
         <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>
@@ -153,7 +153,7 @@ function PermissionBody({ permission }: { permission: Permission }) {
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       {/* The whole command is what is being approved: it wraps (never truncates) at any width; very long input scrolls. */}
-      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
+      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-1.5 font-mono text-code text-well-foreground">
         {toolSummary(tool, input)}
       </div>
     </>

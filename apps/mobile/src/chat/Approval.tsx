@@ -41,6 +41,16 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const lines = commandLines(text);
+  if (!text.includes('\n') && text.length <= 120) {
+    return (
+      <View style={st.line} testID={testID}>
+        <T style={[TYPE.code, { color: c.foreground, flex: 1 }]} selectable testID={`${testID}-text`}>{text}</T>
+        <Pressable accessibilityRole="button" accessibilityLabel={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} style={st.wellAction}>
+          <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{C.copyCode}</T>
+        </Pressable>
+      </View>
+    );
+  }
   const folds = !full && lines > COMMAND_FOLD_LINES;
   const shown = !folds || open;
   return (
@@ -138,7 +148,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     <View style={st.headRow}>
       <View style={[st.dot, { backgroundColor: serious ? c.error : c['attn-needs'] }]} />
       <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: serious ? c['error-foreground'] : c['attn-needs-foreground'] }]}>{P.needsYou}</T>
-      <RiskPill risk={risk} question={!!single || formOnMac} plan={isPlan} />
+      {serious && !single && !formOnMac && !isPlan ? null : <RiskPill risk={risk} question={!!single || formOnMac} plan={isPlan} />}
     </View>
   );
   // A title is a label, not the content: three lines at most here (the serious sheet shows it whole).
@@ -256,6 +266,7 @@ const st = StyleSheet.create({
   answer: { flexGrow: 1, flexBasis: SPACE.xxl * 3 },
   scrollInner: { gap: SPACE.md },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm },
   wellAction: { minHeight: HIT - SPACE.sm, justifyContent: 'center' },

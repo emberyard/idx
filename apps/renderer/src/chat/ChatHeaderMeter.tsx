@@ -49,7 +49,8 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
     cost !== undefined ? `${CHAT_TOTALS.cost(`≈ ${cost}`)} (${totals.estimated && !totals.reported ? CHAT_TOTALS.estimate(totals.pricedAs ?? '', PRICE_TABLE.checked) : totals.reported && !totals.estimated ? CHAT_TOTALS.reported : `${CHAT_TOTALS.reported}; the rest ${CHAT_TOTALS.estimate(totals.pricedAs ?? '', PRICE_TABLE.checked)}`})` : totals.unpriced > 0 ? CHAT_TOTALS.noPrice(totals.unpricedModel ?? cliName) : undefined,
     totals.unpriced > 0 && cost !== undefined ? CHAT_TOTALS.partial(totals.unpriced) : undefined,
   ].filter((x): x is string => x !== undefined);
-  if (windows.length === 0 && context === undefined && gap === undefined && cost === undefined && totals.unpriced === 0) return null;
+  // A waiting sentence ("Context after the next reply") is not a meter. Show the line only when a number exists.
+  if (windows.length === 0 && context === undefined && cost === undefined && totals.unpriced === 0) return null;
   const bits = [
     ...windows.map((w) => CHAT_HEADER_METER.segment(w.short, w.percent ?? 100)),
     ...(context !== undefined ? [CHAT_HEADER_METER.segment(CHAT_HEADER_METER.context, context)] : []),

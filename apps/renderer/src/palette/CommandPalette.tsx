@@ -398,7 +398,7 @@ export function CommandPalette() {
   const settingItems = useMemo(() => settingHits.map((r): PaletteItem => ({
     id: `setting:${r.entry.id}`, group: 'Settings', label: r.entry.title, ...(r.where ? { hint: r.where } : {}), score: r.score, settingIcon: iconOf(r.entry),
     // The value is set apart from the trail, so "Appearance  Auto" never reads as one phrase.
-    ...(r.value ? { meta: <span data-setting-value className="rounded-sm border border-border px-1.5 py-px text-muted-foreground">{r.value}</span> } : {}),
+    ...(r.value ? { meta: <span data-setting-value className="text-muted-foreground">{r.value}</span> } : {}),
     recency: 0, running: false, run: () => openSetting(r.entry),
   })), [settingHits, openSetting]);
   const ranked = useMemo(() => (labelFiltering
@@ -452,7 +452,7 @@ export function CommandPalette() {
       </div>
       <div data-testid="palette-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (
-          <div key={nudge} role="status" data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="flex flex-col items-center gap-1 px-4 py-6 text-center motion-safe:data-nudge:animate-fade-in">
+          <div key={nudge} role="status" data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="flex flex-col items-start gap-1 px-4 py-6 text-left motion-safe:data-nudge:animate-fade-in">
             <p className="max-w-full text-sm break-words">{SETTINGS_SEARCH.copy.paletteEmpty(query.trim())}</p>
             <p className="text-xs text-muted-foreground">{SETTINGS_SEARCH.copy.paletteEmptyHint}</p>
           </div>

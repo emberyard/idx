@@ -52,7 +52,7 @@ export function ReportIssueDialog() {
           What happened? (optional)
           <textarea ref={noteRef} value={note} maxLength={OBSERVABILITY.bundle.noteMaxChars} rows={4} aria-label="What happened"
             onChange={(e) => { setNote(e.target.value); setPreview(null); }}
-            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-xs placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             placeholder="What you were doing, what you expected, what you saw." />
         </label>
         {preview ? (

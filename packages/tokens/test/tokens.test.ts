@@ -18,7 +18,7 @@ describe('accent (IDX-54: calm, ink-on-paper, no purple)', () => {
     expect(lch(colors.light.primary).c).toBeLessThan(0.02);
     expect(lch(colors.dark.primary).l).toBeGreaterThan(0.85);
     expect(lch(colors.light.primary).l).toBeLessThan(0.35);
-    expect(colors.dark.primary).toMatch(/ 85\)$/);
+    expect(colors.dark.primary).toMatch(/ 250\)$/);
   });
   it('focus (ring, selection) is a muted steel blue, never louder than chroma .08', () => {
     for (const t of ['light', 'dark'] as const) {
@@ -82,10 +82,10 @@ describe('themes', () => {
     const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
     const ladder = (['well', 'sidebar', 'background', 'card', 'popover', 'message'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
-    expect(colors.dark.background).toMatch(/ 85\)$/);
+    expect(colors.dark.background).toMatch(/ 250\)$/);
   });
-  it('light is ivory (warm hue 85), not neutral zinc', () => {
-    expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 85\)$/);
+  it('light is cool ink (hue 250), not warm ivory and not zinc', () => {
+    expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 250\)$/);
   });
   it('code wells follow the theme like claude.ai: near-white in light, charcoal in dark (IDX-58)', () => {
     expect(contrast(parseColor(colors.dark.well), parseColor('#000000'))).toBeLessThan(1.6);
@@ -116,7 +116,7 @@ describe('scales', () => {
     expect(size.control).toBe('32px');
     expect(radius.control).toBe('8px');
     expect(size.topbar).toBe('52px');
-    expect(size.sidebar).toBe('256px');
+    expect(size.sidebar).toBe('220px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');

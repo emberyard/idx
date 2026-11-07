@@ -49,17 +49,18 @@ export function useOverflowing(refs: readonly RefObject<HTMLElement | null>[], d
   return over;
 }
 
-type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover title when it differs from `text`. */ full?: string | undefined; children?: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined };
+type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover title when it differs from `text`. */ full?: string | undefined; /** Two lines wrap before an ellipsis, and the full string is always the tooltip. */ lines?: 1 | 2; children?: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined };
 
 /**
  * One line that ends in "…" when it does not fit, with the full text as its hover title only while it is
  * actually cut off (a title on text you can already read is noise). Memoised: a parent re-render with the
  * same text does not re-render (or re-measure) it.
  */
-export const Truncate = memo(function Truncate({ text, full, children, className, ...data }: TruncateProps) {
+export const Truncate = memo(function Truncate({ text, full, lines = 1, children, className, ...data }: TruncateProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const over = useOverflowing([ref], [text, className]);
-  return <span ref={ref} {...data} title={full && full !== text ? full : over ? text : undefined} className={cn('min-w-0 truncate', className)}>{children ?? text}</span>;
+  const over = useOverflowing([ref], [text, className, lines]);
+  const title = lines === 2 ? (full && full !== text ? full : text) : full && full !== text ? full : over ? text : undefined;
+  return <span ref={ref} {...data} title={title} className={cn('min-w-0', lines === 2 ? 'line-clamp-2 whitespace-normal' : 'truncate', className)}>{children ?? text}</span>;
 });
 
 /** Splits a path into its folder part (with the trailing slash) and its last segment. */

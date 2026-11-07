@@ -18,10 +18,12 @@ export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead 
   const agent = session ? agentOfSession(session, profiles) : null;
   const chatModel = session?.model && !isUnresolvedModelId(session.model, models) ? modelLabel(session.model, models) : undefined;
   const model = fromTurn ?? chatModel;
+  // The chat header already names the agent. Repeat it only when this turn has a model or continued on its own.
+  if (!lead.self && !model) return null;
   if (!agent && !lead.self) return null;
   return (
     <div data-turn-author data-self={lead.self || undefined} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      {session && agent ? <CliMark session={session} agent={agent} always words surface="panel" /> : null}
+      {session && agent && model ? <CliMark session={session} agent={agent} always words surface="panel" /> : null}
       {model ? <span data-turn-model className="min-w-0 truncate">{model}</span> : null}
       {lead.self ? <span data-turn-self className="shrink-0">{agent && model ? '· ' : ''}{C.onItsOwn}</span> : null}
     </div>
