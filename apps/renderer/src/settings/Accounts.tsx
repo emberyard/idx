@@ -468,6 +468,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </p>
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
           <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
+          {problem}
           {!checking && status?.state === 'not-signed-in' && info.signIn && !signIn ? (
             <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-signed-out-hint">
               <span>Sign in to use this account.</span>
@@ -507,7 +508,6 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <Button size="sm" variant="ghost" aria-expanded={editing} aria-label={`${editing ? 'Close' : 'Edit'} ${account.label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Close' : 'Edit'}</Button>
         </div>
       </div>
-      {problem ? <div className="pl-9">{problem}</div> : null}
       <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
       {signIn ? <SignInPanel account={account} state={signIn} onDiagnose={onDiagnose} /> : null}
       {editing ? (
