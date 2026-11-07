@@ -40,8 +40,11 @@ try {
     console.log('wrote', file);
   };
 
-  await page.eval(`window.__idxTest.actions.openSettings('general')`);
-  const opened = await until('settings', () => page.eval(`!!document.querySelector('nav[aria-label="Settings"]')`), 10000).catch(async (err) => {
+  const opened = await until('settings', async () => {
+    const on = await page.eval(`!!document.querySelector('nav[aria-label="Settings"]')`);
+    if (!on) await page.eval(`window.__idxTest.actions.openSettings('general')`);
+    return on;
+  }, 15000).catch(async (err) => {
     const snap = await page.eval(`JSON.stringify({ view: window.__idxTest?.state?.view, err: window.__idxBootError || null, text: (document.body?.innerText || '').slice(0, 800) })`);
     console.error('settings-snap', snap);
     throw err;
