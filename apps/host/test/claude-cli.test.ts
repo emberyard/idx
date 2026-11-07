@@ -49,6 +49,17 @@ describe('resolveClaudeCli (IDX-46)', () => {
     expect(m.shellCalls[0]?.[0]).toBe(fallbackShellFor(process.platform)); // IDX-701: zsh on macOS, sh elsewhere
   });
 
+  it('windows: a drive PATH and claude.exe, with no Homebrew folder', async () => {
+    const { join: j } = await import('node:path');
+    const hit = j('C:\\Users\\me\\bin', 'claude.exe');
+    const r = await resolveClaudeCli({
+      home: 'C:/Users/me', env: {}, platform: 'win32',
+      io: io([hit], 'C:\\Users\\me\\bin;C:\\Windows'),
+    });
+    expect(r).toMatchObject({ found: true, path: hit, source: 'login-shell' });
+    expect(r.tried.join('\n')).not.toContain('homebrew');
+  });
+
   it('4. then the common install locations, in config order', async () => {
     const r = await resolveClaudeCli({ home: HOME, env: {}, io: io(['/usr/local/bin/claude', '/Users/me/.bun/bin/claude'], '/usr/bin') });
     expect(r).toMatchObject({ found: true, path: '/usr/local/bin/claude', source: 'common' });

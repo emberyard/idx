@@ -12,8 +12,9 @@ const ProjectId = Id.max(IPC_LIMITS.idChars);
 const TabId = Id.max(IPC_LIMITS.idChars);
 const Url = z.string().max(MAX_URL);
 /** IDX-634: an absolute or `~/` path (main expands `~`). */
-const LocalPath = z.string().min(1).max(MAX_PATH).refine((p) => p.startsWith('/') || p === '~' || p.startsWith('~/'), 'not a local path').refine((p) => !p.includes('\0'), 'NUL in path');
-const AbsPath = z.string().min(2).max(MAX_PATH).startsWith('/').refine((p) => !p.includes('\0'), 'NUL in path');
+const isWinAbs = (p: string): boolean => /^[A-Za-z]:[\\/]/.test(p);
+const LocalPath = z.string().min(1).max(MAX_PATH).refine((p) => p.startsWith('/') || p === '~' || p.startsWith('~/') || isWinAbs(p), 'not a local path').refine((p) => !p.includes('\0'), 'NUL in path');
+const AbsPath = z.string().min(2).max(MAX_PATH).refine((p) => p.startsWith('/') || isWinAbs(p), 'not absolute').refine((p) => !p.includes('\0'), 'NUL in path');
 
 export const WindowPatchSchema = z.strictObject({
   projectIds: z.array(ProjectId).max(IPC_LIMITS.projectsPerWindow).optional(),

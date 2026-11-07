@@ -30,6 +30,8 @@ export interface OpenCodeCliServiceDeps {
   io?: ResolverIo | undefined;
   run?: OpenCodeRun | undefined;
   log?: Log | undefined;
+  /** OS for the CLI search. Omitted keeps the Mac search. The host passes `process.platform`. */
+  platform?: string | undefined;
 }
 
 export function opencodeNotFoundError(check: OpenCodeCheck): RpcError {
@@ -63,7 +65,7 @@ export class OpenCodeCliService {
   private async find(opts: { ignoreSetting?: boolean | undefined }): Promise<Found | { tried: string[]; error?: string | undefined; ignoredPath?: string | undefined }> {
     const setting = opts.ignoreSetting ? undefined : this.deps.setting()?.trim() || undefined;
     const spec: CliSpec = { binaryName: OPENCODE_CLI.binaryNames[0]!, envPath: OPENCODE_CLI.envPath, candidateDirs: OPENCODE_CLI.candidateDirs };
-    const r = await resolveCli({ home: this.home, env: this.env, setting, io: this.io }, spec);
+    const r = await resolveCli({ home: this.home, env: this.env, setting, io: this.io, ...(this.deps.platform ? { platform: this.deps.platform } : {}) }, spec);
     if (!r.found) return { tried: [...new Set(r.tried)], ...(r.ignoredPath ? { ignoredPath: r.ignoredPath } : {}) };
     const ver = await this.run(r.path, OPENCODE_CLI.versionArgs, OPENCODE_CLI.versionTimeoutMs);
     const version = ver.code === 0 ? parseOpenCodeVersion(ver.stdout) : undefined;

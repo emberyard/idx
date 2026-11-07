@@ -33,6 +33,8 @@ export interface ClaudeCliServiceDeps {
   io?: ResolverIo | undefined;
   run?: Run | undefined;
   log?: Log | undefined;
+  /** OS the CLI search is for. Omitted keeps the Mac search (unit tests). The host passes `process.platform`. */
+  platform?: string | undefined;
 }
 
 /** The RPC error a chat start/send gets when no `claude` is usable; `data` is the failed check. */
@@ -84,10 +86,11 @@ export class ClaudeCliService {
 
   async resolve(opts: { ignoreSetting?: boolean | undefined; fresh?: boolean | undefined } = {}): Promise<Resolution> {
     const setting = opts.ignoreSetting ? undefined : this.deps.setting()?.trim() || undefined;
-    if (opts.ignoreSetting) return resolveClaudeCli({ home: this.home, env: this.env, setting, io: this.io });
+    const platform = this.deps.platform;
+    if (opts.ignoreSetting) return resolveClaudeCli({ home: this.home, env: this.env, setting, io: this.io, ...(platform ? { platform } : {}) });
     const key = setting ?? '';
     if (opts.fresh || !this.cached || this.cached.key !== key) {
-      const resolution = resolveClaudeCli({ home: this.home, env: this.env, setting, io: this.io });
+      const resolution = resolveClaudeCli({ home: this.home, env: this.env, setting, io: this.io, ...(platform ? { platform } : {}) });
       this.cached = { key, resolution };
       // A failed lookup is never cached: the user may install Claude Code and press Retry.
       void resolution.then((r) => {

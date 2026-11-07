@@ -12,6 +12,17 @@ export interface SafeStorageLike {
   getSelectedStorageBackend(): string;
 }
 
+/**
+ * Whether safeStorage's backend is a real secret store. macOS ignores the backend name (the Keychain).
+ * Linux refuses `basic_text` and `unknown` (a hard-coded password). Windows refuses `basic_text` and keeps DPAPI.
+ * On macOS the caller must not ask Electron for the backend: that can prompt the Keychain before a key is needed.
+ */
+export function secretsBackendOk(platform: string, backend: string): boolean {
+  if (platform === 'linux') return backend !== 'basic_text' && backend !== 'unknown';
+  if (platform === 'win32') return backend !== 'basic_text';
+  return true;
+}
+
 /** The wrapped key file (`SECRETS.keyFile` in the data root). `read` resolves null when it does not exist. */
 export interface KeyFileIo {
   read(): Promise<Buffer | null>;
@@ -61,9 +72,8 @@ export async function provisionDataKey(d: DataKeyDeps, o: { sealed: boolean }): 
   if (wrapped === null && o.sealed) return { unavailable: SECRETS.copy.reasonKeyFileMissing };
   const ss = d.safeStorage;
   if (!ss.isEncryptionAvailable() || !(await ss.isAsyncEncryptionAvailable())) return { unavailable: SECRETS.copy.reasonNoEncryption };
-  if (d.platform === 'linux') {
-    const backend = ss.getSelectedStorageBackend();
-    if (backend === 'basic_text' || backend === 'unknown') return { unavailable: SECRETS.copy.reasonBasicText };
+  if (!secretsBackendOk(d.platform, d.platform === 'darwin' ? 'keychain' : ss.getSelectedStorageBackend())) {
+    return { unavailable: SECRETS.copy.reasonBasicText };
   }
   if (wrapped === null) {
     const key = d.randomKey();

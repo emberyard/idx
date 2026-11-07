@@ -11,14 +11,23 @@ import { copyRuntimeLicences } from './scripts/after-pack.ts';
  * No signing identity here: CI signs via CSC_LINK / CSC_KEY_PASSWORD (or CSC_NAME); local
  * `package:dir` disables discovery so it never signs with a keychain identity on a dev Mac.
  */
-export function builderConfig(flavor: BuildFlavor): Configuration {
+/** Native addons to keep. macOS drops Linux and Windows prebuilds. A Linux or Windows package keeps its own. */
+export function packageExcludesFor(platform: 'darwin' | 'linux' | 'win32'): readonly string[] {
+  if (platform === 'darwin') return PACKAGE_EXCLUDES;
+  const drop = platform === 'linux'
+    ? { sqlite: '{linux,linuxmusl,win32}', pty: '{linux,win32}', keepSqlite: '{darwin,win32}', keepPty: '{darwin,win32}' }
+    : { sqlite: '{linux,linuxmusl,win32}', pty: '{linux,win32}', keepSqlite: '{darwin,linux,linuxmusl}', keepPty: '{darwin,linux}' };
+  return PACKAGE_EXCLUDES.map((p) => p.includes(drop.sqlite) ? p.replace(drop.sqlite, drop.keepSqlite) : p.includes(drop.pty) ? p.replace(drop.pty, drop.keepPty) : p);
+}
+
+export function builderConfig(flavor: BuildFlavor, platform: 'darwin' | 'linux' | 'win32' = 'darwin'): Configuration {
   const id = appIdentity(flavor);
   return {
     appId: id.appId,
     productName: id.productName,
     copyright: MAC_BUNDLE_INFO.copyright,
     directories: { buildResources: 'build', output: 'release' },
-    files: ['out/**', 'package.json', ...PACKAGE_EXCLUDES],
+    files: ['out/**', 'package.json', ...packageExcludesFor(platform)],
     extraResources: [{ from: '../renderer/dist', to: 'renderer', filter: ['**/*'] }, { from: '../phone/dist', to: 'phone', filter: ['**/*'] }, { from: '../../packages/protocol/rules', to: 'rules', filter: ['*.md'] }],
     // No asar archive: the app ships as a plain Resources/app dir. The host is spawned as a separate
     // Electron-as-Node process with plain Node ESM resolution, so every file it imports must be real anyway
@@ -54,6 +63,24 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
         { target: 'dmg', arch: ['arm64'] },
         { target: 'zip', arch: ['arm64'] },
       ],
+    },
+    linux: {
+      // Config only. Publishing a Linux build is a later step. AppImage, deb and rpm are the electron-updater targets.
+      target: [
+        { target: 'AppImage', arch: ['x64', 'arm64'] },
+        { target: 'deb', arch: ['x64', 'arm64'] },
+        { target: 'rpm', arch: ['x64'] },
+      ],
+      category: 'Development',
+      artifactName: '${productName}-${version}-${arch}.${ext}',
+    },
+    win: {
+      // Config only. NSIS is what electron-updater can install. The zip is the unsigned archive.
+      target: [
+        { target: 'nsis', arch: ['x64', 'arm64'] },
+        { target: 'zip', arch: ['x64', 'arm64'] },
+      ],
+      artifactName: '${productName}-${version}-${arch}.${ext}',
     },
     dmg: {
       // Sign the DMG container with the Developer ID identity (electron-builder runs `codesign` on it before the

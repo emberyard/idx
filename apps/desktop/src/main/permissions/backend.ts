@@ -58,7 +58,7 @@ export class PermissionBackend implements PermissionApi {
   }
 
   async #state(d: PermissionDef): Promise<PermissionState> {
-    if (this.#p.platform !== 'darwin') return { id: d.id, status: 'unknown', detail: 'Only macOS has these permissions.' };
+    if (this.#p.platform !== 'darwin') return this.#offMac(d);
     const p = this.#p;
     switch (d.id) {
       case 'fullDisk': return { id: d.id, status: this.#fullDisk() };
@@ -81,16 +81,35 @@ export class PermissionBackend implements PermissionApi {
     }
   }
 
+  /**
+   * Off macOS, rows the OS cannot answer are omitted (Full Disk, Accessibility, TCC panes).
+   * Camera, microphone, and the login item are real Electron questions on Linux and Windows.
+   */
+  #offMac(d: PermissionDef): PermissionState {
+    const p = this.#p;
+    if (d.id === 'camera' || d.id === 'microphone') return { id: d.id, status: mediaToStatus(p.mediaStatus(d.id)) };
+    if (d.id === 'loginItem') return { id: d.id, status: p.loginItem() ? 'granted' : 'not-asked' };
+    return { id: d.id, status: 'unknown', detail: 'This check is only on macOS.' };
+  }
+
   /** Every row's status. Reads only; never shows a macOS question. */
   async list(): Promise<PermissionState[]> {
-    return Promise.all(PERMISSIONS.defs.map((d) => this.#state(d)));
+    const defs = this.#p.platform === 'darwin'
+      ? PERMISSIONS.defs
+      : PERMISSIONS.defs.filter((d) => d.id === 'camera' || d.id === 'microphone' || d.id === 'loginItem');
+    return Promise.all(defs.map((d) => this.#state(d)));
   }
 
   /** The user pressed "Grant now" for `id`: this is the one place a macOS question may appear. */
   async grant(id: string): Promise<PermissionState> {
     const d = this.#def(id);
     const p = this.#p;
-    if (p.platform !== 'darwin' || d.how !== 'prompt') return this.#state(d);
+    if (p.platform !== 'darwin') {
+      if (id === 'camera' || id === 'microphone') await p.askMedia(id);
+      else if (id === 'loginItem') p.setLoginItem(true);
+      return this.#state(d);
+    }
+    if (d.how !== 'prompt') return this.#state(d);
     if (id === 'notifications') {
       p.notify('Notifications are on', 'IDX will tell you when a chat needs you.');
       p.memory.set(id, 'unknown');

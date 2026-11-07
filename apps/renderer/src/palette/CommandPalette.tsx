@@ -21,7 +21,7 @@ import { usePrefs, tuned } from '../theme/prefs';
 import type { RecallHit, SessionSearchHit, TerminalChat } from '../host/rpc';
 import { PALETTE_MATCH, RECALL, RECALL_CLI_NAMES, SETTINGS_SEARCH } from '#config';
 import { folderName, openPastChat, shortDate } from '../recall/pastChat';
-import { compactTime, formatAge } from '../lib/format';
+import { compactTime, formatAge, uiPlatform } from '../lib/format';
 import { Age } from '../sidebar/marks';
 import { iconOf } from '../settings/settingsIndex';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
@@ -198,7 +198,7 @@ export function CommandPalette() {
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => { if (activeSession) askStop(activeSession); })] : []),
-      ...(active ? [cmd('reveal-project', `Reveal this ${noun} in Finder`, () => void preload().revealInFinder(active.path))] : []),
+      ...(active ? [cmd('reveal-project', revealInFolderLabel(uiPlatform()).replace(/^(Reveal|Show) /, `$1 this ${noun} `), () => void preload().revealInFinder(active.path))] : []),
       // ticket 639: the project in front, the rows of its one menu (placeMenu): open in a new window, pin, terminal, move to a project,
       // import, archived chats, close, archive or discard. Same words and keys as the menu; settings stay in the menu.
       ...(active ? projectPaletteRows(active, actions, placeTargets(st, active.id)).map((e) => cmd(`project.${e.id}`, e.label, e.onSelect, e.keys)) : []),

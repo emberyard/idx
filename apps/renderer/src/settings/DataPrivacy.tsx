@@ -1,8 +1,9 @@
-import { ARCHIVE_PAGE, DATA_REMOVAL, PRODUCT_NAME } from '#config';
+import { ARCHIVE_PAGE, DATA_REMOVAL, PRODUCT_NAME, showInFolderLabel } from '#config';
 import { Archive as ArchiveIcon, FolderOpen } from 'lucide-react';
 import type { DataPlan } from '@idx/desktop/bridge';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
+import { uiPlatform } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient } from '../store/context';
 import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';

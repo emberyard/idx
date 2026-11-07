@@ -5,7 +5,7 @@ import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
 import { MAC_BUNDLE_INFO } from '@idx/protocol/config-desktop';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import config, { PACKAGE_EXCLUDES } from '../../electron-builder.ts';
+import config, { PACKAGE_EXCLUDES, builderConfig, packageExcludesFor } from '../../electron-builder.ts';
 import { resolveHostCommand } from './paths';
 
 describe('packaging: no asar archive', () => {
@@ -39,6 +39,17 @@ describe('packaging: no dead weight in node_modules (11 Oct open item: ~609 MB)'
       expect(p.startsWith('!')).toBe(true);
       expect(p).not.toMatch(/\/build\/|darwin|\.js\b|\.mjs|\.node\b|LICEN[CS]E|claude-agent-sdk\/\*\*/);
     }
+  });
+});
+
+describe('packaging: Linux and Windows targets (config only)', () => {
+  it('names AppImage, deb, rpm, NSIS and zip without changing the Mac file list', () => {
+    expect(config.linux?.target).toEqual(expect.arrayContaining([expect.objectContaining({ target: 'AppImage' }), expect.objectContaining({ target: 'deb' }), expect.objectContaining({ target: 'rpm' })]));
+    expect(config.win?.target).toEqual(expect.arrayContaining([expect.objectContaining({ target: 'nsis' }), expect.objectContaining({ target: 'zip' })]));
+    expect(config.files).toEqual(builderConfig('prod', 'darwin').files);
+    expect(packageExcludesFor('darwin')).toEqual(PACKAGE_EXCLUDES);
+    expect(packageExcludesFor('linux').join('\n')).not.toContain('prebuilds/{linux,');
+    expect(packageExcludesFor('linux').join('\n')).toContain('{darwin,win32}');
   });
 });
 

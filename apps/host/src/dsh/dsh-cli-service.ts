@@ -35,6 +35,8 @@ export interface DshCliServiceDeps {
   /** Existence of a file, nothing else (tests). */
   exists?: ((path: string) => Promise<boolean>) | undefined;
   log?: Log | undefined;
+  /** OS for the CLI search. Omitted keeps the Mac search. The host passes `process.platform`. */
+  platform?: string | undefined;
 }
 
 type Found = { path: string; version: string; resolution: Extract<Resolution, { found: true }> };
@@ -71,7 +73,7 @@ export class DshCliService {
   private async find(opts: { ignoreSetting?: boolean | undefined }): Promise<Found | Miss> {
     const setting = opts.ignoreSetting ? undefined : this.deps.setting()?.trim() || undefined;
     const spec: CliSpec = { binaryName: DSH_CLI.binaryNames[0]!, envPath: DSH_CLI.envPath, candidateDirs: DSH_CLI.candidateDirs };
-    const r = await resolveCli({ home: this.home, env: this.env, setting, io: this.io }, spec);
+    const r = await resolveCli({ home: this.home, env: this.env, setting, io: this.io, ...(this.deps.platform ? { platform: this.deps.platform } : {}) }, spec);
     if (!r.found) return { tried: r.tried, ignoredPath: r.ignoredPath };
     const ver = await this.run(r.path, DSH_CLI.versionArgs, DSH_CLI.versionTimeoutMs);
     const version = ver.code === 0 ? parseDshVersion(ver.stdout) : undefined;

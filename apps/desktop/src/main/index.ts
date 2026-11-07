@@ -876,6 +876,7 @@ async function main(): Promise<void> {
     installMenu: () => {
       rebuildMenu = () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
         appName: PRODUCT_NAME,
+        platform: process.platform,
         update: updater.getStatus(),
         installUpdate: () => { void updater.install(); },
         isDev: !app.isPackaged,

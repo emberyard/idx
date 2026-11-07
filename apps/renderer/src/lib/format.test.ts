@@ -22,6 +22,8 @@ it('renders mac shortcut glyphs', () => {
   expect(formatShortcut('mod+,')).toBe('⌘,');
   expect(formatShortcut('mod+1…9')).toBe('⌘1…9');
   expect(formatShortcut('1')).toBe('1');
+  expect(formatShortcut('mod+shift+u', 'linux')).toBe('Ctrl+Shift+U');
+  expect(formatShortcut('mod+,', 'win32')).toBe('Ctrl+,');
 });
 
 it('encodes preview urls per path segment', async () => {

@@ -13,7 +13,7 @@ import { DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { children } from '@idx/protocol/proc';
 import { hostObservability } from './observability.js';
 import { HOST_VERSION } from './version.js';
-import { idxPaths, idxPathsFromRoot } from '@idx/protocol/config';
+import { hostDataPaths, idxPathsFromRoot } from '@idx/protocol/config';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { historyImageSaver } from './sessions/history-images.js';
@@ -49,7 +49,7 @@ const secretsProviderToken = !headless && process.env[ENV_SECRETS_PROVIDER_STDIN
 delete process.env[ENV_SECRETS_PROVIDER_STDIN];
 const dataDir = headless?.dataDir ?? process.env[ENV_DATA_DIR];
 // IDX-67: structured, rotated, redacted host log (`logs/host.jsonl`) and error records (`diagnostics/errors.jsonl`).
-const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : idxPaths(homedir()), HOST_VERSION);
+const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : hostDataPaths(homedir(), process.platform, process.env), HOST_VERSION);
 let starting = true;
 const stopNow = (code: number): void => { process.stdout.write('', () => process.exit(code)); setTimeout(() => process.exit(code), DB_SAFETY.exitFlushMs).unref(); };
 installLastResortHandlers(process, obs.log, obs.record, { starting: () => starting, exit: stopNow });
@@ -99,7 +99,7 @@ try {
   });
 } catch (err) {
   starting = false; // the failure is handled here, not by the last-resort catch
-  stopNow(handleStartFailure(err, { dataDir: dataDir ?? idxPaths(homedir()).root, log: obs.log, stdout: (line) => process.stdout.write(line) }));
+  stopNow(handleStartFailure(err, { dataDir: dataDir ?? hostDataPaths(homedir(), process.platform, process.env).root, log: obs.log, stdout: (line) => process.stdout.write(line) }));
   await new Promise<never>(() => undefined); // wait for the exit; nothing below runs
 }
 starting = false;

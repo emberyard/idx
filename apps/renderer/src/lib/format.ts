@@ -1,4 +1,5 @@
 import { AGE_LABELS, COMPACT_TIME, DAY_MS, LIST_CAPS, RENDERER, UNITS } from '#config';
+import { preload } from '../host/preload';
 
 export function formatDuration(ms: number): string {
   const { secondMs, secondsPerMinute: perMin, minutesPerHour: perHour } = UNITS;
@@ -70,11 +71,19 @@ export function compactTime(ts: number, now: number): string {
 }
 
 const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫' };
-export function formatShortcut(keys: string): string {
-  return keys
-    .split('+')
-    .map((k) => GLYPH[k] ?? (k.length === 1 ? k.toUpperCase() : k))
-    .join('');
+/** Off macOS the chord is spelled in words (`Ctrl+Shift+U`). Glyphs are a Mac habit. */
+const WORD: Record<string, string> = { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl', enter: 'Enter', up: 'Up', down: 'Down', left: 'Left', right: 'Right', esc: 'Esc', tab: 'Tab', plus: '+', backspace: 'Backspace' };
+
+/** The running window's platform. Tests and a missing bridge stay on macOS. */
+export function uiPlatform(): string {
+  try { return preload().platform ?? 'darwin'; } catch { return 'darwin'; }
+}
+
+export function formatShortcut(keys: string, platform?: string): string {
+  const p = platform ?? uiPlatform();
+  const table = p === 'darwin' ? GLYPH : WORD;
+  const parts = keys.split('+').map((k) => table[k] ?? (k.length === 1 ? k.toUpperCase() : k));
+  return p === 'darwin' ? parts.join('') : parts.join('+');
 }
 
 /** ticket 67: 512 B · 4.2 KB · 18.6 MB · 1.2 GB (binary units, as Finder's previews; one decimal). */
