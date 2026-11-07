@@ -142,13 +142,13 @@ export function Home() {
         {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       <MacCard />
-      {nothingYet ? null : (
+      {nothingYet || quiet ? null : (
         <div className="search" role="search">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
         </div>
       )}
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : quiet ? (
-        <div className="empty-hero" data-testid="inbox-quiet">
+        <div className="empty-hero empty-hero-quiet" data-testid="inbox-quiet">
           <p data-testid="nothing-needs-you">{A.nothingNeedsYou}</p>
         </div>
       ) : (
