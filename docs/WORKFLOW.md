@@ -33,11 +33,11 @@ The rules are `scripts/ci/classify-changes.mjs`. Tests: `packages/protocol/test/
 | Data folder | `~/Library/Application Support/IDX` | `~/Library/Application Support/IDX-nightly` |
 | Update channel | `latest` (default) | `nightly` prereleases |
 | Window title | unchanged | prefixed `Nightly ·` |
-| Sidebar | none | one line naming both data folders |
+| Sidebar | none | none. An empty chat names both data folders. Settings, About, names the nightly folder. |
 
 Identity lives in `appIdentity('nightly')` (`packages/protocol/src/config.ts`). Packaging: `pnpm --filter @idx/desktop package:nightly` (`--publish never` on that script). The Dock glyph is the existing non-prod icon. A second painted icon was rejected because it would commit about 4 MB to say what the name already says.
 
-If `IDX_DATA_DIR` points the nightly app at the stable folder, or at a folder inside it, the app throws before it opens the database.
+If `IDX_DATA_DIR` points the nightly app at the stable folder or the dev folder, or at a folder inside either, the app throws before it opens the database. A publish also refuses a channel file whose version is not the packaged nightly version.
 
 Copy, do not move, stable data into the nightly folder:
 
