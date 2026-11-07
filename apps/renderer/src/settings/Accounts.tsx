@@ -1,4 +1,4 @@
-import { ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
@@ -578,7 +578,13 @@ function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
         {entries.map((e) => (
           <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-xs">
             <span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}</span>
-            <span className="text-muted-foreground">{e.billing} · <span data-testid="glance-headroom">{e.headroom}</span></span>
+            {e.billing === CAPABILITY_COPY.billing.varies && e.headroom === ACCOUNTS.info.glance.notReported ? null : (
+              <span className="text-muted-foreground">
+                {e.billing !== CAPABILITY_COPY.billing.varies ? e.billing : null}
+                {e.billing !== CAPABILITY_COPY.billing.varies && e.headroom !== ACCOUNTS.info.glance.notReported ? ' · ' : null}
+                {e.headroom !== ACCOUNTS.info.glance.notReported ? <span data-testid="glance-headroom">{e.headroom}</span> : null}
+              </span>
+            )}
             {e.sharesWith ? <span data-testid="glance-shares" className="text-muted-foreground">{ACCOUNTS.info.glance.sharesWith(e.sharesWith)}</span> : null}
           </li>
         ))}
