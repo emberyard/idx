@@ -84,6 +84,7 @@
     "A disabled field stays readable. It does not fade.",
     "A disabled suggestion, usage refresh, and working-rules box stay readable.",
     "A selected segment is a fill. A disabled segment stays readable.",
-    "Usage labels, memory lines, and account names use the body colour."
+    "Usage labels, memory lines, and account names use the body colour.",
+    "A dialog title has room under it before the body."
   ]
 }
