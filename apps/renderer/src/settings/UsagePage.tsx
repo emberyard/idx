@@ -40,7 +40,7 @@ function ReaderSwitches() {
   );
   return (
     <details className="w-full">
-      <summary className="cursor-pointer text-sm text-foreground" data-testid="usage-readers-note">{C.readersTitle}</summary>
+      <summary className="cursor-pointer rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="usage-readers-note">{C.readersTitle}</summary>
       <p className="mt-2 max-w-prose text-xs text-muted-foreground">{C.readersNote}</p>
       <div className="mt-2 flex max-w-md flex-col">
         {row('readGrokUsage', C.readSwitch.grok)}

@@ -39,17 +39,18 @@ function Toggle({ label, tip, checked, onChange }: { label: string; tip?: string
 }
 
 /** One big number with its words. `onClick` makes the number a way into the chats behind it. */
-function Tile({ id, label, value, sub, onClick }: { id: string; label: string; value: string; sub?: string | undefined; onClick?: (() => void) | undefined }) {
+function Tile({ id, label, value, sub, onClick, title }: { id: string; label: string; value: string; sub?: string | undefined; onClick?: (() => void) | undefined; title?: string | undefined }) {
+  const quiet = value === C.notReported || value === '—';
   const body = (
     <>
       <span className="text-xs text-muted-foreground">{label}</span>
-      <b className={cn('text-xl tabular-nums', value === C.notReported && 'text-base font-normal text-muted-foreground')}>{value}</b>
+      <b className={cn('text-xl tabular-nums', quiet && 'text-base font-normal text-muted-foreground')}>{value}</b>
       {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
     </>
   );
   const cls = 'flex min-w-0 flex-col gap-0.5 rounded-xl border border-border bg-card p-3 text-left';
   return onClick
-    ? <button type="button" data-activity-tile={id} onClick={onClick} className={cn(cls, 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
+    ? <button type="button" data-activity-tile={id} title={title} onClick={onClick} className={cn(cls, 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
     : <div data-activity-tile={id} className={cls}>{body}</div>;
 }
 
@@ -317,7 +318,7 @@ export function ActivityPanel() {
             <Tile id="cost" label={C.tileCost} value={t!.costCliUsd === null ? '—' : costText(t!)}
               sub={t!.unpricedTurns > 0 ? C.costNote(t!.unpricedTurns) : undefined} />
             <Tile id="turns" label={C.tileTurns} value={nf(t!.turns)} sub={hasPrev ? changeText(t!.turns, res.previous?.turns ?? null, hasPrev) : undefined} />
-            <Tile id="chats" label={C.tileChats} value={nf(t!.chats)} sub={t!.errorChats > 0 ? C.chatsWithErrors(t!.errorChats) : filters.view === 'chat' ? undefined : C.seeChats} onClick={filters.view === 'chat' ? undefined : () => goChats()} />
+            <Tile id="chats" label={C.tileChats} value={nf(t!.chats)} sub={t!.errorChats > 0 ? C.chatsWithErrors(t!.errorChats) : undefined} title={filters.view === 'chat' ? undefined : C.seeChats} onClick={filters.view === 'chat' ? undefined : () => goChats()} />
             <Tile id="time" label={C.tileTime} value={timeText(t!)}  />
           </div>
 
