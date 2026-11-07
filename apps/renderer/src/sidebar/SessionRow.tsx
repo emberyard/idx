@@ -217,7 +217,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-            {mode && showMode ? <span className="hidden @3xs:inline-flex"><ModeBadge info={mode} neutral /></span> : null}
+            {mode && showMode ? <span className="inline-flex"><ModeBadge info={mode} neutral /></span> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
             {showCli ? <CliMark session={session} always={aboutOn && !slim} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}

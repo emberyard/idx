@@ -1,4 +1,4 @@
-import { Activity, ArrowDown, ArrowUp, Download, RefreshCw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { USAGE_ACTIVITY } from '#config';
 import { BRAND_COLOUR } from '@idx/protocol/brand-icons';
@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, formatUsd, relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient } from '../store/context';
-import { Button, Check, EmptyState, Segmented, toast } from '../ui';
+import { Button, Check, Segmented, toast } from '../ui';
 import {
   buildQuery, changePercent, cliLabel, dayString, describeFilters, effectiveRange, groupOf, hasFilters, loadFilters, parseDay, rowName, saveFilters, sortRows,
   statusLabel, type ActivityFilters, type SortKey, type SortState,
@@ -38,17 +38,21 @@ function Toggle({ label, tip, checked, onChange }: { label: string; tip?: string
   );
 }
 
-/** One big number with its words. `onClick` makes the number a way into the chats behind it. */
+/** Short word over the figure. The protocol label stays on the title so a hover still says the full fact. */
+const TILE_WORD: Record<string, string> = { out: 'Output', in: 'Input', cost: 'Cost', turns: 'Turns', chats: 'Chats', time: 'Time' };
+
+/** One figure in a six-column strip. A long caveat is read by the tile (tests and screen readers) and printed once under the strip. */
 function Tile({ id, label, value, sub, onClick, title }: { id: string; label: string; value: string; sub?: string | undefined; onClick?: (() => void) | undefined; title?: string | undefined }) {
   const quiet = value === C.notReported || value === '—';
+  const word = TILE_WORD[id] ?? label;
   const body = (
     <>
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <b className={cn('text-xl tabular-nums', quiet && 'text-base font-normal text-muted-foreground')}>{value}</b>
-      {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
+      <span className="truncate text-xs text-muted-foreground" title={label}>{word}</span>
+      <b className={cn('truncate text-lg tabular-nums', quiet && 'text-sm font-normal text-muted-foreground')}>{quiet ? '—' : value}</b>
+      {sub ? (sub.length > 28 ? <span className="sr-only">{sub}</span> : <span className="truncate text-xs text-muted-foreground" title={sub}>{sub}</span>) : null}
     </>
   );
-  const cls = 'flex min-w-0 flex-col gap-0.5 rounded-xl border border-border bg-card p-3 text-left';
+  const cls = 'flex min-w-0 flex-col gap-0.5 py-1 text-left';
   return onClick
     ? <button type="button" data-activity-tile={id} title={title} onClick={onClick} className={cn(cls, 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
     : <div data-activity-tile={id} className={cls}>{body}</div>;
@@ -236,7 +240,7 @@ export function ActivityPanel() {
     <section className="flex flex-col gap-3" data-usage-activity aria-labelledby="usage-activity-title">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="usage-activity-title" className="section-title">{C.title}</h2>
-        <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground" title={C.scopeTip} data-testid="activity-scope">{scope}</span>
+        <span className="text-xs text-muted-foreground" title={C.scopeTip} data-testid="activity-scope">{scope}</span>
         <span className="flex-1" />
         <Button size="xs" variant="ghost-muted" onClick={() => setNonce((n) => n + 1)} aria-label={C.refresh} title={C.refresh}><RefreshCw aria-hidden className="size-icon-sm" /></Button>
         <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('csv')}><Download aria-hidden className="size-icon-sm" />{C.exportCsv}</Button>
@@ -312,7 +316,7 @@ export function ActivityPanel() {
         </div>
       ) : (
         <div className={cn('flex flex-col gap-3', data.status === 'loading' && 'opacity-70')} data-activity-body aria-busy={data.status === 'loading'}>
-          <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(13rem, 1fr))' }}>
+          <div className="grid grid-cols-3 gap-x-4 border-b border-border pb-3 sm:grid-cols-6" data-activity-figures>
             <Tile id="out" label={C.tileOut} value={tokenText(t!.out)} sub={changeText(t!.out, res.previous?.out ?? null, hasPrev) === C.noPrevious ? undefined : changeText(t!.out, res.previous?.out ?? null, hasPrev)} />
             <Tile id="in" label={C.tileIn} value={tokenText(t!.inTotal)} />
             <Tile id="cost" label={C.tileCost} value={t!.costCliUsd === null ? '—' : costText(t!)}
@@ -321,12 +325,14 @@ export function ActivityPanel() {
             <Tile id="chats" label={C.tileChats} value={nf(t!.chats)} sub={t!.errorChats > 0 ? C.chatsWithErrors(t!.errorChats) : undefined} title={filters.view === 'chat' ? undefined : C.seeChats} onClick={filters.view === 'chat' ? undefined : () => goChats()} />
             <Tile id="time" label={C.tileTime} value={timeText(t!)}  />
           </div>
+          {t!.unpricedTurns > 0 ? <p className="text-xs text-muted-foreground" data-testid="activity-cost-note">{C.costNote(t!.unpricedTurns)}</p> : null}
 
           <DayBars days={res.days} />
 
           {t!.turns === 0 ? (
-            <div data-testid="activity-none">
-              <EmptyState icon={Activity} title={C.emptyFiltered} action={hasFilters(filters) ? <Button size="xs" variant="outline" onClick={reset}>{C.clear}</Button> : undefined} />
+            <div data-testid="activity-none" className="flex flex-wrap items-center gap-2 pt-2">
+              <p className="text-sm text-muted-foreground">{C.emptyFiltered}</p>
+              {hasFilters(filters) ? <Button size="xs" variant="outline" onClick={reset}>{C.clear}</Button> : null}
             </div>
           ) : (
             <>
@@ -347,7 +353,7 @@ export function ActivityPanel() {
                             <td className={num('x')}>{nf(r.turns)}</td>
                             <td className={num(tokenText(r.out))}>{tokenText(r.out)}</td>
                             <td className={num(tokenText(r.inTotal))}>{tokenText(r.inTotal)}</td>
-                            <td className={num(costText(r))} title={r.unpricedTurns > 0 && r.costCliUsd !== null ? C.costNote(r.unpricedTurns) : undefined}>{costText(r)}{r.unpricedTurns > 0 && r.costCliUsd !== null ? '*' : ''}</td>
+                            <td className={num(costText(r))} title={costText(r) === C.notReported ? C.notReported : r.unpricedTurns > 0 && r.costCliUsd !== null ? C.costNote(r.unpricedTurns) : undefined}>{costText(r) === C.notReported ? <><span aria-hidden>—</span><span className="sr-only">{C.notReported}</span></> : <>{costText(r)}{r.unpricedTurns > 0 && r.costCliUsd !== null ? '*' : ''}</>}</td>
                             <td className={num(timeText(r))}>{timeText(r)}</td>
                             {group !== 'day' ? <td className={num('x', 'text-muted-foreground')}>{relativeAge(now - r.lastTs)}</td> : null}
                           </tr>

@@ -555,15 +555,14 @@ function SimplerChats() {
 }
 
 /**
- * ticket 737 (Simpler layout) Settings ▸ Appearance. ticket 935: the two choices most people come here for first (Display size, then the
- * colour scheme), then the chat layout rows (from General), then the CLI marks.
+ * ticket 737 (Simpler layout) Settings ▸ Appearance. Colour scheme first (System, Light, Dark), then display size, chat layout, CLI marks.
  */
 function SimplerAppearance() {
   const prefs = usePrefs();
   return (
     <div className="flex flex-col gap-6">
-      <DisplaySize />
       <ColorScheme />
+      <DisplaySize />
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
@@ -702,8 +701,8 @@ function ColorScheme() {
 function Appearance() {
   return (
     <div className="flex flex-col gap-6">
-    <DisplaySize />
     <ColorScheme />
+    <DisplaySize />
     <CliMarkStyle />
     </div>
   );
