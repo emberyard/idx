@@ -3757,7 +3757,7 @@ export const LONG_CHAT = {
   railLabel: 'Your prompts',
   promptTick: (n: number): string => `Jump to prompt ${n}`,
   /** The rail appears once a chat has at least this many of your prompts. */
-  railMinPrompts: 2,
+  railMinPrompts: 8,
   /** Finished sub-agents share a row once there are at least this many in a row. */
   foldAt: 2,
 } as const;

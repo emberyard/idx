@@ -77,8 +77,7 @@ function RailHost() {
   return (
     <div className="relative">
       <div ref={ref} data-transcript-scroller style={{ height: 40, overflow: 'auto' }}>
-        <div data-user-row>one</div>
-        <div data-user-row>two</div>
+        {Array.from({ length: 8 }, (_, i) => <div key={i} data-user-row>row {i}</div>)}
       </div>
       <PromptRail scroller={ref} />
     </div>
@@ -89,9 +88,9 @@ describe('IDX-802 prompt rail', () => {
   it('draws one tick per prompt and jumps on click', () => {
     renderWithIdx(<RailHost />, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } } });
     const rail = screen.getByTestId('prompt-rail');
-    expect(rail.querySelectorAll('[data-prompt-tick]')).toHaveLength(2);
+    expect(rail.querySelectorAll('[data-prompt-tick]')).toHaveLength(8);
     expect(rail.querySelector('[data-prompt-tick="1"]')).toHaveAttribute('aria-label', 'Jump to prompt 2');
-    fireEvent.click(rail.querySelector('[data-prompt-tick="1"]') as HTMLElement);
+    fireEvent.click(rail.querySelector('[data-prompt-tick="7"]') as HTMLElement);
   });
 });
 
