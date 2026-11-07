@@ -127,9 +127,15 @@ export function StoppedNote({ sessionId }: { sessionId: string }) {
   const { stopped, resuming } = useStoppedChat(sessionId);
   if (!stopped) return null;
   return (
-    <p role="status" data-stopped-note className="mt-2 text-xs text-warning-foreground">
-      <span className="font-medium">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
-      <span className="text-muted-foreground"> · {STOPPED_ASK.copy.note}</span>
+    <p role="status" data-stopped-note className="mt-2 text-xs text-muted-foreground">
+      <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
+      <span> · {STOPPED_ASK.copy.noteShort}</span>
+      {resuming ? null : (
+        <details className="mt-1">
+          <summary className="cursor-pointer">What resume does</summary>
+          <span className="mt-1 block">{STOPPED_ASK.copy.note}</span>
+        </details>
+      )}
     </p>
   );
 }

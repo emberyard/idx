@@ -101,7 +101,7 @@ function Header({ a, p, kind, busy, onCheck }: { a?: StripAccount | undefined; p
       <b className="min-w-0 truncate text-sm" title={p.label}>{p.label}</b>
       {showSub ? <span data-usage-cli className="shrink-0 text-xs text-muted-foreground">{sub}</span> : null}
       <span className="flex-1" />
-      {onCheck ? <Button size="xs" variant="outline" disabled={busy} onClick={onCheck} aria-label={`${C.recheck} ${p.label}`}><RefreshCw aria-hidden className="size-icon-sm" />{busy ? C.rechecking : C.recheck}</Button> : null}
+      {onCheck ? <Button size="xs" variant="ghost" disabled={busy} onClick={onCheck} aria-label={`${C.recheck} ${p.label}`} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><RefreshCw aria-hidden className="size-icon-sm" />{busy ? C.rechecking : C.recheck}</Button> : null}
     </header>
   );
 }

@@ -59,7 +59,7 @@ const stateOf = (r: HomeChat) => (r.kind === 'needsYou' ? { state: 'needs_you' a
 
 function RecapLine({ sessionId, at }: { sessionId: string; at: number }) {
   const line = useRecapLine(sessionId, at);
-  const raw = line === undefined ? C.recapLoading : line === null ? C.noRecap : `${C.asked}: ${line}`;
+  const raw = line === undefined ? C.recapLoading : line === null ? C.noRecap : line;
   const plain = stripInlineMarkdown(raw);
   return <Truncate text={plain} className="block text-xs text-muted-foreground">{plain === raw ? undefined : <InlineMarkdown text={raw} />}</Truncate>;
 }

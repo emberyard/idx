@@ -49,7 +49,8 @@ export interface ModeBadgeInfo { label: string; danger: boolean; hint: string }
  */
 export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId): ModeBadgeInfo | null {
   // ticket 755: Bypass is the composer chip only. Other modes still badge where they differ from the parent.
-  if (!mode || mode === inherited || TAB_MODE_MARK.composerOnly.includes(mode)) return null;
+  // Ask first is the quiet default. Naming it on every row that is safer than the project mode ate the title.
+  if (!mode || mode === 'ask' || mode === inherited || TAB_MODE_MARK.composerOnly.includes(mode)) return null;
   const info = permissionModeInfo(mode);
   return { label: GLOSSARY.chip.mode(info.label, mode), danger: info.dangerous, hint: `Permission mode: ${info.label}. ${info.description}` };
 }
