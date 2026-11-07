@@ -235,9 +235,14 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
   if (item.kind === 'user') {
     const noteColor = item.noteTone === 'error' ? c['error-foreground'] : item.noteTone === 'warning' && !item.held ? c['warning-foreground'] : c['muted-foreground'];
     return (
-      <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
-        {item.text ? <Prose text={item.text} color={c['foreground-strong']} /> : null}
-        {item.note && !item.held ? <T style={[TYPE.footnote, { color: noteColor }]} testID="prompt-note">{item.note}</T> : null}
+      <View style={st.userWrap} testID="msg-user">
+        {item.text || (item.note && !item.held) ? (
+          <View style={[st.user, { backgroundColor: c.message }]}>
+            {item.text ? <Prose text={item.text} color={c['foreground-strong']} /> : null}
+            {item.note && !item.held ? <T style={[TYPE.footnote, { color: noteColor }]} testID="prompt-note">{item.note}</T> : null}
+          </View>
+        ) : null}
+        {item.files?.map((f) => <T key={f.name} style={[TYPE.footnote, { color: f.mark ? c['subtle-foreground'] : c['muted-foreground'] }]}>{f.mark ? `${f.name} · ${f.mark}` : f.name}</T>)}
       </View>
     );
   }
@@ -271,19 +276,19 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
             <View key={p.key} testID="stopped-row" accessibilityLiveRegion={offer ? 'polite' : 'none'}>
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{title}</T>
+                {offer ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T> : null}
                 {offer ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onContinue} testID="continue"
                     style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, opacity: busy ? 0.4 : 1 }, pressed && !busy ? { backgroundColor: c.hover } : null]}>
                     <T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T>
                   </Pressable>
                 ) : null}
+                {offer && onRetry ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onRetry} testID="retry" style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}>
+                    <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T>
+                  </Pressable>
+                ) : null}
               </View>
-              <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T>
-              {offer && onRetry ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onRetry} testID="retry" style={({ pressed }) => [{ alignSelf: 'flex-start', minHeight: HIT, justifyContent: 'center', opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}>
-                  <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T>
-                </Pressable>
-              ) : null}
             </View>
           );
         }
@@ -311,7 +316,8 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
+  user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   follow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: SPACE.xs },

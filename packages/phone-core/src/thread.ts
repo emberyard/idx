@@ -76,7 +76,7 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
 
 export type ThreadItem =
-  | { key: string; kind: 'user'; text: string; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true }
+  | { key: string; kind: 'user'; text: string; files?: readonly { name: string; mark?: string }[]; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true }
   | { key: string; kind: 'agent'; pieces: RowPiece[] }
   | { key: string; kind: 'stream'; text: string }
   | { key: string; kind: 'working' };
@@ -104,12 +104,13 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
       const warning = m.parts.find((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
       const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
       const held = warning !== undefined && m.parts.some((p) => p.type === 'image');
-      const text = m.parts.map((p) => {
-        if (p.type === 'text') return p.text;
-        if (p.type === 'image') return `${PHONE_NATIVE.chat.pictureOnMac(baseName(p.path))}${held ? ` · ${ACP_TURN.pictureMark}` : ''}`;
-        return '';
+      const text = m.parts.flatMap((p) => {
+        if (p.type === 'text') return [p.text];
+        if (p.type === 'image' && !held) return [PHONE_NATIVE.chat.pictureOnMac(baseName(p.path))];
+        return [];
       }).join('\n').trim();
-      if (text || (note?.type === 'notice')) items.push({ key: m.id, kind: 'user', text, ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}) });
+      const files = held ? m.parts.flatMap((p) => (p.type === 'image' ? [{ name: baseName(p.path), mark: ACP_TURN.pictureMark }] : [])) : [];
+      if (text || files.length > 0 || note?.type === 'notice') items.push({ key: m.id, kind: 'user', text, ...(files.length > 0 ? { files } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}) });
       continue;
     }
     const pieces = piecesOf(m.id, m.parts, cards);

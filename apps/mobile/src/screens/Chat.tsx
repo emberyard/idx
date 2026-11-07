@@ -196,11 +196,19 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
     const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
     const held = warning !== undefined && images.length > 0;
     if (!text && note?.type !== 'notice' && images.length === 0) return null;
+    const fileLine = images.map((path) => {
+      const name = path.split(/[/\\]/).pop() || path;
+      return held ? `${name} · ${ACP_TURN.pictureMark}` : name;
+    });
     return (
-      <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
-        {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
-        {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}{held ? <T style={{ color: c['subtle-foreground'] }}>{` · ${ACP_TURN.pictureMark}`}</T> : null}</T>)}
-        {note?.type === 'notice' && !held ? <T style={[TYPE.footnote, { color: note.tone === 'error' ? c['error-foreground'] : note.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
+      <View style={st.userWrap} testID="msg-user">
+        {text || (note?.type === 'notice' && !held) ? (
+          <View style={[st.user, { backgroundColor: c.message }]}>
+            {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
+            {note?.type === 'notice' && !held ? <T style={[TYPE.footnote, { color: note.tone === 'error' ? c['error-foreground'] : note.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
+          </View>
+        ) : null}
+        {fileLine.map((line) => <T key={line} style={[TYPE.footnote, { color: held ? c['subtle-foreground'] : c['muted-foreground'] }]}>{line}</T>)}
       </View>
     );
   }
@@ -226,14 +234,14 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
             <View key={i} style={st.stop} accessibilityLiveRegion={followUp && i === stopAt ? 'polite' : 'none'}>
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
+                {followUp && i === stopAt ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T> : null}
                 {followUp && i === stopAt ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }, followUp.busy ? { opacity: 0.4 } : null]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
                 ) : null}
+                {followUp && i === stopAt && followUp.onRetry ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', opacity: followUp.busy ? 0.4 : pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable>
+                ) : null}
               </View>
-              <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T>
-              {followUp && i === stopAt && followUp.onRetry ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [{ alignSelf: 'flex-start', minHeight: HIT, justifyContent: 'center', opacity: followUp.busy ? 0.4 : pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable>
-              ) : null}
             </View>
           )];
         }
@@ -257,7 +265,8 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
+  user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   stop: { alignItems: 'flex-start', gap: SPACE.xs },
   follow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm },
   followBtn: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, borderRadius: RADIUS.bubble },

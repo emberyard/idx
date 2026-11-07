@@ -37,13 +37,13 @@ export function StoppedRow({ sessionId, messageId, enter = false }: { sessionId:
     void go().finally(() => { busyRef.current = false; setBusy(false); });
   };
   return (
-    <div role={state !== null ? 'status' : undefined} aria-busy={busy || undefined} data-notice="stopped" data-settle={enter ? '' : undefined} className={cn('flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground', enter && 'animate-message-in')}>
+    <div role={state !== null ? 'status' : undefined} aria-busy={busy || undefined} data-notice="stopped" data-live={state !== null ? '' : undefined} data-settle={enter ? '' : undefined} className={cn('-mt-3 flex min-w-0 flex-col text-xs text-muted-foreground', enter && 'animate-message-in')}>
       <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
         <span>{INTERRUPT.copy.stoppedRow}</span>
+        {state !== null ? <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span> : null}
         {state !== null ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button> : null}
+        {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" className="px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
       </div>
-      <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span>
-      {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" className="-ml-2 self-start px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
     </div>
   );
 }

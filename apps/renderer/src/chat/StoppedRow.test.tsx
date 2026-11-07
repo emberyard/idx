@@ -37,6 +37,7 @@ describe('IDX-221: "Stopped by you"', () => {
     const a = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours, later]) });
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText('Everything done so far is kept above.')).toBeNull();
     a.unmount();
     const b = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours], 'working') });
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
