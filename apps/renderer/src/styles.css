@@ -425,9 +425,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   color: var(--idx-foreground);
 }
 [data-permission-card] {
-  background: var(--idx-card);
+  background: var(--idx-popover);
   border-color: var(--idx-border);
-  border-left: 3px solid var(--idx-warning);
   box-shadow: none;
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: 8px; }
