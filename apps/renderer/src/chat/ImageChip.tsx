@@ -60,10 +60,11 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
 
   if (error !== null) {
     return (
-      <div role="group" aria-label={`Couldn't load ${name}`} data-image-error="" title={source ?? path}
+      <div role="group" aria-label={mark ? `Couldn't load ${name}, ${mark}` : `Couldn't load ${name}`} data-image-error="" title={source ?? path}
         className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-card py-1 pl-2 pr-1 text-xs">
         <ImageOff aria-hidden className="size-icon-sm shrink-0 text-error-foreground" />
         <span className="min-w-0 truncate font-medium text-foreground">{name}</span>
+        {mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
         <span className="min-w-0 truncate text-error-foreground">{error}</span>
         <button type="button" disabled={busy} onClick={() => void retry()}
           className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)">
@@ -84,7 +85,7 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
           onError={() => setError(IMAGE_LOAD_FAILED)}
           className="block h-attachment w-auto max-w-attachment-max shrink-0 rounded-md bg-well object-contain" />
         {showName ? <span className="max-w-attachment-name-max truncate text-muted-foreground">{name}</span> : null}
-        {showName && mark ? <span data-image-mark className="shrink-0 text-warning-foreground">· {mark}</span> : null}
+        {showName && mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
       </button>
       {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
       <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims ? { description: `${dims.w} × ${dims.h} px` } : {})} className="w-auto max-w-lightbox-w">

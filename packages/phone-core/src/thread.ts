@@ -22,7 +22,7 @@ export type RowPiece =
   | { kind: 'prose'; key: string; text: string }
   | { kind: 'fold'; key: string; cards: ToolCardData[]; label: string }
   | { kind: 'card'; key: string; card: ToolCardData }
-  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error' };
+  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true };
 
 /** "Ran 2 commands, edited 1 file · Done". Consecutive same verbs add up. */
 export function foldLabel(cards: readonly { name: string }[]): string {
@@ -65,7 +65,7 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     else if (p.type === 'worked') out.push({ kind: 'note', key: `${messageId}:w:${n++}`, text: A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount), tone: 'muted' });
     else if (p.type === 'notice') {
       const stopped = p.kind === 'stopped';
-      out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: stopped ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title, tone: p.tone === 'error' ? 'error' : p.tone === 'warning' && !stopped ? 'warning' : 'muted' });
+      out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: stopped ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title, tone: p.tone === 'error' ? 'error' : p.tone === 'warning' && !stopped ? 'warning' : 'muted', ...(stopped ? { stopped: true as const } : {}) });
     }
     else if (p.type === 'image') out.push({ kind: 'note', key: `${messageId}:i:${n++}`, text: PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)), tone: 'muted' });
   }
@@ -80,6 +80,18 @@ export type ThreadItem =
   | { key: string; kind: 'agent'; pieces: RowPiece[] }
   | { key: string; kind: 'stream'; text: string }
   | { key: string; kind: 'working' };
+
+/** Continue belongs on the last row, and only when that row is the stop. A later prompt, stream, or spinner means the stop is history. */
+export function continuePieceKey(items: readonly ThreadItem[], ready: boolean): string | null {
+  if (!ready) return null;
+  const last = items.at(-1);
+  if (!last || last.kind !== 'agent') return null;
+  for (let i = last.pieces.length - 1; i >= 0; i--) {
+    const p = last.pieces[i]!;
+    if (p.kind === 'note' && p.stopped) return p.key;
+  }
+  return null;
+}
 
 /** The rows a virtualised thread paints. Tool-result messages are skipped (they live on the step). */
 export function threadItems(messages: readonly Message[], cards: ReadonlyMap<string, ToolCardData>, streaming: readonly string[], working: boolean): ThreadItem[] {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
-import { foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
+import { continuePieceKey, foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
 
 const msg = (id: string, parts: Message['parts']): Message => ({ id, sessionId: 's', role: 'assistant', parts, ts: 1 } as Message);
 
@@ -85,6 +85,10 @@ describe('IDX-807 phone chat behaviour', () => {
     const stop = msg('a', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }]);
     const items = threadItems([user, stop], toolCardsOf([user, stop]), [], false);
     expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('pic.png')} · ${ACP_TURN.pictureMark}`, note: 'left out', noteTone: 'warning', held: true });
-    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: `${INTERRUPT.copy.stoppedRow} · ${INTERRUPT.copy.stoppedDetail}`, tone: 'muted' }] });
+    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: `${INTERRUPT.copy.stoppedRow} · ${INTERRUPT.copy.stoppedDetail}`, tone: 'muted', stopped: true }] });
+    const agent = items[1];
+    expect(agent && agent.kind === 'agent' ? continuePieceKey(items, true) : null).toBe(agent && agent.kind === 'agent' ? agent.pieces[0]!.key : null);
+    expect(continuePieceKey(items, false)).toBeNull();
+    expect(continuePieceKey([...items, { key: 'u2', kind: 'user', text: 'next' }], true)).toBeNull();
   });
 });

@@ -198,7 +198,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
     return (
       <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
         {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
-        {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}{held ? <T style={{ color: c['warning-foreground'] }}>{` · ${ACP_TURN.pictureMark}`}</T> : null}</T>)}
+        {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}{held ? <T style={{ color: c['subtle-foreground'] }}>{` · ${ACP_TURN.pictureMark}`}</T> : null}</T>)}
         {note?.type === 'notice' && !held ? <T style={[TYPE.footnote, { color: note.tone === 'error' ? c['error-foreground'] : note.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
       </View>
     );
@@ -226,13 +226,13 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
                 {followUp && i === stopAt ? (
-                  <>
-                    <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
-                    {followUp.onRetry ? <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [st.followBtn, { opacity: pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable> : null}
-                  </>
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
                 ) : null}
               </View>
               <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T>
+              {followUp && i === stopAt && followUp.onRetry ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [{ alignSelf: 'flex-start', opacity: pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable>
+              ) : null}
             </View>
           )];
         }

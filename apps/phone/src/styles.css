@@ -277,7 +277,9 @@ a { color: inherit; text-decoration: none; }
 .msg-note-error { color: var(--idx-error-foreground); }
 .msg-note-warning { color: var(--idx-warning-foreground); }
 .msg-file { margin: calc(var(--s) * 1) 0 0; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); overflow-wrap: anywhere; }
-.msg-held { color: var(--idx-warning-foreground); }
+.msg-held { color: var(--idx-subtle-foreground); }
+.notice-stopped [data-action="continue"] { color: var(--idx-foreground); font-weight: 600; }
+.notice-stopped [data-action="retry"] { color: var(--idx-subtle-foreground); font-weight: 400; }
 .notice-stopped { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 0.5); color: var(--idx-muted-foreground); }
 .notice-line { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 1) calc(var(--s) * 2); }
 .notice-detail { color: var(--idx-subtle-foreground); }

@@ -28,7 +28,7 @@ while (Date.now() < deadline) {
   if (vite.exitCode !== null) { console.error(log.slice(-2000)); process.exit(1); }
   await new Promise((r) => setTimeout(r, 300));
 }
-const scenes = ['empty', 'chat', 'long', 'approval', 'error', 'queued', 'bypass'];
+const scenes = ['empty', 'chat', 'long', 'approval', 'error', 'queued', 'bypass', 'stopped'];
 const sizes = [[1440, 900], [3840, 2160]];
 let failed = 0;
 for (const theme of ['dark', 'light']) {
