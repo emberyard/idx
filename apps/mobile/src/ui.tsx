@@ -570,7 +570,7 @@ export const s = StyleSheet.create({
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'center', marginTop: SPACE.sm, marginHorizontal: SPACE.lg, paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
-  emptyState: { alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.xxl },
+  emptyState: { alignItems: 'center', justifyContent: 'flex-start', gap: SPACE.sm, paddingHorizontal: SPACE.xl, paddingTop: SPACE.xxl * 3, paddingBottom: SPACE.xxl },
   emptyIcon: { width: HIT + SPACE.lg, height: HIT + SPACE.lg, borderRadius: (HIT + SPACE.lg) / 2, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.xs },
   emptyAction: { marginTop: SPACE.sm, minWidth: HIT * 3 },
   bone: { height: SPACE.md, borderRadius: RADIUS.control },
