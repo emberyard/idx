@@ -20,7 +20,7 @@
     "test": "pnpm -r --if-present --workspace-concurrency=1 test",
     "test:faults": "pnpm --dir apps/host exec vitest run test/faults && pnpm --dir packages/acp exec vitest run src/connection.faults.test.ts",
     "build": "pnpm -r --if-present build",
-    "lint": "pnpm -r --if-present lint",
+    "lint": "node scripts/lint.mjs",
     "dev": "pnpm --filter @idx/desktop dev",
     "dev:latest": "node scripts/dev/latest.mjs",
     "smoke:real": "node scripts/smoke-real.mjs",

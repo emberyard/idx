@@ -10,6 +10,7 @@ import { InlineCode } from './InlineCode';
 import { optionDomId } from './Listbox';
 import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
+import { focusAfter } from './focus';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
 import { usePresence } from './presence';
@@ -161,8 +162,10 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     return () => { if (openMenu.current === close) openMenu.current = null; };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const priorFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!open) return;
+    priorFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setActive(initial);
     (searchRef.current ?? menu.current)?.focus();
     const onDown = (e: MouseEvent) => {
@@ -210,7 +213,14 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     else if (e.key === 'ArrowRight' && items[active]?.submenu) { e.preventDefault(); choose(items[active]!); }
     else if (e.key === 'ArrowLeft' && sub) { e.preventDefault(); back(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
-    else if (e.key === 'Tab') close(false);
+    else if (e.key === 'Tab') {
+      // Tab leaves the menu and continues from the control that opened it, not from the portal at the end of the page.
+      e.preventDefault();
+      const trigger = anchor.current ?? priorFocus.current;
+      const backward = e.shiftKey;
+      close(false);
+      queueMicrotask(() => focusAfter(trigger, backward));
+    }
     else if (filtering && e.key === 'Backspace' && e.target !== searchRef.current) { e.preventDefault(); setQuery((q) => q.slice(0, -1)); }
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (filtering) {
@@ -266,7 +276,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
               if (e.kind === 'label') {
                 return (
-                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 py-1 text-xs font-medium text-subtle-foreground">
+                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 py-1 text-xs font-medium text-muted-foreground">
                     {e.glyph ?? null}{e.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}{e.label}
                   </div>
                 );
@@ -292,7 +302,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
-                    'data-[active]:bg-hover [&_svg]:size-icon',
+                    'data-[active]:bg-tab-active [&_svg]:size-icon',
                     e.destructive ? 'text-error-foreground [&_svg]:text-error-foreground' : e.caution ? 'text-warning-foreground [&_svg]:text-warning-foreground' : '[&_svg]:text-muted-foreground',
                   )}
                 >
@@ -302,14 +312,14 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
-                    {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-pretty', e.quietDescription ? 'text-subtle-foreground' : 'text-muted-foreground')}><InlineCode text={e.description} /></span> : null}
+                    {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-pretty', 'text-muted-foreground')}><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden /> : null}
                   {e.keys ? <Kbd keys={e.keys} /> : null}
                   {e.onRemove ? (
                     <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
-                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover"
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={(ev) => { ev.stopPropagation(); e.onRemove?.(); }}><X aria-hidden /></button>
                   ) : null}
                 </div>
@@ -332,7 +342,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                       data-pin="end"
                       onMouseEnter={() => idx >= 0 && setActive(idx)}
                       onClick={() => choose(e)}
-                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-hover"
+                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-tab-active"
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
                       {e.submenu ? <ChevronRight aria-hidden /> : null}

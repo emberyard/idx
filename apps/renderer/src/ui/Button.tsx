@@ -17,7 +17,7 @@ const variants: Record<ButtonVariant, string> = {
   ghost: 'text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
   'ghost-muted': 'text-muted-foreground hover:bg-hover hover:text-foreground',
   secondary: 'bg-secondary text-foreground hover:bg-hover',
-  destructive: 'bg-error text-error-contrast hover:bg-error/90',
+  destructive: 'bg-error text-error-contrast hover:bg-error/90 disabled:bg-muted',
 };
 const sizes: Record<ButtonSize, string> = {
   md: 'h-control rounded-control px-3 text-sm',

@@ -56,7 +56,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top">
         <div data-testid="context-ring-panel" className="flex flex-col gap-2 p-2">
-          <p className="text-sm text-foreground/90">{title}</p>
+          <p className="text-sm text-foreground">{title}</p>
           <div role="meter" aria-label={CONTEXT_RING.bar} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="h-1 overflow-hidden rounded-full bg-hover">
             <div className={cn('h-full rounded-full', near ? 'bg-status-approval' : 'bg-foreground/50')} style={{ width: `${pct}%` }} />
           </div>
@@ -95,7 +95,7 @@ function RingBreakdown({ sessionId, cli, open }: { sessionId: string; cli: keyof
     <ul aria-label={CONTEXT_MAP.barLabel} data-testid="context-ring-rows" className="flex flex-col gap-1">
       {rows.map((row) => (
         <li key={`${row.key}:${row.label}`} data-slice={row.key} className="flex items-baseline justify-between gap-3 text-xs">
-          <span className="min-w-0 truncate text-foreground/90">{row.label}</span>
+          <span className="min-w-0 truncate text-foreground">{row.label}</span>
           <span className="shrink-0 tabular-nums text-muted-foreground">{row.share}</span>
         </li>
       ))}

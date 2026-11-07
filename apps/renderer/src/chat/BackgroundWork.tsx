@@ -96,7 +96,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span data-bg-name className="min-w-0 truncate text-foreground/90" title={hover}>{title}</span>
+          <span data-bg-name className="min-w-0 truncate text-foreground" title={hover}>{title}</span>
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
           {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-warning-foreground">{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
           {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
@@ -161,7 +161,7 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <span data-bg-state className="shrink-0 font-medium text-attn-error-foreground">{BACKGROUND_WORK.failed}</span>
-          <span data-bg-name className="min-w-0 truncate text-foreground/90" title={BACKGROUND_WORK.commandHover(task.description)}>{title}</span>
+          <span data-bg-name className="min-w-0 truncate text-foreground" title={BACKGROUND_WORK.commandHover(task.description)}>{title}</span>
           {task.endedAt !== undefined ? <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">{BACKGROUND_WORK.failedAgo(formatAge(Math.max(0, now - task.endedAt)))}</span> : null}
         </span>
         {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={lastLine}>{lastLine}</span> : null}

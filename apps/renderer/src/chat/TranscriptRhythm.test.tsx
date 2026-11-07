@@ -76,7 +76,7 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('answer actions: 28px targets at the prose edge; older answers keep their buttons for hover (the footer stays visible), the latest shows them', () => {
+  it('answer actions: targets at the prose edge; every answer keeps its buttons for hover and focus (the footer stays visible)', () => {
     const msgs = [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('one')], ts: 1 }),
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('first answer')], ts: 2 }),
@@ -87,7 +87,7 @@ describe('transcript rhythm (IDX-27)', () => {
     const [older, latest] = screen.getAllByRole('group', { name: 'Answer actions' });
     expect(older).toHaveClass('opacity-0');
     expect(older).not.toHaveClass('absolute');
-    expect(latest).not.toHaveClass('opacity-0');
+    expect(latest).toHaveClass('opacity-0');
     for (const b of within(latest!).getAllByRole('button')) expect(b).toHaveClass('size-control-sm');
     expect(log()).toHaveClass('gap-transcript');
   });

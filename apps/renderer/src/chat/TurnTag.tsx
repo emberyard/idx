@@ -66,7 +66,7 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex items-center gap-1', variant === 'row' ? 'min-w-0' : 'shrink-0', className)}>
       {shown ? (
-        <span role="img" aria-label={label} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', info.cause === 'error' ? 'bg-hover text-attn-error-foreground' : TONE[info.turn])}>{label}</span>
+        <span role="img" aria-label={label} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-xs font-medium', info.cause === 'error' ? 'bg-hover text-attn-error-foreground' : TONE[info.turn])}>{label}</span>
       ) : null}
       {info.flagged ? <FlagMark info={info} header={variant === 'header'} compact={compact} /> : null}
     </span>
@@ -76,7 +76,7 @@ export function TurnTag({ info, variant, now, className, compact = false, column
 function FlagMark({ info, header, compact }: { info: TurnInfo; header: boolean; compact: boolean }) {
   const Flagged = info.reminderDue ? Bell : Flag;
   return (
-    <span role="img" aria-label={info.reminderDue ? TURN.flag.due : TURN.flag.label} data-turn-flag className={cn('inline-flex items-center gap-0.5 text-2xs font-medium', info.reminderDue ? 'text-warning-foreground' : 'text-muted-foreground')}>
+    <span role="img" aria-label={info.reminderDue ? TURN.flag.due : TURN.flag.label} data-turn-flag className={cn('inline-flex items-center gap-0.5 text-xs font-medium', info.reminderDue ? 'text-warning-foreground' : 'text-muted-foreground')}>
       <Flagged aria-hidden className="size-icon-status" />{header && !compact ? (info.reminderDue ? TURN.flag.due : TURN.flag.tag) : null}
     </span>
   );

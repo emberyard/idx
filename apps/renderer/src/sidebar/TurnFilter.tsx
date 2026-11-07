@@ -39,7 +39,7 @@ export function TurnFilter() {
               on ? 'bg-sidebar-row-active text-sidebar-foreground shadow-none' : 'text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground')}>
             {c.id === 'flagged' ? <Flag aria-hidden className="size-icon-status" /> : null}
             {c.label}
-            <span className="tabular-nums text-sidebar-subtle-foreground">{TURN.filter.count(n)}</span>
+            <span className="tabular-nums text-sidebar-muted-foreground">{TURN.filter.count(n)}</span>
           </button>
         );
       })}

@@ -17,7 +17,7 @@ function Description({ text }: { text: ReactNode }) {
     // ticket 926: a description keeps a readable line on a 4K Settings page (it ran to about 200 characters).
     <div className="max-w-(--idx-size-prose-measure) text-xs break-words text-muted-foreground">
       <p className={open ? undefined : 'line-clamp-3'}>{text}</p>
-      <button type="button" className="mt-0.5 inline-flex min-h-control-xs items-center font-medium text-foreground/80 hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="mt-0.5 inline-flex min-h-control-xs items-center font-medium text-foreground hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? SIMPLER.copy.less : SIMPLER.copy.more}
       </button>
     </div>

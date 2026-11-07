@@ -12,7 +12,7 @@ import { TurnFooter } from './TurnFooter';
 /**
  * The row under a finished answer: Copy (markdown), Retry (sends the prompt again as a new turn; a circular arrow) and
  * Fork (the whole session: the host cannot fork at a message yet). Targets are `control-sm`, aligned to the prose edge.
- * Hidden until hover or focus, except on the latest answer; every button is in the tab order, so focus reveals the row.
+ * Hidden until hover or focus, including on the latest answer. Every button stays in the tab order, so focus reveals the row.
  */
 export function AnswerActions({ sessionId, answer, latest }: { sessionId: string; answer: Answer; latest: boolean }) {
   const sa = useSessionActions();

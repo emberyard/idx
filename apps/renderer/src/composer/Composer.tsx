@@ -840,7 +840,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           </div>
         ) : null}
         {shell ? (
-          <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground/80">
+          <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground">
             <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
             <span className="min-w-0 truncate" title={projectEntry?.path}>{folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort}</span>
             <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
@@ -916,7 +916,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
-          {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
+          {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Send. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
           {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}

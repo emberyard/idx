@@ -32,7 +32,7 @@ describe('ticket 199: keys while a turn runs', () => {
     expect(keyIntent(key({ metaKey: true }), { ...ctx, working: false })).toBe('send');
     expect(keyIntent(key({ shiftKey: true, ctrlKey: true }), ctx)).toBe('none');
   });
-  it('the hint names the three behaviours; Gemini names two and says Send now is not offered', () => {
+  it('the hint stays off the toolbar; the probe still names this CLI', () => {
     const { unmount } = renderWithIdx(<Composer />, { state: state('working') });
     expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('title', sendingCopyFor('claude').hint);
     unmount();

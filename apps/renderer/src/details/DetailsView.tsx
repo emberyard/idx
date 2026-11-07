@@ -19,6 +19,7 @@ import type { ContextChangesView } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
 import { useOverlayStore } from '../ui/overlay';
+import { rovingTab } from '../ui/tablist';
 import { FoldScopeContext } from '../ui/Fold';
 import { type AgentItem, agentDurationMs, agentIdentity, agentResultText, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
@@ -68,21 +69,29 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
   const tabs = detailsMemory.tabs(chat);
   if (tabs.length === 0) return null;
   return (
-    <div role="tablist" aria-label="Open items" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1">
+    <div role="tablist" aria-label="Open items" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1"
+      onKeyDown={(e) => {
+        const next = rovingTab(e.nativeEvent);
+        if (!next) return;
+        const key = next.getAttribute('data-details-tab');
+        const ref = tabs.find((t) => itemKey(t) === key);
+        if (ref) detailsMemory.activate(chat, ref);
+        next.focus();
+      }}>
       {tabs.map((ref) => {
         const selected = sameItem(details.active, ref);
         const pinned = details.pinned.some((p) => sameItem(p, ref));
         const { label, Icon } = tabInfo(items, ref, root);
         return (
-          <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-control', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-            <button type="button" role="tab" aria-selected={selected} title={pinned ? label : `${label}\n${DETAILS.copy.previewHint}`} tabIndex={selected ? 0 : -1}
+          <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-control', selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+            <button type="button" role="tab" id={`details-tab-${itemKey(ref)}`} aria-selected={selected} title={pinned ? label : `${label}\n${DETAILS.copy.previewHint}`} tabIndex={selected ? 0 : -1}
               onClick={() => detailsMemory.activate(chat, ref)} onDoubleClick={() => detailsMemory.pin(chat, ref)}
-              className={cn('flex h-control-xs min-w-0 items-center gap-1.5 rounded-control pl-2 pr-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', !pinned && 'italic')}>
+              className="idx-tab flex h-control-xs min-w-0 items-center gap-1.5 rounded-control pl-2 pr-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <Icon aria-hidden className="size-icon-sm shrink-0" />
               <span className="min-w-0 truncate">{label}</span>
-              {pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-control border border-border px-1 text-2xs not-italic text-subtle-foreground">{DETAILS.copy.previewMarker}</span>}
+              {pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-control border border-border px-1 text-xs text-muted-foreground">{DETAILS.copy.previewMarker}</span>}
             </button>
-            <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} size="xs" variant="ghost-muted" onClick={() => closeItem(ref)}><X /></IconButton>
+            <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} tabIndex={-1} size="xs" variant="ghost-muted" onClick={() => closeItem(ref)}><X /></IconButton>
           </div>
         );
       })}
@@ -93,7 +102,7 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col gap-1.5">
-      <h3 className="text-xs font-medium text-subtle-foreground">{title}</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   );

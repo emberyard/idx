@@ -16,6 +16,7 @@ import { poppedElsewhere } from '../store/selectors';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, menuModel, Tooltip, toast } from '../ui';
+import { rovingTab } from '../ui/tablist';
 import { useRegisterPopOut } from './panelPopOut';
 import { BrowserConsoleDrawer } from './BrowserViewConsole';
 import { BrowserAnnotateBar, BrowserAnnotateList } from './BrowserAnnotate';
@@ -360,7 +361,15 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
         )}
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
-        <div ref={stripRef} role="tablist" aria-label={bar.tabs} hidden={rep.mode === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+        <div ref={stripRef} hidden={rep.mode === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+        <div role="tablist" aria-label={bar.tabs} className="flex min-w-0 flex-1 items-center gap-2"
+          onKeyDown={(e) => {
+            const tab = rovingTab(e.nativeEvent);
+            if (!tab) return;
+            const id = tab.dataset.tabId;
+            if (id) api.selectTab(projectId, id);
+            tab.focus();
+          }}>
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               title={readable(t.error?.url ?? t.url) || undefined}
@@ -386,15 +395,16 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
                 if (from.projectId !== projectId || !from.id || from.id === t.id || !dragSlop.far()) return;
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
-              className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
+              className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'text-foreground' : 'text-muted-foreground')}>
               <TabIcon tab={t} />
-              <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
-                className="min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
+              <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
+                className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
-              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} size="xs" variant="ghost-muted" data-tab-close={t.id}
+              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="ghost-muted" data-tab-close={t.id}
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
             </div>
           ))}
+        </div>
           {rep.mode === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0) : null}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
@@ -423,7 +433,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {/* ticket 657: a local file has no word chip; its page icon sits in the field (the words stay for screen readers). */}
         {tag && tag !== 'file' ? (
           <span data-address-tag={tag} title={BROWSER_LOAD.labelHelp[tag]}
-            className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-2xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
+            className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
             {BROWSER_LOAD.labels[tag]}
           </span>
         ) : null}
@@ -451,7 +461,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             <IconButton label={annotate.on ? ANNOTATE.copy.actionOn : ANNOTATE.copy.action} size="sm" className="relative" aria-pressed={annotate.on}
               variant={annotate.on ? 'secondary' : 'ghost-muted'} disabled={!annotate.pageKey} onClick={annotate.toggle}>
               <Crosshair />
-              {annotateOpen > 0 ? <span data-testid="annotate-count" aria-label={ANNOTATE.copy.countBadge(annotateOpen)} className="absolute -right-0.5 -top-0.5 rounded-full bg-hover px-1 text-2xs leading-none tabular-nums text-foreground">{annotateOpen}</span> : null}
+              {annotateOpen > 0 ? <span data-testid="annotate-count" aria-label={ANNOTATE.copy.countBadge(annotateOpen)} className="absolute -right-0.5 -top-0.5 rounded-full bg-hover px-1 text-xs leading-none tabular-nums text-foreground">{annotateOpen}</span> : null}
             </IconButton>
           </Tooltip>
         ) : null}
@@ -461,7 +471,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               <IconButton {...p} label={active?.errors ? `${bar.developer}: ${bar.consoleCounts(active.errors, active.warnings)}` : bar.developer} size="sm" className="relative"
                 variant={active?.devtools || consoleOpen || active?.device ? 'secondary' : 'ghost-muted'} disabled={!active}>
                 <Bug />
-                {active?.errors ? <span data-testid="console-errors" className="absolute -right-0.5 -top-0.5 rounded-full bg-error-surface px-1 text-2xs leading-none tabular-nums text-error-foreground">{active.errors}</span> : null}
+                {active?.errors ? <span data-testid="console-errors" className="absolute -right-0.5 -top-0.5 rounded-full bg-error-surface px-1 text-xs leading-none tabular-nums text-error-foreground">{active.errors}</span> : null}
               </IconButton>
             </Tooltip>
           )} />

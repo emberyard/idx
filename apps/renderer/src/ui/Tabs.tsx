@@ -1,6 +1,7 @@
 import { Check, type LucideIcon } from 'lucide-react';
 import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
+import { nextTabIndex } from './tablist';
 
 export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
   /** ticket 586 / ticket 638: an option that is risky to pick (Bypass): chosen = filled red + a check mark, so colour is not the only cue; not chosen = a plain
@@ -24,11 +25,12 @@ export interface TabsProps<V extends string> {
 export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, iconOnly = false }: TabsProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
     const i = items.findIndex((t) => t.value === value);
-    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!d) return;
+    const n = nextTabIndex(items.length, i < 0 ? 0 : i, e.key);
+    if (n === null) return;
     e.preventDefault();
-    const next = items[(i + d + items.length) % items.length];
+    const next = items[n];
     if (!next) return;
     onValueChange(next.value);
     refs.current[next.value]?.focus();
@@ -67,7 +69,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             {Icon ? <Icon aria-hidden /> : null}
             {iconsOnly ? null : t.label}
             {t.danger && selected ? <Check aria-hidden data-tab-check /> : null}
-            {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-2xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
+            {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
           </button>
         );
       })}

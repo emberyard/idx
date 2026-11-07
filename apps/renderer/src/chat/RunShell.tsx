@@ -102,7 +102,7 @@ export function useRunShell(code: string, lang: string | undefined, wanted: bool
   };
 }
 
-const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)';
+const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-100';
 
 /** In the block's header: the note, Run, and Paste without running. */
 export function RunButtons({ run }: { run: RunShell }) {

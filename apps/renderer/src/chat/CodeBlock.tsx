@@ -93,7 +93,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
       {codeLinks.menuEl}
       {foldable ? (
         <button {...fold.buttonProps} data-code-fold
-          className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left font-mono text-2xs text-well-muted transition-quick',
+          className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left font-mono text-xs text-well-muted transition-quick',
             'hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
           <FoldChevron open={fold.open} className="text-well-muted" />
           {fold.open ? CODE_FOLD.copy.showFewer : CODE_FOLD.copy.showAll(total)}

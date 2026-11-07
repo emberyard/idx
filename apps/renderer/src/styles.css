@@ -158,12 +158,26 @@
   transition-timing-function: var(--ease-standard);
 }
 @utility glass {
-  background-color: color-mix(in srgb, var(--idx-popover) var(--idx-glass-opacity), transparent);
-  backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
+  /* Solid popover. A translucent blur on dark muddies the menu and the dialog. */
+  background-color: var(--idx-popover);
 }
 @utility dialog-backdrop {
   background-color: var(--idx-backdrop);
-  backdrop-filter: blur(var(--idx-effect-backdrop-blur));
+}
+/* A dialog under another one must not add a second dim. One scrim, the front one. */
+.dialog-backdrop[data-behind] {
+  background-color: transparent;
+  backdrop-filter: none;
+  animation: none;
+  /* The sheet under the front one is not drawn. `inert` already skips it. Visibility, not the hidden attribute, so the stack still exists. */
+  visibility: hidden;
+}
+/* Selected tab is a quiet rule, not the same fill as hover. Uses the text colour, not an accent. */
+.idx-tab {
+  padding-bottom: calc(var(--idx-size-hairline) * 2);
+}
+.idx-tab[aria-selected='true'] {
+  box-shadow: inset 0 calc(var(--idx-size-hairline) * -2) 0 0 var(--idx-foreground);
 }
 @utility composer-surface {
   background-color: var(--idx-card);

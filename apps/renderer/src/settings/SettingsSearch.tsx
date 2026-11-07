@@ -46,7 +46,7 @@ export function SettingsSearch({ query, onQuery }: { query: string; onQuery: (q:
           className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-sidebar-muted-foreground [&::-webkit-search-cancel-button]:hidden" />
         {query ? (
           <button type="button" aria-label={C.clear} onClick={() => { onQuery(''); setChosen(null); input.current?.focus(); }}
-            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
+            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <X aria-hidden className="size-icon-sm" />
           </button>
         ) : null}

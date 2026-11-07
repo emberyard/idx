@@ -75,6 +75,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (barOn || where !== place || accounts.length === 0) return null;
   const shown = accounts.filter((a) => a.reported).slice(0, USAGE_STRIP.stripAccounts);
+  if (shown.length === 0) return null;
   const more = accounts.length - shown.length;
   const top = shown[0] ? headlineWindow(shown[0]) : undefined;
   const topbar = place === 'topbar';
@@ -84,7 +85,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
     <div data-testid="usage-strip" data-place={place} className={cn(topbar ? 'app-no-drag flex min-w-0 shrink items-center' : 'px-2 pb-1')}>
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.stripAria(C.title, summary)} title={C.stripAria(C.title, summary)}
         onClick={() => setOpen(!open)}
-        className={cn('flex min-w-0 rounded-md text-2xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        className={cn('flex min-w-0 rounded-md text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           topbar ? 'h-control-sm items-center gap-2 px-2' : 'w-full flex-col gap-1 px-2.5 py-1.5 text-left')}>
         {shown.length === 0 ? (
           <span className="flex items-center gap-1.5"><Gauge aria-hidden className="size-icon-sm shrink-0" />{C.nothingYet}</span>
@@ -112,10 +113,10 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
                 <ul className="flex flex-col gap-2">
                   {a.windows.map((w) => (
                     <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-                      <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90">{w.label}</span>
+                      <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground">{w.label}</span>
                         <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? C.used(w.percent) : C.notReported}</span></span>
                       <Bar w={w} />
-                      <span className="text-2xs text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {w.resetsAt !== undefined ? `${C.resets} ${whenText(w.resetsAt, now)}` : `${C.resets}: ${C.notReported.toLowerCase()}`}
                         {` · ${paceText(w)}`}
                       </span>
@@ -123,10 +124,10 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
                   ))}
                 </ul>
               )}
-              {a.asOf !== undefined ? <p className="text-2xs text-muted-foreground">{C.asOf(asOfText(a.asOf, now))}</p> : null}
+              {a.asOf !== undefined ? <p className="text-xs text-muted-foreground">{C.asOf(asOfText(a.asOf, now))}</p> : null}
             </section>
           ))}
-          <p className="text-2xs text-muted-foreground">{C.asOfNote} {top ? '' : C.nothingYetHelp}</p>
+          <p className="text-xs text-muted-foreground">{C.asOfNote} {top ? '' : C.nothingYetHelp}</p>
         </div>
       </Popover>
     </div>

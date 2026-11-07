@@ -5,6 +5,7 @@ it('formats durations like the transcript fold', () => {
   expect(formatDuration(11_000)).toBe('11s');
   expect(formatDuration(192_000)).toBe('3m 12s');
   expect(formatDuration(3_840_000)).toBe('1h 4m');
+  expect(formatDuration(50 * 3_600_000)).toBe('2d 2h');
 });
 it('formats ages compactly', () => {
   expect(formatAge(20_000)).toBe('now');

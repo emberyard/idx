@@ -58,7 +58,7 @@ describe('ticket 63: phone access in the chat header', () => {
     const { store } = renderWithIdx(<SessionHeader />, { state: state() });
     const set = (phone: PhoneState) => act(() => store.setState({ phone: { s1: phone } }));
     set({ status: 'connecting' });
-    expect(screen.getByTestId('phone-chip')).toHaveClass('text-subtle-foreground');
+    expect(screen.getByTestId('phone-chip')).toHaveClass('text-muted-foreground');
     expect(screen.getByTestId('phone-chip')).toBeDisabled();
     set({ status: 'error', error: 'not signed in to claude.ai' });
     expect(screen.getByTestId('phone-chip')).toHaveClass('text-warning-foreground');

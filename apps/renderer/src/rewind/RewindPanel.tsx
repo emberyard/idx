@@ -84,7 +84,7 @@ function Picker({ sessionId }: { sessionId: string }) {
         <ul ref={box} role="listbox" aria-label="Your recent prompts" className="flex max-h-composer-max flex-col gap-0.5 overflow-y-auto">
           {list.map((m, i) => (
             <li key={m.id} role="option" aria-selected={i === active} tabIndex={i === active ? 0 : -1} onClick={() => pick(m.id)} onMouseEnter={() => setActive(i)}
-              className={cn('flex min-h-control items-center gap-3 rounded-lg px-2 outline-none transition-quick', i === active ? 'bg-hover text-foreground' : 'hover:bg-hover/50')}>
+              className={cn('flex min-h-control items-center gap-3 rounded-lg px-2 outline-none transition-quick', i === active ? 'bg-hover text-foreground' : 'hover:bg-hover')}>
               <span className="min-w-0 flex-1 truncate">{snip(textOf(m)) || 'Image'}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{timeOf(m.ts)}</span>
             </li>
@@ -177,7 +177,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
               <button key={o.mode} type="button" role="radio" data-mode={o.mode} aria-checked={mode === o.mode} disabled={o.reason !== null}
                 tabIndex={mode === o.mode ? 0 : -1} onClick={() => setMode(o.mode)}
                 className={cn('flex flex-col items-start rounded-lg border px-3 py-2 text-left outline-none transition-quick focus-visible:ring-2 focus-visible:ring-ring',
-                  mode === o.mode ? 'border-ring bg-hover' : 'border-border hover:bg-hover/50', o.reason !== null && 'cursor-not-allowed opacity-60 hover:bg-transparent')}>
+                  mode === o.mode ? 'border-ring bg-hover' : 'border-border hover:bg-hover', o.reason !== null && 'cursor-not-allowed text-muted-foreground hover:bg-transparent')}>
                 <span className="font-medium">{o.label}</span>
                 <span className="text-xs text-muted-foreground">{o.reason ?? o.detail}</span>
               </button>

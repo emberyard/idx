@@ -91,7 +91,7 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
                 <li>{C.lostSettings}</li>
               </ul>
             )}
-            <p className="text-2xs text-muted-foreground">{C.keptAside(restore.name)}</p>
+            <p className="text-xs text-muted-foreground">{C.keptAside(restore.name)}</p>
           </section>
         ) : null}
         {error ? <p role="alert" className="text-xs text-error-foreground">{error}</p> : null}

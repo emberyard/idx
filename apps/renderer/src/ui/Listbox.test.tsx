@@ -8,6 +8,7 @@ it('moveActive wraps', () => {
   expect(moveActive(options, 'b', 1)).toBe('a');
   expect(moveActive(options, null, 1)).toBe('a');
   expect(moveActive([], null, 1)).toBeNull();
+  expect(moveActive([{ id: 'a', label: 'A', disabled: true }, { id: 'b', label: 'B' }], 'a', 1)).toBe('b');
 });
 it('renders options with selection state and empty text', async () => {
   const onSelect = vi.fn();
@@ -15,8 +16,12 @@ it('renders options with selection state and empty text', async () => {
   expect(screen.getByRole('option', { name: 'README.md' })).toHaveAttribute('aria-selected', 'true');
   await userEvent.click(screen.getByRole('option', { name: 'greet.js' }));
   expect(onSelect).toHaveBeenCalledWith('a');
+  rerender(<Listbox id="lb" label="Files" options={[{ id: 'x', label: 'Locked', disabled: true }]} activeId={null} onActiveChange={() => {}} onSelect={onSelect} emptyText="" />);
+  await userEvent.click(screen.getByRole('option', { name: 'Locked' }));
+  expect(onSelect).toHaveBeenCalledTimes(1);
   rerender(<Listbox id="lb" label="Files" options={[]} activeId={null} onActiveChange={() => {}} onSelect={onSelect} emptyText="No files" />);
   expect(screen.getByText('No files')).toBeInTheDocument();
+  expect(document.getElementById('lb')).toHaveAttribute('role', 'listbox');
 });
 it('keeps the label visible when a long description (a project path) shares the row', () => {
   render(<Listbox id="lb" label="Projects" activeId={null} onActiveChange={() => {}} onSelect={() => {}} emptyText=""

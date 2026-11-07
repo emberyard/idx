@@ -174,7 +174,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
                   liveReorder.begin({ items: () => [...document.querySelectorAll<HTMLElement>('[data-queued]')].filter((q) => q.dataset.queuedSession === sessionId), ids: (q) => q.dataset.queuedId ?? '', draggedId: item.id, axis: 'y' });
                 }}
                 onDragEnd={() => setDrop(null)}
-                className="flex size-control-xs cursor-grab items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                className="flex size-control-xs cursor-grab items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground">
                 <GripVertical aria-hidden className="size-icon-sm" />
               </button>
             </Tooltip>
@@ -223,7 +223,7 @@ function StatusAnswer({ wait, now, sessionId }: { wait: QueueWait; now: number; 
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
             <dt>{k}</dt>
-            <dd data-status-row={k} className="min-w-0 truncate text-foreground/90" title={v}>{v}</dd>
+            <dd data-status-row={k} className="min-w-0 truncate text-foreground" title={v}>{v}</dd>
           </div>
         ))}
       </dl>

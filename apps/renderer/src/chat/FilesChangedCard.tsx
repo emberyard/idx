@@ -89,7 +89,7 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
       <ul className="px-1 pb-2">
         {shownInside.map(row)}
         {/* ticket 632: files outside the project sit under ONE sub-header, not a badge on every row. */}
-        {shownOutside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-2xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
+        {shownOutside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
         {shownOutside.map(row)}
         {files.length > cap ? (
           <li role="presentation">

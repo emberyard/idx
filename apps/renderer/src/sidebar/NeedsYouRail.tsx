@@ -86,7 +86,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
           </span>
           {wide ? (
             <span data-preview className="flex min-w-0 pl-5">
-              <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-subtle-foreground">
+              <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-muted-foreground">
                 {stopped ? <span className="text-warning-foreground">{stopped} · </span> : <><span data-needs-word className={lookOf({ state: 'needs_you', reason: a.reason }).text}>{need}</span>{' · '}</>}
                 {place}
               </Truncate>
@@ -113,7 +113,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
       <div className="flex h-control-sm items-center gap-1.5 pl-1.5 pr-2">
         <span aria-hidden className="size-icon shrink-0" />
         <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
-        <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge>
+        {items.length > 1 ? <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge> : <span className="sr-only">{SIDEBAR_NAV.copy.needsYouRow(items.length)}</span>}
       </div>
       {list.filterable && list.expanded ? <ListFilter label={NEEDS_YOU.filterChats} value={list.query} onChange={list.setQuery} className="mx-1" /> : null}
       {list.expanded ? (

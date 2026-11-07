@@ -77,7 +77,7 @@ export function CsvPreview({ text, name }: { text: string; name: string }) {
         <table data-testid="csv-table" className="w-max min-w-full border-separate border-spacing-0 text-left text-xs">
           <thead>
             <tr>
-              <th aria-hidden className="sticky top-0 z-10 border-b border-well-border bg-muted px-2 py-1 text-right font-normal text-subtle-foreground tabular-nums">#</th>
+              <th aria-hidden className="sticky top-0 z-10 border-b border-well-border bg-muted px-2 py-1 text-right font-normal text-muted-foreground tabular-nums">#</th>
               {Array.from({ length: cols }, (_, c) => {
                 const state = sort?.col === c ? sort.dir : null;
                 return (
@@ -95,7 +95,7 @@ export function CsvPreview({ text, name }: { text: string; name: string }) {
           <tbody>
             {shown.map((r, i) => (
               <tr key={i} className="hover:bg-hover">
-                <td className="border-b border-well-border/60 px-2 py-0.5 text-right text-subtle-foreground tabular-nums">{i + 1}</td>
+                <td className="border-b border-well-border/60 px-2 py-0.5 text-right text-muted-foreground tabular-nums">{i + 1}</td>
                 {Array.from({ length: cols }, (_, c) => <td key={c} title={r[c]} className="max-w-details-cell truncate border-b border-well-border/60 px-2 py-0.5">{r[c] ?? ''}</td>)}
               </tr>
             ))}
@@ -172,7 +172,7 @@ export function JsonPreview({ text }: { text: string }) {
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <div className="relative min-w-40 flex-1">
-          <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 size-icon-sm -translate-y-1/2 text-subtle-foreground" />
+          <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
           <Input aria-label={C.jsonSearch} placeholder={DETAILS.copy.searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} className="pl-7 pr-7" />
           {query ? <IconButton label="Clear search" size="xs" variant="ghost-muted" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setQuery('')}><X /></IconButton> : null}
         </div>
@@ -219,7 +219,7 @@ export function NotebookPreview({ text }: { text: string }) {
           {c.type === 'markdown' ? <div className="text-sm"><Markdown text={c.source} /></div> : (
             <>
               <div className="flex min-w-0 gap-2">
-                <span aria-hidden className="w-10 shrink-0 pt-2 text-right font-mono text-xs text-subtle-foreground tabular-nums">{c.type === 'code' ? `[${c.count ?? ' '}]` : ''}</span>
+                <span aria-hidden className="w-10 shrink-0 pt-2 text-right font-mono text-xs text-muted-foreground tabular-nums">{c.type === 'code' ? `[${c.count ?? ' '}]` : ''}</span>
                 <div className="min-w-0 flex-1"><CodeBlock code={c.source} lang={c.type === 'code' ? nb.language : 'text'} /></div>
               </div>
               {c.outputs.length > 0 ? <div className="ml-12 flex min-w-0 flex-col gap-1.5">{c.outputs.map((o, j) => <NbOut key={j} o={o} />)}</div> : null}

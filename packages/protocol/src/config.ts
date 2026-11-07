@@ -247,6 +247,8 @@ export const UNITS = {
   secondsPerMinute: 60,
   minutesPerHour: 60,
   hoursPerDay: 24,
+  /** formatDuration counts days once the clock passes two days. */
+  hoursBeforeDays: 48,
   minuteMs: 60_000,
   /** Bytes in a KB as Finder shows file sizes in previews (binary). */
   kb: 1024,
@@ -254,6 +256,17 @@ export const UNITS = {
   million: 1_000_000,
 } as const;
 export const DAY_MS = UNITS.hoursPerDay * UNITS.minutesPerHour * UNITS.minuteMs;
+/** Fixture clock and window for the dev-only capture page. Not shown in the product. */
+export const CAPTURE_FIXTURE = {
+  ageMs: 90_000,
+  usedTokens: 18_400,
+  maxTokens: 200_000,
+  stepMs: 1000,
+  toolResultMs: 3000,
+  queuedMs: 7000,
+  windowWidth: 1440,
+  windowHeight: 900,
+} as const;
 /** ticket 389 (audit N10, K8): list ages switch from days to months at this many days (and to years at a 365-day year); a reset time shows its date past this many days ahead. */
 /**
  * IDX-411: the one compact clock/date format (`compactTime` in apps/renderer/src/lib/format.ts) for a chat's secondary line
@@ -4463,10 +4476,13 @@ export const FILES_PANEL = {
   focusRefreshMinMs: 2000,
   /** Debounce before the open folders are sent to the host after a fold changes. */
   watchDirsDebounceMs: 150,
+  /** Trailing wait before a burst of files.changed updates the listing. One quiet batch, not a re-list per event. */
+  changedDebounceMs: 200,
   copy: {
     /** Shown once, calmly, when the host cannot watch every folder (too many open folders, or the OS ran out of file handles). */
     largeProject: 'Large project: folders refresh when you open them',
     emptyFolder: 'Folder is empty',
+    previewEmpty: 'Choose a file to read it here.',
     slowLoad: 'Still reading this folder. Large folders can take a few seconds.',
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,
@@ -9780,7 +9796,7 @@ export const CHAT_HEADER_METER = {
    */
   reports: { claude: true, gemini: true, grok: true, cursor: false, antigravity: false } as Readonly<Record<string, boolean>>,
   /** The header word while a reporting CLI has not sent its first reading yet. */
-  waiting: 'Context after the next reply',
+  waiting: 'No context yet',
   /** The header word for a CLI that never reports one, with the plain reason in the tooltip. */
   none: 'Context not reported',
   noneWhy: (cli: string): string => `${cli} does not tell ${PRODUCT_NAME} how full its context is.`,

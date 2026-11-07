@@ -19,7 +19,7 @@ export function SessionGroup({ label, sessions, defaultOpen = true, slim = false
   return (
     <section className="flex flex-col gap-0.5">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex h-control items-center gap-2 px-2.5 text-xs font-medium text-sidebar-subtle-foreground transition-quick hover:text-sidebar-muted-foreground">
+        className="flex h-control items-center gap-2 px-2.5 text-xs font-medium text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span>{`${label} (${sessions.length})`}</span>
         <span aria-hidden className="h-px flex-1 bg-sidebar-border" />
         <ChevronDown aria-hidden className={cn('size-icon-status transition-quick', !open && '-rotate-90')} />

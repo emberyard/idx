@@ -262,7 +262,7 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
         <Segmented label="Billing" value={mode} onValueChange={(v) => onChange('endpointMode', v)}
           options={CUSTOM.copy.modes.map(([value, label, hint]) => ({ value, label, hint }))} />
       </div>
-      <p className="text-2xs text-muted-foreground">{CUSTOM.copy.localRule}</p>
+      <p className="text-xs text-muted-foreground">{CUSTOM.copy.localRule}</p>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-foreground">Token header</span>
         <Segmented label="Token header" value={header} onValueChange={(v) => onChange('authHeader', v)}
@@ -275,7 +275,7 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
         ) : null}
       </div>
       {listed.length > 0 ? (
-        <p className="text-2xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Served: {listed.slice(0, 8).join(', ')}{listed.length > 8 ? '…' : ''}
           {' · '}
           <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => onChange('models', listed.join(', '))}>Use these</button>

@@ -190,7 +190,7 @@ export function ChatsList() {
           {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Start one with New chat and leave it on No project.</p>
+          <p className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">A chat with no project. Start one with New chat and leave it on No project.</p>
         ) : null}
         {shown.length > 0 ? (
           <ul ref={listRef} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">

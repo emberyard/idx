@@ -50,7 +50,7 @@ export function ListFilter({ value, onChange, label, className }: { value: strin
     <div className={cn('flex h-control-sm items-center gap-1.5 rounded-md border border-field-border bg-background px-2', className)}>
       <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
       <input type="search" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)}
-        className="h-full min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-subtle-foreground" />
+        className="h-full min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground" />
     </div>
   );
 }

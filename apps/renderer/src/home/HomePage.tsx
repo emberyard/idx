@@ -88,12 +88,12 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
             <CliMark session={r.session} surface="panel" />
           </span>
           <span className="flex min-w-0 items-center gap-1 text-xs">
-            {source ? <><span className={cn('shrink-0', look.text ?? 'text-subtle-foreground')}>{source}</span><span aria-hidden className="text-subtle-foreground">·</span></> : null}
+            {source ? <><span className={cn('shrink-0', look.text ?? 'text-muted-foreground')}>{source}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
             <Truncate text={place} className="min-w-0 text-muted-foreground" />
           </span>
           {r.kind === 'pickUp' ? <RecapLine sessionId={r.session.id} at={r.session.lastEventAt} /> : null}
         </span>
-        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-subtle-foreground">{formatAge(Math.max(0, now - r.at))}</span>
+        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-muted-foreground">{formatAge(Math.max(0, now - r.at))}</span>
       </button>
     </li>
   );
@@ -114,7 +114,7 @@ function UnsavedRow({ u, now }: { u: HomeUnsaved; now: number }) {
           <Truncate text={name} className="text-sm text-foreground" />
           <Truncate text={`${PROJECT_CARDS.copy.states[card.state]} · ${why}`} className="text-xs text-muted-foreground" />
         </span>
-        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-subtle-foreground">{card.lastActivityAt === null ? '' : formatAge(Math.max(0, now - card.lastActivityAt))}</span>
+        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-muted-foreground">{card.lastActivityAt === null ? '' : formatAge(Math.max(0, now - card.lastActivityAt))}</span>
       </button>
     </li>
   );
@@ -138,14 +138,14 @@ function TicketRow({ t, now }: { t: HomeTicket; now: number }) {
         <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={look.glyph} label={word} /></span>
         <span className="shrink-0 font-mono text-xs text-foreground">{t.key}</span>
         <Truncate text={title} className="min-w-0 flex-1 text-sm text-muted-foreground" />
-        <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{C.ticketChats(t.chats.length)}</span>
-        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-subtle-foreground">{formatAge(Math.max(0, now - t.at))}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.ticketChats(t.chats.length)}</span>
+        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(Math.max(0, now - t.at))}</span>
       </button>
     </li>
   );
 }
 
-const more = (n: number) => (n > 0 ? <p data-home-more className="px-2 pb-1 text-xs text-subtle-foreground">{C.more(n)}</p> : null);
+const more = (n: number) => (n > 0 ? <p data-home-more className="px-2 pb-1 text-xs text-muted-foreground">{C.more(n)}</p> : null);
 const chatKey = (r: HomeChat) => r.session.id;
 const unsavedKey = (u: HomeUnsaved) => u.projectId;
 const ticketKey = (t: HomeTicket) => t.key;

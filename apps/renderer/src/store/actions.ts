@@ -1039,7 +1039,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
   const openProjects = (tab: 'projects' | 'noProject' = 'projects') => {
-    if (focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
+    // A popped-out window is one view. The Projects page cannot stay there (the view is put back in front).
+    // The project switcher is what the Projects chord does in a project's own window.
+    if (get().windowKind === 'view' || focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
     set((s) => ({
       activeProjectId: null,
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),

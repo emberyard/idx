@@ -1,5 +1,5 @@
 import { usePanelPopOut } from '../panel/panelPopOut';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ChatView } from '../app/ChatView';
 import { untypedClient } from '../host/client';
@@ -220,5 +220,29 @@ describe('the view window (ticket 7)', () => {
     expect(store.getState().windowProjectIds).toEqual(['p2']);
     expect(store.getState().activeProjectId).toBe('p2');
     off();
+  });
+
+  it('IDX-1000: a pop-out runs the menu chords (palette, new chat key is mounted, settings, projects, sidebar)', () => {
+    const store = createIdxStore('vw1', { ...base(), windowKind: 'view', views: { v1: chatView() } });
+    renderWithIdx(<ViewWindow />, { store });
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    expect(store.getState().paletteOpen).toBe(true);
+    fireEvent.keyDown(window, { key: ',', metaKey: true });
+    expect(store.getState().view).toBe('settings');
+    store.setState({ sidebarOpen: true });
+    fireEvent.keyDown(window, { key: 'b', metaKey: true });
+    expect(store.getState().sidebarOpen).toBe(true);
+    fireEvent.keyDown(window, { key: '0', metaKey: true });
+    // A pop-out cannot hold the Projects page (its view is put back in front), so this opens the switcher.
+    expect(store.getState().paletteOpen).toBe(true);
+    expect(store.getState().paletteScope).toBe('recent');
+    expect(screen.getByRole('dialog', { name: /palette|command|search/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(window, { key: 'w', metaKey: true });
+    expect(getPreloadMock().closeThisWindow).toHaveBeenCalled();
+    const session = store.getState().activeSessionByProject.p1;
+    fireEvent.keyDown(window, { key: 'n', metaKey: true });
+    expect(store.getState().activeSessionByProject.p1).toBe(session);
+    expect(getPreloadMock().openPlace).toHaveBeenCalledWith('p1', { newChat: true });
   });
 });

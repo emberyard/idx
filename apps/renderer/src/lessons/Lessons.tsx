@@ -196,7 +196,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
               </div>
               <p className="whitespace-pre-wrap break-words text-muted-foreground">{r.symptom}</p>
               <p className="whitespace-pre-wrap break-words">{r.fix}</p>
-              <p className="text-xs text-subtle-foreground">
+              <p className="text-xs text-muted-foreground">
                 {[r.projectId ? (projects[r.projectId] ? projectLabel(projects[r.projectId]!) : '') : C.noProject, r.cli ?? '', relativeAge(r.createdAt), r.tags.length > 0 ? `${C.tagsLabel}: ${r.tags.join(', ')}` : ''].filter(Boolean).join(' · ')}
                 {r.status === 'disputed' && r.byId ? ` · ${C.disputedBy(titleOf(r.byId) || '…')}` : ''}
                 {r.status === 'superseded' && r.byId ? ` · ${C.supersededBy(titleOf(r.byId) || '…')}` : ''}

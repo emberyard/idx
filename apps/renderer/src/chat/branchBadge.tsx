@@ -67,7 +67,7 @@ export function BranchBadge({ sessionId, className }: { sessionId: string; class
   const text = branchBadgeText(badge);
   return (
     <span data-branch-badge={sessionId} data-branch={badge.branch} data-dirty={badge.dirty ? '1' : '0'} data-copy={badge.copy ? '1' : '0'}
-      title={text} className={cn('inline-flex max-w-40 shrink-0 items-center truncate rounded-full border border-border px-1.5 text-2xs text-muted-foreground', className)}>
+      title={text} className={cn('inline-flex max-w-40 shrink-0 items-center truncate rounded-full border border-border px-1.5 text-xs text-muted-foreground', className)}>
       {text}
     </span>
   );
@@ -90,7 +90,7 @@ export function ResolveConflicts({ sessionId, cli }: { sessionId: string; cli: s
   if (!prompt) return null;
   const label = WORKTREE_TASK.copy.resolveWith(cli);
   return (
-    <button type="button" data-resolve-conflicts={sessionId} className="inline-flex h-control-xs shrink-0 items-center rounded-full border border-border px-2 text-2xs text-foreground hover:bg-hover"
+    <button type="button" data-resolve-conflicts={sessionId} className="inline-flex h-control-xs shrink-0 items-center rounded-full border border-border px-2 text-xs text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => {
         store.setState((s) => ({ composerPut: { key: sessionId, text: prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
       }}>

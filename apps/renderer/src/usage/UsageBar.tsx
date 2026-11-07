@@ -50,7 +50,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
     if (absent !== undefined) {
       return (
         <span data-bar-account={a.id} data-testid="usage-bar-absent" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+          <span className="max-w-24 truncate text-foreground">{a.label}</span>
           <span>{USAGE_ABSENT.notReported}</span>
         </span>
       );
@@ -58,7 +58,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
     if (!failed && a.planWindows) {
       return (
         <span data-bar-account={a.id} data-testid="usage-bar-waiting" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+          <span className="max-w-24 truncate text-foreground">{a.label}</span>
           <span>{C.notChecked}</span>
         </span>
       );
@@ -66,7 +66,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
     if (!failed) return null;
     return (
       <span data-bar-account={a.id} data-testid="usage-bar-unavailable" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-        <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+        <span className="max-w-24 truncate text-foreground">{a.label}</span>
         <span>{C.unavailableShort}</span>
       </span>
     );
@@ -74,7 +74,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
   const reset = resetText(w.resetsAt, now);
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
-      <span className="max-w-24 truncate text-foreground/90" title={a.label}>{a.label}</span>
+      <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
       <span className="text-muted-foreground">{w.short}</span>
       <Bar w={w} className="w-9 flex-none" />
       <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
@@ -130,6 +130,7 @@ export function UsageBar() {
   const more = accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
   const checked = checkedText(newestCheck(accounts), now);
+  if (shown.length === 0) return null;
   const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
 
@@ -139,7 +140,7 @@ export function UsageBar() {
     return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
   }).join(', ');
   return (
-    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-2xs text-muted-foreground">
+    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setUsagePanelOpen(!open)}
         className="flex h-control-xs min-w-0 flex-1 items-center gap-3.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
@@ -152,7 +153,7 @@ export function UsageBar() {
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">
             <span>{C.panelTitle}</span>
-            <button type="button" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-hover disabled:opacity-50">
+            <button type="button" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-hover disabled:text-muted-foreground disabled:opacity-100">
               {busy === 'all' ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}{busy === 'all' ? C.rechecking : C.recheckAll}
             </button>
           </p>
@@ -177,7 +178,7 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
           {a.cli}
           {readable && onRecheck ? (
             <button type="button" aria-label={C.recheckOne(a.label)} title={C.recheckOne(a.label)} disabled={disabled} onClick={onRecheck}
-              className="inline-flex size-control-xs items-center justify-center rounded-md hover:bg-hover hover:text-foreground disabled:opacity-50">
+              className="inline-flex size-control-xs items-center justify-center rounded-md hover:bg-hover hover:text-foreground disabled:text-muted-foreground disabled:opacity-100">
               {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
             </button>
           ) : null}
@@ -194,11 +195,11 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
           {noFiveHour(a) ? <li data-testid="usage-no-five-hour" className="text-xs text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
           {a.windows.map((w) => (
             <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-              <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90" title={w.tooltip}>{w.label}</span>
+              <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground" title={w.tooltip}>{w.label}</span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? S.used(w.percent) : S.notReported}</span></span>
               <Bar w={w} />
-              {w.applies ? <span className="text-2xs text-muted-foreground">{w.applies}</span> : null}
-              <span className="text-2xs text-muted-foreground">
+              {w.applies ? <span className="text-xs text-muted-foreground">{w.applies}</span> : null}
+              <span className="text-xs text-muted-foreground">
                 {w.resetsAt !== undefined ? `${S.resets} ${whenText(w.resetsAt, now)}` : `${S.resets}: ${S.notReported.toLowerCase()}`}{` · ${paceText(w)}`}
               </span>
             </li>
@@ -206,7 +207,7 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
         </ul>
       )}
       {a.planWindows && !failed ? (
-        <p data-testid="usage-bar-checked-row" className="text-2xs text-muted-foreground">
+        <p data-testid="usage-bar-checked-row" className="text-xs text-muted-foreground">
           {checkedText(at, now)}
           {a.check ? ` · ${a.check.basis === 'estimated' ? C.estimated : C.measured}` : ''}
           {a.asOf !== undefined && a.asOf !== at ? ` · ${C.reported(asOfText(a.asOf, now))}` : ''}

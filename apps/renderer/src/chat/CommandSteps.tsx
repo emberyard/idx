@@ -66,11 +66,12 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
     );
   }
   return (
-    <div data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className="mt-2 rounded-md bg-well text-well-foreground">
-      <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex flex-col gap-1 px-3 py-2">
+    <div data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className={cn('mt-2 rounded-md', foldable ? 'bg-well text-well-foreground' : 'border border-border bg-muted text-foreground')}>
+      <div className="flex items-start">
+      <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2">
         {shown.map((row, i) => (
           <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
-            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'opacity-70', row.heldReason && 'rounded-sm bg-attn-needs/15 px-1.5 py-1')}>
+            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm bg-attn-needs/15 px-1.5 py-1')}>
             {row.step.trivial && !row.heldReason ? <span className="w-0 shrink-0" /> : <TagChip step={row.step} />}
             <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code', long && !open && 'line-clamp-3')}>
               {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
@@ -80,8 +81,15 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
           </li>
         ))}
       </ol>
+      {foldable ? null : (
+        <Button size="xs" variant="ghost-muted" className="mr-1 mt-1 shrink-0" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
+        </Button>
+      )}
+      </div>
+      {foldable ? (
       <div className="flex items-center gap-1 border-t border-well-border px-2 py-1">
-        {foldable && !expanded ? (
+        {!expanded ? (
           <Button size="xs" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? APPROVAL_CARD.copy.showLess : many ? APPROVAL_CARD.copy.showAll(d.steps.length) : APPROVAL_CARD.copy.showAllLines}
           </Button>
@@ -90,6 +98,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
         </Button>
       </div>
+      ) : null}
     </div>
   );
 }

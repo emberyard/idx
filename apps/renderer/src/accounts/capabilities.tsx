@@ -58,7 +58,7 @@ export function UsageArea({ account, meter }: { account: Pick<Profile, 'kind' | 
   const style = capabilitiesOf(account).usageStyle;
   return (
     <>
-      {style === 'plan-windows' ? meter : <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-2xs text-muted-foreground">{CAPABILITY_COPY.usage[style]}</p>}
+      {style === 'plan-windows' ? meter : <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-xs text-muted-foreground">{CAPABILITY_COPY.usage[style]}</p>}
       {account.id ? <GeminiShellKey account={account} /> : null}
     </>
   );
@@ -72,7 +72,7 @@ function GeminiShellKey({ account }: { account: Pick<Profile, 'kind' | 'provider
   if (account.env?.GEMINI_API_KEY || saved) return null;
   if (!shell.data?.imported.includes('GEMINI_API_KEY')) return null;
   return (
-    <p data-testid="gemini-shell-key" className="mt-1 text-2xs text-muted-foreground">
+    <p data-testid="gemini-shell-key" className="mt-1 text-xs text-muted-foreground">
       {USAGE_READERS.gemini.shellKey}{' '}
       <button type="button" className="underline" onClick={() => { void client.call('gemini.adoptShellKey', { id: account.id }).then((r) => { if (r.saved) setSaved(true); }); }}>
         {USAGE_READERS.gemini.useIt}

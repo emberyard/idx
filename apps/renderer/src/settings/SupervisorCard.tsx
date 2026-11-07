@@ -101,7 +101,7 @@ function FlagRow({ chat }: { chat: SupervisorChat }) {
           <li key={f.rule} data-supervisor-flag={f.rule} className="text-xs"><span className="font-medium text-warning-foreground">{SUPERVISOR.rules[f.rule].word}</span> <span className="text-muted-foreground">{f.text}</span></li>
         ))}
       </ul>
-      <p className="text-2xs text-muted-foreground" data-supervisor-facts>{facts.join(' · ')}</p>
+      <p className="text-xs text-muted-foreground" data-supervisor-facts>{facts.join(' · ')}</p>
     </li>
   );
 }

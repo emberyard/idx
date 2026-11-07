@@ -27,9 +27,9 @@ export function WatchList() {
   return (
     <section aria-label={C.aria} data-watch-list={rows.length} className="flex flex-col gap-px px-2 pt-1.5">
       {/* ticket 617: the heading folds the lines (remembered); a right-click offers Hide Watch. */}
-      <h2 data-section-head className="text-2xs font-medium text-sidebar-subtle-foreground">
+      <h2 data-section-head className="text-xs font-medium text-sidebar-muted-foreground">
         <button type="button" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)} className="flex items-center gap-1 rounded-md px-1.5 transition-quick hover:text-sidebar-foreground">
-          <FoldChevron open={fold.open} className="size-icon-status text-sidebar-subtle-foreground" />{C.heading} <span className="tabular-nums">{rows.length}</span>
+          <FoldChevron open={fold.open} className="size-icon-status text-sidebar-muted-foreground" />{C.heading} <span className="tabular-nums">{rows.length}</span>
         </button>
       </h2>
       {fold.open ? shown.map(({ f, s }) => {
@@ -44,7 +44,7 @@ export function WatchList() {
           </button>
         );
       }) : null}
-      {fold.open && rows.length > shown.length ? <p className="px-1.5 text-2xs text-sidebar-subtle-foreground">{C.more(rows.length - shown.length)}</p> : null}
+      {fold.open && rows.length > shown.length ? <p className="px-1.5 text-xs text-sidebar-muted-foreground">{C.more(rows.length - shown.length)}</p> : null}
     </section>
   );
 }

@@ -10,8 +10,6 @@ export interface EmptyStateProps {
   tone?: 'neutral' | 'error';
   compact?: boolean;
 }
-const tile = 'flex size-empty-tile items-center justify-center rounded-lg border border-border bg-card shadow-xs';
-
 export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false }: EmptyStateProps) {
   // ticket 962: one quiet mark, one line, one action. The stacked rotated cards were a generic empty illustration.
   return (

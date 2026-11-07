@@ -67,7 +67,7 @@ function Mentions({ text }: { text: string }) {
       {files.length > 0 ? (
         <ul aria-label="Attached files" className="flex flex-wrap gap-1.5">
           {files.map((f) => (
-            <li key={f} title={f} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border bg-card/60 px-2 py-1 text-xs">
+            <li key={f} title={f} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1 text-xs">
               <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><span className="truncate">{basename(f)}</span>
             </li>
           ))}

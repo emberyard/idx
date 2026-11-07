@@ -62,7 +62,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
     <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
       disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
       className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        phone.status === 'connecting' && 'text-subtle-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
+        phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
       <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
     </button>
   );
@@ -300,7 +300,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-xs min-w-12 max-w-full flex-1 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-xs min-w-12 max-w-full flex-1 items-center rounded-md px-1 font-medium text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
             </button>
@@ -315,7 +315,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       </div>
       {/* ticket 798: weekly, 5-hour and context left, after the title and its CLI. Hidden until a report exists. Ticket 954: its own item in the
           wrapping header, never inside the one-line title row (ticket 817), where a narrow window squeezed it until its segments spilled out. */}
-      {sessionId ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
+      {/* While the turn is yours the header has one status. Context stays on the composer ring and in the chat menu. */}
+      {sessionId && turn?.turn !== 'you' ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
@@ -331,7 +332,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           totalTokens is every turn's input + output summed (each turn re-sends the conversation), so it is labelled
           "processed", never shown as if it were the context size. */}
       {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
-      {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
+      {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
+      {sessionId && turn?.turn !== 'you' && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
       {usage && metered ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)
@@ -340,7 +342,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)}` : `${formatTokens(usage.totalTokens)} processed`}
         </span>
       ) : null}
-      {toggle.state !== 'hidden' ? (
+      {/* A turn that is yours (Needs you, an error) is the status. Chat | CLI is a view switch, and it is still in the chat menu. */}
+      {toggle.state !== 'hidden' && turn?.turn !== 'you' ? (
         // ticket 115 / ticket 468: Claude, Gemini, Grok and Cursor chats can run in their own CLI (same conversation); the switch says why when it cannot yet.
         // ticket 577: one line always (the control wraps by default, and two lines made the header taller than its row, over the transcript at narrow widths); the title gives way instead.
         <Segmented<ChatSurface> label="Show this chat as" className={cn('w-0 min-w-0 shrink-0 flex-nowrap overflow-hidden p-0 opacity-0 transition-quick group-hover/hdr:w-auto group-hover/hdr:overflow-visible group-hover/hdr:opacity-100 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100', noDrag)} value={chatTerm ? 'terminal' : 'chat'}

@@ -1,6 +1,6 @@
 import { cn } from '../lib/cn';
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn('animate-skeleton rounded-sm bg-muted-foreground/12', className)} />;
+  return <div aria-hidden="true" className={cn('animate-skeleton rounded-sm bg-hover', className)} />;
 }
 export function SkeletonList({ rows = 3, rowClassName = 'h-8', label = 'Loading' }: { rows?: number; rowClassName?: string; label?: string }) {
   return (

@@ -53,7 +53,7 @@ function ReaderSwitches() {
 
 /** Small "Reported" / "Estimated" tag: every number says who worked it out. */
 const Tag = ({ estimated }: { estimated?: boolean }) => (
-  <span className="rounded-sm border border-border px-1 text-2xs text-muted-foreground" data-usage-tag={estimated ? 'estimated' : 'reported'}>{estimated ? C.estimated : C.measured}</span>
+  <span className="rounded-sm border border-border px-1 text-xs text-muted-foreground" data-usage-tag={estimated ? 'estimated' : 'reported'}>{estimated ? C.estimated : C.measured}</span>
 );
 
 const paceText = (w: StripWindow): string =>

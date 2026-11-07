@@ -1,6 +1,6 @@
 import { FILES_PANEL } from '#config';
 import { File, FileX, Folder } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react';
 import type { FileList, FileNode } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -27,8 +27,18 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
     <>
       {list.slice(0, shown).map(render)}
       {left > 0 ? (
-        <li role="none"><button type="button" style={pad} className="h-control-xs w-full rounded-sm text-left text-2xs text-muted-foreground hover:bg-hover"
-          onClick={() => setShown((n) => n + FILES_PANEL.rowChunk)}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</button></li>
+        <li role="none"><button type="button" tabIndex={-1} data-show-more style={pad} className="h-control-xs w-full rounded-sm text-left text-xs text-muted-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={(e) => {
+            const btn = e.currentTarget;
+            const tree = btn.closest('[role="tree"]');
+            const before = tree ? tree.querySelectorAll('[role="treeitem"]').length : 0;
+            setShown((n) => n + FILES_PANEL.rowChunk);
+            queueMicrotask(() => {
+              if (btn.isConnected) { btn.focus(); return; }
+              const rows = tree ? [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')] : [];
+              (rows[before] ?? rows.at(-1))?.focus();
+            });
+          }}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</button></li>
       ) : null}
       {list.truncated && left <= 0 ? <li role="none"><p role="note" style={pad} className="py-1 pr-2 text-xs text-muted-foreground">{FILES_PANEL.copy.capped(list.length, list.truncated)}</p></li> : null}
     </>
@@ -39,12 +49,17 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
 export type RowMenu = (path: string, el: HTMLElement) => void;
 interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu | undefined }
 
+/** Per-folder refresh counts. A change inside `src` bumps `src` only, not the root listing. */
+export const DirTicks = createContext<Readonly<Record<string, number>>>({});
+
 /** Children of an open directory: inline when the host sent them, otherwise one `files.tree` level on demand. */
 function Children({ root, version, node, depth, selected, tabStop, onSelect, onMenu, panelId }: NodeProps & { panelId: string }) {
   const client = useClient();
+  const ticks = useContext(DirTicks);
+  const bust = (ticks[node.path] ?? 0) + version;
   const lazy = useAsync(
     () => (node.children ? Promise.resolve(node.children) : client.call('files.tree', { root, dir: node.path })),
-    [root, node.path, node.children, version],
+    [root, node.path, node.children, bust],
   );
   if (!lazy.data) {
     return lazy.status === 'error'
@@ -88,10 +103,10 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
         style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
         className={cn(
-          'flex h-control-xs w-full items-center gap-1.5 rounded-sm pr-2 text-left text-xs transition-quick',
+          'flex h-control-xs w-full items-center gap-1.5 rounded-sm pr-2 text-left text-xs transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           special ? 'cursor-default' : 'hover:bg-hover',
-          node.path === selected && 'bg-hover text-foreground',
-          dim && 'text-subtle-foreground',
+          node.path === selected && 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]',
+          dim && 'text-muted-foreground',
         )}
       >
         {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
@@ -103,18 +118,20 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   );
 }
 
-export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileList; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu }
+export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileList; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu; /** Folder path → how many times that folder should re-list. */ dirTicks?: Readonly<Record<string, number>> }
 
 /** The scope a project's Files folds are remembered under (also read by Expand all / Collapse all). */
 export const filesFoldScope = (projectId: string): string => `files:${projectId}`;
 
 const items = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true])')];
+/** Tree rows plus a "Show more" control, in document order, so arrows can reach the control. */
+const rowsAndMore = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true]), [data-show-more]')];
 
 /**
  * The WAI-ARIA tree keys (design 3.1): Up / Down move, Right opens a closed folder then enters it, Left closes an open folder then
  * goes to its parent, Home / End, Enter and Space act on the row (a native button). One tab stop (roving tabindex).
  */
-export function FileTree({ root, projectId, version, nodes, selected, onSelect, onMenu }: FileTreeProps) {
+export function FileTree({ root, projectId, version, nodes, selected, onSelect, onMenu, dirTicks }: FileTreeProps) {
   const tree = useRef<HTMLUListElement>(null);
   const [tabStop, setTabStop] = useState<string | null>(selected ?? nodes[0]?.path ?? null);
   // The row that holds the tab stop may be gone (its folder closed, a file removed): the first row takes over.
@@ -128,7 +145,7 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
     const el = tree.current;
     const cur = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]');
     if (!el || !cur) return;
-    const rows = items(el);
+    const rows = rowsAndMore(el);
     const i = rows.indexOf(cur);
     const go = (to: HTMLElement | undefined) => { if (to) { e.preventDefault(); to.focus(); } };
     const depth = Number(cur.dataset.depth);
@@ -140,9 +157,11 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
       case 'Home': go(rows[0]); break;
       case 'End': go(rows.at(-1)); break;
       case 'ArrowRight':
+        if (cur.hasAttribute('data-show-more')) break;
         if (isDir && !expanded) { e.preventDefault(); cur.click(); } else if (isDir && expanded) { const next = rows[i + 1]; if (next && Number(next.dataset.depth) > depth) go(next); }
         break;
       case 'ArrowLeft':
+        if (cur.hasAttribute('data-show-more')) { go(rows[i - 1]); break; }
         if (isDir && expanded) { e.preventDefault(); cur.click(); } else { for (let j = i - 1; j >= 0; j--) if (Number(rows[j]!.dataset.depth) < depth) { go(rows[j]); break; } }
         break;
       default:
@@ -150,10 +169,12 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
   };
   return (
     <FoldScopeContext.Provider value={filesFoldScope(projectId)}>
+    <DirTicks.Provider value={dirTicks ?? {}}>
       <ul ref={tree} role="tree" aria-label="Project files" className="flex flex-col p-1" onKeyDown={onKeyDown}
         onFocus={(e) => { const p = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]')?.dataset.path; if (p) setTabStop(p); }}>
         <Rows list={nodes} depth={0} render={(n) => <Node key={n.path} root={root} version={version} node={n} depth={0} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
       </ul>
+    </DirTicks.Provider>
     </FoldScopeContext.Provider>
   );
 }
