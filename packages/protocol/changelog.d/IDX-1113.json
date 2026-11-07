@@ -1,3 +1,4 @@
 {
-  "behind": ["Lanes land on dev first. A nightly build is a separate app with its own data folder, so it never opens the stable conversations."]
+  "improved": ["A nightly build keeps its chats in its own folder. An empty chat says so. It does not open the stable chats."],
+  "behind": ["Lanes land on dev first. The nightly updater follows a prerelease channel."]
 }

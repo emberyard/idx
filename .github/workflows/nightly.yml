@@ -117,6 +117,7 @@ jobs:
             exit 1
           fi
           cp apps/desktop/release/latest-mac.yml apps/desktop/release/nightly-mac.yml
+          node scripts/ci/check-nightly-feed.mjs apps/desktop/release/nightly-mac.yml "$NIGHTLY_VERSION"
           ASSETS+=(apps/desktop/release/nightly-mac.yml)
           gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$RELEASES_REPO" --prerelease --title "IDX Nightly $NIGHTLY_STAMP" --notes "Nightly from dev. Not the stable release."
           gh release upload "$TAG" "${ASSETS[@]}" --repo "$RELEASES_REPO" --clobber

@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { NEW_CHAT_TERMINAL_LINK } from '#config';
+import { NEW_CHAT_TERMINAL_LINK, appIdentity, nightlyStatusLine } from '#config';
+import { getPreloadMock } from '../test/preloadMock';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NewChatHero } from './NewChatHero';
@@ -15,6 +16,18 @@ describe('IDX-790 D17: the empty chat keeps the terminal action in a menu, not a
     expect(screen.queryByRole('button', { name: NEW_CHAT_TERMINAL_LINK.copy.start })).toBeNull();
     await user.click(screen.getByRole('button', { name: NEW_CHAT_TERMINAL_LINK.menu }));
     expect(await screen.findByRole('menuitem', { name: NEW_CHAT_TERMINAL_LINK.copy.start })).toBeInTheDocument();
+  });
+
+  it('a nightly build says the chats are in their own folder (IDX-1113)', () => {
+    const preload = getPreloadMock();
+    const prev = preload.productName;
+    preload.productName = appIdentity('nightly').productName;
+    try {
+      renderWithIdx(<NewChatHero project={project} />, { state: draftState });
+      expect(screen.getByTestId('nightly-empty-line').textContent).toBe(nightlyStatusLine());
+    } finally {
+      preload.productName = prev;
+    }
   });
 
   it('a blank existing Claude chat offers Open in that same menu', async () => {

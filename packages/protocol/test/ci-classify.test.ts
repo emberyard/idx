@@ -149,7 +149,7 @@ describe('classify-changes lanes (IDX-844)', () => {
 });
 
 describe('classify-changes dev lane (IDX-1113)', () => {
-  const devPr = (files: string[], extra: Record<string, string> = {}) => lib.classify({
+  const devPr = (files: string[], extra: Record<string, unknown> = {}) => lib.classify({
     branch: 'feat/IDX-1113-something', title: 'IDX-1113 Something', base: 'dev', sameRepo: true,
     nameStatus: files.map((f) => `M\t${f}`).join('\n') + '\n', diff: '', ...extra,
   });
@@ -190,7 +190,7 @@ describe('ci.yml gate script (IDX-844)', () => {
   })();
   const results = ['success', 'failure', 'cancelled', 'skipped'];
   const run = (env: Record<string, string>) => spawnSync('bash', ['-ec', gate], { env: { PATH: process.env.PATH ?? '', LIGHT: 'false', REGRESSION: 'false', LIGHT_JOB: 'skipped', PROMO: 'skipped', ...env }, encoding: 'utf8' }).status;
-  const pass = (e: { CHANGES: string; HEAVY: string; FAST: string; CHECK: string; RENDER: string; FAST_JOB: string }) => run(e) === 0;
+  const pass = (e: Record<string, string>) => run(e) === 0;
 
   it('passes in exactly four shapes and fails every other combination', () => {
     const allowed = (e: any) => {

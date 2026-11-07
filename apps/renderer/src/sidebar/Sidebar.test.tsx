@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { appIdentity, CHAT_LIST, devBadgeLabel, nightlyStatusLine } from '#config';
+import { appIdentity, CHAT_LIST, devBadgeLabel } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -45,19 +45,11 @@ describe('Sidebar (ticket 779): dev footer', () => {
 });
 
 describe('Sidebar nightly line (IDX-1113)', () => {
-  it('says the chats are not the stable ones, and a stable name shows nothing', () => {
+  it('does not keep a channel word in the footer', () => {
     const preload = pm();
     const prev = preload.productName;
     preload.productName = appIdentity('nightly').productName;
     try {
-      const view = renderWithIdx(<Sidebar />, { state: base });
-      const badge = screen.getByTestId('nightly-badge');
-      expect(badge.textContent).toBe('Nightly');
-      expect(badge.getAttribute('title')).toBe(nightlyStatusLine());
-      expect(badge.getAttribute('aria-label')).toBe(nightlyStatusLine());
-      expect(badge.getAttribute('role')).toBe('status');
-      view.unmount();
-      preload.productName = appIdentity('prod').productName;
       renderWithIdx(<Sidebar />, { state: base });
       expect(screen.queryByTestId('nightly-badge')).toBeNull();
     } finally {

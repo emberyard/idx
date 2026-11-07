@@ -155,7 +155,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
-          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} busy={sending} onContinue={() => void submit(C.continueText)} onRetry={retryText ? () => void submit(retryText) : undefined} />}
+          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} busy={sending} onContinue={() => void submit(C.continueText)} {...(retryText ? { onRetry: () => void submit(retryText) } : {})} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={3} removeClippedSubviews
             onScroll={(e) => {

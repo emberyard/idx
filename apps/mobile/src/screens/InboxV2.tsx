@@ -265,9 +265,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     );
   }
 
+  const glance = inbox.needsYou.length > 1 || inbox.running.length > 1 ? PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) : '';
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader quiet compact={compact.compact} title={N.inbox} detail={inbox.needsYou.length > 1 || inbox.running.length > 1 ? (PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) || undefined) : undefined} action={(
+      <LargeHeader quiet compact={compact.compact} title={N.inbox} {...(glance ? { detail: glance } : {})} action={(
         <View style={st.head}>
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
           {!(online && loaded && total === 0) ? <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" /> : null}

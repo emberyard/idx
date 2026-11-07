@@ -102,7 +102,7 @@ export function aggregateChanges(list: FileChange[]): FileChange[] {
 /** IDX decision → the ACP outcome. "Always" is kept by IDX for the chat, so Grok is answered "once" (its own grants are stored on disk per project). */
 export function permissionOutcome(options: AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
   if (answer.decision === 'elicitation') return { outcome: 'cancelled' }
-  const chosen = pickPermissionOption(options, answer.decision === 'deny' ? 'deny' : 'allow')
+  const chosen = pickPermissionOption(options.map((o) => ({ ...o, name: o.name ?? o.kind })), answer.decision === 'deny' ? 'deny' : 'allow')
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }
 

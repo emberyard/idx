@@ -135,11 +135,11 @@ export const NIGHTLY_MARKER = {
   word: 'Nightly',
 } as const;
 
-/** Names both folders so a nightly window cannot be mistaken for the stable one. */
+/** Names both folders. The product name already says Nightly, so this line does not repeat it. */
 export function nightlyStatusLine(): string {
   const nightly = appIdentity('nightly');
   const stable = appIdentity('prod');
-  return `${NIGHTLY_MARKER.word} · chats in ${nightly.dataDirName}, not in ${stable.dataDirName}`;
+  return `Chats stay in ${nightly.dataDirName}, not in ${stable.dataDirName}`;
 }
 
 export const DEV_MARKER = {

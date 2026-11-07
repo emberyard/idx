@@ -198,6 +198,7 @@ describe('release pipeline hardening', () => {
     expect(nightly).toContain('--prerelease');
     expect(nightly).toContain('nightly-mac.yml');
     expect(nightly).toContain('no channel file');
+    expect(nightly).toContain('scripts/ci/check-nightly-feed.mjs');
     expect(nightly).not.toContain('ASSETS=(apps/desktop/release/*"$VERSION"*arm64* apps/desktop/release/latest');
     expect(nightly).toContain("github.event_name != 'schedule' || vars.NIGHTLY_PUBLISH == 'true'");
     expect(nightly).toContain('scripts/ci/nightly-version.mjs');

@@ -44,7 +44,7 @@ const assistant = makeMessage({
   ts: now - 60_000,
 });
 const queued = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('Also drop the glass on menus.')], ts: now - 10_000, queued: true });
-const messages = scene === 'empty'
+const messages = scene === 'empty' || scene === 'blank'
   ? []
   : scene === 'queued'
     ? [user, assistant, queued]

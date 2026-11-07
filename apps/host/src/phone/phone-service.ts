@@ -71,7 +71,7 @@ export function lanAddresses(opts?: { interfaces?: NodeJS.Dict<NetworkInterfaceI
   const rest: string[] = [];
   for (const [name, list] of Object.entries(ifaces)) {
     for (const a of list ?? []) {
-      if (a.family !== 'IPv4' && a.family !== 4) continue;
+      if (a.family !== 'IPv4') continue;
       if (a.internal) continue;
       if (isTailscaleIPv4(a.address)) continue;
       const bucket = name === preferred ? first : rest;
