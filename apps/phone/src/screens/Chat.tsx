@@ -141,6 +141,20 @@ export function ChatScreen({ id }: { id: string }) {
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
+  const liveStop = online && !working && messages.some((m, i) => {
+    if (!m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')) return false;
+    return !messages.slice(i + 1).some((x) => x.parts.some((p) => !((p.type === 'notice' && p.kind === 'stopped') || (INTERRUPT.quietParts as readonly string[]).includes(p.type))));
+  });
+  useEffect(() => {
+    if (!liveStop) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.repeat) return;
+      e.preventDefault();
+      void sendText(INTERRUPT.continuePrompt, false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [liveStop, sendText]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!working) return undefined;

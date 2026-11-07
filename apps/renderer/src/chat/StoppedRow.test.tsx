@@ -47,6 +47,12 @@ describe('IDX-221: "Stopped by you"', () => {
     expect(screen.getByText('Everything done so far is kept above.')).toBeInTheDocument();
     act(() => undefined);
   });
+  it('Option-Return continues while the stop can still be acted on, and does nothing once a later message exists', () => {
+    const { client } = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours]) });
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true })); });
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'Continue', attachments: [] } });
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('aria-keyshortcuts', 'Alt+Enter');
+  });
   it('keeps Continue when the only later message is which files changed', () => {
     const files = makeMessage({ id: 'f1', sessionId: 's1', role: 'system', ts: 5, parts: [{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }] }] });
     renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours, files]) });

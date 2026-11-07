@@ -1,7 +1,6 @@
 import { INTERRUPT } from '#config';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
-import { cn } from '../lib/cn';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { Button } from '../ui';
@@ -14,7 +13,7 @@ const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) =
  * Everything the turn did stays above it. While nothing came after the stop, one click carries on (Continue, in the same
  * session) or sends the last prompt again (Retry).
  */
-export function StoppedRow({ sessionId, messageId, enter = false }: { sessionId: string; messageId: string; enter?: boolean | undefined }) {
+export function StoppedRow({ sessionId, messageId }: { sessionId: string; messageId: string }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -36,12 +35,23 @@ export function StoppedRow({ sessionId, messageId, enter = false }: { sessionId:
     setBusy(true);
     void go().finally(() => { busyRef.current = false; setBusy(false); });
   };
+  const live = state !== null;
+  useEffect(() => {
+    if (!live) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing || e.repeat) return;
+      e.preventDefault();
+      run(() => sa.continueTurn(sessionId));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [live, sa, sessionId]);
   return (
-    <div role={state !== null ? 'status' : undefined} aria-busy={busy || undefined} data-notice="stopped" data-live={state !== null ? '' : undefined} data-settle={enter ? '' : undefined} className={cn('-mt-3 flex min-w-0 flex-col text-xs text-muted-foreground', enter && 'animate-message-in')}>
+    <div role={live ? 'status' : undefined} aria-busy={busy || undefined} data-notice="stopped" data-live={live ? '' : undefined} className="-mt-3 flex min-w-0 flex-col text-xs text-muted-foreground">
       <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
         <span>{INTERRUPT.copy.stoppedRow}</span>
-        {state !== null ? <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span> : null}
-        {state !== null ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button> : null}
+        {live ? <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span> : null}
+        {live ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" aria-keyshortcuts="Alt+Enter" title={INTERRUPT.copy.continueHint} className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}<span aria-hidden className="ml-1.5 font-normal text-subtle-foreground">{INTERRUPT.copy.continueHint}</span></Button> : null}
         {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" className="px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
       </div>
     </div>

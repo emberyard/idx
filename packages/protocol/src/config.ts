@@ -8287,6 +8287,8 @@ export const INTERRUPT = {
     sentQueued: (n: number) => (n === 1 ? 'Sent your queued message now' : `Sent your ${n} queued messages now, as one`),
     sendQueuedFailed: "Couldn't send the queued messages",
     continue: 'Continue', retry: 'Retry last prompt',
+    /** Shown on Continue. Option-Return runs it while the stop can still be acted on, including from the message box. */
+    continueHint: '⌥↩',
   },
   /**
    * A message made only of these parts is bookkeeping (how long it ran, which files changed).

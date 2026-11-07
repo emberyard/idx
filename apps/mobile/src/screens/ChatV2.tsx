@@ -155,7 +155,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
-          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} busy={sending} onContinue={() => void submit(C.continueText)} onRetry={retryText ? () => void submit(retryText) : undefined} />}
+          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} busy={sending} onContinue={() => void submit(C.continueText)} {...(retryText ? { onRetry: () => { void submit(retryText); } } : {})} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -244,7 +244,6 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
         ) : null}
         {item.files?.map((f) => (
           <View key={f.name} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
-            <View style={[st.fileWell, { backgroundColor: c.muted }]} />
             <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{f.name}</T>
             {f.mark ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${f.mark}`}</T> : null}
           </View>
@@ -284,7 +283,7 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{title}</T>
                 {offer ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T> : null}
                 {offer ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onContinue} testID="continue"
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityHint={INTERRUPT.copy.continueHint} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onContinue} testID="continue"
                     style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, opacity: busy ? 0.4 : 1 }, pressed && !busy ? { backgroundColor: c.hover } : null]}>
                     <T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T>
                   </Pressable>
@@ -323,8 +322,7 @@ const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
-  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingRight: SPACE.sm, paddingVertical: SPACE.xs / 2, paddingLeft: SPACE.xs / 2 },
-  fileWell: { width: SPACE.xl, height: SPACE.lg, borderRadius: RADIUS.control / 2 },
+  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs / 2 },
   user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
