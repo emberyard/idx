@@ -116,6 +116,7 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
 <head>
 <meta charset="utf-8">
 <title>{title}</title>
+<script>if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
 <style>
   :root {{ color-scheme: dark; --bg:#16181c; --ink:#f4f1ea; --muted:#a8a49a; --line:#2c3036; --gold:#e6a21a; }}
   html[data-theme="light"] {{ color-scheme: light; --bg:#f4f2ec; --ink:#14120e; --muted:#5c584e; --line:#ddd6c8; --gold:#a86b00; }}
@@ -129,7 +130,8 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
   .tag.was {{ left:8px; }}
   .tag.now {{ right:8px; }}
   ol.caps {{ max-width:min(1440px, 100%); margin:0 auto 32px; color:var(--muted); }}
-  ol.caps li {{ margin:4px 0; }}
+  ol.caps li {{ margin:4px 0; cursor:pointer; }}
+  ol.caps li:hover {{ color:var(--ink); }}
   input[type=range] {{ width:min(1440px, calc(100% - 32px)); display:block; margin:8px auto 24px; accent-color:var(--gold); }}
   button {{ background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:4px 10px; }}
 </style>
@@ -140,7 +142,7 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
   <div><span id="pct">50% was</span> · arrows move the split · <button id="th" type="button">Light</button></div>
 </header>
 <div class="wrap">
-<ol class="caps">{"".join(f"<li>{html.escape(str(b.get('caption') or ''))}</li>" for b in (boxes or [])) or "<li>No visual change</li>"}</ol>
+<ol class="caps">{"".join(f'<li data-x="{int(b.get("x") or 0)}" data-w="{int(b.get("w") or 0)}">{html.escape(str(b.get("caption") or ""))}</li>' for b in (boxes or [])) or "<li>No visual change</li>"}</ol>
 <div>
 <div class="stage" id="stage">
   <img src="{html.escape(rel_after)}" alt="Now">
@@ -162,6 +164,15 @@ function set(v) {{
   const label = document.getElementById('pct');
   label.textContent = (pct < 50 ? Math.round(100 - pct) + '% now' : Math.round(pct) + '% was');
 }}
+document.querySelectorAll('.caps li[data-x]').forEach((li) => {{
+  li.addEventListener('click', () => {{
+    const img = stage.querySelector(':scope > img');
+    const full = img.naturalWidth || img.width || 1;
+    const cx = (+li.dataset.x + +li.dataset.w / 2) / full;
+    r.value = String(Math.round(Math.min(1, Math.max(0, cx)) * 1000));
+    set(+r.value);
+  }});
+}});
 r.addEventListener('input', () => set(+r.value));
 addEventListener('resize', () => set(+r.value));
 addEventListener('keydown', (e) => {{
@@ -256,6 +267,7 @@ def gallery_html(items: list[dict]) -> str:
 <head>
 <meta charset="utf-8">
 <title>Review changes</title>
+<script>if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
 <style>
   :root {{ color-scheme: dark; --bg:#14161a; --elev:#1c1f25; --ink:#f4f1ea; --muted:#9c978c; --line:#2e333b; --gold:#e6a21a; --focus:#f4f1ea; }}
   html[data-theme="light"] {{ color-scheme: light; --bg:#f6f4ef; --elev:#fffcf7; --ink:#1a1814; --muted:#6a655c; --line:#e4ddd2; --gold:#8d5e00; --focus:#1a1814; }}

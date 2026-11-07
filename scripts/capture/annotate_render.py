@@ -163,7 +163,7 @@ def _fit(im: Image.Image, max_w: int) -> tuple[Image.Image, float]:
     return im.resize((max_w, nh), Image.Resampling.LANCZOS), scale
 
 
-def _paste_crop(sheet: Image.Image, src: Image.Image, reg: dict, x: int, y: int, cw: int, ch: int) -> None:
+def _paste_crop(sheet: Image.Image, src: Image.Image, reg: dict, x: int, y: int, cw: int, ch: int, align: str = "left") -> None:
     """Crop scaled to the row height so a wide change stays readable."""
     pad = 8
     x0 = max(0, int(reg["x"]) - pad)
@@ -177,8 +177,9 @@ def _paste_crop(sheet: Image.Image, src: Image.Image, reg: dict, x: int, y: int,
     nw = max(1, int(round(crop.width * (ch / crop.height))))
     crop = crop.resize((nw, nh), Image.Resampling.LANCZOS)
     if nw > cw:
-        # Keep the start of the region. A centered crop cut "Settings" down to "s".
-        crop = crop.crop((0, 0, cw, nh))
+        # A footer label starts at the left. A wide bubble's words are in the middle.
+        left = 0 if align == "left" else max(0, (nw - cw) // 2)
+        crop = crop.crop((left, 0, left + cw, nh))
     sheet.paste(crop, (x, y))
 
 
@@ -315,10 +316,10 @@ def render_composite(
             draw.text((PAD + (22 - tw) / 2, yy + 6), num, fill=INK, font=font_badge)
             draw.text((PAD + 30, yy + 6), cap[:42], fill=fg, font=font_s)
             draw.text((PAD + 30, yy + 26), f"{reg['w']}×{reg['h']}", fill=muted, font=font_b)
-            draw.text((PAD + 220, yy), "was", fill=muted, font=font_b)
-            draw.text((PAD + 620, yy), "now", fill=muted, font=font_b)
-            _paste_crop(sheet, src_a, reg, PAD + 200, yy + 18, 640, 84)
-            _paste_crop(sheet, src_b, reg, PAD + 860, yy + 18, 640, 84)
+            draw.text((PAD + 200, yy), "was", fill=muted, font=font_b)
+            draw.text((PAD + 860, yy), "now", fill=muted, font=font_b)
+            _paste_crop(sheet, src_a, reg, PAD + 200, yy + 18, 640, 84, "left")
+            _paste_crop(sheet, src_b, reg, PAD + 860, yy + 18, 640, 84, "left")
             yy += crop_h
         if omitted:
             draw.text((PAD, yy), f"{omitted} smaller changes omitted", fill=muted, font=font_s)

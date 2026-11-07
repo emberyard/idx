@@ -1,6 +1,7 @@
 """Diff-region logic. Run: python3 scripts/capture/test_annotate_diff.py"""
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,7 +10,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from annotate_diff import diff_regions, images_identical  # noqa: E402
-from annotate_render import captions_for, place_name  # noqa: E402
+from annotate_render import captions_for, place_name, render_composite  # noqa: E402
+from PIL import Image  # noqa: E402
 
 
 def blank(w=400, h=300, color=(240, 240, 240)):
@@ -100,6 +102,21 @@ class DiffRegionsTest(unittest.TestCase):
         paint(b, 10, 10, 60, 40, (0, 0, 0))
         regs = diff_regions(a, b)
         self.assertGreaterEqual(len(regs), 1)
+
+
+    def test_narrow_pair_still_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            a = folder / "before-phone-dark-390.png"
+            b = folder / "after-phone-dark-390.png"
+            Image.new("RGB", (390, 700), (20, 20, 24)).save(a)
+            im = Image.new("RGB", (390, 700), (20, 20, 24))
+            im.paste(Image.new("RGB", (200, 80), (230, 230, 230)), (40, 500))
+            im.save(b)
+            info = render_composite(a, b, folder / "out.png", title="Phone", theme="dark")
+            self.assertFalse(info["identical"])
+            self.assertTrue((folder / "out-jira.jpg").exists())
+            self.assertLess((folder / "out-jira.jpg").stat().st_size, 300 * 1024)
 
 
 if __name__ == "__main__":
