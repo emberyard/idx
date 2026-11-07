@@ -76,7 +76,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
       <div data-needs-row={a.sessionId} data-needs-reason={a.reason} className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowH }}>
         <button type="button" onClick={() => open(a)} title={wide ? undefined : full} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-px rounded-md py-1 pl-2.5 pr-2 text-left">
           <span className="flex min-w-0 items-center gap-2">
-            <StatusGlyph kind={kind} label={g.label} />
+            <span className="sr-only"><StatusGlyph kind={kind} label={g.label} /></span>
             <Truncate text={full} className="relative flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
               {title}
               {wide ? null : <span className="sr-only">{meta}</span>}
@@ -85,7 +85,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
             <span className="shrink-0 pr-6 text-xs text-sidebar-subtle-foreground"><Age at={a.since} now={now} what="Waiting since" /></span>
           </span>
           {wide ? (
-            <span data-preview className="flex min-w-0 pl-5">
+            <span data-preview className="flex min-w-0">
               <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-muted-foreground">
                 {stopped ? <span className="text-warning-foreground">{stopped} · </span> : <><span data-needs-word className={lookOf({ state: 'needs_you', reason: a.reason }).text}>{need}</span>{' · '}</>}
                 {place}

@@ -97,6 +97,10 @@ const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { ses
       </div>
     );
   }
+  // A bare "Working" repeats the header clock. A step, a note, or a stall still belongs in the thread.
+  if (s.kind === 'working' && !s.step && !s.note && quiet !== 'quiet') {
+    return <span role="status" className="sr-only">{spoken}</span>;
+  }
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-xs text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
