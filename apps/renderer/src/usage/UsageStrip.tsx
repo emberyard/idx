@@ -74,7 +74,10 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
   const barOn = useLab(USAGE_BAR.labId).state !== 'off'; // ticket 747: the Usage bar (Labs) replaces this strip while it is on
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (barOn || where !== place || accounts.length === 0) return null;
-  const shown = accounts.filter((a) => a.reported).slice(0, USAGE_STRIP.stripAccounts);
+  const shown = accounts.filter((a) => {
+    const w = headlineWindow(a);
+    return a.reported && w?.percent !== undefined;
+  }).slice(0, USAGE_STRIP.stripAccounts);
   if (shown.length === 0) return null;
   const more = accounts.length - shown.length;
   const top = shown[0] ? headlineWindow(shown[0]) : undefined;

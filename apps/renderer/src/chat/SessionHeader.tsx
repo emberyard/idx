@@ -308,9 +308,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
             </button>
           </Tooltip>
         )}
-        {session && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} always words size="md" surface="panel" className={noDrag ?? ''} /> : null}
-        {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
-        {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
+        {/* One CLI mark. A second copy without the agent name sat beside this one after a merge. */}
         {session && headerAgent && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} agent={headerAgent} always words size="md" surface="panel" {...(noDrag ? { className: noDrag } : {})} /> : null}
         {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
         {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}

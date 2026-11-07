@@ -1,7 +1,6 @@
-import { NEW_CHAT_TERMINAL_LINK, PRODUCT_NAME, START_OVER, nightlyStatusLine } from '#config';
-import { nightlyFlavor } from '../lib/devMarker';
+import { NEW_CHAT_TERMINAL_LINK, START_OVER } from '#config';
 import type { Project } from '../host/rpc';
-import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
+import { isQuickChat, projectLabel } from '../store/selectors';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { SquareTerminal } from 'lucide-react';
@@ -31,17 +30,12 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const quick = isQuickChat(project);
   const chatId = useChatSessionId();
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
-  const title = existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`;
-  const firstChat = useIdx((s) => {
-    if (!project) return true;
-    return Object.values(s.sessions).filter((sess) => sess.projectId === project.id).length <= 1;
-  });
   return (
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">
       <div className="flex w-full items-center justify-center gap-1">
-      <h1 className="max-w-full text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick ? 'Start a chat. No project needed.' : !project ? 'Start a chat' : isSandbox(project) ? `Start a chat in ${projectLabel(project)}. ${PRODUCT_NAME} keeps this folder.` : `Start a chat in ${projectLabel(project)}`}</h1>
+      <h1 className="max-w-full text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
       </div>
-      {nightlyFlavor() && firstChat ? <p data-testid="nightly-empty-line" className="text-sm text-muted-foreground">{nightlyStatusLine()}</p> : null}
+
     </div>
   );
 }
