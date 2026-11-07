@@ -166,7 +166,7 @@ try {
   const c1 = expected[wins[1].id].claude.at(-1);
   await host.call('terminal.write', { terminalId: c1.terminalId, data: 'spam\r' });
   await until('spam sent', () => fakeLog().some((e) => e.event === 'hook' && e.name === 'Notification' && e.notification_type === 'idle_prompt'), 10000);
-  await sleep(2500);
+  await hold('spam raises nothing', async () => (await att()).filter((a) => a.kind !== 'done').length === 0, 2500);
   const afterSpam = (await att()).filter((a) => a.kind !== 'done');
   check('de-spam: 200 bells + 50 idle prompts raise no "needs you"', afterSpam.length === 0, afterSpam);
   numbers.spamAlerts = afterSpam.length;
@@ -200,7 +200,8 @@ try {
   check('no freeze: a 400k-line flood keeps the window answering (p95 < 250 ms, max < 1 s)', numbers.floodRendererLatencyMs.p95 < 250 && numbers.floodRendererLatencyMs.max < 1000, numbers.floodRendererLatencyMs);
   await W1.eval(`window.__idxTest.setState({ rightPanel: { open: false, tab: 'terminal' } })`);
 
-  await sleep(2500); // the debounced saves (scrollback 1.5 s, window layout 0.4 s)
+  const idsBeforeSave = (await host.call('session.list', {})).map((s) => s.id).sort().join();
+  await hold('sessions stay while the layout is saved', async () => (await host.call('session.list', {})).map((s) => s.id).sort().join() === idsBeforeSave, 2500);
   await memory(run, 'built');
   const providerBefore = Object.fromEntries((await host.call('session.list', {})).map((s) => [s.id, s.providerSessionId]));
   host.close();
