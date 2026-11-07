@@ -42,7 +42,7 @@ try {
 
   const opened = await until('settings', async () => {
     const on = await page.eval(`!!document.querySelector('nav[aria-label="Settings"]')`);
-    if (!on) await page.eval(`window.__idxTest.actions.openSettings('general')`);
+    if (!on) await page.eval(`window.__idxTest?.actions.openSettings('general')`);
     return on;
   }, 15000).catch(async (err) => {
     const snap = await page.eval(`JSON.stringify({ view: window.__idxTest?.state?.view, err: window.__idxBootError || null, text: (document.body?.innerText || '').slice(0, 800) })`);
@@ -54,22 +54,22 @@ try {
   for (const theme of ['dark', 'light']) {
     await page.eval(`localStorage.setItem('idx.theme', ${JSON.stringify(theme)})`);
     await page.eval(`document.querySelector('nav[aria-label="Settings"] button')?.click()`);
-    await page.eval(`window.__idxTest.actions.openSettings('appearance')`);
+    await page.eval(`window.__idxTest?.actions.openSettings('appearance')`);
     const scheme = theme === 'dark' ? 'Dark' : 'Light';
     await until(theme, () => page.eval(`(() => { const b = [...document.querySelectorAll('[aria-label="Colour scheme"] [role=radio]')].find((n) => (n.textContent || '').trim() === ${JSON.stringify(scheme)}); b?.click(); return document.documentElement.dataset.theme === ${JSON.stringify(theme)}; })()`), 8000);
-    await page.eval(`window.__idxTest.actions.openSettings('general')`);
+    await page.eval(`window.__idxTest?.actions.openSettings('general')`);
     await sleep(300);
     for (const [w, h] of SIZES) await shot(`after-settings-${theme}-${w}.png`, w, h);
-    await page.eval(`window.__idxTest.actions.openSettings('appearance')`);
+    await page.eval(`window.__idxTest?.actions.openSettings('appearance')`);
     await sleep(300);
     for (const [w, h] of SIZES) await shot(`after-appearance-${theme}-${w}.png`, w, h);
-    await page.eval(`window.__idxTest.actions.openSettings('profiles')`);
+    await page.eval(`window.__idxTest?.actions.openSettings('profiles')`);
     await sleep(1600);
     for (const [w, h] of SIZES) await shot(`after-accounts-${theme}-${w}.png`, w, h);
-    await page.eval(`window.__idxTest.actions.openSettings('permissions')`);
+    await page.eval(`window.__idxTest?.actions.openSettings('permissions')`);
     await sleep(300);
     for (const [w, h] of SIZES) await shot(`after-trust-${theme}-${w}.png`, w, h);
-    await page.eval(`window.__idxTest.actions.openSettings('phone')`);
+    await page.eval(`window.__idxTest?.actions.openSettings('phone')`);
     await sleep(400);
     for (const [w, h] of SIZES) await shot(`after-phone-${theme}-${w}.png`, w, h);
   }
