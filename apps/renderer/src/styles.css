@@ -76,7 +76,7 @@
   /* ticket 617: a mouse click on any sidebar control never draws the ring (Chromium shows it after a header toggles); the keyboard still does. */
   @media not (forced-colors: active) { nav[aria-label='Sidebar'] [data-pointer]:focus-visible { outline: none; } }
   ::selection { background: var(--idx-selection); }
-  /* Settled transcript rows skip layout and paint until they near the viewport (IDX-1043). */
+  /* Settled transcript rows skip layout and paint until they near the viewport. */
   .cv-row { content-visibility: auto; contain-intrinsic-size: auto 4.5rem; }
   /* ticket 670: code in the new look is JetBrains Mono with its ligatures off (=> stays two characters, as typed). */
   :root[data-look="v2"] :is(code, pre, kbd, samp, .font-mono) { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
@@ -399,28 +399,25 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-live-line='y'] { height: var(--idx-size-focus-ring); margin-top: calc(var(--idx-size-focus-ring) / -2); }
 [data-live-line='x'] { width: var(--idx-size-focus-ring); margin-left: calc(var(--idx-size-focus-ring) / -2); }
 
-/* IDX-962: the message box is an opaque card. An approval is a normal card with a warning rule, not an amber wash. */
+/* The message box is an opaque card. An approval is a normal card with a warning rule, not an amber wash. */
 .composer-surface {
-  border-radius: 16px;
+  border-radius: var(--idx-radius-3xl);
   background-color: var(--idx-card);
-  /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone (dark-vercel-projects, chat-claude-dark-thread). */
+  /* Opaque and flat. Glass blur plus a drop shadow read as a generic chat clone. */
   backdrop-filter: none;
   box-shadow: none;
-  border: 1px solid var(--idx-border);
+  border: var(--idx-size-hairline) solid var(--idx-border);
 }
 [data-permission-card] {
   background: var(--idx-card);
   border-color: var(--idx-border);
-  border-left: 3px solid var(--idx-warning);
+  border-left: calc(var(--idx-size-hairline) * 3) solid var(--idx-warning);
   box-shadow: none;
 }
-.bg-sidebar-row-active { box-shadow: none; border-radius: 8px; }
-nav[aria-label='Sidebar'] { padding-top: 4px; }
-[data-settings-layout] { padding-top: 28px; }
-@media (min-width: 1600px) {
-  :root { --idx-text-prose: 17px; --idx-leading-prose: 28px; }
-}
-/* IDX-962: an empty chat leads with the composer (Cursor agents home), then the quiet line. A live chat keeps the composer at the bottom. */
+.bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
+nav[aria-label='Sidebar'] { padding-top: var(--idx-size-spacing); }
+[data-settings-layout] { padding-top: var(--idx-size-control-sm); }
+/* An empty chat leads with the composer, then the quiet line. A live chat keeps the composer at the bottom. */
 [data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */

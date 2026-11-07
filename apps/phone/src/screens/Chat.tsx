@@ -108,7 +108,7 @@ export function ChatScreen({ id }: { id: string }) {
 
   const rawMessages = chat?.messages;
   const messages = useMemo(() => repairReplays(rawMessages ?? []).messages, [rawMessages]); // IDX-953: replayed rows shown once, as in the window
-  const [tail, setTail] = useState(LONG_CHAT.tailRows);
+  const [tail, setTail] = useState<number>(LONG_CHAT.tailRows);
   useEffect(() => { setTail(LONG_CHAT.tailRows); }, [id]);
   const start = Math.max(0, messages.length - tail);
   const visible = start === 0 ? messages : messages.slice(start);

@@ -45,10 +45,9 @@ import { isStatusQuestion, queueWait, type QueueWait } from './liveStatus';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
 
-/** Only a running turn ticks ("Working for 12s"); settled rows never re-render on the clock. */
+/** A running step draws its own elapsed time. The fold around it does not re-render on the clock. */
 function LiveWorkRow({ item, metered }: { item: WorkItem; metered: boolean }) {
-  const now = useNow(RENDERER.clockTickMs);
-  return <WorkRow item={item} now={now} metered={metered} />;
+  return <WorkRow item={item} now={0} metered={metered} />;
 }
 
 interface RowProps {

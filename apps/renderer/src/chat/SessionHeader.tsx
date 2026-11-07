@@ -128,7 +128,7 @@ function HeaderTurn({ sessionId, hidden, column, className, compact }: { session
   const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
   const turn = useTurn(sessionId, now);
   if (hidden) return null;
-  return <TurnTag info={turn} variant="header" sessionId={sessionId} column={column} now={now} className={className} compact={compact} />;
+  return <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} />;
 }
 
 /**

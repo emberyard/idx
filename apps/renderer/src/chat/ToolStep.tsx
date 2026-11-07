@@ -2,6 +2,7 @@ import { DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } f
 import { tuned } from '../theme/prefs';
 import { Check, Code, Copy, PanelRight } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
+import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
@@ -346,6 +347,15 @@ export function ToolImages({ call, className = 'ml-6' }: { call: ToolCall; class
   );
 }
 
+/** The elapsed label owns the clock. A parent that passes `now` (tests, a frozen frame) wins; a live row with now 0 ticks only this span. */
+function StepClock({ call, status, now }: { call: ToolCall; status: StepStatus; now: number }) {
+  const own = status === 'running' && now <= 0;
+  const clock = useNow(own && call.startedAt !== undefined ? RENDERER.clockTickMs : 0);
+  const elapsed = stepElapsed(call, status, own ? clock : now);
+  if (elapsed === null) return null;
+  return <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span>;
+}
+
 export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; now: number }) {
   const status = stepStatus(call, live);
   // ticket 222: a call that never ran is a quiet "Tool call failed, retried" row, closed until clicked.
@@ -361,7 +371,6 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const open = fold.open;
   const rel = useRel();
   const Icon = toolIcon(call.name);
-  const elapsed = stepElapsed(call, status, now);
   const mcp = isPastChatTool(call.name) ? null : mcpName(call.name);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
@@ -388,7 +397,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           {status === 'running' ? (
             <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
           ) : null}
-          {elapsed !== null ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
+          <StepClock call={call} status={status} now={now} />
         </button>
         {filePath ? <OpenFile path={filePath} /> : null}
         {detailsItem ? <OpenChip item={detailsItem} /> : null}

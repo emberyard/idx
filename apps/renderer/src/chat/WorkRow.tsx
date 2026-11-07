@@ -65,11 +65,14 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   // ticket 942: a live run with no step yet is only the word "Working" above an answer that is already streaming, beside the live line
   // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
   if (empty && item.live && !exp) return null;
+  // One open live step already names the tool. A second "Working · 1 step" row is the thing Claude does not do.
+  const soleLive = fold.open && item.live && steps === 1 && failed === 0 && fixed === 0 && !exp;
   return (
     <div className="border-b border-border/60" data-fold={item.id}>
+      {soleLive ? <span className="sr-only">{`${head} \u00b7 ${plural(steps, 'step')}`}</span> : null}
       <button {...fold.buttonProps} disabled={empty}
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
-        className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground')}>
+        className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground', soleLive && 'hidden')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">

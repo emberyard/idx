@@ -107,7 +107,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   }, [following, sessionId]);
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
   // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
-  const [tail, setTail] = useState(LONG_CHAT.tailRows);
+  const [tail, setTail] = useState<number>(LONG_CHAT.tailRows);
   const start = tailStart(shown.length, tail);
   const windowed = start === 0 ? shown : shown.slice(start);
   const shownLen = useRef(shown.length);
@@ -142,7 +142,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const scroller = scrollParent(logRef.current);
     if (!scroller) return;
     const onScroll = (): void => {
-      if (scroller.scrollTop > 160) return;
+      if (scroller.scrollTop > LONG_CHAT.growNearTopPx) return;
       if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
       setTail((t) => (t >= shownLen.current ? t : Math.min(shownLen.current, t + LONG_CHAT.tailPage)));
     };
