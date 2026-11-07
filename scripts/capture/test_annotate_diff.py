@@ -1,0 +1,85 @@
+"""Diff-region logic. Run: python3 scripts/capture/test_annotate_diff.py"""
+
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from annotate_diff import diff_regions, images_identical  # noqa: E402
+
+
+def blank(w=400, h=300, color=(240, 240, 240)):
+    im = np.zeros((h, w, 3), dtype=np.uint8)
+    im[:] = color
+    return im
+
+
+def paint(im, x, y, w, h, color):
+    im[y : y + h, x : x + w] = color
+    return im
+
+
+class DiffRegionsTest(unittest.TestCase):
+    def test_identical_is_empty(self):
+        a = blank()
+        self.assertTrue(images_identical(a, a.copy()))
+        self.assertEqual(diff_regions(a, a.copy()), [])
+
+    def test_one_block(self):
+        a = blank()
+        b = blank()
+        paint(b, 40, 50, 80, 40, (20, 90, 200))
+        regs = diff_regions(a, b)
+        self.assertEqual(len(regs), 1)
+        r = regs[0]
+        self.assertLessEqual(r["x"], 40)
+        self.assertLessEqual(r["y"], 50)
+        self.assertGreaterEqual(r["x"] + r["w"], 120)
+        self.assertGreaterEqual(r["y"] + r["h"], 90)
+
+    def test_two_separated_blocks_reading_order(self):
+        a = blank(600, 400)
+        b = a.copy()
+        paint(b, 40, 220, 70, 50, (200, 40, 40))
+        paint(b, 400, 30, 70, 50, (20, 40, 200))
+        regs = diff_regions(a, b)
+        self.assertEqual(len(regs), 2)
+        self.assertLess(regs[0]["y"], regs[1]["y"])
+
+    def test_speckle_dropped(self):
+        a = blank()
+        b = a.copy()
+        b[10, 10] = (0, 0, 0)
+        b[12, 14] = (0, 0, 0)
+        self.assertEqual(diff_regions(a, b), [])
+
+    def test_nearby_blocks_merge(self):
+        a = blank()
+        b = a.copy()
+        paint(b, 30, 40, 40, 30, (10, 10, 10))
+        paint(b, 78, 40, 40, 30, (10, 10, 10))
+        regs = diff_regions(a, b)
+        self.assertEqual(len(regs), 1)
+
+    def test_cap(self):
+        a = blank(800, 800)
+        b = a.copy()
+        for i in range(20):
+            paint(b, 20 + (i % 5) * 150, 20 + (i // 5) * 180, 40, 30, (i * 10, 20, 200))
+        regs = diff_regions(a, b, max_regions=12)
+        self.assertLessEqual(len(regs), 12)
+        self.assertGreaterEqual(len(regs), 1)
+
+    def test_size_mismatch_still_returns_boxes(self):
+        a = blank(200, 150)
+        b = blank(260, 180)
+        paint(b, 10, 10, 60, 40, (0, 0, 0))
+        regs = diff_regions(a, b)
+        self.assertGreaterEqual(len(regs), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
