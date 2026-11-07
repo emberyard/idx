@@ -169,7 +169,7 @@ export function readUserVersion(file: string): number {
   try {
     fd = openSync(file, 'r');
     const buf = Buffer.alloc(4);
-    const n = readSync(fd, buf, 0, 4, 60);
+    const n = readSync(fd, buf, 0, 4, DB_SAFETY.sqliteUserVersionOffset);
     return n === 4 ? buf.readUInt32BE(0) : 0;
   } catch {
     return 0;

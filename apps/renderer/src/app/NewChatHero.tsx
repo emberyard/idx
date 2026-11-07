@@ -28,7 +28,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
           kind: 'item', id: 'claude-terminal',
           label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
           onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
-        }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"><SquareTerminal aria-hidden className="size-icon-sm" /></button>} />
+        }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"><SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" /></button>} />
       ) : null}
       </div>
     </div>

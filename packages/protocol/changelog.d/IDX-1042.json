@@ -1,6 +1,6 @@
 {
-  "headline": "Appearance is System, Light, or Dark",
   "improved": [
+    "Appearance is System, Light, or Dark",
     "Settings offers System, Light, and Dark. A saved Balanced choice becomes Dark.",
     "Usage bars stay inside the track. CLI read switches sit in one disclosure. A chat name in the usage table opens that chat.",
     "Empty usage and activity use the shared empty state. Home sections are lists, not boxed cards.",

@@ -4,7 +4,7 @@ import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd, plural } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
-import { useActions, useIdxOr } from '../store/context';
+import { useActionsOr, useIdxOr } from '../store/context';
 import type { TimelineItem, WorkEntry } from './timeline';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { SentFiles } from './SentFiles';
@@ -63,9 +63,9 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   const head = item.live ? WORK_ROW.working : thoughtOnly ? WORK_ROW.thought : WORK_ROW.worked;
   // ticket 942: a live run with no step yet is only the word "Working" above an answer that is already streaming, beside the live line
   // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
+  const actions = useActionsOr();
   if (empty && item.live && !exp) return null;
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
-  const actions = useActions();
   return (
     <div className="py-0.5" data-fold={item.id} data-work-row>
       <div className="flex min-w-0 items-center gap-2">
@@ -92,7 +92,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
       </button>
       {item.diffMessageId && sessionId ? (
-        <button type="button" className="shrink-0 rounded-md px-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => actions.openDiff({ sessionId, messageId: item.diffMessageId! })}>Open diff</button>
+        <button type="button" className="shrink-0 rounded-md px-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })}>Open diff</button>
       ) : null}
       {took ? <span data-work-time className="shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground">{took}</span> : null}
       </div>

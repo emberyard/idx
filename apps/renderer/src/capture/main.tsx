@@ -18,14 +18,14 @@ document.documentElement.dataset.theme = theme;
 window.addEventListener('error', (e) => {
   const p = document.createElement('pre');
   p.textContent = `capture error: ${e.message}`;
-  p.style.cssText = 'color:#fff;background:#900;padding:12px;white-space:pre-wrap';
+  p.style.cssText = 'color:var(--idx-error-foreground);background:var(--idx-error);padding:0.75rem;white-space:pre-wrap';
   document.body.prepend(p);
 });
 installCapturePreload();
 initTheme();
 
 const now = Date.now();
-const project = makeProject({ id: 'p1', name: 'IDX', path: '/tmp/idx-capture/repo', kind: 'repo', createdAt: now - 86_400_000, lastOpenedAt: now - 60_000 });
+const project = makeProject({ id: 'p1', name: 'Repo', path: '/tmp/idx-capture/repo', kind: 'repo', createdAt: now - 86_400_000, lastOpenedAt: now - 60_000 });
 const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude' });
 const session = makeSession({
   id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',

@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
@@ -72,6 +72,7 @@ import { ChatHeaderMeter } from './ChatHeaderMeter';
 import { CacheWarmChip } from './CacheWarmChip';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
+import { CliMark, agentOfSession } from '../ui/CliMark';
 import { buildChatMenu } from './chatMenu';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
@@ -143,6 +144,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
+  const profiles = useIdx((s) => s.profiles);
+  const headerAgent = session ? agentOfSession(session, profiles) : null;
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const metered = useMetered(sessionId);
@@ -299,7 +302,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         )}
         {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
         {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
-        {/* The model chip on the composer already names the CLI. A second mark in the title row is a badge. */}
+        {session && headerAgent && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} agent={headerAgent} always words size="md" surface="panel" {...(noDrag ? { className: noDrag } : {})} /> : null}
         {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
         {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
       </div>

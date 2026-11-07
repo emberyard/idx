@@ -175,7 +175,7 @@ export interface Actions {
   openProjects(): void;
   /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
   openHome(): void;
-  /** IDX-1045: the command board. Nothing in front, the tabs stay. */
+  /** ticket 1045: the command board. Nothing in front, the tabs stay. */
   openCockpit(): void;
   /** ticket 697: Back (-1) / Forward (1) through the chats and projects this window opened. False when there is nowhere to go. Never reorders the sidebar. */
   historyStep(dir: -1 | 1): boolean;

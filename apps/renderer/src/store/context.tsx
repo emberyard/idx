@@ -20,6 +20,10 @@ function useCtx(): Ctx {
 }
 export const useIdx = <T,>(selector: (s: IdxState) => T): T => useStore(useCtx().store, selector);
 export const useActions = (): Actions => useCtx().actions;
+/** A row rendered on its own (no IdxProvider) has no actions. Same idea as useIdxOr. */
+export function useActionsOr(): Actions | null {
+  return useContext(IdxContext)?.actions ?? null;
+}
 export const useClient = (): HostClient => useCtx().client;
 export const useIdxStore = (): IdxStore => useCtx().store;
 const noSubscribe = (): (() => void) => () => undefined;

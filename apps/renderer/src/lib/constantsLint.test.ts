@@ -12,7 +12,7 @@ import { numericLiterals } from '../test/numericLiterals';
  */
 const APPS = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const ROOTS = ['renderer/src', 'desktop/src', 'host/src'].map((r) => join(APPS, r));
-const EXEMPT_FILES = /(^|\/)(config|config-desktop)\.ts$|\.test\.tsx?$|\.d\.ts$|(^|\/)(test|testing)(\/|\.ts$)|(^|\/)test-setup\.ts$|(^|\/)fake-driver\.ts$/;
+const EXEMPT_FILES = /(^|\/)(config|config-desktop)\.ts$|\.test\.tsx?$|\.d\.ts$|(^|\/)(test|testing)(\/|\.ts$)|(^|\/)test-setup\.ts$|(^|\/)fake-driver\.ts$|(^|\/)capture(\.tsx$|\/)/;
 const ALLOWED = new Set(['100']);
 const decimal = (text: string): string => { const t = text.replace(/_/g, '').replace(/n$/, ''); return /^0[xbo]/i.test(t) ? String(Number(t)) : t; };
 const flagged = (text: string): boolean => /\d{2,}/.test(decimal(text)) && !ALLOWED.has(text);

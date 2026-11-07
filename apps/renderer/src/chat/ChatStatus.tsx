@@ -56,7 +56,7 @@ export function Popover({ anchor, open, onClose, label, children, side = 'bottom
   return (
     <Portal>
       <div ref={panel} role="dialog" aria-label={label} style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight, maxWidth: pos.maxWidth } : { visibility: 'hidden' }}
-        className="app-no-drag fixed z-50 w-tray animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-menu outline-none">
+        className="app-no-drag fixed z-50 w-tray animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm text-foreground shadow-menu outline-none">
         {children}
       </div>
     </Portal>

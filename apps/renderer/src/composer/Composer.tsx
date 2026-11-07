@@ -803,6 +803,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       ) : null}
       <form
         aria-label="Composer"
+        title={midTurn && !shell ? words.hint : undefined}
         data-mode={shell ? 'shell' : undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
@@ -908,10 +909,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-wrap items-center gap-1 px-2.5 pt-1 pb-2">
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1">
             <ModelPicker compact={compact} /><ModePicker />
-            <div className="hidden" data-composer-palette><CliPicker compact={compact} /><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -958,6 +958,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ) : null}
           </div>
         </div>
+        <div className="hidden" data-composer-palette><CliPicker compact={compact} /><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
       </form>
     </div>
   );

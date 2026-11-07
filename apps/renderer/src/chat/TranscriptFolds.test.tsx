@@ -86,7 +86,7 @@ describe('transcript folds (ticket 246)', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', turn('s1')) });
     expect(screen.getByRole('button', { name: /^Worked/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: /Thinking · 2 notes/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(await screen.findByText('First thought.')).toBeInTheDocument();
+    expect(document.querySelector('[data-fold="work-a1:thinking:0"]')?.textContent).toContain('First thought.');
     expect(screen.getByRole('button', { name: /Bash.*ls/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: /Bash.*pnpm test/ })).toHaveAttribute('aria-expanded', 'false');
   });

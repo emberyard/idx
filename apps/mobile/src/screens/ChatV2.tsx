@@ -230,7 +230,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   );
 }
 
-const ThreadRow = memo(function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: ThreadItem; continueKey?: string | null; busy?: boolean; onContinue?: () => void; onRetry?: () => void }) {
+const ThreadRow = memo(function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: ThreadItem; continueKey?: string | null | undefined; busy?: boolean | undefined; onContinue?: (() => void) | undefined; onRetry?: (() => void) | undefined }) {
   const { c } = useTheme();
   if (item.kind === 'user') {
     const noteColor = item.noteTone === 'error' ? c['error-foreground'] : item.noteTone === 'warning' && !item.held ? c['warning-foreground'] : c['muted-foreground'];

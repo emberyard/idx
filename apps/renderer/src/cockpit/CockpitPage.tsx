@@ -21,7 +21,7 @@ const SCOPES: { id: Scope; key: string }[] = [
 function useWideBoard(): boolean {
   const [wide, setWide] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1800px)');
+    const mq = window.matchMedia(`(min-width: ${COCKPIT.wideMinPx}${'px'})`);
     const apply = () => setWide(mq.matches);
     apply();
     mq.addEventListener('change', apply);
@@ -63,7 +63,7 @@ export function CockpitPage() {
   const markCopied = (ok: boolean) => {
     window.clearTimeout(copyTimer.current);
     setCopied(ok ? 'ok' : 'fail');
-    copyTimer.current = window.setTimeout(() => setCopied(null), 1600);
+    copyTimer.current = window.setTimeout(() => setCopied(null), COCKPIT.copiedMs);
   };
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);

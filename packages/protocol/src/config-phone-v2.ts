@@ -42,6 +42,9 @@ export const PHONE_V2 = {
   ] as const,
   /** iOS tab bar content height, before the home-indicator inset. The icon sits above the label. */
   tabBarPt: 49,
+  /** How long a `route -n get default` answer is reused, and how long the command may run. */
+  routeCacheMs: 30_000,
+  routeTimeoutMs: 500,
   tabIconPt: 25,
   /** A large title collapses to the inline bar once the list has moved this far. */
   titleCollapsePt: 36,

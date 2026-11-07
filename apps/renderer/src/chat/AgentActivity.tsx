@@ -213,7 +213,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
         <div {...fold.panelProps} data-background-reply className="mb-1 ml-6 mt-1 border-l-2 border-border pl-3 text-foreground">
           <ReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
         </div>
-      ) : open && detail && !detail.includes('\n') && detail.length < 160 ? (
+      ) : open && detail && !detail.includes('\n') && detail.length < AGENT_ACTIVITY.shortReplyChars ? (
         <p {...fold.panelProps} className="mb-1 ml-6 text-sm text-foreground">{detail}</p>
       ) : open && detail ? (
         <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>

@@ -1,5 +1,6 @@
 import type { Session, SessionStatus } from '@idx/protocol/schemas';
-import { CLI_MARK } from '#config';
+import { CLI_MARK, DEV_MARKER } from '#config';
+import { COCKPIT } from '@idx/protocol/config-cockpit';
 
 function cliName(raw: string): string {
   return (CLI_MARK.names as Record<string, string>)[raw] ?? raw;
@@ -55,13 +56,16 @@ export function laneOf(status: SessionStatus, waiting: boolean): Lane {
 }
 
 export function ageLabel(at: number, now: number): string {
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 60) return 'just now';
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.round(m / 60);
-  if (h < 36) return `${h}h`;
-  return `${Math.round(h / 24)}d`;
+  const sec = DEV_MARKER.secondMs;
+  const min = DEV_MARKER.minuteMs / sec;
+  const hour = DEV_MARKER.hourMs / DEV_MARKER.minuteMs;
+  const s = Math.max(0, Math.round((now - at) / sec));
+  if (s < min) return 'just now';
+  const m = Math.round(s / min);
+  if (m < hour) return `${m}m`;
+  const h = Math.round(m / hour);
+  if (h < DEV_MARKER.boardDayAfterHours) return `${h}h`;
+  return `${Math.round(h / (DEV_MARKER.dayMs / DEV_MARKER.hourMs))}d`;
 }
 
 export function boardRows(input: {
@@ -90,7 +94,7 @@ export function boardRows(input: {
         del: did?.del ?? 0,
         updatedAt: s.lastActivityAt ?? s.updatedAt,
         age: ageLabel(s.lastActivityAt ?? s.updatedAt, input.now),
-        reason: (input.reasons?.[s.id] ?? '').slice(0, 180),
+        reason: (input.reasons?.[s.id] ?? '').slice(0, COCKPIT.reasonChars),
         error: s.status === 'error',
       };
     })

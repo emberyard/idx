@@ -57,6 +57,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
     const row = ordered[0]!;
     return (
       <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
+        {row.step.trivial ? null : <TagChip step={row.step} />}
         <span className="min-w-0 whitespace-pre-wrap wrap-anywhere bg-transparent font-mono text-code text-foreground">{row.step.text}</span>
         <Button size="xs" variant="ghost-muted" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}

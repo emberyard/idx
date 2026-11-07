@@ -25,4 +25,10 @@ export const COCKPIT = {
   context: 'Context',
   usage: 'This chat',
   ambient: { needs: 'waiting', working: 'working', quiet: 'settled' },
+  /** Two columns once the window is at least this wide. */
+  wideMinPx: 1800,
+  /** How long "Copied" stays on the handoff button. */
+  copiedMs: 1600,
+  /** A waiting reason is cut to this many characters. */
+  reasonChars: 180,
 } as const;

@@ -18,6 +18,7 @@ const PAGES: SettingsSection[] = ['general', 'chats', 'appearance', 'profiles', 
 /** Rows that only show a fact or a link, not a choice. */
 const NOT_SETTINGS: Partial<Record<SettingsSection, string[]>> = {
   connections: ['Not connected.'],
+  data: ['Messages'],
   about: ['IDX', 'Background service', 'Website', 'Terms of use', 'Privacy', 'Licence', 'Third-party notices', 'Chromium and Node.js'],
 };
 

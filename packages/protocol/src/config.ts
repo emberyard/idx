@@ -111,6 +111,8 @@ export const DEV_MARKER = {
   minuteMs: 60_000,
   hourMs: 3_600_000,
   dayMs: 86_400_000,
+  /** Board age switches from hours to days after this many hours. */
+  boardDayAfterHours: 36,
   /** Hours before the badge switches from hours to days. */
   dayAfterHours: 48,
 } as const;
@@ -3783,6 +3785,8 @@ export const LONG_CHAT = {
   promptTick: (n: number): string => `Jump to prompt ${n}`,
   /** The rail appears once a chat has at least this many of your prompts. */
   railMinPrompts: 2,
+  /** Loading earlier rows starts once the scroller is within this many pixels of the top. */
+  nearTopPx: 160,
   /** Finished sub-agents share a row once there are at least this many in a row. */
   foldAt: 2,
   /** Rows mounted from the bottom. Older rows stay out of React until you ask. */
@@ -7929,6 +7933,8 @@ export const AGENT_ACTIVITY = {
   trayRecentFinished: 6,
   /** Hook output / detail kept on a notice (characters). */
   noticeDetailMaxChars: 4000,
+  /** A one-line reply shorter than this stays a paragraph; a longer one uses the pre block. */
+  shortReplyChars: 160,
   /** A task summary shown on a card or tray row (characters). */
   taskSummaryMaxChars: 240,
   /** The slash command "Compact now" sends. */

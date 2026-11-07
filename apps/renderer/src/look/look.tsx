@@ -9,7 +9,7 @@ import { useLab } from '../store/labs';
  *
  * Settings ▸ Labs ▸ New look (`NEW_LOOK.labId`, ships Off) decides per window: On = every window, Limited = only windows whose project
  * in front is one of the chosen ones, Off = the old look. `<LookRoot />` (one per window, inside the store provider) puts
- * `data-look="v2"` on the root while it applies. Appearance is only System, Light and Dark (IDX-962); there is no Balanced tone. `@idx/tokens` holds the
+ * `data-look="v2"` on the root while it applies. Appearance is only System, Light and Dark (ticket 962); there is no Balanced tone. `@idx/tokens` holds the
  * CSS for both, scoped under that attribute, so with the switch Off nothing changes. A flip arrives over `labs.changed` and applies at
  * once, with no restart.
  *

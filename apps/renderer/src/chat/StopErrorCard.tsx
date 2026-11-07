@@ -41,7 +41,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const [open, setOpen] = useState(false);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
-    <div role="alert" data-testid="session-stopped" className="transcript-card border-border border-l-[3px] border-l-[var(--idx-error)] bg-card px-3 py-2.5 text-sm text-foreground">
+    <div role="alert" data-testid="session-stopped" className="transcript-card border-border border-l-2 border-l-[var(--idx-error)] bg-card px-3 py-2.5 text-sm text-foreground">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="font-medium">{STOP_ERROR.title}</p>

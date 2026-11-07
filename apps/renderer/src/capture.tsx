@@ -5,7 +5,7 @@
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { RENDERER } from '#config';
+import { PRODUCT_NAME, RENDERER } from '#config';
 import { App } from './app/App';
 import { setPreloadForTests, type IdxPreload } from './host/preload';
 import { createFakeHost } from './test/fakeHost';
@@ -39,7 +39,7 @@ const stub = {
   hostPort: 1,
   hostToken: null,
   appVersion: '0',
-  productName: 'IDX',
+  productName: PRODUCT_NAME,
   obs: { onNotice: off, startupMs: async () => null, report: async () => {}, diagnostics: async () => ({ dataDir: '/tmp/idx-capture' }) },
   browser: { onTabs: off, setPrefs: () => {} },
   views: { onDocked: off, popOut: async () => ({ ok: false as const }), dock: async () => {}, dockThisWindow: async () => {}, focus: async () => false },

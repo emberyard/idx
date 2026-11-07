@@ -2,7 +2,7 @@ import { RENDERER } from '#config';
 import type { ThemeName } from '@idx/tokens';
 import { create } from 'zustand';
 
-/** IDX-962: System (the default), Light, or Dark. A saved "balanced" choice is Dark. */
+/** ticket 962: System (the default), Light, or Dark. A saved "balanced" choice is Dark. */
 export type ThemePreference = 'system' | 'light' | 'dark';
 const QUERY = '(prefers-color-scheme: dark)';
 

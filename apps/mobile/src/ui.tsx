@@ -181,7 +181,7 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
 }
 
 /** Large title that becomes the inline bar once `compact` (the list has scrolled). */
-export function LargeHeader({ title, action, compact, quiet, detail }: { title: string; action?: ReactNode; compact?: boolean; /** The screen shows the Mac's state itself (the Inbox's Mac card). */ quiet?: boolean; detail?: string }) {
+export function LargeHeader({ title, action, compact, quiet, detail }: { title: string; action?: ReactNode | undefined; compact?: boolean | undefined; /** The screen shows the Mac's state itself (the Inbox's Mac card). */ quiet?: boolean | undefined; detail?: string | undefined }) {
   const { c } = useTheme();
   return (
     <View>

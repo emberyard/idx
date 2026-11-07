@@ -78,6 +78,8 @@ export const DB_SAFETY = {
   sidecarMaxBytes: 32 * 1024,
   /** Bytes in a megabyte, for the free-space message. */
   mebibyte: 1024 * 1024,
+  /** SQLite header: user_version is a big-endian u32 at this byte. */
+  sqliteUserVersionOffset: 60,
   /** The first daily-backup check after the host starts. */
   firstCheckDelayMs: 30 * 1000,
   /** The host exits this long after asking stdout to flush, even if the flush never finishes. */

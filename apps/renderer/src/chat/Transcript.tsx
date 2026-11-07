@@ -142,7 +142,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const scroller = scrollParent(logRef.current);
     if (!scroller) return;
     const onScroll = (): void => {
-      if (scroller.scrollTop > 160) return;
+      if (scroller.scrollTop > LONG_CHAT.nearTopPx) return;
       if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
       setTail((t) => (t >= shownLen.current ? t : Math.min(shownLen.current, t + LONG_CHAT.tailPage)));
     };
@@ -168,7 +168,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       setTail(tailForIndex(items.length, at, LONG_CHAT.tailPage));
       return;
     }
-    const row = at >= 0 ? logRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(items[at]!.id)}"]`) : undefined;
+    const rawId = at >= 0 ? items[at]!.id : '';
+    const cssId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(rawId) : rawId;
+    const row = at >= 0 ? logRef.current?.querySelector<HTMLElement>(`[data-row-id="${cssId}"]`) : undefined;
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');

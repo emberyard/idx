@@ -206,11 +206,10 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     if (part.type === 'notice') { notice(entry); return; }
     if (part.type === 'text' && part.text.trim()) { const t: Extract<TimelineItem, { kind: 'text' }> = { kind: 'text', id: `${messageId}-${i}`, text: part.text, streaming: false }; items.push(t); finals.push(t); }
     if (part.type === 'files_changed') {
-      // ticket 505: the work row says the count. A second card is only kept when this turn has no work row to carry it.
-      // ticket 661: a turn split by the agent's sentences has a row per run of steps; each counts its own edits, the card holds the total.
+      // The work row carries the count. The files card is always the list under the turn.
       const row = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
       if (row && !multi) { row.fileCount = part.files.length; if (part.diff === true) row.diffMessageId = messageId; }
-      else items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
+      items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
     }
   });
   // ticket 402: a finished turn with steps ends with its summary (what failed, what still runs; the files are the card above, ticket 577), from the turn's own data.

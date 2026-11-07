@@ -11,7 +11,7 @@ import { useCodeLinks } from './codeLinks';
 
 /** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
 let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
-/** ticket 59: a ```diff block paints its added / removed lines like the Diff panel (row tint + coloured text). */
+/** ticket 59: a diff fence paints its added / removed lines like the Diff panel (row tint + coloured text). */
 const DIFF_LANGS = new Set(['diff', 'patch']);
 export function diffLineClass(line: string): 'diff-add' | 'diff-del' | 'diff-hunk' | null {
   if (line.startsWith('+++') || line.startsWith('---')) return null;
@@ -70,15 +70,15 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   }, [html, targetLine, targetNonce]);
   return (
     <div data-testid="code-block" data-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
-      <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 font-mono text-2xs text-well-muted opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
-        <span>{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+      <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 font-mono text-2xs opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
+        <span className="text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
         {run ? <RunButtons run={run} /> : null}
         <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="ghost-muted"
-          className="text-well-muted opacity-0 hover:bg-well-border hover:text-well-foreground focus-visible:opacity-100 group-hover/code:opacity-100 aria-pressed:text-well-foreground aria-pressed:opacity-100"
+          className="text-well-muted hover:bg-well-border hover:text-well-foreground aria-pressed:text-well-foreground"
           onClick={() => setWrap(!wrap)}>
           <WrapText />
         </IconButton>
-        <IconButton label={copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode} size="xs" variant="ghost-muted" className="text-well-muted opacity-0 hover:bg-well-border hover:text-well-foreground focus-visible:opacity-100 group-hover/code:opacity-100"
+        <IconButton label={copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode} size="xs" variant="ghost-muted" className="text-well-muted hover:bg-well-border hover:text-well-foreground"
           onClick={() => { void navigator.clipboard?.writeText(code); setCopied(true); }}>
           {copied ? <Check /> : <Copy />}
         </IconButton>
