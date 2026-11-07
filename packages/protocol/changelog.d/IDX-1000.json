@@ -79,6 +79,7 @@
     "The composer is a solid card. It is not a frosted slab.",
     "Menus and dialogs are solid. The page behind a dialog dims, and it does not blur.",
     "Settings figures, table headers, and hints use the row text size and the muted colour.",
-    "Account hints, the sign-in note, and the issue report use the row text size."
+    "Account hints, the sign-in note, and the issue report use the row text size.",
+    "A hold-to-allow button that is off stays readable. It does not fade."
   ]
 }
