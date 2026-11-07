@@ -117,7 +117,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
     const c = conn();
     withConn(<PermissionCard sessionId="s1" p={perm({ risk: { level: 'serious', reason: 'Deletes ./build' } } as Partial<Permission>)} />, c);
     expect(screen.getByTestId('permission').getAttribute('data-risk')).toBe('high');
-    expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelHigh);
+    expect(screen.queryByTestId('risk-pill')).toBeNull();
     expect(screen.getByTestId('command').textContent).toBe('git reset --hard origin/main && rm -rf ./build ./dist');
     expect(screen.queryByTestId('always')).toBeNull();
     expect(screen.queryByTestId('allow')).toBeNull();
@@ -179,7 +179,7 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     const c = conn();
     reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />, c);
-    expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelMedium);
+    expect(screen.queryByTestId('risk-pill')).toBeNull();
     await userEvent.click(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
     await userEvent.click(screen.getByTestId('allow-confirm-cancel'));

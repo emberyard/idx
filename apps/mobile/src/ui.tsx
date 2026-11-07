@@ -281,12 +281,12 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
   );
 }
 
-/** A section heading above a grouped list. `tone="needs"` is the Needs you heading (the one amber heading). */
-export function SectionTitle({ title, count, inset = true, tone, plain }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; /** Sentence case. Upper case is harder to read and VoiceOver spells it. */ plain?: boolean }) {
+/** A section heading above a grouped list. Sentence case: capitals are harder to read and VoiceOver spells them. */
+export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, plain ? { letterSpacing: 0 } : null, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
-      {plain ? title : title.toUpperCase()}{count ? `  ${count}` : ''}
+    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
+      {title}{count ? `  ${count}` : ''}
     </T>
   );
 }
@@ -485,6 +485,7 @@ const DAY = 86400;
 /** The web phone app's compact age (`45s`, `3m`, `2h`, `4d`). */
 export function ago(ms: number, now = Date.now()): string {
   const x = Math.max(0, Math.round((now - ms) / SEC));
+  if (x < 10) return 'now';
   if (x < MIN) return `${x}s`;
   if (x < HOUR) return `${Math.round(x / MIN)}m`;
   if (x < DAY) return `${Math.round(x / HOUR)}h`;

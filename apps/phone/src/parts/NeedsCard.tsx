@@ -1,12 +1,11 @@
 import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { requestDetail } from '../steps';
-import { RiskPill, ToolActions } from './Approve';
+import { ToolActions } from './Approve';
 import { CliMark, when } from './ui';
 
 const A = PHONE_REMOTE.app;
@@ -40,9 +39,7 @@ export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
           {project ? <span className="shrink">{project}</span> : null}
           <span>{when(row.item.since, now)}</span>
         </span>
-        {failed ? <span className="pill pill-high">{A.failed}</span>
-          : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
-            : kind === 'question' || kind === 'plan' ? <span className="pill pill-quiet">{PHONE_V2.copy.risk[kind]}</span> : null}
+        {failed ? <span className="word-danger">{A.failed}</span> : null}
       </div>
       <a className="needs-title" dir="auto" href={hrefOf({ name: 'chat', id: row.session.id })}><span>{row.session.title || GLOSSARY.newChat}</span></a>
       <p className={`needs-ask${tone === 'danger' ? ' word-danger' : ''}`} dir="auto"><i className={`row-dot dot-${tone}`} aria-hidden />{ask}</p>

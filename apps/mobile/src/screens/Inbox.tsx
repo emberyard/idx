@@ -134,7 +134,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
       {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
       {hasResults ? null : <T style={[TYPE.footnote, st.needs, { color: c['muted-foreground'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
       {unpaired ? <View style={s.pad}><Btn big kind="primary" label={A.pairAgain} onPress={() => void pairAgain()} testID="pair-again" /></View> : null}
-      <ScrollView contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {body}
       </ScrollView>

@@ -41,8 +41,8 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('open-new-chat')).toBeTruthy();
     expect(screen.getByTestId('open-results')).toBeTruthy();
     expect(screen.getByTestId('inbox-running')).toBeTruthy();
-    expect(screen.getByText(new RegExp(PHONE_V2.copy.running.toUpperCase()))).toBeTruthy();
-    expect(screen.getByText(new RegExp(PHONE_V2.copy.done.toUpperCase()))).toBeTruthy();
+    expect(screen.getByText(new RegExp(PHONE_V2.copy.running))).toBeTruthy();
+    expect(screen.getByText(new RegExp(PHONE_V2.copy.done))).toBeTruthy();
     // Round 2: the builder's rule line ("Nothing is approved by accident") is gone from the screen.
     expect(screen.queryByTestId('inbox-safety-rule')).toBeNull();
     expect(screen.getByTestId('mac-card-online')).toHaveTextContent(PHONE_NATIVE.mac.connected, { exact: false });
@@ -88,7 +88,7 @@ describe('v2 Inbox', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('allow-a')).toBeTruthy();
-    expect(screen.getByText(PHONE_V2.copy.risk.low)).toBeTruthy();
+    expect(screen.queryByText(PHONE_V2.copy.risk.low)).toBeNull();
     await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
     await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
     expect(await screen.findByText(PHONE_NATIVE.needs.seriousHint)).toBeTruthy();

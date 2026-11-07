@@ -20,7 +20,7 @@ import { SearchScreen } from './screens/Search';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
-import { TabBar } from './tabs';
+import { ShellFrame } from './tabs';
 import { useApp, type AppState } from './store';
 import { useTheme } from './theme';
 
@@ -299,12 +299,7 @@ function seed(id: string): void {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <View style={{ flex: 1 }} testID="shell-v2">
-      <View style={{ flex: 1, overflow: 'hidden' }}>{children}</View>
-      <TabBar />
-    </View>
-  );
+  return <ShellFrame>{children}</ShellFrame>;
 }
 
 export function ShotApp() {

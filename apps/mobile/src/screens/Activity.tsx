@@ -35,7 +35,7 @@ export function ActivityScreen() {
   return (
     <Screen testID="screen-activity" edges={['top', 'left', 'right']}>
       <LargeHeader compact={compact.compact} title={V.activityTitle} action={<Btn kind="plain" label={V.results} onPress={() => go({ name: 'results' })} testID="activity-results" />} />
-      <ScrollView testID="activity-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
+      <ScrollView style={{ flex: 1 }} testID="activity-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
         {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
         {events.length === 0 ? <EmptyState icon="pulse" title={V.activityEmpty} testID="activity-empty" /> : (
           <>

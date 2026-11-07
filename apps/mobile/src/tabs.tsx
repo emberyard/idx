@@ -12,6 +12,23 @@ const ICON: Readonly<Record<Tab, IconName>> = { inbox: 'inbox', projects: 'folde
 const BAR: ReadonlyArray<(typeof PHONE_V2.tabs)[number]> = PHONE_V2.tabs.filter((t) => t.id === 'inbox' || t.id === 'projects');
 
 /**
+ * The list stops above the tab bar. A flex sibling was not enough: the scroll view painted through
+ * the bar. The bar has a fixed height (icon row plus the home indicator) and the list is clipped to what is left.
+ */
+export function ShellFrame({ children }: { children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const bar = PHONE_V2.tabBarPt + insets.bottom;
+  return (
+    <View style={{ flex: 1 }} testID="shell-v2">
+      <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }} collapsable={false}>{children}</View>
+      <View style={{ height: bar }}>
+        <TabBar />
+      </View>
+    </View>
+  );
+}
+
+/**
  * Bottom tabs: Inbox and Projects, side by side. The count on Inbox uses the same accent as the primary button.
  */
 export function TabBar() {
@@ -23,7 +40,7 @@ export function TabBar() {
   const projects = useApp((x) => x.projects);
   const count = needsYou({ sessions, attention, projects }).length;
   return (
-    <View style={[st.bar, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: insets.bottom }]} accessibilityRole="tablist" testID="tab-bar">
+    <View style={[st.bar, { height: PHONE_V2.tabBarPt + insets.bottom, borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: insets.bottom }]} accessibilityRole="tablist" testID="tab-bar">
       {BAR.map((t) => {
         const on = tab === t.id;
         const color = on ? c['foreground-strong'] : c['subtle-foreground'];

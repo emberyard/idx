@@ -138,7 +138,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     <View style={st.headRow}>
       <View style={[st.dot, { backgroundColor: serious ? c.error : c['attn-needs'] }]} />
       <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: serious ? c['error-foreground'] : c['attn-needs-foreground'] }]}>{P.needsYou}</T>
-      <RiskPill risk={risk} question={!!single || formOnMac} plan={isPlan} />
     </View>
   );
   // A title is a label, not the content: three lines at most here (the serious sheet shows it whole).

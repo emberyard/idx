@@ -61,7 +61,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   return (
     <Screen testID="screen-settings">
       <Bar title={S.title} onBack={back} />
-      <ScrollView contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
         <SectionTitle plain title={S.macs} />
         <Group testID="settings-mac">
           <Fact label={S.mac} value={host?.label ?? S.unknownValue} testID="mac-name" first />

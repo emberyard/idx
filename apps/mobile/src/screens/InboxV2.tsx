@@ -212,18 +212,18 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           )}
 
         {inbox.running.length > 0 ? (
-          <>
-            <SectionTitle title={V.running} count={inbox.running.length} />
+          <View style={st.next}>
+            <SectionTitle plain title={V.running} count={inbox.running.length} />
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
                 <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
                   title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })} />
               ))}
             </Group>
-          </>
+          </View>
         ) : null}
 
-        <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />
+        <SectionTitle plain title={V.done} count={inbox.done.length + inbox.doneMore} />
         {done.length === 0 ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="done-empty">{V.doneEmpty}</T> : (
           <Group testID="inbox-done">
             {done.map((r, i) => {
@@ -245,7 +245,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
         {inbox.putAway.length > 0 ? (
           <>
-            <SectionTitle title={N.putAway(inbox.putAway.length)} />
+            <SectionTitle plain title={N.putAway(inbox.putAway.length)} />
             <Group>
               {inbox.putAway.map((r, i) => (
                 <Row key={r.session.id} testID={`away-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)}
@@ -267,7 +267,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         </View>
       )} />
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
-      <ScrollView contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+      <ScrollView style={s.grow} contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />
         {body}
@@ -285,7 +285,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  list: { flexGrow: 1, paddingBottom: PHONE_V2.tabBarPt + SPACE.xxl },
+  list: { flexGrow: 1, paddingBottom: SPACE.xxl },
+  next: { marginTop: SPACE.xxl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
   cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },
   card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
