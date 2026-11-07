@@ -92,7 +92,7 @@ export function ProjectsScreen() {
               <h2 dir="auto">{all[0].project.name}</h2>
               <ul className="desk-chats">
                 {chatsOf({ sessions }, all[0].project.id).slice(0, 8).map((c) => (
-                  <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}>{c.title || GLOSSARY.newChat}</a></li>
+                  <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}><span>{c.title || GLOSSARY.newChat}</span><span className="row-meta">{when(c.lastEventAt)}</span>{c.preview ? <span className="rail-line">{c.preview}</span> : null}</a></li>
                 ))}
               </ul>
             </div>
