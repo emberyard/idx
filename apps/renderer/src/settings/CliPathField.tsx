@@ -31,23 +31,26 @@ export function CliPathField({
   const [editing, setEditing] = useState(false);
   const quiet = !editing && !value && found === false && status === CLI_PATH.missingHere;
   return (
-    <Row label={label} description={<span className="sr-only">{description}</span>}>
+    <Row label={label} compact={quiet} description={<span className="sr-only">{description}</span>}>
       <div className="flex w-full max-w-settings-field flex-col items-start gap-1" data-cli-path={statusTestId}>
         <div className={cn('flex w-full items-center gap-2', quiet && 'justify-end')}>
           {quiet ? (
-            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Set a path</Button>
+            <p role="status" data-testid={statusTestId} data-found="false" className="text-xs text-muted-foreground">{status}</p>
           ) : (
             <Input aria-label={inputLabel} placeholder={placeholder} spellCheck={false} maxLength={maxLength}
               className="min-w-0 flex-1 font-mono text-xs" disabled={disabled} value={value}
               onChange={(e) => onChange(e.target.value)} onBlur={() => { onBlur(); if (!value) setEditing(false); }}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
           )}
+          {quiet ? <Button size="sm" variant="ghost-muted" onClick={() => setEditing(true)}>Set a path</Button> : null}
           <Button size="sm" variant="outline" disabled={detecting} onClick={onDetect}>{detecting ? 'Detecting…' : 'Detect'}</Button>
         </div>
-        <p role="status" data-testid={statusTestId} data-found={found === undefined ? undefined : String(found)}
-          className={warn && status !== CLI_PATH.missingHere ? 'w-full text-left text-xs text-warning-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
-          {status}
-        </p>
+        {quiet ? null : (
+          <p role="status" data-testid={statusTestId} data-found={found === undefined ? undefined : String(found)}
+            className={warn && status !== CLI_PATH.missingHere ? 'w-full text-left text-xs text-warning-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
+            {status}
+          </p>
+        )}
         {extra}
       </div>
     </Row>

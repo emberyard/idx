@@ -687,9 +687,12 @@ function CliMarkStyle() {
 /** The window is the preview. A drawn face was a sketch of a window the person is already looking at. */
 function ColorScheme() {
   const pref = useTheme((t) => t.preference);
+  const resolved = useTheme((t) => t.resolved);
   const set = useTheme((t) => t.setPreference);
+  const following = resolved === 'dark' ? 'Dark' : 'Light';
+  const description = pref === 'system' ? `This window is the preview. System is ${following} on this Mac.` : 'This window is the preview.';
   return (
-    <Row label="Colour scheme" description="This window is the preview. System follows this Mac.">
+    <Row label="Colour scheme" description={description}>
       <Segmented label="Colour scheme" value={pref} onValueChange={(v) => set(v)} options={SCHEMES.map((s) => ({ value: s.value, label: s.label }))} />
     </Row>
   );
