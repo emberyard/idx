@@ -73,7 +73,10 @@ export function GrokCliPath() {
 /** Ticket 458: whether Grok chats also load the user's Claude Code MCP servers, skills and hooks. Off by default (lean). */
 export function GrokClaudeSetupRow() {
   const client = useClient();
+  const installed = useAsync(() => client.call('grok.check', {}), []);
   const settings = useAsync(() => client.call('settings.get', {}), []);
+  // Absent on this Mac: the path row already says so. These choices apply once it is installed.
+  if (installed.data && !installed.data.found) return null;
   const on = settings.data?.grokUseClaudeSetup === true;
   return (
     <Row label={GROK_CLI.claudeSetupLabel} description={GROK_CLI.claudeSetupHint}>
@@ -93,6 +96,7 @@ export function GrokClaudeSetupRow() {
  */
 export function GrokStartRows() {
   const client = useClient();
+  const installed = useAsync(() => client.call('grok.check', {}), []);
   const prefs = usePrefs();
   const grokId = useIdx((s) => s.profiles.find((p) => agentChoiceOf(p) === 'grok')?.id);
   const models = useAsync(async () => {
@@ -108,6 +112,7 @@ export function GrokStartRows() {
   const levels = grokEffortChoices(list, model);
   const effort = prefs.grokStart.effort;
   const set = (change: Partial<typeof prefs.grokStart>) => prefs.update({ grokStart: { ...prefs.grokStart, ...change } });
+  if (installed.data && !installed.data.found) return null;
   return (
     <>
       <Row label={GROK_START.modelLabel} description={list.length === 0 ? GROK_START.notListed : GROK_START.hint}>
