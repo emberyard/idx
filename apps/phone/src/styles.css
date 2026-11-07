@@ -448,6 +448,7 @@ a { color: inherit; text-decoration: none; }
   .screen-chat .msg-user { align-self: flex-start; max-width: 100%; padding: 0; border-radius: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); }
   .chat-short .chat-body { justify-content: flex-start; padding-top: calc(var(--gap) * 2); }
   .chat-short .composer { margin-top: 0; }
+  .screen-chat.is-desk .composer { margin-top: auto; }
   .is-desk { display: grid; grid-template-columns: minmax(calc(var(--s) * 72), calc(var(--s) * 88)) minmax(0, 1fr); max-width: none; width: 100%; min-height: 100dvh; margin: 0; padding-bottom: 0; }
   .is-desk .desk-col { min-width: 0; border-right: var(--line); }
   .desk-stage { display: flex; align-items: stretch; justify-content: flex-start; height: 100dvh; overflow: auto; padding: calc(var(--gap) * 4) calc(var(--gap) * 4) calc(var(--gap) * 3); }
