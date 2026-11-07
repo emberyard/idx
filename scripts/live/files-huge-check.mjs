@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFixture, cleanFixture } from '../huge-fixture.mjs';
-import { ROOT, log, sleep, until } from './lib.mjs';
+import { ROOT, hold, log, sleep, until } from './lib.mjs';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
@@ -120,7 +120,7 @@ try {
   if (!baseline) log(`250 folders open: ${JSON.stringify(manyState)}; handles ${fdsMany}; fallback events ${fallbackEvents.length}; listing still works: ${afterMany.entries.length > 0}`);
   if (process.env.IDX_HUGE_DEBUG) log('host log tail: ' + (existsSync(join(dataDir, 'logs/host.jsonl')) ? readFileSync(join(dataDir, 'logs/host.jsonl'), 'utf8').split('\n').filter((l) => /error|warn/.test(l) && !/gemini|budget/.test(l)).slice(-5).join('\n') : 'no log'));
   log(`events seen: ${events.map((e) => e.method + ':' + JSON.stringify(e.params).slice(0, 120)).join(' ; ') || 'none'}`);
-  await sleep(3000); // let any watcher noise show up
+  await hold('host stays up while watcher noise would show', () => child.exitCode === null && child.signalCode === null, 3000);
   stopPing = true; await pinger;
   const lines = existsSync(join(dataDir, 'logs/host.jsonl')) ? readFileSync(join(dataDir, 'logs/host.jsonl'), 'utf8').split('\n').filter((l) => /files watcher/.test(l)) : [];
   const emfile = lines.filter((l) => /EMFILE|file handles/.test(l)).length;

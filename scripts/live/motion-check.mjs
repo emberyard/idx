@@ -125,7 +125,7 @@ try {
   await M.eval(SHIFT_START);
   await host.call('session.send', { id: chat.id, input: { text: 'stream an answer', attachments: [] } });
   await until('working', async () => (await status(chat.id)) === 'working', 15000);
-  await sleep(1800);
+  await hold('still working for the census', async () => (await status(chat.id)) === 'working', 1800);
   facts.working = await M.eval(CENSUS);
   log('working census:', JSON.stringify({ total: facts.working.total, infinite: facts.working.infinite, byArea: facts.working.byArea }));
   await M.shot(join(OUT, `${LABEL}-working.png`));
@@ -187,7 +187,7 @@ try {
   await M.eval(`document.querySelector('[data-chat-row="${chat.id}"] button').click()`);
   await host.call('session.send', { id: chat.id, input: { text: 'stream again', attachments: [] } });
   await until('working again', async () => (await status(chat.id)) === 'working', 15000);
-  await sleep(1200);
+  await hold('still working under reduced motion', async () => (await status(chat.id)) === 'working', 1200);
   facts.reduced = await M.eval(`(() => { const c = ${CENSUS}; c.rotating = document.getAnimations().filter((a) => a.playState === 'running' && /spin|in$/.test(a.animationName ?? '') && a.effect.getComputedTiming().duration > 1).map((a) => a.animationName); return c; })()`);
   check('reduced motion: nothing rotates or slides', facts.reduced.rotating.length === 0, facts.reduced.rotating);
   check('reduced motion: a working mark still breathes (never a frozen arc)', facts.reduced.items.some((i) => i.anim === 'idx-breathe'), facts.reduced.items);

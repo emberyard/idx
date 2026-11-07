@@ -47,7 +47,7 @@ const BARE_CEILING = 0;
 const SLEEP_IN_CHECK_CEILING = 0;
 const STRING_OK_CEILING = 0;
 const ONE_ARG_CEILING = 0;
-const LONG_SLEEP_CEILING = 33;
+const LONG_SLEEP_CEILING = 30;
 
 test('live scripts do not add sleep-then-check pairs', () => {
   const dir = dirname(fileURLToPath(import.meta.url));
