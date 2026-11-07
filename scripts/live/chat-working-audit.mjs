@@ -83,7 +83,7 @@ try {
   await M.eval(`(() => { const ta = document.querySelector('textarea, [contenteditable=true]'); ta?.focus(); })()`);
   await host.call('session.send', { id: chat.id, input: { text: '!rahul I have few videos in here, upload them and make proxies' } });
   await until('working', async () => (await hostStatus()) === 'working', 15000);
-  await sleep(9000); // jobs started, the foreground wait is running
+  await until('foreground wait', async () => /Wait for the proxy encode to finish/.test((await read()).live ?? '') ? true : null, 30000, 400);
   await expandAll();
   await sleep(500);
   await openSteps();

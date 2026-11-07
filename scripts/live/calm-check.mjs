@@ -126,8 +126,11 @@ try {
   await T(C, `return s.actions.openChat(${JSON.stringify(ids[0])})`);
   await until('this project', () => C.eval(`document.querySelector('[data-this-project]')?.getAttribute('data-this-project') === ${JSON.stringify(ids[0])}`), 20000);
   await until('chats loaded', async () => (await rowsOf(C)).length >= 5, 20000);
-  // The observer runs on a timer (15 s) and after store changes: give it a full tick so a Waiting line would have appeared.
-  await sleep(17000);
+  // The observer runs on a timer (15 s) and after store changes: one full tick must stay quiet.
+  await hold('no waiting line through one observer tick', async () => {
+    const b = await C.eval(AMBER);
+    return b.needsYou === 0 && b.watch === 0 && b.turnTags === 0 && b.rails === 0;
+  }, 17000, 500);
 
   const shoot = async (name) => {
     if (!SHOTS) return;
