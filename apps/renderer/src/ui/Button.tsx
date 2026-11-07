@@ -6,7 +6,7 @@ export type ButtonSize = 'md' | 'sm' | 'xs';
 
 const base =
   'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-quick ' +
-  'active:scale-(--idx-motion-press-scale) disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity) ' +
+  'disabled:pointer-events-none disabled:text-muted-foreground disabled:opacity-100 ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
   '[&_svg]:size-icon [&_svg]:shrink-0';
 const variants: Record<ButtonVariant, string> = {
@@ -17,7 +17,7 @@ const variants: Record<ButtonVariant, string> = {
   ghost: 'text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
   'ghost-muted': 'text-muted-foreground hover:bg-hover hover:text-foreground',
   secondary: 'bg-secondary text-foreground hover:bg-hover',
-  destructive: 'bg-error text-error-contrast hover:bg-error/90',
+  destructive: 'bg-error text-error-contrast hover:bg-error/90 disabled:bg-muted',
 };
 const sizes: Record<ButtonSize, string> = {
   md: 'h-control rounded-control px-3 text-sm',
