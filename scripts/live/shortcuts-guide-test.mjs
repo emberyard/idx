@@ -13,7 +13,7 @@
 //      stored and still there after a relaunch; the guide's "Learn these next" lists the clicked action and a learned
 //      one shows its tick.
 //   5e. (IDX-498, IDX-638) switching tabs by mouse is counted but never tipped: holding ⌘ shows each tab's number instead. A learned key
-//      (⌘J) clicked again gives "Still clicking?" (Relentless, again after the cooldown); "Don't remind me about this" mutes it,
+//      (⌘J) clicked again gives "Still clicking?" (Relentless, again after the store clock says the cooldown elapsed); "Don't remind me about this" mutes it,
 //      Settings lists it with "Remind me again". Screenshots at 1440.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -320,8 +320,8 @@ try {
   st = await state();
   check('still clicking after learned: counted, but no second tip inside the cooldown', (st.since?.['panel.toggle'] ?? 0) >= 5 && (await tips()).length === 1, JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
   // IDX-602 Relentless: no once-per-session limit. After the 60 s cooldown, 3 more clicks bring the same hint again in the SAME session.
-  log('waiting 62 s for the Relentless cooldown (deliberate, stated wait)');
-  await sleep(62000);
+  // The cooldown arithmetic is unit-tested. Here the same store the app writes moves lastShownAt back, still in this session, then the real clicks must hint again.
+  await c.eval(`(() => { const l = window.__idxTest.learn.getState(); l.set({ ...l.state, lastShownAt: Date.now() - 120000 }); return true; })()`);
   await c.eval(`window.__tips = []; true`);
   await press('Toggle right panel', 3);
   const t5 = await tips();
@@ -333,9 +333,9 @@ try {
   check("Don't remind me about this mutes panel.toggle for good", st.muted?.['panel.toggle'] === true, JSON.stringify(st.muted));
   // Settings lists the muted ones and can undo
   await key(c, ',', 'Comma', 188, META);
-  await until('settings open', async () => c.eval(`window.__idxTest.getState().view === 'settings'`), 8000).catch(() => null);
+  await until('settings open', async () => c.eval(`window.__idxTest.getState().view === 'settings'`), 8000);
   await c.eval(`window.__idxTest.setState({ settingsSection: 'shortcuts' })`);
-  await until('muted list', async () => c.eval(`!!document.querySelector('[data-testid="muted-hints"]')`), 8000).catch(() => null);
+  await until('muted list', async () => c.eval(`!!document.querySelector('[data-testid="muted-hints"]')`), 8000);
   const mutedList = await c.eval(`document.querySelector('[data-testid="muted-hints"]')?.textContent ?? ''`);
   check('Settings lists the muted shortcuts (Toggle right panel and the earlier Toggle sidebar)', mutedList.includes('Toggle right panel') && mutedList.includes('Toggle sidebar'), mutedList);
   await c.shot(join(OUT, 'settings-muted-1440.png'));

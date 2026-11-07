@@ -329,7 +329,10 @@ try {
   await host.call('phone.configure', { enabled: false });
   await host.call('phone.configure', { enabled: true, port: PORTS.phone });
   await host.call('session.send', { id: sB.id, input: { text: 'while you slept' } });
-  await sleep(1500);
+  await until('the missed reply landed while the page stayed frozen', async () => {
+    const msgs = await host.call('session.messages', { id: sB.id });
+    return JSON.stringify(msgs).includes('while you slept') ? true : null;
+  }, 15000);
   await P.send('Page.setWebLifecycleState', { state: 'active' });
   await P.eval(`document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')); true`);
   const woke = await until('reconnected with the missed reply', () => P.eval(`!document.querySelector('[data-testid=phone-offline]') && document.body.innerText.includes('while you slept')`), 20000).catch(() => false);

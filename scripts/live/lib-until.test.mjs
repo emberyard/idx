@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
-import { assertScratchDir, hold, results, see, until, untilGone, whileLive } from './lib.mjs';
+import { assertScratchDir, guardVerdict, hold, results, see, until, untilGone, watchUntilEnds, whileLive } from './lib.mjs';
 
 test('a check rejects a string result and a missing result', () => {
   const { check, list } = results();
@@ -76,6 +76,22 @@ test('whileLive fails if the condition dies before the minimum and stops when it
   const ended = await whileLive('brief', () => { n += 1; return n < 4; }, { minMs: 30, maxMs: 2000, every: 20 });
   assert.equal(ended, true);
   assert.ok(Date.now() - t0 < 1500);
+});
+
+test('watchUntilEnds throws when the thing never starts and returns when it lives then ends', async () => {
+  await assert.rejects(() => watchUntilEnds('missing', () => false, { startMs: 40, minMs: 20, maxMs: 200, every: 10 }), /missing: it never started/);
+  let n = 0;
+  const ok = await watchUntilEnds('brief', () => { n += 1; return n < 5; }, { startMs: 200, minMs: 20, maxMs: 2000, every: 10 });
+  assert.equal(ok, true);
+});
+
+test('guardVerdict fails a silent timeout and a leaked window, and passes a clean answer', () => {
+  assert.deepEqual(guardVerdict(undefined), { answered: false, fail: true, quitAsked: 0 });
+  assert.equal(guardVerdict({ dialogs: [], visible: ['a window'], allDialogs: [] }).fail, true);
+  assert.equal(guardVerdict({ dialogs: [{ message: 'still working' }], visible: [], allDialogs: [] }).fail, true);
+  const clean = guardVerdict({ dialogs: [], visible: [], allDialogs: [{ message: 'still working on it' }] });
+  assert.equal(clean.fail, false);
+  assert.equal(clean.quitAsked, 1);
 });
 
 test('hold fails as soon as the value breaks and waits the window when it holds', async () => {

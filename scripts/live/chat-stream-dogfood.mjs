@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, ROOT, sleep, until, whileLive, openAllProjects, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, ROOT, sleep, until, watchUntilEnds, openAllProjects, livePorts } from './lib.mjs';
 import { press, pressNamed, seedMessy, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stream-'));
@@ -60,14 +60,13 @@ try {
     return { frames: r.frames, gapMedian: q(0.5), gapP95: q(0.95), gapMax: +g.at(-1).toFixed(1), over33: g.filter((x) => x > 33).length, over50: g.filter((x) => x > 50).length, maxBottomGap: Math.max(...r.bottomGap), firstGaps: r.bottomGap.slice(0, 40).map(Math.round), over8: r.bottomGap.filter((x) => x > 8).length, anchorShifts: r.shifts, maxAnchorShift: +r.maxShift.toFixed(1) }; })()`);
   const streaming = () => M.eval(`!!document.querySelector('[aria-label*="Stop"], [data-testid=stop-button]') || /Working|Thinking/.test(document.querySelector('main')?.innerText ?? '')`);
   const send = async (text) => { await M.eval(`${box}.focus()`); await typeText(M, text); await pressNamed(M, 'Enter'); };
-  const waitDone = async () => { await sleep(500); await until('turn done', () => M.eval(`(() => { const t = document.querySelector('[role=log]')?.innerText ?? ''; return /Done\\. The tests pass\\./.test(t); })()`), 20000).catch(() => null); await sleep(600); };
+  const waitDone = async () => { await until('turn done', () => M.eval(`(() => { const t = document.querySelector('[role=log]')?.innerText ?? ''; return /Done\\. The tests pass\\./.test(t); })()`), 20000); await sleep(600); };
 
   // 1. follow while streaming (idle at the bottom, send, watch)
   await toBottom(); await sleep(300);
   await M.eval(RECORDER);
   await send('stream one');
-  await until('streaming', streaming, 15000).catch(() => null);
-  await whileLive('follow', streaming, { minMs: 400, maxMs: 8000 });
+  await watchUntilEnds('follow', streaming, { startMs: 15000, minMs: 400, maxMs: 8000 });
   note('stream.follow', await readRec());
   await waitDone();
 
@@ -75,9 +74,9 @@ try {
   await toBottom(); await sleep(300);
   await M.eval(RECORDER);
   await send('stream two');
-  await until('streaming', streaming, 15000).catch(() => null);
+  await until('streaming', streaming, 15000);
   await M.eval(`(() => { const s = ${sc}; s.scrollTop -= 700; window.__upAt = s.scrollTop; })()`);
-  await whileLive('stayed up', streaming, { minMs: 300, maxMs: 4000 });
+  await watchUntilEnds('stayed up', streaming, { startMs: 2000, minMs: 300, maxMs: 4000 });
   const up = await M.eval(`(() => { const s = ${sc}; return { stayed: Math.abs(s.scrollTop - window.__upAt) < 3, now: Math.round(s.scrollTop), at: Math.round(window.__upAt), pill: /Latest|New|Jump/i.test(document.querySelector('main')?.innerText ?? '') }; })()`);
   note('stream.scrollUp', { ...up, rec: await readRec() });
   await waitDone();
@@ -86,8 +85,7 @@ try {
   await toBottom(); await sleep(300);
   await M.eval(`(() => { const p = [...document.querySelectorAll('[role=log] p')].at(-3); const r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r); window.__sel = getSelection().toString(); })()`);
   await host.call('session.send', { id: 'long', input: { text: 'stream three', attachments: [] } });
-  await until('streaming', streaming, 15000).catch(() => null);
-  await whileLive('selection during the stream', streaming, { minMs: 300, maxMs: 4000 });
+  await watchUntilEnds('selection during the stream', streaming, { startMs: 15000, minMs: 300, maxMs: 4000 });
   note('stream.selection', await M.eval(`({ before: window.__sel.slice(0, 30), kept: getSelection().toString() === window.__sel })`));
   await waitDone();
 
@@ -97,8 +95,7 @@ try {
   await toBottom(); await sleep(400);
   await M.eval(RECORDER);
   await send('stream four');
-  await until('streaming', streaming, 15000).catch(() => null);
-  await whileLive('4k', streaming, { minMs: 400, maxMs: 8000 });
+  await watchUntilEnds('4k', streaming, { startMs: 15000, minMs: 400, maxMs: 8000 });
   note('stream.4k2x', await readRec());
   await M.shot(join(OUT, 'stream-4k.png'));
   await waitDone();

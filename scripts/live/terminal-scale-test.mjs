@@ -12,7 +12,7 @@
 //   2. relaunch: time to the first usable window and to every window; windows on the same displays and bounds; every tab
 //      back; only the chats in front start (lazy); they resume (`claude --resume <id>`) in the project folder; every other
 //      Claude chat resumes when shown; shell scrollback is back. Memory again.
-//   3. force quit (SIGKILL main + host), relaunch: the same checks, plus a prompt typed 2 s before the kill is kept.
+//   3. force quit (SIGKILL main + host), relaunch: the same checks, plus a prompt that reached the conversation before the kill is kept.
 // Exit 0 only when every check passes. Results (JSON) go to outDir (default: a temp folder).
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -192,12 +192,13 @@ try {
   let flooding = true;
   const sampler = (async () => { while (flooding) { const t = Date.now(); await W1.eval('1'); lat.push(Date.now() - t); await sleep(50); } })();
   await host.call('terminal.write', { terminalId: floodTab, data: 'yes "the quick brown fox 0123456789 ─│┼ 日本語 🚀" | head -n 400000\r' });
-  await sleep(8000);
+  const floodSamples = 120;
+  const enough = await until('flood samples', () => (lat.length >= floodSamples ? lat.length : null), 20000).catch(() => 0);
   flooding = false;
   await sampler;
   lat.sort((a, b) => a - b);
   numbers.floodRendererLatencyMs = { samples: lat.length, p50: lat[Math.floor(lat.length / 2)], p95: lat[Math.floor(lat.length * 0.95)], max: lat.at(-1) };
-  check('no freeze: a 400k-line flood keeps the window answering (p95 < 250 ms, max < 1 s)', numbers.floodRendererLatencyMs.p95 < 250 && numbers.floodRendererLatencyMs.max < 1000, numbers.floodRendererLatencyMs);
+  check('no freeze: a 400k-line flood keeps the window answering (p95 < 250 ms, max < 1 s)', enough >= floodSamples && numbers.floodRendererLatencyMs.p95 < 250 && numbers.floodRendererLatencyMs.max < 1000, numbers.floodRendererLatencyMs);
   await W1.eval(`window.__idxTest.setState({ rightPanel: { open: false, tab: 'terminal' } })`);
 
   const idsBeforeSave = (await host.call('session.list', {})).map((s) => s.id).sort().join();
@@ -274,7 +275,7 @@ try {
     if (killedPrompt) {
       const s = (await h.call('session.list', {})).find((x) => x.id === killedPrompt.sessionId);
       const file = join(DIR, 'home', '.claude', 'projects', killedPrompt.cwd.replace(/[^A-Za-z0-9]/g, '-'), `${s?.providerSessionId}.jsonl`);
-      check(`${label}: the prompt typed 2 s before the kill is in the conversation the chat resumes`, existsSync(file) && readFileSync(file, 'utf8').includes(killedPrompt.text), { file });
+      check(`${label}: the prompt that reached the conversation before the kill is still there when the chat resumes`, existsSync(file) && readFileSync(file, 'utf8').includes(killedPrompt.text), { file });
     }
     const providerNow = Object.fromEntries((await h.call('session.list', {})).map((s) => [s.id, s.providerSessionId]));
     const lost = Object.keys(providerBefore).filter((id) => !providerNow[id]);
@@ -291,7 +292,9 @@ try {
   const victim = expected[wins[0].id].claude[0];
   const text = `typed right before the crash ${Date.now()}`;
   await second.h.call('terminal.write', { terminalId: victim.terminalId, data: `${text}\r` });
-  await sleep(2000);
+  const beforeKill = (await second.h.call('session.list', {})).find((x) => x.id === victim.sessionId);
+  const beforeFile = join(DIR, 'home', '.claude', 'projects', wins[0].project.path.replace(/[^A-Za-z0-9]/g, '-'), `${beforeKill?.providerSessionId}.jsonl`);
+  await until('prompt reached the conversation before the kill', () => existsSync(beforeFile) && readFileSync(beforeFile, 'utf8').includes(text) ? true : null, 8000);
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   const mainPid = run.app.pid;
   second.h.close();

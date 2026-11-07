@@ -140,6 +140,29 @@ export async function whileLive(what, fn, { minMs = 400, maxMs = 8000, every = 2
   return true;
 }
 
+/**
+ * The stream has to start, then stay live for at least `minMs`. A swallowed timeout used to let the
+ * next assertion run against a chat that never streamed. Throws instead.
+ */
+export async function watchUntilEnds(what, fn, { startMs = 15000, minMs = 400, maxMs = 8000, every = 200 } = {}) {
+  let started = false;
+  try { started = !!(await until(what, fn, startMs, every)); } catch { started = false; }
+  if (!started) throw new Error(`${what}: it never started`);
+  const lived = await whileLive(what, fn, { minMs, maxMs, every });
+  if (!lived) throw new Error(`${what}: it ended before it had really started`);
+  return true;
+}
+
+/** Teardown decision for the screen guard. No answer is a failure: an empty stand-in used to look like a clean screen. */
+export function guardVerdict(guarded) {
+  if (!guarded) return { answered: false, fail: true, quitAsked: 0 };
+  const dialogs = Array.isArray(guarded.dialogs) ? guarded.dialogs : [];
+  const visible = Array.isArray(guarded.visible) ? guarded.visible : [];
+  const allDialogs = Array.isArray(guarded.allDialogs) ? guarded.allDialogs : [];
+  const quitAsked = allDialogs.filter((d) => /still working/.test(String(d?.message ?? ''))).length;
+  return { answered: true, fail: dialogs.length > 0 || visible.length > 0, quitAsked };
+}
+
 export async function hold(what, fn, ms = 1500, every = 100) {
   const end = Date.now() + ms;
   let last = true;
@@ -363,13 +386,12 @@ export async function launch(dir, ports, extraEnv = {}) {
       })(), Math.min(15000, left()));
     } catch { /* host not up */ }
     const guarded = await within(screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean)), left());
-    if (!guarded) console.error('note: the screen guard did not answer before the teardown budget');
-    const leaked = guarded ?? { dialogs: [], visible: [], allDialogs: [] };
-    const quitAsked = leaked.allDialogs.filter((d) => /still working/.test(String(d.message ?? ''))).length;
-    if (leaked.dialogs.length > 0 || leaked.visible.length > 0) {
-      console.error('FAIL screen guard: a scratch run tried to show something on the real screen', JSON.stringify({ dialogs: leaked.dialogs, visible: leaked.visible }));
+    const verdict = guardVerdict(guarded);
+    if (!verdict.answered) console.error('note: the screen guard did not answer before the teardown budget');
+    if (verdict.fail) {
+      console.error('FAIL screen guard: a scratch run tried to show something on the real screen, or the guard never answered', JSON.stringify(guarded ?? { dialogs: [], visible: [] }));
       process.exitCode = 1;
-    } else if (quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
+    } else if (verdict.quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
     if (stopCoverage && left() > 0) { const stop = await stopCoverage; await within(stop().catch(() => {}), left()); stopCoverage = null; }
     if (left() > 0) { try { await within(main.eval(`(() => { const v8 = process.getBuiltinModule('v8'); v8.takeCoverage(); return true; })()`), left()); } catch { /* coverage not on */ } }
     if (left() > 0) { try { await within(main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }), Math.min(3000, left())); } catch { /* quitting */ } }
