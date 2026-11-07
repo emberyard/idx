@@ -221,7 +221,7 @@ export function ChatScreen({ id }: { id: string }) {
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${wide ? ' is-desk' : ''}`}>
       <div className="desk-col">
       <Header back title={wide && rail.length > 1 ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={wide && rail.length > 1 ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')} />
-      {wide && rail.length > 0 ? (
+      {wide && rail.length > 1 ? (
         <ul className="desk-chats" data-testid="chat-rail">
           {rail.map((s) => (
             <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><span className="row-meta">{when(s.lastEventAt)}</span></a></li>
