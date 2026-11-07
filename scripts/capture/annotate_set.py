@@ -267,13 +267,14 @@ def gallery_html(items: list[dict]) -> str:
             first = str(caps[0])
         scene_name = str(it.get("title") or it.get("scene") or "")
         lead = first or scene_name
-        secondary = scene_name if first and first != scene_name else ""
+        theme_name = str(it.get("theme") or "")
+        secondary = " · ".join(p for p in (scene_name if first and first != scene_name else "", theme_name) if p)
         tags = " ".join(
             str(it.get(k) or "")
             for k in ("lane", "scene", "theme", "width", "title")
         ).lower()
         rows.append(
-            f"""<button type="button" class="row" data-i="{i}" data-tags="{html.escape(tags)}" data-src="{html.escape(it.get('preview_rel') or it['composite_rel'])}" data-slider="{html.escape(it['slider'])}">
+            f"""<button type="button" class="row" data-i="{i}" data-tags="{html.escape(tags)}" data-before="{html.escape(it.get('before_rel') or it.get('preview_rel') or it['composite_rel'])}" data-after="{html.escape(it.get('preview_rel') or it['composite_rel'])}" data-slider="{html.escape(it['slider'])}">
   <span class="count">{html.escape(count)}</span>
   <span class="name">{html.escape(lead)}</span>
   <span class="where">{html.escape(secondary)}</span>
@@ -307,8 +308,12 @@ def gallery_html(items: list[dict]) -> str:
   button.ghost {{ background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:4px 8px; }}
   main {{ display:flex; flex-direction:column; min-width:0; }}
   .bar {{ display:flex; justify-content:space-between; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); color:var(--muted); }}
-  .stage {{ flex:1; overflow:auto; display:flex; align-items:flex-start; justify-content:center; padding:16px; }}
-  .stage img {{ width:100%; height:auto; background:#000; border-radius:8px; }}
+  .stage {{ flex:1; overflow:auto; padding:16px; }}
+  .frame {{ position:relative; width:100%; }}
+  .frame img {{ width:100%; display:block; border-radius:8px; }}
+  .top {{ position:absolute; inset:0 auto 0 0; width:50%; overflow:hidden; border-right:2px solid var(--gold); }}
+  .top img {{ width:100%; max-width:none; }}
+  input[type=range] {{ width:100%; margin-top:8px; accent-color:var(--gold); }}
   kbd {{ font:12px ui-sans-serif, system-ui; border:1px solid var(--line); border-radius:4px; padding:0 4px; }}
   .empty {{ color:var(--muted); padding:16px; }}
 </style>
@@ -321,7 +326,13 @@ def gallery_html(items: list[dict]) -> str:
 </aside>
 <main>
   <div class="bar"><span id="hint"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>1</kbd>–<kbd>9</kbd> jump · <kbd>enter</kbd> slider · <kbd>f</kbd> filter</span><a id="open" href="#">Open slider</a></div>
-  <div class="stage"><img id="pic" alt="Selected comparison"></div>
+  <div class="stage" id="stage">
+    <div class="frame">
+      <img id="now" alt="Now">
+      <div class="top" id="top"><img id="was" alt="Was"></div>
+    </div>
+    <input id="r" type="range" min="0" max="1000" value="500" aria-label="Reveal was or now">
+  </div>
 </main>
 <script>
 const rows = [...document.querySelectorAll('.row')];
@@ -335,10 +346,30 @@ function select(i) {{
   const row = vis[cur];
   row.classList.add('on');
   row.scrollIntoView({{ block: 'nearest' }});
-  document.getElementById('pic').src = row.dataset.src;
+  const now = document.getElementById('now');
+  const was = document.getElementById('was');
+  now.src = row.dataset.after || '';
+  was.src = row.dataset.before || row.dataset.after || '';
   const open = document.getElementById('open');
   open.href = row.dataset.slider;
+  const range = document.getElementById('r');
+  range.value = '500';
+  fit();
 }}
+function fit() {{
+  const top = document.getElementById('top');
+  const range = document.getElementById('r');
+  const frame = document.querySelector('.frame');
+  const pct = (+range.value) / 10;
+  top.style.width = pct + '%';
+  const wide = frame.clientWidth + 'px';
+  document.getElementById('was').style.width = wide;
+  document.getElementById('now').style.width = wide;
+  const label = document.getElementById('hint');
+  const words = Math.abs(pct - 50) < 0.6 ? 'Half and half' : (pct < 50 ? Math.round(100 - pct) + '% now' : Math.round(pct) + '% was');
+  label.dataset.split = words;
+}}
+document.getElementById('r').addEventListener('input', fit);
 document.getElementById('q').addEventListener('input', () => {{
   const q = document.getElementById('q').value.toLowerCase().trim();
   rows.forEach(r => {{ r.style.display = !q || r.dataset.tags.includes(q) ? '' : 'none'; }});
@@ -418,6 +449,7 @@ def build(source: Path, out_dir: Path, limit: int | None = None) -> list[dict]:
             "composite": str(dest),
             "composite_rel": dest.name,
             "preview_rel": os.path.relpath(after_rel, out_dir),
+            "before_rel": os.path.relpath(before_rel, out_dir),
             "slider": f"sliders/{slug}.html",
         }
         done.append(item)
