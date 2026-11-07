@@ -11,7 +11,7 @@
     "On the iPhone, a dangerous request offers Deny as the filled action and Review as plain text. The reason is a sentence, not a red block.",
     "Send stays hidden until there is a message, on the phone and the iPhone.",
     "A project with no chats is just its name. An empty Projects tab is one sentence in the middle.",
-    "The calm empty line stays in the middle only when the inbox has nothing else. A running chat keeps its place under a short line. The iPhone hides an empty Done section.",
+    "The calm empty line stays in the middle only when the inbox has nothing else. A running chat is the list, with no extra sentence above it. The iPhone hides an empty Done section.",
     "Escape closes the allow sheet and the Bypass sheet. Alerts says when the Mac has not answered yet. A new project or a new chat waits until the Mac can take it. Another request in the same chat is described as in this chat. Command-Enter sends the message. Search says when it is still looking. A summary that could not be read can be tried again.",
     "On the phone, a message still waiting in the queue no longer hides what the running turn is doing.",
     "Loading earlier messages on the phone shows the reason when that page fails.",
