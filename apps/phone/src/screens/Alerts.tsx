@@ -70,7 +70,7 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
   const problem = state?.problem === 'gone' ? C.gone : typeof state?.problem === 'number' ? C.failed(state.problem) : null;
 
   return (
-    <main className="screen" data-testid="alerts">
+    <main className="screen screen-edge" data-testid="alerts">
       <Header back title={C.title} />
       <div className="form">
         <p className="muted">{C.help}</p>

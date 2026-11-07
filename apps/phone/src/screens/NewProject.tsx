@@ -51,7 +51,7 @@ export function NewProject() {
   const shown = (folders ?? []).filter((f) => !q || f.name.toLowerCase().includes(q) || f.parent.toLowerCase().includes(q));
 
   return (
-    <main className="screen">
+    <main className="screen screen-edge">
       <Header back title={A.newProject} />
       <section className="section">
         <button type="button" className="row row-action" data-testid="new-sandbox" disabled={busy} onClick={() => void run(() => conn.call('project.createSandbox', {}))}>
