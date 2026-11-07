@@ -788,7 +788,7 @@ export function SettingsView() {
     <div ref={outer} className="@container min-h-0 flex-1 overflow-y-auto">
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-settings-wide={wide || undefined} style={wide ? { maxWidth: LAYOUT.settingsWideMaxWidth } : undefined} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', wide ? 'max-w-none' : 'max-w-settings-column')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">{title}</h1>
+          <h1 className="text-lg font-medium">{title}</h1>
           <SettingsReset section={section} title={title} />
         </div>
         <GroupTabs section={section} />
