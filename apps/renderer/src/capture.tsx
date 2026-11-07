@@ -119,11 +119,8 @@ if (!root) throw new Error('missing #root');
 createRoot(root).render(<StrictMode><App client={client} /></StrictMode>);
 
 if (scene === 'stream') {
-  const words = ['The', ' composer', ' stays', ' put', ' while', ' this', ' sentence', ' grows.'];
-  let i = 0;
-  window.setInterval(() => {
-    const text = words[i % words.length] ?? '.';
-    i += 1;
-    client.emit('session.event', { sessionId: 's1', type: 'delta', messageId: 'a17', kind: 'text', text });
-  }, 180);
+  window.setTimeout(() => {
+    const text = 'The composer stays put while this sentence grows. ';
+    for (let i = 0; i < 4; i++) client.emit('session.event', { sessionId: 's1', type: 'delta', messageId: 'a17', kind: 'text', text });
+  }, 50);
 }

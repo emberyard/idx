@@ -10,12 +10,16 @@ export function PromptRail({ scroller }: { scroller: RefObject<HTMLElement | nul
     const el = scroller.current;
     if (!el) return undefined;
     const read = (): void => {
-      const rows = [...el.querySelectorAll<HTMLElement>('[data-user-row]')];
-      setCount(rows.length);
+      const rows = el.querySelectorAll<HTMLElement>('[data-user-row]');
+      const n = rows.length;
+      setCount((c) => (c === n ? c : n));
+      if (n === 0) return;
+      // Pinned to the latest row while a reply streams: the active tick is the last prompt. Do not measure every row.
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) { setActive(n - 1); return; }
       const base = el.getBoundingClientRect().top;
       let at = 0;
       rows.forEach((row, i) => { if (row.getBoundingClientRect().top - base <= RENDERER.promptJumpMarginPx + 1) at = i; });
-      setActive(at);
+      setActive((a) => (a === at ? a : at));
     };
     read();
     // A streamed token mutates text inside a row. Only a new row on the log changes the ticks, so the rail does not measure layout on every token.
@@ -28,7 +32,7 @@ export function PromptRail({ scroller }: { scroller: RefObject<HTMLElement | nul
   }, [scroller]);
   if (count < LONG_CHAT.railMinPrompts) return null;
   return (
-    <nav data-testid="prompt-rail" aria-label={LONG_CHAT.railLabel} className="pointer-events-none absolute bottom-16 right-1 top-8 z-20 flex w-6 flex-col items-center justify-between">
+    <nav data-testid="prompt-rail" aria-label={LONG_CHAT.railLabel} className="pointer-events-none absolute bottom-16 right-1 top-8 z-20 flex w-6 flex-col items-center justify-between opacity-0 transition-opacity group-hover/thread:opacity-100 focus-within:opacity-100">
       {Array.from({ length: count }, (_, i) => (
         <button key={i} type="button" data-prompt-tick={i} aria-current={i === active ? 'true' : undefined} aria-label={LONG_CHAT.promptTick(i + 1)}
           onClick={() => {

@@ -211,18 +211,20 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
           </button>
         </div>
       ) : null}
-      <div ref={logRef} role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pr-8 pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
           {windowed.map((item, i) => (
-            <div key={item.id} data-row-id={item.id} className={i > 1 && i < windowed.length - 12 ? 'cv-row' : undefined}>
+            <div key={item.id} data-row-id={item.id}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
               {item.kind === 'finished-agents'
                 ? <FinishedAgentsRow group={item} sessionId={sessionId} />
                 : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
             </div>
           ))}
+          {/* Same follow state as the open work fold, so this line stays off while that fold already names the step. */}
+          <LiveStatusLine sessionId={sessionId} items={items} />
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
@@ -230,7 +232,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <BackgroundWork sessionId={sessionId} />
         <WorkflowRows sessionId={sessionId} />
         <ScheduledWork sessionId={sessionId} />
-        <LiveStatusLine sessionId={sessionId} items={items} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopError sessionId={sessionId} />

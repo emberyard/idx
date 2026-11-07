@@ -49,6 +49,15 @@ it('tables, task lists, quotes and inline code keep their structure', () => {
   expect(document.querySelector('ul ul')).not.toBeNull();
 });
 
+it('a plain sentence skips the markdown parser and a list does not', () => {
+  const { rerender } = render(<Markdown text="The composer stays put while this sentence grows." />);
+  const p = document.querySelector('.prose-idx p');
+  expect(p?.textContent).toBe('The composer stays put while this sentence grows.');
+  expect(document.querySelector('ul')).toBeNull();
+  rerender(<Markdown text={'- one\n- two'} />);
+  expect(document.querySelectorAll('li')).toHaveLength(2);
+});
+
 it('opens links externally', async () => {
   render(<Markdown text="[docs](https://example.com)" />);
   await userEvent.click(screen.getByRole('link', { name: 'docs' }));

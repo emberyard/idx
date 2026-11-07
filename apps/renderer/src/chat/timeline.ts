@@ -294,7 +294,9 @@ export function imageNames(messages: readonly Message[]): Map<string, string> {
   const head = messages[0];
   const last = messages[messages.length - 1];
   const hit = head && last ? namesCache.get(head) : undefined;
-  const prefixSame = !!hit && !!last && hit.len === messages.length && messages.every((m, i) => i === messages.length - 1 || m === hit.msgs[i]);
+  // A streamed token replaces the last message. The ends matching is enough: the middle is the same array the host copied forward.
+  const len = messages.length;
+  const prefixSame = !!hit && !!last && hit.len === len && len > 0 && messages[0] === hit.msgs[0] && (len < 2 || messages[len - 2] === hit.msgs[len - 2]);
   if (hit && last && prefixSame && (hit.last === last || (!hasImage(hit.last) && !hasImage(last)))) {
     if (hit.last !== last) namesCache.set(head!, { len: messages.length, last, msgs: messages, names: hit.names });
     return hit.names;

@@ -94,12 +94,16 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const approval = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).some(isToolApproval));
   const sending = useIdx((s) => s.sending[sessionId] ?? 0);
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const now = Date.now();
-  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, waiting, approval, sending, sessionId, now]);
+  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, items, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
   // ticket 793: while the work fold is open the step row already names the running tool. The header keeps the clock.
-  const liveWork = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work' && i.live && i.entries.length > 0);
+  // The open fold follows the latest live run (followTarget). Matching the first run left this line up beside that fold.
+  let liveWork: Extract<TimelineItem, { kind: 'work' }> | undefined;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item && item.kind === 'work' && item.live && item.entries.length > 0) { liveWork = item; break; }
+  }
   const scope = useFoldScope();
   const follow = useFollow();
   const workDefault = useFoldDefault('work');

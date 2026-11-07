@@ -102,8 +102,16 @@ export function ChatScreen({ id }: { id: string }) {
   useEffect(() => { setTail(LONG_CHAT.tailRows); }, [id]);
   const start = Math.max(0, messages.length - tail);
   const visible = start === 0 ? messages : messages.slice(start);
-  const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
-  const replyText = lastReply?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '';
+  let replyText = '';
+  if (result) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (!m || m.role !== 'assistant') continue;
+      for (const p of m.parts) if (p.type === 'text') replyText += (replyText ? '\n' : '') + p.text;
+      replyText = replyText.trim();
+      break;
+    }
+  }
   const repeats = resultRepeats(result?.spokenSummary, replyText);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
@@ -208,7 +216,7 @@ const PhoneBox = memo(function PhoneBox({ text, setText, error, online, sending,
         <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
           onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
         {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={onStop}><Icon name="stop" /></button> : null}
-        <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>
+        {!working || text.trim() ? <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button> : null}
       </div>
     </form>
   );

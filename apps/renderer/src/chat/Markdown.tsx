@@ -123,10 +123,18 @@ export function fixImagePaths(text: string): string {
     .join('');
 }
 
+/** A streamed sentence with no markup skips the markdown parser. Markers still take the full path. */
+function plainProse(text: string): boolean {
+  return text.length > 0 && !/[#*_`[\]|>~\-]/.test(text) && !/(^|\n)\s*\d+\. /.test(text);
+}
+
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  // Paths in prose become links only where a transcript says where files open.
   const links = useChatLinks();
-  const known = useMemo(() => (links ? knownPaths(text) : []), [links, text]);
+  // Hooks stay above the plain-prose return: a token can flip a sentence into a path or a list.
+  const known = useMemo(() => (links && !(plainProse(text) && !text.includes('/')) ? knownPaths(text) : []), [links, text]);
+  if (plainProse(text) && !text.includes('/')) {
+    return <div className="prose-idx text-foreground"><p dir="auto" className="whitespace-pre-wrap">{text}</p></div>;
+  }
   return (
     <div className="prose-idx text-foreground">
       <KnownPathsContext.Provider value={known}>
