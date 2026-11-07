@@ -47,7 +47,7 @@ export function ProjectsScreen() {
     <main className="screen screen-root">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
-        <button type="button" className="icon-btn" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>
+        <button type="button" className="icon-btn icon-btn-ink" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>
       </header>
       <MacCard />
       {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
