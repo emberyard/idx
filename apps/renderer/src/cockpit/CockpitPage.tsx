@@ -156,7 +156,7 @@ export function CockpitPage() {
               return (
                 <div key={r.id} role="listitem">
                   {group ? <p className="px-3 pb-1 pt-5 text-xs font-medium text-foreground">{COCKPIT.scopes[r.lane]}</p> : null}
-                  <div className={i < list.length - 1 || (on && !wide) ? 'border-b border-border' : ''}>
+                  <div className={`${i < list.length - 1 || (on && !wide) ? 'border-b border-border' : ''} ${on && !wide ? 'border-l-2 border-foreground' : ''}`}>
                   <RowButton row={r} on={on} wide={wide} index={i} total={list.length} snippet={r.error || !on ? (showLine ? line : '') : ''} onPick={() => setCursor(i)} />
                   {on && !wide ? (
                     <div className="flex flex-col gap-2 pb-3 pl-9 pr-5">
@@ -211,7 +211,7 @@ function RowButton({ row, on, wide, index, total, snippet, onPick }: { row: Boar
     : `${where}${snippet ? ` — ${snippet}` : ''}`;
   return (
     <button ref={ref} type="button" aria-current={on || undefined} aria-expanded={wide ? undefined : on} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
-      className={`flex w-full items-start gap-2 border-l-2 py-1.5 pl-3 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${on ? 'border-foreground' : 'border-transparent hover:bg-hover'}`}>
+      className={`flex w-full items-start gap-2 border-l-2 py-1.5 pl-3 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${wide && on ? 'border-foreground' : 'border-transparent'} ${on ? '' : 'hover:bg-hover'}`}>
       <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${row.error ? 'bg-status-error' : row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
       <span className="min-w-0 w-full">
         <span className="flex items-baseline gap-2">
