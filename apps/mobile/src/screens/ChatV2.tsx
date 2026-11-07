@@ -74,6 +74,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const working = online && session?.status === 'working';
   const items = useMemo(() => threadItems(messages, cards, streaming, !!working), [messages, cards, streaming, working]);
   const continueKey = continuePieceKey(items, online && !working && !sending);
+  const retryText = (() => {
+    if (!continueKey) return '';
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i]!;
+      if (m.role !== 'user' || m.queued) continue;
+      return m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+    }
+    return '';
+  })();
   const pending = chat?.pending ?? [];
   const first = pending[0];
   // A request was waiting in this chat while it was open: once it is answered, "next waiting" may show.
@@ -146,7 +155,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
-          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} onContinue={() => void submit(C.continueText)} />}
+          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} onContinue={() => void submit(C.continueText)} onRetry={retryText ? () => void submit(retryText) : undefined} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -221,7 +230,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   );
 }
 
-function ThreadRow({ item, continueKey, onContinue }: { item: ThreadItem; continueKey?: string | null; onContinue?: () => void }) {
+function ThreadRow({ item, continueKey, onContinue, onRetry }: { item: ThreadItem; continueKey?: string | null; onContinue?: () => void; onRetry?: () => void }) {
   const { c } = useTheme();
   if (item.kind === 'user') {
     const noteColor = item.noteTone === 'error' ? c['error-foreground'] : item.noteTone === 'warning' && !item.held ? c['warning-foreground'] : c['muted-foreground'];
@@ -270,6 +279,11 @@ function ThreadRow({ item, continueKey, onContinue }: { item: ThreadItem; contin
                 ) : null}
               </View>
               <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T>
+              {offer && onRetry ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={onRetry} testID="retry" style={({ pressed }) => [{ alignSelf: 'flex-start', minHeight: HIT, justifyContent: 'center' }, pressed ? { opacity: 0.6 } : null]}>
+                  <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T>
+                </Pressable>
+              ) : null}
             </View>
           );
         }

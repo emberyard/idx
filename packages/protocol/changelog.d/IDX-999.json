@@ -16,7 +16,7 @@
     "A second tap on Continue, while the first is still sending, does nothing on the desktop, the phone, or the iPhone.",
     "Continue hides on the phone and the iPhone while the Mac cannot be reached.",
     "The newer iPhone chat says when a picture was not sent, and what a stop kept, and offers Continue on that stop.",
-    "Not sent is quiet ink on the picture, and Retry waits until the stop row is pointed at.",
+    "Not sent is quiet ink on the picture, and Retry sits under the stop instead of beside Continue.",
     "A short chat sits on the message box, so Stop and Continue are where the next action is.",
     "A file you attach is sent with its name encoded, including spaces.",
     "Stop on Gemini ends the turn if Gemini never answers.",
