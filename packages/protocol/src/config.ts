@@ -623,7 +623,7 @@ export const SENDING = {
     tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
-  waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
+  waitingPlaceholder: 'Add a note for after you answer',
 } as const;
 
 /**

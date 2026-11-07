@@ -1,5 +1,5 @@
 import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
-import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
+import { MessageCircleQuestion } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
@@ -263,14 +263,13 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
   const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
   const scope = alwaysScope(cli, permission);
-  const Icon = danger ? riskIcon('serious') : ShieldAlert;
+  const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-focus-within/perm:opacity-100';
   return (
     <section role="group" aria-label="Permission request" data-permission-card={permission.sessionId} {...(risk ? { 'data-risk': risk } : {})}
       data-accent={danger ? 'danger' : 'needs'} tabIndex={-1}
-      className={cn('transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
+      className={cn('transcript-card group/perm relative border-border bg-popover py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
       <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
       <header className="flex items-start gap-2">
-        <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', danger ? 'text-attn-error-foreground' : 'text-attn-needs-foreground')} />
         <h3 data-headline className="min-w-0 text-base font-medium text-foreground">{title}</h3>
       </header>
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
@@ -286,25 +285,25 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
           review ? (
             <>
               <HoldAllow ref={allowRef} armed={armed} disabled={resuming} onDone={() => answer('allow')} />
-              <Button size="sm" variant="secondary" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
+              <Button size="sm" variant="secondary" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} className={hint} /></Button>
               <Button size="sm" variant="ghost-muted" data-review-close onClick={() => { setReview(false); refocusCard(allowRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button>
             </>
           ) : (
             <>
-              <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} tone="on-primary" /></Button>
-              <Button size="sm" variant="outline" data-review className="border-error/70 text-error-foreground hover:bg-error-surface" onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} /></Button>
+              <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} tone="on-primary" className={hint} /></Button>
+              <Button size="sm" variant="outline" data-review className="border-error/70 text-error-foreground hover:bg-error-surface" onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} className={hint} /></Button>
             </>
           )
         ) : (
           <>
-            <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
+            <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
             {allowAlways ? (
               <Button size="sm" variant="outline" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
                 className="max-w-full" onClick={guardKeyboard(armed, () => answer('always'))}>
-                <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} />
+                <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} className={hint} />
               </Button>
             ) : null}
-            <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
+            <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} className={hint} /></Button>
           </>
         )}
         {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}

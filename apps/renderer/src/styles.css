@@ -243,6 +243,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
+/* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
+[data-permission-card] kbd { opacity: 0 !important; }
+[data-permission-card]:focus-within kbd { opacity: 1 !important; }
 @utility stream-in {
   transition: opacity var(--idx-motion-stream-fade) var(--ease-standard);
   @starting-style { opacity: 0; }
