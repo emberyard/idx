@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from annotate_diff import diff_regions, images_identical  # noqa: E402
 from annotate_render import captions_for, place_name, render_composite  # noqa: E402
+from annotate_set import gallery_html, slider_html  # noqa: E402
 from PIL import Image  # noqa: E402
 
 
@@ -103,6 +104,30 @@ class DiffRegionsTest(unittest.TestCase):
         regs = diff_regions(a, b)
         self.assertGreaterEqual(len(regs), 1)
 
+
+    def test_gallery_counts_what_was_left_out(self):
+        page = gallery_html(
+            [
+                {
+                    "title": "Header",
+                    "scene": "header",
+                    "theme": "dark",
+                    "width": "1440",
+                    "lane": "header",
+                    "regions": 8,
+                    "omitted": 1,
+                    "identical": False,
+                    "captions": ["Upper"],
+                    "composite_rel": "a.png",
+                    "slider": "sliders/a.html",
+                }
+            ]
+        )
+        self.assertIn("8 changes, 1 smaller left out", page)
+        self.assertIn(">1</kbd>", page)
+        slider = slider_html({"title": "Header", "scene": "header"}, "a.png", "b.png", [{"x": 10, "y": 20, "w": 30, "h": 40, "caption": "Footer"}])
+        self.assertIn('data-x="10"', slider)
+        self.assertIn("Footer", slider)
 
     def test_narrow_pair_still_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
