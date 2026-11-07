@@ -290,7 +290,7 @@ a { color: inherit; text-decoration: none; }
 .pulse { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-foreground); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }
 .actions-pair { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: calc(var(--s) * 2); }
 .actions-pair .btn { width: auto; flex: none; margin: 0; min-height: var(--touch); padding: 0 calc(var(--s) * 4); border-radius: var(--idx-size-phone-pill); font-size: var(--idx-ios-subhead); font-weight: 600; }
-.actions-pair .btn:not(.btn-primary):not(.btn-danger) { background: transparent; color: var(--idx-muted-foreground); }
+.actions-pair .btn:not(.btn-primary):not(.btn-danger) { background: transparent; color: var(--idx-foreground); }
 .quiet-line { margin: calc(var(--s) * 2) var(--pad-x-left); color: var(--idx-muted-foreground); }
 .search { display: flex; align-items: center; gap: calc(var(--s) * 2); }
 .search .field, .search input { flex: 1; min-width: 0; }
