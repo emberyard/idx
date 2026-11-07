@@ -567,12 +567,12 @@ function SimplerAppearance() {
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
-          <Row wide label={CHAT_WIDTH.copy.section} description="How wide a chat is.">
+          <Row wide label={CHAT_WIDTH.copy.section}>
             <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
               items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
             {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
           </Row>
-          <Row wide label={DETAIL_LEVEL.copy.section} description="How much of the work shows.">
+          <Row wide label={DETAIL_LEVEL.copy.section}>
             <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
               items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
           </Row>
@@ -641,7 +641,7 @@ function DisplaySize() {
     <section aria-label={DISPLAY.copy.section} className="flex flex-col gap-2">
       <h2 className="section-title">{DISPLAY.copy.section}</h2>
       <Card>
-        <Row wide label={DISPLAY.copy.rowLabel} description="Auto follows the window width. Bigger on a wide window.">
+        <Row wide label={DISPLAY.copy.rowLabel} description="Auto follows the window width.">
           <div className="flex w-full flex-col items-stretch gap-1.5">
             <div className="flex w-full items-center gap-2">
               <Segmented className="w-full" label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
@@ -690,9 +690,8 @@ function ColorScheme() {
   const set = useTheme((t) => t.setPreference);
   return (
     <section aria-label="Color scheme" className="flex flex-col gap-2">
-      <h2 className="section-title">Color scheme</h2>
       <Card>
-        <Row label="Color scheme" description="System follows this Mac. Dark is its own palette.">
+        <Row label="Color scheme" description="System follows this Mac.">
           <Segmented label="Color scheme" value={pref} onValueChange={(v) => set(v)} options={SCHEMES} />
         </Row>
       </Card>

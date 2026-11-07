@@ -147,7 +147,7 @@ const ROWS: SettingEntry[] = [
   // One row since the per-window choice became a note under it (a window sized with ⌘+ / ⌘- says so there); the value says that too.
   { id: 'display-size', page: 'appearance', title: DISPLAY.copy.section, block: DISPLAY.copy.section, row: DISPLAY.copy.rowLabel, words: 'zoom scale text size font size bigger smaller larger ui size density 4k this window',
     value: (c) => { const own = c.prefs.displaySizeByWindow[c.windowId] as DisplaySizeId | undefined; return own && own !== 'auto' ? `${DISPLAY.labels[own]} (${DISPLAY.copy.thisWindow.toLowerCase()})` : DISPLAY.labels[c.prefs.displaySize]; } },
-  { id: 'color-scheme', page: 'appearance', title: 'Color scheme', block: 'Color scheme', words: 'theme dark mode light mode colour scheme appearance night', value: (c) => THEME_LABELS[c.theme] ?? null },
+  { id: 'color-scheme', page: 'appearance', title: 'Color scheme', words: 'theme dark mode light mode colour scheme appearance night', value: (c) => THEME_LABELS[c.theme] ?? null },
   { id: 'chat-width', page: 'appearance', title: CHAT_WIDTH.copy.section, words: 'reading width narrow wide column', value: (c) => CHAT_WIDTH.labels[c.prefs.chatWidth] },
   { id: 'detail-level', page: 'appearance', title: DETAIL_LEVEL.copy.section, words: 'verbosity steps tool calls summary everything', value: (c) => DETAIL_LEVEL.labels[c.prefs.detailLevel] },
   { id: 'background-replies', page: 'appearance', fold: ADV_LOOK, title: 'Open replies from background work', words: 'background agents', value: (c) => onOff(c.prefs.openBackgroundReplies) },

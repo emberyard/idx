@@ -244,8 +244,8 @@ export function ActivityPanel() {
   return (
     <section className="flex flex-col gap-3" data-usage-activity aria-labelledby="usage-activity-title">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 id="usage-activity-title" className="section-title">{C.title}</h2>
-        <span className="text-xs text-muted-foreground" title={C.scopeTip} data-testid="activity-scope">{scope}</span>
+        <h2 id="usage-activity-title" className="section-title" title={C.scopeTip}>{C.title}</h2>
+        <span className={res && res.coverage.imported > 0 ? 'text-xs text-muted-foreground' : 'sr-only'} title={C.scopeTip} data-testid="activity-scope">{scope}</span>
         <span className="flex-1" />
         <Button size="xs" variant="ghost-muted" onClick={() => setNonce((n) => n + 1)} aria-label={C.refresh} title={C.refresh}><RefreshCw aria-hidden className="size-icon-sm" /></Button>
         <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('csv')}><Download aria-hidden className="size-icon-sm" />{C.exportCsv}</Button>
@@ -257,7 +257,6 @@ export function ActivityPanel() {
         <Segmented label={C.viewsLabel} value={filters.view} onValueChange={(v) => set({ view: v })} options={A.views.map((v) => ({ value: v.id, label: v.label }))} />
         {rangeEditable ? (
           <span className="ml-auto flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">{C.rangeLabel}</span>
             <Segmented label={C.rangeLabel} value={filters.range} onValueChange={(v) => set({ range: v })} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
           </span>
         ) : null}

@@ -189,7 +189,7 @@ export function UsagePage() {
       <ActivityPanel />
 
       <section className="flex flex-col gap-3" data-usage-eaters>
-        <h2 className="section-title">{C.eatTitle}<span className="font-normal text-muted-foreground"> · {USAGE_PAGE.ranges.find((r) => r.id === USAGE_PAGE.defaultRange)?.label}</span></h2>
+        <h2 className="section-title">{C.eatTitle}</h2>
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
             <div className="max-w-full overflow-x-auto border-b border-border">
               <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:align-bottom">
@@ -232,7 +232,6 @@ export function UsagePage() {
             {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
           </div>
         ) : null}
-        {accounts.some((a) => a.windows.length > 0) ? <p className="text-sm text-muted-foreground">{C.lead}</p> : null}
         {unread.length > 0 ? (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground" data-usage-unread>
             <span>{unread.map((p) => p.label).join(', ')} · {C.neverRead}</span>
