@@ -21,7 +21,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const draftClaude = useIdx((s) => chatId === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-start gap-1 px-gutter pb-2 text-left">
-      <div className="flex max-w-full flex-wrap items-baseline gap-x-3 gap-y-1">
+      <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
         <h1 className="max-w-full text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
         {draftClaude || blankClaude ? (
           <DropdownMenu label={NEW_CHAT_TERMINAL_LINK.menu} align="end" entries={[{
