@@ -35,7 +35,7 @@ export function CliPathField({
       <div className="flex w-full max-w-settings-field flex-col items-start gap-1" data-cli-path={statusTestId}>
         <div className={cn('flex w-full items-center gap-2', quiet && 'justify-end')}>
           {quiet ? (
-            <p role="status" data-testid={statusTestId} data-found="false" className="text-xs text-muted-foreground">{status}</p>
+            <p role="status" data-testid={statusTestId} data-found="false" className="sr-only">{status}</p>
           ) : (
             <Input aria-label={inputLabel} placeholder={placeholder} spellCheck={false} maxLength={maxLength}
               className="min-w-0 flex-1 font-mono text-xs" disabled={disabled} value={value}
