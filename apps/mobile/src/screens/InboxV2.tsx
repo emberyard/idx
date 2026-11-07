@@ -13,7 +13,7 @@ import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } 
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, goTab, useApp } from '../store';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, Tag, ago, clock, s, statusWord, useCompactHeader } from '../ui';
+import { Btn, Chevron, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, Tag, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -88,7 +88,6 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
     <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.error : c['warning-border'] }]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
         <View style={st.meta}>
-          <CliMark kind={r.session.kind} />
           <T style={[TYPE.footnote, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
           {pill}
         </View>

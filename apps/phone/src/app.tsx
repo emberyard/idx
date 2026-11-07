@@ -263,7 +263,7 @@ export function App({ conn }: { conn: Connection }) {
             ) : previewId && listTab === 'home' ? (
               <ScreenBoundary key={previewId}><ChatScreen key={previewId} id={previewId} /></ScreenBoundary>
             ) : (
-              <div className="stage-empty"><p className="quiet-line" data-testid="choose-chat">{PHONE_WEB.copy.chooseChat}</p></div>
+              <div className="stage-empty"><a className="btn btn-primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="choose-chat">{PHONE_WEB.copy.newChat}</a></div>
             )}
           </div>
         </div>

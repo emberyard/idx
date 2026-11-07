@@ -7,7 +7,7 @@ import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { requestDetail } from '../steps';
 import { RiskPill, ToolActions } from './Approve';
-import { CliMark, when } from './ui';
+import { when } from './ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_WEB.copy.needs;
@@ -18,7 +18,7 @@ const N = PHONE_WEB.copy.needs;
  * in the chat: Undo for low, a confirm sheet for medium). High risk shows Review, which opens the chat to read the whole command first.
  * A question says Answer, a plan or a form says Open, and a chat that stopped with an error says Open. Later snoozes until it replies.
  */
-export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
+export function NeedsCard({ row, now, current = false }: { row: NeedsYouRow; now: number; current?: boolean }) {
   const conn = useConn();
   const p = usePhone((s) => s.waiting[row.session.id]);
   const online = usePhone((s) => s.conn === 'online');
@@ -33,10 +33,9 @@ export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
   const tone = failed || kind === 'high' ? 'danger' : 'needs';
   const project = row.project && !row.project.quick ? row.project.name : null;
   return (
-    <article className={`needs-card needs-${tone}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-testid="needs-card">
+    <article className={`needs-card needs-${tone}${current ? ' needs-open' : ''}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-testid="needs-card" aria-current={current ? 'page' : undefined}>
       <div className="needs-top">
         <span className="row-meta">
-          <CliMark session={row.session} />
           {project ? <span className="shrink">{project}</span> : null}
           <span>{when(row.item.since, now)}</span>
         </span>

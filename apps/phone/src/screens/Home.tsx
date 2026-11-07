@@ -155,7 +155,7 @@ export function Home() {
         <>
           {inbox.needsYou.length > 0 ? (
             <Section title={W.needCount(inbox.needsYou.length)}>
-              <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
+              <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} current={r.session.id === openId} />)}</div>
             </Section>
           ) : inbox.running.length > 0 || inbox.done.length > 0 ? null : (known || fromCache || state === 'offline') ? (
             <div className="inbox-calm">
