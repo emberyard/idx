@@ -27,7 +27,7 @@ function Bar({ w, className }: { w: StripWindow; className?: string }) {
     <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.percent === undefined ? undefined : p}
       aria-valuetext={w.percent === undefined ? S.notReported : S.used(p)} data-testid="usage-bar-meter" className={cn('relative h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-muted', className)}>
       {w.percent !== undefined ? <span className={cn('absolute inset-y-0 left-0 max-w-full rounded-full', meterTone(p))} style={{ width: `${fill}%` }} /> : null}
-      {pace !== undefined ? <span aria-hidden data-testid="usage-bar-even-pace" data-pace={w.evenPace} title={S.paceTick(w.evenPace)} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${pace}%` }} /> : null}
+      {pace !== undefined ? <span aria-hidden data-testid="usage-bar-even-pace" data-pace={w.evenPace} title={S.paceTick(pace)} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${pace}%` }} /> : null}
     </span>
   );
 }

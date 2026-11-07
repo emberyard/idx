@@ -72,6 +72,7 @@ function pageEntries(): SettingEntry[] {
 
 const ADV = 'general';
 const ADV_CHATS = 'chats';
+const ADV_LOOK = 'appearance-layout';
 const product = PRODUCT_NAME;
 
 /** The rows of each page, top to bottom (the order a result list shows them in when they match equally). */
@@ -149,10 +150,10 @@ const ROWS: SettingEntry[] = [
   { id: 'color-scheme', page: 'appearance', title: 'Color scheme', block: 'Color scheme', words: 'theme dark mode light mode colour scheme appearance night', value: (c) => THEME_LABELS[c.theme] ?? null },
   { id: 'chat-width', page: 'appearance', title: CHAT_WIDTH.copy.section, words: 'reading width narrow wide column', value: (c) => CHAT_WIDTH.labels[c.prefs.chatWidth] },
   { id: 'detail-level', page: 'appearance', title: DETAIL_LEVEL.copy.section, words: 'verbosity steps tool calls summary everything', value: (c) => DETAIL_LEVEL.labels[c.prefs.detailLevel] },
-  { id: 'background-replies', page: 'appearance', title: 'Open replies from background work', words: 'background agents', value: (c) => onOff(c.prefs.openBackgroundReplies) },
-  { id: 'long-answers', page: 'appearance', title: LONG_REPLY.setting.label, words: 'expand collapse fold rest of reply show all tables answer', value: (c) => onOff(c.prefs.showLongAnswersInFull) },
-  { id: 'chat-columns', page: 'appearance', title: 'Chat columns', words: 'split side by side', value: (c) => onOff(c.prefs.chatColumns) },
-  { id: 'project-tabs', page: 'appearance', title: 'Show project tabs at the top', words: 'project tabs tab bar top', value: (c) => onOff(c.prefs.showProjectTabs) },
+  { id: 'background-replies', page: 'appearance', fold: ADV_LOOK, title: 'Open replies from background work', words: 'background agents', value: (c) => onOff(c.prefs.openBackgroundReplies) },
+  { id: 'long-answers', page: 'appearance', fold: ADV_LOOK, title: LONG_REPLY.setting.label, words: 'expand collapse fold rest of reply show all tables answer', value: (c) => onOff(c.prefs.showLongAnswersInFull) },
+  { id: 'chat-columns', page: 'appearance', fold: ADV_LOOK, title: 'Chat columns', words: 'split side by side', value: (c) => onOff(c.prefs.chatColumns) },
+  { id: 'project-tabs', page: 'appearance', fold: ADV_LOOK, title: 'Show project tabs at the top', words: 'project tabs tab bar top', value: (c) => onOff(c.prefs.showProjectTabs) },
   { id: 'cli-mark-colour', page: 'appearance', title: 'CLI marks: colour', row: 'Colour', words: 'logos icons monochrome color', value: (c) => (c.prefs.cliMarkColour === false ? 'Monochrome' : 'Colour') },
   // Accounts & CLIs
   { id: 'cli-claude', page: 'profiles', title: 'Claude Code', words: 'cli path binary install' },

@@ -38,18 +38,20 @@ describe('resizable shell', () => {
     const h = screen.getByRole('separator', { name: 'Resize sidebar' });
     expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: `${DEFAULT_SIZES.sidebar}px` });
     const before = vi.mocked(pm().persistWindow).mock.calls.length;
-    fireEvent.pointerDown(h, { clientX: 256, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(h, { clientX: 230, pointerId: 1 });
-    fireEvent.pointerMove(h, { clientX: 216, pointerId: 1 });
-    expect(store.getState().sizes.sidebar).toBe(216);
+    const start = DEFAULT_SIZES.sidebar;
+    const next = start + 20;
+    fireEvent.pointerDown(h, { clientX: start, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(h, { clientX: start - 10, pointerId: 1 });
+    fireEvent.pointerMove(h, { clientX: next, pointerId: 1 });
+    expect(store.getState().sizes.sidebar).toBe(next);
     expect(pm().persistWindow).toHaveBeenCalledTimes(before); // nothing written mid-drag
     fireEvent.pointerUp(h, { pointerId: 1 });
     expect(pm().persistWindow).toHaveBeenCalledTimes(before + 1);
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({
-      layout: expect.objectContaining({ sizes: { ...DEFAULT_SIZES, sidebar: 216 } }),
+      layout: expect.objectContaining({ sizes: { ...DEFAULT_SIZES, sidebar: DEFAULT_SIZES.sidebar + 20 } }),
     }));
-    expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: '216px' });
-    drag(h, 'x', 216, 0);
+    expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: `${DEFAULT_SIZES.sidebar + 20}px` });
+    drag(h, 'x', DEFAULT_SIZES.sidebar + 20, 0);
     expect(store.getState().sizes.sidebar).toBe(LAYOUT.sidebar.min);
   });
 

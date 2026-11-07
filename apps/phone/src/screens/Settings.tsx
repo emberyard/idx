@@ -60,7 +60,7 @@ export function SettingsScreen() {
             <div className="segmented" role="radiogroup" aria-label={S.appearance}>
               {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{PHONE_WEB.copy.themes[t]}</button>)}
             </div>
-            <p className="notice">System follows this phone.</p>
+            <p className="notice">{PHONE_WEB.copy.settings.systemFollows}</p>
           </li>
         </ul>
       </Section>

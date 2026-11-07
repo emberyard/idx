@@ -397,28 +397,28 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-live-line='y'] { height: var(--idx-size-focus-ring); margin-top: calc(var(--idx-size-focus-ring) / -2); }
 [data-live-line='x'] { width: var(--idx-size-focus-ring); margin-left: calc(var(--idx-size-focus-ring) / -2); }
 
-/* IDX-962: the message box is an opaque card. An approval is a normal card with a warning rule, not an amber wash. */
+/* The message box is an opaque card. An approval is a normal card with a warning rule, not an amber wash. */
 .composer-surface {
-  border-radius: 16px;
+  border-radius: var(--idx-radius-3xl);
   background-color: var(--idx-card);
-  /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone (dark-vercel-projects, chat-claude-dark-thread). */
+  /* Opaque and flat. Glass blur plus a drop shadow read as a generic chat clone. */
   backdrop-filter: none;
   box-shadow: none;
-  border: 1px solid var(--idx-border);
+  border: var(--idx-size-hairline) solid var(--idx-border);
 }
 [data-permission-card] {
   background: var(--idx-card);
   border-color: var(--idx-border);
-  border-left: 3px solid var(--idx-warning);
+  border-left: calc(var(--idx-size-hairline) * 3) solid var(--idx-warning);
   box-shadow: none;
 }
-.bg-sidebar-row-active { box-shadow: none; border-radius: 8px; }
-nav[aria-label='Sidebar'] { padding-top: 4px; }
-[data-settings-layout] { padding-top: 28px; }
-@media (min-width: 1600px) {
-  :root { --idx-text-prose: 17px; --idx-leading-prose: 28px; }
+.bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
+nav[aria-label='Sidebar'] { padding-top: calc(var(--idx-size-hairline) * 4); }
+[data-settings-layout] { padding-top: calc(var(--idx-size-hairline) * 28); }
+@media (min-width: 100rem) {
+  :root { --idx-text-prose: calc(var(--idx-size-hairline) * 17); --idx-leading-prose: calc(var(--idx-size-hairline) * 28); }
 }
-/* IDX-962: an empty chat leads with the composer (Cursor agents home), then the quiet line. A live chat keeps the composer at the bottom. */
+/* An empty chat leads with the composer, then the quiet line. A live chat keeps the composer at the bottom. */
 [data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */

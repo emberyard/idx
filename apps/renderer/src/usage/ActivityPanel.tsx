@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Download, RefreshCw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Download, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { USAGE_ACTIVITY } from '#config';
 import { BRAND_COLOUR } from '@idx/protocol/brand-icons';
@@ -269,8 +269,8 @@ export function ActivityPanel() {
         ) : null}
       </div>}
 
-      {nothingEver ? null : <details className="flex flex-col gap-2" data-activity-filters>
-        <summary className="cursor-pointer rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.filters}{hasFilters(filters) ? <span className="ml-2 text-xs text-muted-foreground">On</span> : null}</summary>
+      {nothingEver ? null : <details className="group flex flex-col gap-2" data-activity-filters>
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">{<ChevronRight aria-hidden className="size-icon-sm text-muted-foreground transition-quick group-open:rotate-90" />}{C.filters}{hasFilters(filters) ? <span className="text-xs text-muted-foreground">On</span> : null}</summary>
         <div className="mt-2 flex flex-col gap-2">
         {clis.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={C.cli}>

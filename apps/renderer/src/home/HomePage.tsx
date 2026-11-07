@@ -177,7 +177,7 @@ function EmptyNext() {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-8">
       <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex w-full max-w-md flex-col items-center gap-3 text-center">
-        {hasProjects ? <p className="text-sm text-muted-foreground">{C.closedHint}</p> : null}
+        <p className="text-sm text-muted-foreground">{hasProjects ? C.closedHint : C.nextTitle}</p>
         <div>
           {hasProjects
             ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
