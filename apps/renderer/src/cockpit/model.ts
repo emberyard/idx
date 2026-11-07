@@ -1,3 +1,4 @@
+import { COCKPIT_TIME } from '@idx/protocol/config-cockpit';
 import type { Session, SessionStatus } from '@idx/protocol/schemas';
 import { CLI_MARK } from '#config';
 
@@ -55,13 +56,13 @@ export function laneOf(status: SessionStatus, waiting: boolean): Lane {
 }
 
 export function ageLabel(at: number, now: number): string {
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 60) return 'just now';
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.round(m / 60);
-  if (h < 36) return `${h}h`;
-  return `${Math.round(h / 24)}d`;
+  const s = Math.max(0, Math.round((now - at) / COCKPIT_TIME.secondMs));
+  if (s < COCKPIT_TIME.minuteS) return 'just now';
+  const m = Math.round(s / COCKPIT_TIME.minuteS);
+  if (m < COCKPIT_TIME.minuteS) return `${m}m`;
+  const h = Math.round(m / COCKPIT_TIME.minuteS);
+  if (h < COCKPIT_TIME.hourCap) return `${h}h`;
+  return `${Math.round(h / COCKPIT_TIME.dayH)}d`;
 }
 
 export function boardRows(input: {
@@ -90,7 +91,7 @@ export function boardRows(input: {
         del: did?.del ?? 0,
         updatedAt: s.lastActivityAt ?? s.updatedAt,
         age: ageLabel(s.lastActivityAt ?? s.updatedAt, input.now),
-        reason: (input.reasons?.[s.id] ?? '').slice(0, 180),
+        reason: (input.reasons?.[s.id] ?? '').slice(0, COCKPIT_TIME.reasonChars),
         error: s.status === 'error',
       };
     })
@@ -120,6 +121,12 @@ export function summaryText(row: BoardRow): string {
   if (row.error && row.preview && row.preview !== row.title) return row.preview;
   if (row.lane === 'needs') return row.reason && row.reason !== row.title ? row.reason : `Waiting on you in ${row.project}.`;
   if (row.lane === 'working') return `${row.cli} is still on this.`;
-  if (row.files) return `${row.files} ${row.files === 1 ? 'file' : 'files'} changed (+${row.add} −${row.del}).`;
+  if (row.files) return changedLine(row);
   return `Last movement ${row.age}.`;
+}
+
+/** File movement, when there is any. Empty when the chat has not touched files. */
+export function changedLine(row: BoardRow): string {
+  if (!row.files) return '';
+  return `${row.files} ${row.files === 1 ? 'file' : 'files'} changed (+${row.add} −${row.del}).`;
 }

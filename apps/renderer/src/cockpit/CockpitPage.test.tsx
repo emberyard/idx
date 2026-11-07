@@ -5,7 +5,7 @@ import { renderWithIdx } from '../test/render';
 import { CockpitPage } from './CockpitPage';
 
 describe('CockpitPage', () => {
-  it('opens on the waiting chat and writes a handoff paragraph', () => {
+  it('opens on the waiting chat and shows the ask', () => {
     renderWithIdx(<CockpitPage />, {
       state: {
         view: 'cockpit',
@@ -18,9 +18,10 @@ describe('CockpitPage', () => {
       },
     });
     expect(screen.getByRole('tab', { name: /Waiting/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toHaveAccessibleName(/Claude/);
+    expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toBeInTheDocument();
     expect(screen.getByText(/Writes the new table/)).toBeInTheDocument();
-    expect(screen.getByText(/Continue "Allow the migration" in IDX with Claude/)).toBeInTheDocument();
+    expect(screen.getByText('IDX · Claude')).toBeInTheDocument();
+    expect(screen.queryByText(/Continue "Allow the migration"/)).not.toBeInTheDocument();
     expect(screen.queryByText('Typecheck')).not.toBeInTheDocument();
   });
 

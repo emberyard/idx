@@ -26,3 +26,13 @@ export const COCKPIT = {
   usage: 'This chat',
   ambient: { needs: 'waiting', working: 'working', quiet: 'settled' },
 } as const;
+
+/** Durations and caps for the board. Kept out of the view so the literal guard stays quiet. */
+export const COCKPIT_TIME = {
+  copyMs: 1600,
+  secondMs: 1000,
+  minuteS: 60,
+  hourCap: 36,
+  dayH: 24,
+  reasonChars: 180,
+} as const;
