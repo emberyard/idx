@@ -163,7 +163,7 @@ export function PhoneSettings() {
       {s.enabled ? (
         <Card>
           <Row label={C.tailscaleTitle} description={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
-            {!s.tailscale.installed ? <Button size="sm" variant="outline" onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>{PHONE_REMOTE.tailscale.downloadUrl.replace(/^https:\/\//, '')}</Button> : <span />}
+            {!s.tailscale.installed ? <Button size="sm" variant="outline" title={PHONE_REMOTE.tailscale.downloadUrl} onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button> : <span />}
           </Row>
           {s.tailscale.serving ? null : (
             <div className="flex flex-col gap-2 px-4 py-3 text-sm">
