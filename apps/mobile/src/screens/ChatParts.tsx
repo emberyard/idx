@@ -92,7 +92,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
           {lines.map((line, i) => (
             <View key={i} style={st.diffRow}>
               {numbered ? <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{i + 1}</T> : null}
-              <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable>{line.length > 0 ? line : ' '}</T>
+              <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={1}>{line.length > 0 ? line : ' '}</T>
             </View>
           ))}
         </View>
