@@ -7,6 +7,7 @@
     "Activity filters stay closed until you open them, and say On when a filter is set. Phone empty lists use the empty card. Escape dismisses a toast.",
     "The chat name stays visible when a usage or activity table scrolls sideways. A failed read uses the error colour.",
     "The usage bar stays hidden until a figure or a failed check exists. A reached plan limit stays a warning, not an error. A one-line notice reads as a sentence.",
-    "Activity is six figures in one strip. A missing cost is a dash in the strip and in the day table, and the unpriced-turn note is printed once under the strip. A CLI with no plan limit is a line. Appearance leads with System, Light, and Dark. An empty Home is one sentence and one button at the top of the column."
+    "Activity is six figures in one strip. A missing cost is a dash in the strip and in the day table, and the unpriced-turn note is printed once under the strip. A CLI with no plan limit is a line. Appearance leads with System, Light, and Dark. An empty Home is one sentence and one button.",
+    "Appearance keeps replies, columns, and project tabs under More layout, so the first screen is the scheme, the marks, the size, and the chat width. Activity filters use the same chevron as the rest of Settings."
   ]
 }

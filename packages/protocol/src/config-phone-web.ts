@@ -150,7 +150,7 @@ export const PHONE_WEB = {
       retry: PHONE_NATIVE.mac.retry,
       home: 'Go to Inbox',
     },
-    settings: { details: 'Connection details' },
+    settings: { details: 'Connection details', systemFollows: 'System follows this phone.' },
     /** The Inbox search: chat titles and projects on this phone (message text is searched on the iPhone app's Search tab). */
     search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', clear: 'Clear', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}`, more: (shown: number, total: number): string => `Showing ${shown} of ${total}` },
     /** A finished turn that stopped with an error: the next step is to say how to go on, never "answer its question". */

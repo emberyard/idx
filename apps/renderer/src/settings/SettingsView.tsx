@@ -575,19 +575,20 @@ function SimplerAppearance() {
               items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
           </Row>
           {/* ticket 926: a reply from background work is shown open, as normal text. */}
-          <Row compact label={BACKGROUND_REPLY.setting.label} description="A finished background reply stays open.">
-            <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
-          </Row>
-          {/* ticket 940: an answer shows in full; only a very large one folds. */}
-          <Row compact label={LONG_REPLY.setting.label} description="An answer stays open.">
-            <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
-          </Row>
-          <Row compact label="Chat columns" description="A wide window can show two or three chats.">
-            <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
-          </Row>
-          <Row compact label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs.">
-            <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
-          </Row>
+          <Advanced id="appearance-layout" label="More layout" hint="Replies, columns, and project tabs.">
+            <Row compact label={BACKGROUND_REPLY.setting.label} description="A finished background reply stays open.">
+              <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
+            </Row>
+            <Row compact label={LONG_REPLY.setting.label} description="An answer stays open.">
+              <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
+            </Row>
+            <Row compact label="Chat columns" description="A wide window can show two or three chats.">
+              <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
+            </Row>
+            <Row compact label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs.">
+              <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
+            </Row>
+          </Advanced>
         </Card>
       </section>
     </div>
