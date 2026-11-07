@@ -52,6 +52,20 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
   const shown = !open && foldReads ? ordered.filter((s) => s.heldReason || !readOnly(s.step))
     : !open && many && heldRows.length === 0 ? ordered.slice(0, APPROVAL_CARD.collapsedSteps) : ordered;
   const copy = async () => { if (await copyText(command, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
+  // One short step is the line itself. A well plus a footer bar made a one-line command look like a code block.
+  if (!foldable && heldRows.length === 0 && ordered.length === 1) {
+    const row = ordered[0]!;
+    return (
+      <div data-command data-steps={1} className="group/cmd mt-2 flex min-w-0 items-start gap-2">
+        <TagChip step={row.step} />
+        <span data-step={0} className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code text-foreground">{row.step.text}</span>
+        <Button size="xs" variant="ghost-muted" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}
+          className="opacity-0 transition-quick group-hover/cmd:opacity-100 group-focus-within/cmd:opacity-100">
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className="mt-2 rounded-md bg-well text-well-foreground">
       <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex flex-col gap-1 px-3 py-2">

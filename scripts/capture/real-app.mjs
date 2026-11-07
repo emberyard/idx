@@ -124,8 +124,10 @@ try {
       await sleep(400);
       for (const t of THEMES) {
         await theme(t);
-        await M.eval(`([...document.querySelectorAll('button')].filter((b) => /^(dismiss|don't remind me about this|turn off all hints)$/i.test((b.getAttribute('aria-label') || b.innerText || '').trim()))).forEach((b) => b.click())`);
-        await sleep(200);
+        await M.eval(`document.querySelectorAll('[data-toast-region] button[aria-label="Dismiss"]').forEach((b) => b.click())`);
+        await sleep(250);
+        await M.eval(`document.querySelectorAll('[data-toast-region] button[aria-label="Dismiss"]').forEach((b) => b.click())`);
+        await sleep(150);
         const file = join(OUT, `after-${scene}-${t}-${w}.png`);
         await M.shot(file);
         console.log(file);

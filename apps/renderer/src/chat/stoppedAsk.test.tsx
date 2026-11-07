@@ -29,9 +29,9 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     renderWithIdx(<PermissionCard permission={question} active />, { state: { ...stoppedState(), liveKnown: false } });
     expect(screen.getByRole('button', { name: 'Submit answer' })).toBeInTheDocument();
   });
-  it('a stopped chat: "Session stopped" + Resume and send answer; the click resumes by sending the answer as the next message, question quoted', async () => {
+  it('a stopped chat: Resume and send answer, with no second "Session stopped" line; the click resumes by sending the answer as the next message, question quoted', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={question} active />, { state: stoppedState() });
-    expect(document.querySelector('[data-stopped-note]')).toHaveTextContent('Session stopped');
+    expect(document.querySelector('[data-stopped-note]')).toBeNull();
     const send = screen.getByRole('button', { name: 'Resume and send answer' });
     expect(send).toBeDisabled(); // nothing chosen yet
     await user.click(screen.getByLabelText(/Disable it/));

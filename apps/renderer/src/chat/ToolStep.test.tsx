@@ -151,6 +151,8 @@ describe('recorded parity transcripts render as readable steps', () => {
     const write = container.querySelector('[data-tool-step="Write"]')!;
     expect(write.querySelector('[data-tool-summary]')).toHaveTextContent('notes.txt');
     expect(write.querySelector('[data-edit-sentence] [data-kind="add"]')).toHaveTextContent('+hi');
+    expect(write.querySelector('[data-counts]')).toBeNull();
+    expect(write.querySelector('[data-edit-diff]')).toBeNull();
     // Every step got an elapsed time from the recorded message timestamps.
     expect(container.querySelectorAll('[data-elapsed]').length).toBeGreaterThan(3);
     // No raw JSON dumps in the header rows.
