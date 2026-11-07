@@ -38,7 +38,7 @@ export function CliPathField({
           ) : (
             <Input aria-label={inputLabel} placeholder={placeholder} spellCheck={false} maxLength={maxLength}
               className="min-w-0 flex-1 font-mono text-xs" disabled={disabled} value={value}
-              onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
+              onChange={(e) => onChange(e.target.value)} onBlur={() => { onBlur(); if (!value) setEditing(false); }}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
           )}
           <Button size="sm" variant="outline" disabled={detecting} onClick={onDetect}>{detecting ? 'Detecting…' : 'Detect'}</Button>
