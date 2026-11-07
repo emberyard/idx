@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, skipIntro, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-compare-shots');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-compare-scratch-')));
@@ -72,14 +72,13 @@ try {
   await skipIntro(C);
   await C.eval(`window.__idxTest.actions.openProject?.(${JSON.stringify(project.id)})`).catch(() => undefined);
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
-  await sleep(400);
-  const inPalette = await C.eval(`document.body.innerText.includes('Try it N ways')`);
-  check('⌘K lists "Try it N ways…" while the switch is on and a project is in front', inPalette, null);
+  const inPalette = await until('Try it N ways is listed', () => C.eval(`document.body.innerText.includes('Try it N ways') ? true : null`), 4000).catch(() => false);
+  check('⌘K lists "Try it N ways…" while the switch is on and a project is in front', inPalette === true, null);
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))`);
   if (inPalette) {
     await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
     await C.send('Input.insertText', { text: 'Try it N ways' });
-    await sleep(300);
+    await until('filter applied', () => C.eval(`document.body.innerText.includes('Try it N ways') ? true : null`), 4000);
     await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await until('dialog', () => C.eval(`!!document.querySelector('[data-compare-start]')`), 10000)
       .then(async () => {

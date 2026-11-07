@@ -205,7 +205,8 @@ try {
     // ticket 639: the menu model on the project and chat menus: at most 12 rows, nothing dimmed, one line per row, Close / Archive last.
     if (size.name === '1440x900') {
       const shape = async (open) => {
-        await M.eval(open); await sleep(400);
+        await M.eval(open);
+        await until('menu rows', () => M.eval(`document.querySelector('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]') ? true : null`), 4000);
         const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); if (!m) return null; const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')]; return { rows: rows.map((e) => (e.querySelector('[id$="-label"]')?.innerText ?? e.innerText).trim()), dimmed: rows.filter((e) => e.getAttribute('aria-disabled') === 'true').length, twoLine: rows.filter((e) => [...e.querySelectorAll('[id$="-desc"]')].some((d) => !d.classList.contains('sr-only'))).length }; })()`);
         await M.eval('__mc.close()'); await sleep(200);
         return r;
@@ -282,7 +283,7 @@ try {
   await M.eval(`window.idx.views.popOut({ kind: 'session', projectId: ${JSON.stringify(p1.id)}, ref: { sessionId: 'chat-a' } })`);
   const poId = await until('pop-out', async () => (await run.main.eval('__idxWindows.list()')).find((w) => !before.has(w.id))?.id ?? null);
   const PO = await rendererFor(PORTS, poId);
-  await until('pop-out ready', () => PO.eval(`!!document.querySelector('[data-testid=view-window]') && !!document.querySelector('[role=log]')`), 15000).catch(() => undefined);
+  await until('pop-out ready', () => PO.eval(`!!document.querySelector('[data-testid=view-window]') && !!document.querySelector('[role=log]')`), 15000);
   for (const size of SIZES.slice(0, 2)) {
     await setSize(poId, size);
     const ctx = { tag: `[pop-out ${size.name}]` };
