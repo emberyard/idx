@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, STATE, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, STATE, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
@@ -237,7 +237,7 @@ try {
       return s.length >= wins.length ? s : null;
     }, 30000).catch(() => startsSince(tLaunch));
     numbers[`${label}_frontClaudeResumedMs`] = front.length ? Math.max(...front.slice(0, wins.length).map((e) => e.t)) - tLaunch : null;
-    await sleep(1500);
+    await hold('only the front chats start', () => startsSince(tLaunch).length === wins.length, 1500);
     const startedAtLaunch = startsSince(tLaunch);
     check(`${label}: lazy start: only the ${wins.length} chats in front start claude (not ${CLAUDES * wins.length})`, startedAtLaunch.length === wins.length, startedAtLaunch.map((e) => e.terminalId));
     await memory(run, `${label}_lazy`);
@@ -296,7 +296,10 @@ try {
   second.h.close();
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ }
   try { process.kill(mainPid, 'SIGKILL'); } catch { /* gone */ }
-  await sleep(1500);
+  await until('orphans gone', () => {
+    const still = [...new Set(fakeLog().filter((e) => e.event === 'start').map((e) => e.pid))].filter((p) => { try { process.kill(p, 0); return true; } catch { return false; } });
+    return still.length === 0 ? true : null;
+  }, 4000).catch(() => null);
   try { run.main.close(); } catch { /* gone */ }
   run = null;
   // The killed host's PTYs get SIGHUP: no claude may outlive it (orphans would keep writing to the conversation).
