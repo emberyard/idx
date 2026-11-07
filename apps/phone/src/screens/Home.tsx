@@ -327,6 +327,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
           {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
           {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
           {!need && run ? <p className="working" role="status" data-testid="desk-working"><span className="pulse" aria-hidden />{kicker}</p> : null}
+          {!need && run && messages.length === 0 && run.session.preview ? <p className="desk-note" dir="auto">{run.session.preview}</p> : null}
           {need && waiting && (swipeApprovable(waiting) || (riskKind(waiting) === 'high' && !waiting.isQuestion && !waiting.elicitation)) ? (
             <div className="desk-decide">
               <ToolActions p={waiting} sessionId={need.session.id} variant="inbox" onLater={() => { void conn.call('snooze.set', { sessionId: need.session.id, wakeAt: null }).catch(() => undefined); }} onReview={() => go({ name: 'chat', id: need.session.id })} />
