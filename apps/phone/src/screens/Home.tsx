@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { inboxV2Of, searchLocal } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { hrefOf, loadCatchUp, loadHome, loadWaiting, useConn } from '../app';
+import { DeskOpenContext, hrefOf, loadCatchUp, loadHome, loadWaiting, useConn, useRoute } from '../app';
 import { usePhone } from '../store';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
@@ -49,6 +49,7 @@ const inbox0Ids = (attention: ReadonlyArray<{ sessionId: string; kind: string }>
 
 /** IDX-922: chats and projects on this phone whose name matches (the shared phone-core search, the iPhone Search tab's local half). */
 function SearchResults({ query, now }: { query: string; now: number }) {
+  const openId = useContext(DeskOpenContext);
   const projects = usePhone((s) => s.projects);
   const sessions = usePhone((s) => s.sessions);
   const attention = usePhone((s) => s.attention);
@@ -67,7 +68,7 @@ function SearchResults({ query, now }: { query: string; now: number }) {
         <Section title={W.search.chats(hit.chats.length)}>
           <ul className="list" data-testid="search-chats">
             {hit.chats.slice(0, 50).map((c) => (
-              <li key={c.id}><a className="row row-two" href={hrefOf({ name: 'chat', id: c.id })}>
+              <li key={c.id}><a className={c.id === openId ? 'row row-two row-open' : 'row row-two'} href={hrefOf({ name: 'chat', id: c.id })} aria-current={c.id === openId ? 'page' : undefined}>
                 <span className="row-main"><span dir="auto" className="row-title">{c.title || GLOSSARY.newChat}</span>
                   <span className="row-meta"><CliMark session={c} /><span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></span></span>
                 <Icon name="chevron" className="chev" /></a></li>
@@ -114,6 +115,9 @@ export function Home() {
   const fromCache = usePhone((s) => s.fromCache);
   const lastOnlineAt = usePhone((s) => s.lastOnlineAt);
 
+  const route = useRoute();
+  const deskOpen = useContext(DeskOpenContext);
+  const openId = route.name === 'chat' ? route.id : deskOpen;
   const v2On = useV2((s) => s.on);
   const conn = useConn();
   const online = state === 'online';
@@ -153,14 +157,10 @@ export function Home() {
             <Section title={W.needCount(inbox.needsYou.length)}>
               <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
             </Section>
-          ) : inbox.running.length > 0 ? null : (known || fromCache || state === 'offline') ? (
-            inbox.done.length === 0 ? (
-              <div className="inbox-calm">
-                <p className="empty quiet-line" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
-              </div>
-            ) : (
+          ) : inbox.running.length > 0 || inbox.done.length > 0 ? null : (known || fromCache || state === 'offline') ? (
+            <div className="inbox-calm">
               <p className="empty quiet-line" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
-            )
+            </div>
           ) : null}
 
           {inbox.running.length > 0 ? (
@@ -168,7 +168,7 @@ export function Home() {
               <ul className="list" data-testid="running">
                 {running.map(({ session, project }) => (
                   <li key={session.id}>
-                    <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                    <a className={session.id === openId ? 'row row-two row-open' : 'row row-two'} href={hrefOf({ name: 'chat', id: session.id })} aria-current={session.id === openId ? 'page' : undefined}>
                       <span className="status-mark" aria-hidden />
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
@@ -195,7 +195,7 @@ export function Home() {
                     const files = r ? filesLine(r) : null;
                     return (
                       <li key={session.id}>
-                        <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
+                        <a className={session.id === openId ? 'row row-two row-open' : 'row row-two'} href={hrefOf({ name: 'chat', id: session.id })} aria-current={session.id === openId ? 'page' : undefined} data-unread={unread || undefined} data-testid="done-row">
                           <span className={`row-dot ${failed ? 'dot-danger' : unread ? 'dot-unread' : 'dot-none'}`} aria-hidden />
                           <span className="row-main">
                             <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>

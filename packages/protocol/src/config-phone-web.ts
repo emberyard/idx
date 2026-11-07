@@ -29,6 +29,8 @@ export const PHONE_WEB = {
   textScaleBase: 17,
   copy: {
     title: 'Inbox',
+    /** Wide window, no chat open: the pane beside the list. */
+    chooseChat: 'Choose a chat',
     /** The inbox section, as a sentence. Not a tracked label. */
     needCount: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`),
     /** Under ten seconds ago. */

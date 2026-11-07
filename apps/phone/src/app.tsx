@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
 import { badgeCount, catchUpSince, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
@@ -19,6 +20,8 @@ import { UsageScreen } from './screens/Usage';
 import { applyTheme, loadV2, useV2 } from './v2';
 
 export const ConnContext = createContext<Connection | null>(null);
+/** On a wide window the list marks the chat shown beside it, even before the address changes. */
+export const DeskOpenContext = createContext('');
 export function useConn(): Connection {
   const c = useContext(ConnContext);
   if (!c) throw new Error('no connection');
@@ -76,6 +79,18 @@ const subscribeHash = (cb: () => void): (() => void) => {
   window.addEventListener('hashchange', cb);
   return () => window.removeEventListener('hashchange', cb);
 };
+
+/** A desk window keeps the list beside the chat. A phone stays one column. Tests without matchMedia stay one column. */
+const WIDE_QUERY = '(min-width: 900px)';
+function subscribeWide(cb: () => void): () => void {
+  const mq = window.matchMedia?.(WIDE_QUERY);
+  if (!mq) return () => {};
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+}
+function useWide(): boolean {
+  return useSyncExternalStore(subscribeWide, () => window.matchMedia?.(WIDE_QUERY)?.matches ?? false, () => false);
+}
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
 
 export async function loadHome(conn: Connection): Promise<void> {
@@ -221,12 +236,38 @@ export function App({ conn }: { conn: Connection }) {
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const wide = useWide();
+  const split = wide && (route.name === 'home' || route.name === 'projects' || route.name === 'chat');
+  const listTab = route.name === 'projects' ? 'projects' : 'home';
+  const list = route.name === 'projects' ? <ProjectsScreen /> : <Home />;
+  const sessions = usePhone((s) => s.sessions);
+  const previewId = route.name === 'chat' ? route.id : Object.values(sessions).sort((a, b) => (a.status === 'working' ? 0 : 1) - (b.status === 'working' ? 0 : 1) || b.lastEventAt - a.lastEventAt)[0]?.id ?? '';
   return (
     <ConnContext.Provider value={conn}>
+      <DeskOpenContext.Provider value={split ? previewId : ''}>
       <Banner route={route} />
-      {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
-      <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>
-      {tab ? <TabBar current={tab} more={more} /> : null}
+      {split ? (
+        <div className="stage" data-testid="desk">
+          <div className="stage-list">
+            <ScreenBoundary key={listTab}>{list}</ScreenBoundary>
+            <TabBar current={listTab} more={more} />
+          </div>
+          <div className="stage-main">
+            {previewId ? (
+              <ScreenBoundary key={previewId}><ChatScreen key={previewId} id={previewId} /></ScreenBoundary>
+            ) : (
+              <div className="stage-empty"><p className="quiet-line" data-testid="choose-chat">{PHONE_WEB.copy.chooseChat}</p></div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
+          <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>
+          {tab ? <TabBar current={tab} more={more} /> : null}
+        </>
+      )}
+      </DeskOpenContext.Provider>
     </ConnContext.Provider>
   );
 }
