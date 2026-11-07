@@ -3,7 +3,7 @@ import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
-import { Ellipsis } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
 import { DropdownMenu } from '../ui';
 
 /**
@@ -28,7 +28,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
             kind: 'item', id: 'claude-terminal',
             label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
             onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
-          }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex text-muted-foreground"><Ellipsis aria-hidden className="size-icon-sm" /></button>} />
+          }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex text-muted-foreground"><SquareTerminal aria-hidden className="size-icon-sm" /></button>} />
         ) : null}
       </div>
       {existing ? <p className="text-sm text-muted-foreground">{START_OVER.copy.emptyChatHint}</p> : quick ? <p className="text-sm text-muted-foreground">No project needed. Move it to a project any time.</p>
