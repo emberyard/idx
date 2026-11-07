@@ -41,8 +41,23 @@ export function estimateUsd(u: { model?: string | undefined; inputTokens: number
   return { usd, name: row.name };
 }
 
+const EMPTY_TOTALS: ChatTotals = { turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, estimated: false, reported: false, unpriced: 0, pricedAs: undefined, unpricedModel: undefined };
+const totalsHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; totals: ChatTotals }>();
+const hasUsagePart = (m: Message | undefined): boolean => !!m && m.parts.some((p) => p.type === 'usage');
+
 /** Everything this chat's loaded replies used, summed. A reply with a CLI-reported cost keeps it; one without is priced from the table when it can be. */
 export function chatTotals(messages: readonly Message[], now: number): ChatTotals {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  if (!head || !last) return EMPTY_TOTALS;
+  const hit = head ? totalsHit.get(head) : undefined;
+  // A streamed sentence does not change the sum. Price-table dates move by the day, not by the token.
+  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasUsagePart(hit.last) && !hasUsagePart(last)))) {
+    if (hit.last !== last) totalsHit.set(head, { len, prev, last, totals: hit.totals });
+    return hit.totals;
+  }
   const t: ChatTotals = { turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, estimated: false, reported: false, unpriced: 0, pricedAs: undefined, unpricedModel: undefined };
   for (const m of messages) {
     for (const p of m.parts) {
@@ -55,5 +70,6 @@ export function chatTotals(messages: readonly Message[], now: number): ChatTotal
       if (e) { t.costUsd += e.usd; t.estimated = true; t.pricedAs = e.name; } else { t.unpriced += 1; t.unpricedModel = p.model; }
     }
   }
+  if (head && last) totalsHit.set(head, { len, prev, last, totals: t });
   return t;
 }

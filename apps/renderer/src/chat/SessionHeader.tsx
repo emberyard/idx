@@ -3,7 +3,7 @@ import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURE
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, memo, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -137,7 +137,7 @@ function HeaderTurn({ sessionId, hidden, column, className, compact }: { session
  * twice (bar + row). It is then always shown (the window has no other title), borderless, and its controls opt out
  * of the window drag region.
  */
-export function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
+export const SessionHeader = memo(function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
   const scope = useChatScope();
   // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
   const multi = (scope?.columns ?? 1) > 1;
@@ -391,4 +391,4 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ) : null}
     </Row>
   );
-}
+});

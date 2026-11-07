@@ -3,7 +3,7 @@ import { isAutoModel } from '@idx/protocol/model-names';
 import { formatDuration, formatTokens, formatUsd, plural } from '../lib/format';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
-import { useIdx } from '../store/context';
+import { useIdx, useIdxStore } from '../store/context';
 import type { MenuEntry } from '../ui';
 import { latestUsage, modelsUsed, useMetered } from './usage';
 
@@ -34,8 +34,15 @@ export function useUsedModelEntries(sessionId: string | null): MenuEntry[] {
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   const model = useIdx((s) => (sessionId ? s.sessions[sessionId]?.model : undefined));
   const models = useIdx((s) => s.models);
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] : undefined));
+  // Same array and model name while a reply streams, so the model menu does not rebuild on each token.
+  const used = useIdx((s) => modelsUsed(sessionId ? s.messages[sessionId] ?? [] : []));
+  const lastModel = useIdx((s) => {
+    const list = sessionId ? s.messages[sessionId] : undefined;
+    return list && list.length > 0 ? latestUsage(list)?.model : undefined;
+  });
   const metered = useMetered(sessionId);
+  const store = useIdxStore();
   if (!sessionId || !kind) return [];
+  const messages = used.length > 0 || lastModel ? store.getState().messages[sessionId] : undefined;
   return usedModelEntries({ requested: model, kind: kind === 'gemini' || kind === 'grok' || kind === 'cursor' || kind === 'kimi' || kind === 'opencode' ? kind : 'claude', models, messages, metered });
 }
