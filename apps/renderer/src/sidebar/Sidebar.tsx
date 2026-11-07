@@ -14,7 +14,7 @@ import { formatShortcut } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
-import { Button, IconButton, Tooltip, Truncate } from '../ui';
+import { IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
@@ -146,10 +146,10 @@ export function Sidebar() {
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control min-w-0 items-center gap-1 px-2 pb-2">
-          <Tooltip label="Settings" keys={keysFor('settings.open')} className="min-w-0">
-            <Button size="sm" variant="ghost-muted" title="Settings" data-testid="settings-button" className="min-w-0 shrink overflow-hidden text-ellipsis" onClick={() => actions.openSettings()}>
-              <Settings aria-hidden />Settings
-            </Button>
+          <Tooltip label="Settings" keys={keysFor('settings.open')}>
+            <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
+              <Settings />
+            </IconButton>
           </Tooltip>
           {/* ticket 732: "Where did my time go", next to Settings in the quiet footer. ticket 737 (Simpler layout): gone; Diagnostics and ⌘K open it. */}
           {simpler ? null : (

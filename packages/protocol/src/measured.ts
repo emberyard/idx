@@ -102,7 +102,8 @@ export function chatWallMs(finishedMs: number, open: { startedAt: number; now: n
 
 /** "Worked 1h 2m" when the chat is idle, "Working for 1m 5s" while a turn is open. Same clock, two words. */
 export function chatClockLabel(ms: number, live: boolean): string {
-  const time = measuredDuration(ms);
+  // "2m 0s" reads like a stopwatch. A whole minute is "2m".
+  const time = measuredDuration(ms).replace(/ 0s$/, '');
   return live ? TURN_ACTUALS.measured.workingFor(time) : TURN_ACTUALS.measured.chip(time);
 }
 

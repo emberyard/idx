@@ -73,13 +73,13 @@ describe('ticket 798: meter beside the chat title', () => {
     expect(await screen.findByTestId('usage-bar-panel')).toBeTruthy();
   });
 
-  it('IDX-941: a CLI that never reports context says so; one that does says it is waiting for the first reading', () => {
+  it('a header with no number stays quiet (no "waiting" or "does not report" sentence)', () => {
     const asked = [makeMessage({ role: 'user', parts: [{ type: 'text', text: 'hi' }] })];
     const { unmount } = renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="cur" />, { state: { profiles: [cursor], messages: { s1: asked }, sessions: { s1: makeSession({ id: 's1', kind: 'cursor' }) } } });
-    expect(screen.getByTestId('chat-header-context-gap')).toHaveTextContent(CHAT_HEADER_METER.none);
+    expect(screen.queryByTestId('chat-header-meter')).toBeNull();
     unmount();
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages: { s1: asked }, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
-    expect(screen.getByTestId('chat-header-context-gap')).toHaveTextContent(CHAT_HEADER_METER.waiting);
+    expect(screen.queryByTestId('chat-header-meter')).toBeNull();
   });
 
   it('IDX-941: a Gemini chat shows its context once the CLI reports it, with no plan window', () => {

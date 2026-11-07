@@ -286,6 +286,8 @@ a { color: inherit; text-decoration: none; }
 .card h3, .card-head h2 { margin: 0; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .card p { margin: 0; }
 .cmd { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); min-width: 0; }
+.cmd-line { flex-direction: row; align-items: flex-start; gap: calc(var(--s) * 2); }
+.cmd-inline { flex: 1; min-width: 0; background: transparent; font-family: var(--idx-font-mono); font-size: var(--idx-ios-code); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cmd-label { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .cmd-text { margin: 0; padding: calc(var(--s) * 3); border-radius: var(--idx-radius-md); background: var(--idx-well); color: var(--idx-well-foreground); border: var(--line); font-family: var(--idx-font-mono); font-size: var(--idx-ios-code); line-height: var(--idx-ios-leading-code); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .cmd-folded { max-height: calc(var(--idx-ios-leading-code) * 5 + var(--s) * 6); overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }

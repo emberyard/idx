@@ -423,6 +423,9 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 [data-placement='center'] { justify-content: center; }
 [data-placement='center'] > .relative { flex: 0 1 auto; }
 [data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; justify-content: flex-start; }
+/* A short thread sits with the composer. A long one still scrolls from the top (auto margin is zero once it overflows). */
+[data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
+[data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: auto; }
 [data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 0; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */
@@ -435,3 +438,6 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 [data-tool-step][data-status='error'] { color: var(--idx-error-foreground); }
 [data-tool-step] [data-tool-summary] { font-weight: 400; }
 [data-theme='dark'] pre, [data-theme='dark'] code { background-color: var(--idx-well); }
+/* A well already is the code surface. Nested code must not paint a second black slab. */
+[data-theme='dark'] .bg-well :is(pre, code),
+[data-theme='dark'] [data-command] :is(pre, code) { background-color: transparent; }
