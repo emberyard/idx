@@ -38,6 +38,14 @@ function sceneOf(name: string) {
     attention: [],
   };
   if (name === 'error') return { ...base, sessions: {}, attention: [], loadedAt: null, loadFailed: 'The Mac did not answer.' };
+  if (name === 'search') return {
+    ...base,
+    sessions: {
+      ship: session('ship', 'Ship the phone inbox', 'idle', { preview: 'The suite finished.' }),
+      run: session('run', 'Empty states', 'idle', { preview: 'Nothing is waiting in this one.', lastEventAt: NOW - 3_600_000 }),
+    },
+    attention: [],
+  };
   if (name === 'queued') return { ...base, conn: 'offline' as const, sessions: { ship: session('ship', 'Ship the phone inbox', 'idle') }, attention: [] };
   if (name === 'running') {
     return {
@@ -46,7 +54,7 @@ function sceneOf(name: string) {
       attention: [],
     };
   }
-  if (name === 'chat' || name === 'tools' || name === 'queued') {
+  if (name === 'chat' || name === 'tools' || name === 'queued' || name === 'mode') {
     return {
       ...base,
       sessions: {
@@ -69,7 +77,7 @@ function sceneOf(name: string) {
 export function previewCall(method: string, params: unknown): unknown {
   const p = (params ?? {}) as { limit?: number; id?: string };
   if (method === 'session.messages') {
-    if ((p.limit ?? 0) <= 1) return { messages: [], pendingPermissions: p.id === 'ship' ? [serious] : [] };
+    if (p.id === 'run' || (p.limit ?? 0) <= 1) return { messages: [], pendingPermissions: p.id === 'ship' ? [serious] : [] };
     const tools = sceneName === 'tools';
     return {
       messages: [
@@ -112,7 +120,7 @@ export function bootPreview(): boolean {
   useV2.setState({ on: true, checked: true, theme: choice, host: { version: '0.1.78', protocol: 12 }, usage: null, usageAt: null, models: {} });
   if (name === 'queued') window.localStorage.setItem('idx.phone.outbox', JSON.stringify({ ship: ['Ship the inbox once the Mac is back.'] }));
   usePhone.setState(sceneOf(name) as unknown as Partial<ReturnType<typeof usePhone.getState>>);
-  const hash = name === 'settings' ? '#/settings' : name === 'projects' || name === 'folder' ? '#/projects' : name === 'chat' || name === 'tools' || name === 'queued' ? '#/c/ship' : name === 'bypass' ? '#/new-chat' : name === 'alerts' ? '#/alerts' : '#/';
+  const hash = name === 'settings' ? '#/settings' : name === 'projects' || name === 'folder' ? '#/projects' : name === 'chat' || name === 'tools' || name === 'queued' || name === 'mode' ? '#/c/ship' : name === 'bypass' ? '#/new-chat' : name === 'alerts' ? '#/alerts' : '#/';
   if (window.location.hash !== hash) window.location.hash = hash;
   return true;
 }

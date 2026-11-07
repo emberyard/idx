@@ -35,6 +35,8 @@
   "improved": [
     "On a wide window a running chat's letter says the project and the time. The open row is marked, and those rows have no chevron. The phone still uses the chevron.",
     "When the lists fail, Inbox says the failure and offers Try again. It does not also offer a new chat.",
-    "Section labels on iPhone are sentence case, the same as the phone web app."
+    "Section labels on iPhone are sentence case, the same as the phone web app.",
+    "On a wide window a running letter is the chat name, then a live line, then the thread. Until the thread loads, the letter shows the last line.",
+    "Inbox search can be cleared. Appearance follows the arrow keys. On a wide chat the mode list is a card, and Escape closes it."
   ]
 }

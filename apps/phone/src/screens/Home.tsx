@@ -143,7 +143,7 @@ export function Home() {
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);
   const [allNeeds, setAllNeeds] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
   const running = allRunning ? inbox.running : inbox.running.slice(0, PHONE_WEB.runningMax);
   const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
   const needsRest = inbox.needsYou.length - needs.length;
@@ -152,7 +152,8 @@ export function Home() {
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   const wide = useWide();
-  const desk = wide && (inbox.needsYou.length > 0 || inbox.running.length > 0 || inbox.done.length > 0);
+  // A letter needs a chat that is waiting or working. Finished chats are the list, not an empty pane.
+  const desk = wide && (inbox.needsYou.length > 0 || inbox.running.length > 0);
   useEffect(() => {
     document.documentElement.toggleAttribute('data-desk', desk);
     return () => document.documentElement.removeAttribute('data-desk');
@@ -173,6 +174,7 @@ export function Home() {
         <div className="search" role="search">
           <Icon name="search" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
+          {query ? <button type="button" className="search-clear" data-testid="search-clear" aria-label={W.search.clear} onClick={() => setQuery('')}>{W.search.clear}</button> : null}
         </div>
       )}
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
@@ -320,10 +322,12 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
     <aside className="desk-stage" data-testid="desk-stage">
       {focus ? (
         <div className="desk-read">
-          {kicker ? <p className="desk-kicker">{kicker}</p> : null}
+          {need && kicker ? <p className="desk-kicker">{kicker}</p> : null}
           <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2>
           {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
           {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
+          {!need && run ? <p className="working" role="status" data-testid="desk-working"><span className="pulse" aria-hidden />{kicker}</p> : null}
+          {!need && run && messages.length === 0 && run.session.preview ? <p className="desk-note" dir="auto">{run.session.preview}</p> : null}
           {need && waiting && (swipeApprovable(waiting) || (riskKind(waiting) === 'high' && !waiting.isQuestion && !waiting.elicitation)) ? (
             <div className="desk-decide">
               <ToolActions p={waiting} sessionId={need.session.id} variant="inbox" onLater={() => { void conn.call('snooze.set', { sessionId: need.session.id, wakeAt: null }).catch(() => undefined); }} onReview={() => go({ name: 'chat', id: need.session.id })} />
@@ -335,9 +339,11 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
               </div>
             </div>
           ) : null}
-          <div className="desk-thread" data-testid="desk-thread">
-            {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
-          </div>
+          {messages.length > 0 ? (
+            <div className="desk-thread" data-testid="desk-thread">
+              {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </aside>
