@@ -13,7 +13,7 @@ let home: string;
 let bins: Bins;
 let log: string;
 
-const identity = (flavor: 'prod' | 'dev', dataDir?: string): DataIdentity => {
+const identity = (flavor: 'prod' | 'dev' | 'nightly', dataDir?: string): DataIdentity => {
   const id = appIdentity(flavor);
   return { home, dataDir: dataDir ?? join(home, 'Library/Application Support', id.dataDirName), appId: id.appId, productName: id.productName, dataDirName: id.dataDirName };
 };
@@ -122,6 +122,14 @@ describe('assertRemovable: a bad data dir never turns into rm -rf ~', () => {
       writeFileSync(join(dir, 'taxes.pdf'), 'x');
       expect(() => dataPlan(identity('prod', dir))).toThrow(/not an IDX data folder/);
     });
+
+  it('refuses to treat another build\'s folder as this build\'s data (IDX-1113)', () => {
+    const nightly = join(home, 'Library/Application Support', appIdentity('nightly').dataDirName);
+    mkdirSync(nightly, { recursive: true });
+    writeFileSync(join(nightly, 'idx.db'), 'x');
+    expect(() => dataPlan(identity('prod', nightly))).toThrow(/another build/);
+    expect(() => dataPlan(identity('nightly', join(home, 'Library/Application Support', appIdentity('prod').dataDirName)))).toThrow(UnsafeDataPathError);
+  });
 
   it('accepts an IDX_DATA_DIR override that holds IDX files, or is named exactly like the default', () => {
     const dir = join(home, 'tmp/idx-e2e');

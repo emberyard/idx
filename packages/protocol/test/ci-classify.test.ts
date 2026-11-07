@@ -140,7 +140,7 @@ describe('classify-changes lanes (IDX-844)', () => {
     const run = (args: string[]) => spawnSync('node', [join(ROOT, 'scripts/ci/classify-changes.mjs'), ...args], { encoding: 'utf8' });
     const ok = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'ns.txt'), '--diff', join(dir, 'd.txt')]);
     expect(ok.status).toBe(0);
-    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nlight=false\nregression=false\npackages=\nreason=.+\n$/);
+    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nlight=false\nregression=false\npackages=\ndependents=\nreason=.+\n$/);
     const bad = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'missing.txt'), '--diff', join(dir, 'd.txt')]);
     expect(bad.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\n/);
     const none = run([]);
@@ -157,6 +157,12 @@ describe('classify-changes dev lane (IDX-1113)', () => {
     const r = devPr(['packages/protocol/src/config.ts', 'apps/desktop/src/main/index.ts']);
     expect(r).toMatchObject({ lane: 'light', heavy: false, fast: false, light: true, regression: false });
     expect(r.packages).toBe('@idx/desktop,@idx/protocol');
+    expect(r.dependents).toBe('');
+  });
+  it('dependents are typechecked, not added to the test list', () => {
+    const r = devPr(['packages/protocol/src/config.ts'], { deps: { '@idx/renderer': ['@idx/protocol'], '@idx/desktop': ['@idx/host'] } });
+    expect(r.packages).toBe('@idx/protocol');
+    expect(r.dependents).toBe('@idx/renderer');
   });
   it('a lockfile or a workflow file on a dev pull request stays full', () => {
     expect(devPr(['packages/protocol/src/config.ts', 'pnpm-lock.yaml']).lane).toBe('full');
@@ -234,8 +240,8 @@ describe('ci.yml wiring (IDX-844)', () => {
     expect(workflow).toMatch(/\n  release-bump-fast:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.fast == 'true'\n/);
     expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, renderer-test, release-bump-fast, light, promotion-regression\]\n/);
     expect(workflow).toContain("needs.changes.outputs.light == 'true'");
-    expect(workflow).toContain('bash scripts/release/regression.sh');
-    expect(workflow).toContain('--dry-run --no-promote');
+    expect(workflow).toContain('node scripts/ci/promotion-check.mjs');
+    expect(workflow).not.toContain('regression.sh');
   });
 
   it('heavy jobs still run whenever changes did not succeed or said heavy', () => {

@@ -33,7 +33,7 @@ const FIXTURE_RE = new RegExp(`^packages/protocol/fixtures/host/${SEMVER}\\.json
 /** A real bump always touches these; a "bump" without them is something else. */
 const REQUIRED = ['package.json', 'apps/desktop/package.json', README, CONFIG, CHANGELOG];
 
-const full = (reason, extra = {}) => ({ lane: 'full', heavy: true, fast: false, light: false, regression: false, packages: '', ...extra, reason });
+const full = (reason, extra = {}) => ({ lane: 'full', heavy: true, fast: false, light: false, regression: false, packages: '', dependents: '', ...extra, reason });
 
 /** Workspace package directories the light lane knows how to test. A file outside these, on a dev PR, is the full lane. */
 export const LIGHT_PACKAGES = [
@@ -55,6 +55,19 @@ export const LIGHT_PACKAGES = [
   ['packages/protocol/', '@idx/protocol'],
   ['packages/tokens/', '@idx/tokens'],
 ];
+
+/**
+ * Pure: add workspace packages that depend on a changed one (one hop).
+ * `deps` maps a package name to the @idx/* names it depends on.
+ * Testing only the edited package misses the app that imports it (Nx/Turborepo affected, one hop).
+ */
+export function withDependents(changed, deps) {
+  const out = new Set(changed);
+  for (const [pkg, needs] of Object.entries(deps ?? {})) {
+    if ((needs ?? []).some((n) => out.has(n))) out.add(pkg);
+  }
+  return [...out].sort();
+}
 
 /** Pure: package names for a dev PR, or null when any file is outside a known package (that PR stays full). */
 export function changedPackages(files) {
@@ -158,13 +171,13 @@ export function bumpLinesOnly(file, lines, version) {
  * Pure: the lane for one pull request.
  * input: { branch, title, sameRepo (boolean), nameStatus (text), diff (text of `git diff -U0` limited to the version-bearing files) }
  */
-export function classify({ branch = '', title = '', sameRepo = false, nameStatus = '', diff = '', base = '' } = {}) {
+export function classify({ branch = '', title = '', sameRepo = false, nameStatus = '', diff = '', base = '', deps = {} } = {}) {
   const asFull = (reason) => full(reason, { regression: isPromotion({ base: String(base), branch, title }) });
   const rows = parseNameStatus(String(nameStatus));
   if (rows === null) return asFull('could not read the changed-file list');
   if (rows.length === 0) return asFull('no changed files');
   const files = rows.map((r) => r.path);
-  if (isNotesOnly(files)) return { lane: 'notes', heavy: false, fast: false, light: false, regression: false, packages: '', reason: 'only docs, design notes, changelog fragments or scripts CI does not run' };
+  if (isNotesOnly(files)) return { lane: 'notes', heavy: false, fast: false, light: false, regression: false, packages: '', dependents: '', reason: 'only docs, design notes, changelog fragments or scripts CI does not run' };
 
   const baseName = String(base);
   const b = BRANCH_RE.exec(String(branch));
@@ -173,7 +186,11 @@ export function classify({ branch = '', title = '', sameRepo = false, nameStatus
   if (!b && baseName === 'dev') {
     const packages = changedPackages(files);
     if (packages === null) return asFull('pull request into dev touches a file outside a workspace package');
-    return { lane: 'light', heavy: false, fast: false, light: true, regression: false, packages: packages.join(','), reason: `pull request into dev: ${packages.join(',')}` };
+    const affected = withDependents(packages, deps);
+    const dependents = affected.filter((p) => !packages.includes(p));
+    // Tests run for the packages that changed. Dependents are typechecked and built only:
+    // a protocol change would otherwise re-run every app suite and the light lane would not be light.
+    return { lane: 'light', heavy: false, fast: false, light: true, regression: false, packages: packages.join(','), dependents: dependents.join(','), reason: `pull request into dev: test ${packages.join(',')} typecheck ${affected.join(',')}` };
   }
   if (!b) return asFull('branch is not a release bump branch');
   const t = TITLE_RE.exec(String(title));
@@ -200,12 +217,39 @@ export function classify({ branch = '', title = '', sameRepo = false, nameStatus
     if (!bumpLinesOnly(f, parsed.get(f), version)) return asFull(`${f} changes more than the bump lines`);
   }
   for (const f of parsed.keys()) if (!needsDiff.has(f)) return asFull(`unexpected diff section for ${f}`);
-  return { lane: 'release-bump', heavy: false, fast: true, light: false, regression: false, packages: '', reason: `release v${version} version bump, only bump lines changed` };
+  return { lane: 'release-bump', heavy: false, fast: true, light: false, regression: false, packages: '', dependents: '', reason: `release v${version} version bump, only bump lines changed` };
 }
 
 /** Pure: the GITHUB_OUTPUT text for a result. */
 export function formatOutput(r) {
-  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nlight=${r.light === true}\nregression=${r.regression === true}\npackages=${r.packages ?? ''}\nreason=${String(r.reason).replace(/[\r\n]+/g, ' ')}\n`;
+  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nlight=${r.light === true}\nregression=${r.regression === true}\npackages=${r.packages ?? ''}\ndependents=${r.dependents ?? ''}\nreason=${String(r.reason).replace(/[\r\n]+/g, ' ')}\n`;
+}
+
+export function depsFromManifests(manifests) {
+  const deps = {};
+  for (const m of manifests) {
+    const needs = Object.keys({ ...(m.dependencies ?? {}), ...(m.devDependencies ?? {}) }).filter((n) => n.startsWith('@idx/'));
+    deps[m.name] = needs;
+  }
+  return deps;
+}
+
+function workspaceDeps(root) {
+  const manifests = [];
+  for (const [prefix, fallback] of LIGHT_PACKAGES) {
+    try {
+      const j = JSON.parse(readFileSync(`${root}/${prefix}package.json`, 'utf8'));
+      manifests.push({ name: j.name || fallback, dependencies: j.dependencies, devDependencies: j.devDependencies });
+    } catch { /* that package is not in this checkout */ }
+  }
+  return depsFromManifests(manifests);
+}
+
+function loadDeps(file) {
+  if (!file) return {};
+  const text = readFileSync(file, 'utf8');
+  const parsed = JSON.parse(text);
+  return parsed && typeof parsed === 'object' ? parsed : {};
 }
 
 function arg(argv, name) {
@@ -224,6 +268,7 @@ function main(argv) {
       sameRepo: arg(argv, '--same-repo') === 'true',
       nameStatus: read('--name-status'),
       diff: read('--diff'),
+      deps: arg(argv, '--deps') ? loadDeps(arg(argv, '--deps')) : workspaceDeps(arg(argv, '--root') || '.'),
     });
   } catch (e) {
     result = full(`classifier error: ${e.message}`);

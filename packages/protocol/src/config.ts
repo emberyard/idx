@@ -55,9 +55,13 @@ export function buildFlavorFromEnv(env: Record<string, string | undefined>): Bui
   if (env[ENV_BUILD_FLAVOR] === 'nightly') return 'nightly';
   return 'prod';
 }
-/** Run time: unpackaged (electron-vite dev) is dev; a packaged app follows its bundle id. An unknown id is prod. */
-export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undefined }): BuildFlavor {
-  if (!o.isPackaged) return 'dev';
+/**
+ * Run time. A packaged app follows its bundle id (env cannot turn a signed stable app into nightly).
+ * Unpackaged `electron-vite dev` is dev, unless IDX_BUILD_FLAVOR is exactly `nightly`: that is how you
+ * look at the nightly app in dev mode, on the nightly data folder, without packaging.
+ */
+export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undefined; env?: Record<string, string | undefined> }): BuildFlavor {
+  if (!o.isPackaged) return o.env && buildFlavorFromEnv(o.env) === 'nightly' ? 'nightly' : 'dev';
   if (o.bundleId === appIdentity('nightly').appId) return 'nightly';
   if (o.bundleId === appIdentity('dev').appId) return 'dev';
   return 'prod';
@@ -123,7 +127,20 @@ export const WINDOW_TITLE = { sandbox: 'Sandbox', sandboxPrefix: 'Sandbox · ', 
  * "<short> · main <age>". A prod build passes `dev: false` and shows neither. Age units are the suffixes here.
  */
 /** IDX-1113: window-title prefix and sidebar badge on the nightly app. Prod and dev builds never show it. */
-export const NIGHTLY_MARKER = { word: 'NIGHTLY' } as const;
+/**
+ * One quiet line. It names the channel and says the chats are not the stable ones.
+ * A single word in the footer was easy to miss next to the icon buttons.
+ */
+export const NIGHTLY_MARKER = {
+  word: 'Nightly',
+} as const;
+
+/** Names both folders so a nightly window cannot be mistaken for the stable one. */
+export function nightlyStatusLine(): string {
+  const nightly = appIdentity('nightly');
+  const stable = appIdentity('prod');
+  return `${NIGHTLY_MARKER.word} · chats in ${nightly.dataDirName}, not in ${stable.dataDirName}`;
+}
 
 export const DEV_MARKER = {
   word: 'DEV',

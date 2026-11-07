@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  APP_ID, DATA_DIR_NAME, PRODUCT_NAME, EAGER_RESUME_COUNT, appIdentity, buildFlavorFromEnv, runtimeFlavor, HOST_BIND_ADDRESS, HOST_PORT,
+  APP_ID, DATA_DIR_NAME, PRODUCT_NAME, EAGER_RESUME_COUNT, appIdentity, buildFlavorFromEnv, nightlyStatusLine, runtimeFlavor, HOST_BIND_ADDRESS, HOST_PORT,
   idxPaths, idxPathsFromRoot, hostUrl, URGENT_ATTENTION_KINDS, cursorPermissionModes, cursorUnavailableModes,
   agyPermissionModes, AGY_UNAVAILABLE_MODES, AGY_MODE_COPY, CLI_SWITCH, unavailableModes, permissionModeDescription,
 } from '../src/config.js';
@@ -88,6 +88,9 @@ describe('app identity per build flavour (IDX-41)', () => {
     expect(n.appId).toBe(`${APP_ID}.nightly`);
     expect(n.dataDirName).toBe(`${DATA_DIR_NAME}-nightly`);
     expect(n.updateChannel).toBe('nightly');
+    expect(nightlyStatusLine()).toContain(n.dataDirName);
+    expect(nightlyStatusLine()).toContain(prod.dataDirName);
+    expect(nightlyStatusLine().startsWith('Nightly')).toBe(true);
     expect(n.dataDirName).not.toBe(prod.dataDirName);
     expect(n.dataDirName.startsWith(prod.dataDirName) && n.dataDirName !== prod.dataDirName).toBe(true);
     expect(n.appId).not.toBe(prod.appId);
@@ -96,6 +99,8 @@ describe('app identity per build flavour (IDX-41)', () => {
   });
   it('runtime flavour: unpackaged is dev; packaged follows the bundle id; unknown bundle is prod', () => {
     expect(runtimeFlavor({ isPackaged: false, bundleId: undefined })).toBe('dev');
+    expect(runtimeFlavor({ isPackaged: false, bundleId: undefined, env: { IDX_BUILD_FLAVOR: 'nightly' } })).toBe('nightly');
+    expect(runtimeFlavor({ isPackaged: true, bundleId: APP_ID, env: { IDX_BUILD_FLAVOR: 'nightly' } })).toBe('prod');
     expect(runtimeFlavor({ isPackaged: false, bundleId: `${APP_ID}.nightly` })).toBe('dev');
     expect(runtimeFlavor({ isPackaged: true, bundleId: APP_ID })).toBe('prod');
     expect(runtimeFlavor({ isPackaged: true, bundleId: `${APP_ID}.dev` })).toBe('dev');

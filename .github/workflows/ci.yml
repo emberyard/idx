@@ -48,6 +48,7 @@ jobs:
       light: ${{ steps.paths.outputs.light }}
       regression: ${{ steps.paths.outputs.regression }}
       packages: ${{ steps.paths.outputs.packages }}
+      dependents: ${{ steps.paths.outputs.dependents }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -72,7 +73,7 @@ jobs:
           node scripts/ci/classify-changes.mjs --branch "$HEAD_REF" --title "$PR_TITLE" --base "$BASE_REF" --same-repo "$SAME_REPO" \
             --name-status "$RUNNER_TEMP/ci-files.txt" --diff "$RUNNER_TEMP/ci-diff.txt" | tee "$RUNNER_TEMP/ci-lane.txt"
           grep -E '^(heavy|fast|light|regression)=(true|false)$' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
-          grep -E '^packages=' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
+          grep -E '^(packages|dependents)=' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
           echo "files:"
           cat "$RUNNER_TEMP/ci-files.txt"
 
@@ -135,36 +136,43 @@ jobs:
       - name: Typecheck, build and test the changed packages
         env:
           PACKAGES: ${{ needs.changes.outputs.packages }}
+          DEPENDENTS: ${{ needs.changes.outputs.dependents }}
         run: |
           set -eu
           [ -n "$PACKAGES" ]
           args=()
           IFS=',' read -ra names <<< "$PACKAGES"
           for name in "${names[@]}"; do args+=(--filter "$name"); done
-          pnpm -r "${args[@]}" typecheck
-          pnpm -r "${args[@]}" build
+          build_args=("${args[@]}")
+          if [ -n "${DEPENDENTS:-}" ]; then
+            IFS=',' read -ra extra <<< "$DEPENDENTS"
+            for name in "${extra[@]}"; do build_args+=(--filter "$name"); done
+          fi
+          # A package with no typecheck or build script must not fail the lane.
+          pnpm -r --if-present "${build_args[@]}" typecheck
+          pnpm -r --if-present "${build_args[@]}" build
           pnpm -r --if-present "${args[@]}" test
 
-  # IDX-1113: the promotion pull request (head `dev`, or title "KEY Promote dev to main") into main.
-  # Full gate jobs still run. This job runs the release regression and cannot publish (`--dry-run --no-promote`).
+  # IDX-1113: promotion into main. The full gate already ran. This job is the cheap release checks
+  # (notes, readme version, personal strings). It does not start the live regression: that suite
+  # takes the Mac for hours and already runs when a tag is cut.
+  # Putting it inside `gate` made every promotion unusable. The job prints the command to run by hand.
   promotion-regression:
     needs: [changes]
     if: needs.changes.result == 'success' && needs.changes.outputs.regression == 'true'
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 180
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          fetch-depth: 1
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Release regression, publish nothing
-        run: |
-          set -eu
-          VER="$(node -p "require('./apps/desktop/package.json').version")"
-          bash scripts/release/regression.sh "$VER" --tier gate --dry-run --no-promote
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Promotion checks, no live regression and no publish
+        run: node scripts/ci/promotion-check.mjs
 
   # Shared setup is ~15 s (pnpm store comes from the actions cache keyed on pnpm-lock.yaml), so the slow work is split
   # across parallel jobs instead of one serial job. Electron/electron-builder binaries are never downloaded in CI

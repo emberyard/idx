@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { appIdentity, CHAT_LIST, devBadgeLabel } from '#config';
+import { appIdentity, CHAT_LIST, devBadgeLabel, nightlyStatusLine } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -40,6 +40,24 @@ describe('Sidebar (ticket 779): dev footer', () => {
       preload.productName = prevName;
       if (prevCommit === undefined) delete preload.devCommit;
       else preload.devCommit = prevCommit;
+    }
+  });
+});
+
+describe('Sidebar nightly line (IDX-1113)', () => {
+  it('says the chats are not the stable ones, and a stable name shows nothing', () => {
+    const preload = pm();
+    const prev = preload.productName;
+    preload.productName = appIdentity('nightly').productName;
+    try {
+      const view = renderWithIdx(<Sidebar />, { state: base });
+      expect(screen.getByTestId('nightly-badge').textContent).toBe(nightlyStatusLine());
+      view.unmount();
+      preload.productName = appIdentity('prod').productName;
+      renderWithIdx(<Sidebar />, { state: base });
+      expect(screen.queryByTestId('nightly-badge')).toBeNull();
+    } finally {
+      preload.productName = prev;
     }
   });
 });

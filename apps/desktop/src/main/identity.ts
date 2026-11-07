@@ -15,13 +15,13 @@ export interface RuntimeIdentity extends AppIdentity {
   dockIcon: string | undefined;
 }
 
-export function runtimeIdentity(o: { isPackaged: boolean; bundleId: string | undefined }): RuntimeIdentity {
+export function runtimeIdentity(o: { isPackaged: boolean; bundleId: string | undefined; env?: Record<string, string | undefined> }): RuntimeIdentity {
   const id = appIdentity(runtimeFlavor(o));
   return {
     ...id,
     windowTitle: id.productName,
     notificationTitle: id.productName,
-    // Only unpackaged dev runs on a borrowed (Electron) bundle; a packaged dev build already carries the DEV icon.
-    dockIcon: !o.isPackaged ? APP_ICON.dev.dockPng : o.isPackaged && id.flavor === 'nightly' ? APP_ICON.nightly.dockPng : undefined,
+    // Unpackaged runs on Electron's bundle, so the Dock icon is set here. A packaged build keeps the icon in the bundle.
+    dockIcon: !o.isPackaged ? (id.flavor === 'nightly' ? APP_ICON.nightly.dockPng : APP_ICON.dev.dockPng) : undefined,
   };
 }

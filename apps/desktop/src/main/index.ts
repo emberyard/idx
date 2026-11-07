@@ -84,7 +84,7 @@ import { ViewController } from './windows/view-controller';
 // Switch test (13 Oct): IDX opened from inside a Claude Code session (an agent's `open -a IDX`) must not hand that
 // session's identity to the host, its terminals or any Claude it starts. Before anything is spawned.
 const SCRUBBED_ENV = scrubClaudeSessionEnv(process.env);
-const IDENTITY = runtimeIdentity({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
+const IDENTITY = runtimeIdentity({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined, env: process.env });
 const FLAVOR = IDENTITY.flavor;
 /** Ticket 773: one git read for the dev badge. Prod skips git and stays null. */
 let devCommitCache: DevCommit | null | undefined;

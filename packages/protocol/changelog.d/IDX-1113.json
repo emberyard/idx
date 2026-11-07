@@ -1,3 +1,3 @@
 {
-  "behind": "Lanes land on dev first. A nightly build is a separate app with its own data folder, so it never opens the stable conversations."
+  "behind": ["Lanes land on dev first. A nightly build is a separate app with its own data folder, so it never opens the stable conversations."]
 }

@@ -92,7 +92,13 @@ has no signing identity.
 
 Branch from `dev` and open the pull request into `dev`. `main` is for the promotion and for official releases. The full rules, the light gate, the nightly app and the branch-protection commands (not applied) are in `docs/WORKFLOW.md`.
 
-A pull request into `dev` whose files all live in workspace packages runs typecheck, build and those packages' tests. Anything else, and every pull request into `main`, runs the full gate. Promoting `dev` to `main` is a merge commit titled `<KEY> Promote dev to main` (or with head branch `dev`). That pull request runs the full gate and `scripts/release/regression.sh <version> --tier gate --dry-run --no-promote` before anyone tags a release. Releases still start only from `main`.
+A pull request into `dev` whose files all live in workspace packages runs typecheck and build for those packages and for the workspace packages that depend on them, and runs tests only for the packages that changed. Anything else, and every pull request into `main`, runs the full gate. Promoting `dev` to `main` is a merge commit titled `<KEY> Promote dev to main` (or with head branch `dev`). That pull request runs the full gate plus the cheap promotion checks. The live regression stays on the tag. Releases still start only from `main`.
+
+Look at the nightly app without packaging, on its own folder (create that folder first; do not point this at the stable folder):
+
+`IDX_BUILD_FLAVOR=nightly IDX_DATA_DIR="$HOME/Library/Application Support/IDX-nightly" pnpm --dir apps/desktop dev`
+
+The app throws if the data folder is the stable one. The copy tool refuses the real folders unless you pass `--real-folders`.
 
 The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `IDX-nightly`, updater channel `nightly`. It does not share the stable conversations database. Copy, never move: `pnpm --dir apps/desktop exec tsx scripts/copy-stable-data.ts`.
 

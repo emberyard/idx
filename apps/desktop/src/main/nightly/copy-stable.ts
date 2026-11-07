@@ -9,8 +9,8 @@ export class CopyStableError extends Error {}
  * Refuses when the two folders are the same, nested, or the destination is not the nightly data folder.
  */
 export function assertCopyStable(source: string, dest: string): { source: string; dest: string } {
-  const from = resolve(source);
-  const to = resolve(dest);
+  const from = resolve(source).replace(/[/\\]+$/, '');
+  const to = resolve(dest).replace(/[/\\]+$/, '');
   const nightlyName = appIdentity('nightly').dataDirName;
   const stableName = appIdentity('prod').dataDirName;
   if (from === to || from.startsWith(to + sep) || to.startsWith(from + sep)) {

@@ -20,7 +20,7 @@ Required check names stay `gate` and `ticket-key` on both branches.
 | Docs only | Notes lane, as before. |
 | Release version bump | Fast lane, as before, including when the base is `dev`. |
 | Into `main`, ordinary work | Full lane: `check` plus the renderer shards. |
-| Promotion (`dev` into `main`) | Full lane, then `promotion-regression`: `scripts/release/regression.sh <version> --tier gate --dry-run --no-promote`. That run cannot publish. |
+| Promotion (`dev` into `main`) | Full lane, then `promotion-regression`: changelog, README version, personal strings. It prints the live regression command and does not run it. The live regression stays on the tag, where it already runs. |
 
 The rules are `scripts/ci/classify-changes.mjs`. Tests: `packages/protocol/test/ci-classify.test.ts`.
 
@@ -32,8 +32,8 @@ The rules are `scripts/ci/classify-changes.mjs`. Tests: `packages/protocol/test/
 | App id | `dev.emberyard.idx` | `dev.emberyard.idx.nightly` |
 | Data folder | `~/Library/Application Support/IDX` | `~/Library/Application Support/IDX-nightly` |
 | Update channel | `latest` (default) | `nightly` prereleases |
-| Window title | unchanged | prefixed `NIGHTLY ·` |
-| Sidebar | none | a `NIGHTLY` badge |
+| Window title | unchanged | prefixed `Nightly ·` |
+| Sidebar | none | one line naming both data folders |
 
 Identity lives in `appIdentity('nightly')` (`packages/protocol/src/config.ts`). Packaging: `pnpm --filter @idx/desktop package:nightly` (`--publish never` on that script). The Dock glyph is the existing non-prod icon. A second painted icon was rejected because it would commit about 4 MB to say what the name already says.
 
@@ -42,10 +42,10 @@ If `IDX_DATA_DIR` points the nightly app at the stable folder, or at a folder in
 Copy, do not move, stable data into the nightly folder:
 
 ```bash
-pnpm --dir apps/desktop exec tsx scripts/copy-stable-data.ts
+COPY_STABLE_SOURCE=/path/to/scratch/IDX COPY_STABLE_DEST=/path/to/scratch/IDX-nightly pnpm --dir apps/desktop exec tsx scripts/copy-stable-data.ts
 ```
 
-`--replace` overwrites names already in the nightly folder. The stable folder is still not deleted. The tool refuses any destination that is not the nightly folder.
+With neither path set, the tool exits and does not read the real chats folder. `--real-folders` is the opt-in. `--replace` overwrites names already in the nightly folder. The source is never deleted. The destination must be the nightly folder.
 
 ## nightly.yml
 
@@ -53,8 +53,8 @@ File: `.github/workflows/nightly.yml`.
 
 - Schedule `30 18 * * *` UTC (midnight IST) and `workflow_dispatch`.
 - Checks out `dev` on the self-hosted Mac builder.
-- Signs and notarizes with the same secrets `release.yml` uses.
-- Uploads a GitHub **prerelease** tag `nightly-YYYYMMDD` on `emberyard/idx-releases` only when the repo variable `NIGHTLY_PUBLISH` is `true`. It is off until someone sets it. The upload does not set Latest, so the stable updater does not see it.
+- Signs and notarizes with the same secrets `release.yml` uses, and only when `NIGHTLY_PUBLISH` is `true`. A scheduled run with the variable off is an unsigned build.
+- Uploads a GitHub **prerelease** tag `nightly-YYYYMMDD` on `emberyard/idx-releases` only when the repo variable `NIGHTLY_PUBLISH` is `true`. It is off until someone sets it. The upload does not set Latest. The channel file is uploaded as `nightly-mac.yml`. The stable name is not uploaded.
 - Dry run (`workflow_dispatch` with `dry_run: true`, the default): unsigned build, step timings, no publish. A manual run with `dry_run: false` still refuses to publish while `NIGHTLY_PUBLISH` is not `true`.
 
 Do not run this workflow as part of landing the design. Do not set `NIGHTLY_PUBLISH` until a dry run has been looked at.
