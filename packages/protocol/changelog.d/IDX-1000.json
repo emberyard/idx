@@ -66,6 +66,8 @@
     "Jump to latest fades in. It does not scale.",
     "The open file is a raised row with a bar. It does not also wear a ring.",
     "The selected sidebar row is a fill. It does not also cast a shadow.",
-    "The project tab in front is a fill. The ring and the shadow are gone."
+    "The project tab in front is a fill. The ring and the shadow are gone.",
+    "The browser address, a report field, and the issue box use the muted placeholder colour.",
+    "A dialog's alarm is a hairline on the edge, not a thick stripe."
   ]
 }

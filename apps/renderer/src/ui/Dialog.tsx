@@ -106,7 +106,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           data-severity={severity}
           className={cn('glass relative flex max-h-full w-full max-w-dialog flex-col overflow-y-auto overscroll-contain animate-tooltip-in in-data-[closing]:animate-toast-out border border-border text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
-          {level.token ? <span aria-hidden data-dialog-bar className={cn('absolute inset-y-0 left-0 w-1.5', BAR[level.token])} /> : null}
+          {level.token ? <span aria-hidden data-dialog-bar className={cn('absolute inset-y-0 left-0 w-0.5', BAR[level.token])} /> : null}
           <div className={cn('flex shrink-0 items-start gap-2 px-4 pt-4', hideTitle && !closeLabel && 'sr-only')}>
             <h2 id={titleId} className={cn('min-w-0 flex-1 text-left text-sm font-medium', hideTitle && 'sr-only', level.icon && !hideTitle && 'flex items-center gap-2')}>
               {level.icon && !hideTitle ? <ShieldAlert aria-hidden data-dialog-icon className="size-icon shrink-0 text-error-foreground" /> : null}

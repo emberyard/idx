@@ -85,7 +85,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
           <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
           <input type="search" aria-label={COPY.search} placeholder={COPY.search} value={query} onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }}
-            className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-subtle-foreground focus:outline-none" />
+            className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none" />
         </label>
         <Tooltip label={COPY.hideList}>
           <IconButton label={COPY.hideList} size="xs" variant="ghost-muted" onClick={() => setOpen(false)}><PanelLeftClose /></IconButton>

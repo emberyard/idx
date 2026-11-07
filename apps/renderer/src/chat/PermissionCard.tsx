@@ -281,7 +281,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
     <section role="group" aria-label="Permission request" data-permission-card={permission.sessionId} {...(risk ? { 'data-risk': risk } : {})}
       data-accent={danger ? 'danger' : 'needs'} tabIndex={-1}
       className={cn('transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
-      <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
+      <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-0.5', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
       <header className="flex items-start gap-2">
         <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', danger ? 'text-attn-error-foreground' : 'text-attn-needs-foreground')} />
         <h3 data-headline className="min-w-0 text-base font-medium text-foreground">{title}</h3>
