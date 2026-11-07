@@ -126,7 +126,7 @@ export function CockpitPage() {
     <div data-cockpit aria-keyshortcuts="j k Enter h 1 2 3 0 Escape" className="flex h-full min-h-0 flex-col bg-background text-foreground">
       {head}
     <div className="flex min-h-0 flex-1">
-    <div className={`flex min-h-0 flex-col ${split ? 'w-80 shrink-0 border-r border-border' : 'w-full max-w-3xl'}`}>
+    <div className={`flex min-h-0 flex-col ${split ? 'w-80 shrink-0 border-r border-border' : 'min-w-0 flex-1'}`}>
       {rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-start justify-center px-5 pb-16">
           <p className="max-w-sm text-sm text-muted-foreground">No chats yet. Start one in a project and it will show up here while it works or waits.</p>
@@ -155,13 +155,13 @@ export function CockpitPage() {
               const group = mixed && (i === 0 || list[i - 1]?.lane !== r.lane);
               return (
                 <div key={r.id} role="listitem">
-                  {group ? <p className="px-5 pb-1 pt-3 text-xs text-muted-foreground">{COCKPIT.scopes[r.lane]}</p> : null}
-                  <div className={`${i < list.length - 1 || (on && !wide) ? 'border-b border-border' : ''} ${on ? 'bg-hover' : ''}`}>
+                  {group ? <p className="px-3 pb-1 pt-5 text-xs font-medium text-foreground">{COCKPIT.scopes[r.lane]}</p> : null}
+                  <div className={i < list.length - 1 || (on && !wide) ? 'border-b border-border' : ''}>
                   <RowButton row={r} on={on} wide={wide} index={i} total={list.length} snippet={r.error || !on ? (showLine ? line : '') : ''} onPick={() => setCursor(i)} />
                   {on && !wide ? (
                     <div className="flex flex-col gap-2 pb-3 pl-9 pr-5">
                       {showLine ? <p className="text-sm text-foreground">{line}</p> : null}
-                      <p className="text-base leading-relaxed">{letter}</p>
+                      <p className="max-w-prose text-base leading-7">{letter}</p>
                       {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
                       <div className="flex items-center gap-3">
                         <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(r.projectId, r.id)}>{COCKPIT.open}</button>
@@ -181,13 +181,13 @@ export function CockpitPage() {
       <aside aria-label={row.title} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-8 py-5">
         <div className="flex w-full max-w-3xl items-start justify-between gap-6">
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-medium">{row.title}</h2>
+            <h2 className="truncate text-xl font-medium tracking-tight">{row.title}</h2>
             <p className="mt-1 text-xs text-muted-foreground">{[row.project, row.cli].filter(Boolean).join(' · ')}</p>
           </div>
           <button type="button" className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(row.projectId, row.id)}>{COCKPIT.open}</button>
         </div>
         <div className="mt-4 flex max-w-3xl flex-col gap-3">
-          <p className="max-w-prose text-base leading-relaxed">{handoffText(row)}</p>
+          <p className="max-w-prose text-base leading-7">{handoffText(row)}</p>
           {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
           <span aria-live="polite" className="text-xs text-muted-foreground">{copied === 'ok' ? COCKPIT.handoffDone : copied === 'fail' ? COCKPIT.handoffFail : ''}</span>
         </div>
