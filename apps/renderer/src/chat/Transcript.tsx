@@ -47,6 +47,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const sendingOut = useHasOutgoing(sessionId ?? '');
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
+  const windowKind = useIdx((s) => s.windowKind);
   const width = useReadingWidth();
   const { level } = useChatDetailLevel(sessionId);
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.

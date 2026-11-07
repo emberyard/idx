@@ -824,6 +824,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           }
           void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
         }}
+        data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
           'composer-surface relative flex flex-col rounded-lg transition-quick',
           dragging && 'ring-2 ring-ring/40',
