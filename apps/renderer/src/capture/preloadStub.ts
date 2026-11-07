@@ -1,3 +1,5 @@
+import { appIdentity } from '#config';
+import type { BuildFlavor } from '@idx/protocol/config';
 import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
 /** Enough of the Electron bridge for the real App to boot in a browser. Unknown calls resolve to null. */
@@ -31,6 +33,14 @@ function branch(path: string): unknown {
   });
 }
 
-export function installCapturePreload(): void {
-  setPreloadForTests(branch('') as IdxPreload);
+export function installCapturePreload(flavor: BuildFlavor = 'prod'): void {
+  const id = appIdentity(flavor);
+  const base = branch('') as IdxPreload;
+  setPreloadForTests(new Proxy(base, {
+    get(target, prop, receiver) {
+      if (prop === 'productName') return id.productName;
+      if (prop === 'appVersion') return flavor === 'nightly' ? '0.1.79-nightly.20261107' : '0.1.78';
+      return Reflect.get(target, prop, receiver);
+    },
+  }));
 }

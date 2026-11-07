@@ -97,9 +97,12 @@ app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and 
 // Data root is a fixed codename folder (renaming the product never moves data). IDX_DATA_DIR overrides it (dev/test).
 app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), flavor: FLAVOR, env: process.env }));
 if (FLAVOR === 'nightly') {
-  const stable = resolveDataDir({ appData: app.getPath('appData'), flavor: 'prod', env: {} });
-  if (nightlySharesStableData(app.getPath('userData'), stable)) {
-    throw new Error('Nightly cannot use the stable data folder. Unset IDX_DATA_DIR or point it at its own folder.');
+  const appData = app.getPath('appData');
+  const stable = resolveDataDir({ appData, flavor: 'prod', env: {} });
+  const dev = resolveDataDir({ appData, flavor: 'dev', env: {} });
+  const here = app.getPath('userData');
+  if (nightlySharesStableData(here, stable) || nightlySharesStableData(here, dev)) {
+    throw new Error('Nightly cannot use the stable or dev data folder. Unset IDX_DATA_DIR or point it at its own folder.');
   }
 }
 

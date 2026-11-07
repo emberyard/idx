@@ -53,8 +53,8 @@ File: `.github/workflows/nightly.yml`.
 
 - Schedule `30 18 * * *` UTC (midnight IST) and `workflow_dispatch`.
 - Checks out `dev` on the self-hosted Mac builder.
-- Signs and notarizes with the same secrets `release.yml` uses, and only when `NIGHTLY_PUBLISH` is `true`. A scheduled run with the variable off is an unsigned build.
-- Uploads a GitHub **prerelease** tag `nightly-YYYYMMDD` on `emberyard/idx-releases` only when the repo variable `NIGHTLY_PUBLISH` is `true`. It is off until someone sets it. The upload does not set Latest. The channel file is uploaded as `nightly-mac.yml`. The stable name is not uploaded.
+- The scheduled run does not start while `NIGHTLY_PUBLISH` is off, so it does not take the release Mac. A dry run is the manual button. Signing uses the same secrets as `release.yml`, and only when that variable is `true`.
+- Uploads a GitHub **prerelease** whose tag is `v<next-patch>-nightly.YYYYMMDD` (one patch above the desktop package version) on `emberyard/idx-releases` only when `NIGHTLY_PUBLISH` is `true`. electron-updater ignores a tag that is not semver, and a prerelease of the same patch is older than stable, so the packaged version and the tag share that next-patch form. The upload does not set Latest. The channel file is `nightly-mac.yml`. The stable file name is not uploaded, because a missing nightly file makes the updater ask for it on the same release.
 - Dry run (`workflow_dispatch` with `dry_run: true`, the default): unsigned build, step timings, no publish. A manual run with `dry_run: false` still refuses to publish while `NIGHTLY_PUBLISH` is not `true`.
 
 Do not run this workflow as part of landing the design. Do not set `NIGHTLY_PUBLISH` until a dry run has been looked at.

@@ -2,7 +2,7 @@ import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { GLOSSARY, keysFor, nightlyStatusLine, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
+import { GLOSSARY, keysFor, NIGHTLY_MARKER, nightlyStatusLine, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
 
 import { Archive, ChevronDown, Clock, House, Keyboard, LayoutGrid, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { HOME_PAGE } from '@idx/protocol/config-home';
@@ -149,8 +149,8 @@ export function Sidebar() {
         <UsageStrip place="sidebar" />
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
-        {nightlyFlavor() ? <p data-testid="nightly-badge" className="px-3 pb-1 text-xs text-muted-foreground">{nightlyStatusLine()}</p> : null}
         <footer className="flex h-control min-w-0 items-center gap-1 px-2 pb-2">
+          {nightlyFlavor() ? <span data-testid="nightly-badge" title={nightlyStatusLine()} className="px-1 text-xs text-muted-foreground">{NIGHTLY_MARKER.word}</span> : null}
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />

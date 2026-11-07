@@ -21,7 +21,8 @@ window.addEventListener('error', (e) => {
   p.style.cssText = 'color:#fff;background:#900;padding:12px;white-space:pre-wrap';
   document.body.prepend(p);
 });
-installCapturePreload();
+const flavor = q.get('flavor') === 'nightly' ? 'nightly' : q.get('flavor') === 'dev' ? 'dev' : 'prod';
+installCapturePreload(flavor);
 initTheme();
 
 const now = Date.now();
@@ -76,7 +77,8 @@ const store = createIdxStore('w1', {
   messagesLoad: scene === 'empty' ? {} : { s1: { status: 'ready', error: null } },
   permissions: scene === 'approval' ? { s1: [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - 45_000 })] } : {},
   sidebarOpen: true,
-  view: 'chat',
+  view: scene === 'about' ? 'settings' : 'chat',
+  settingsSection: scene === 'about' ? 'about' : 'general',
   draft: scene === 'bypass' ? { model: null, mode: 'bypass', profileId: 'personal' } : { model: null, mode: 'ask', profileId: 'personal' },
   outgoing: scene === 'queued' ? { s1: [{ id: 'out1', text: 'Also drop the glass on menus.', attachments: [], mode: 'send', at: Date.now(), state: 'sending', cli: 'Claude', starting: false }] } : {},
 });

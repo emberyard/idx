@@ -23,6 +23,9 @@ concurrency:
 
 jobs:
   nightly:
+    # A cron run does nothing until NIGHTLY_PUBLISH is true. A dry run is workflow_dispatch.
+    # An unsigned build every night would still take the release Mac.
+    if: github.event_name != 'schedule' || vars.NIGHTLY_PUBLISH == 'true'
     timeout-minutes: 90
     runs-on: [self-hosted, macOS, ARM64]
     env:
@@ -62,12 +65,17 @@ jobs:
       - name: Typecheck and build
         run: pnpm typecheck && pnpm build
 
-      # The schedule builds unsigned unless NIGHTLY_PUBLISH is true. A nightly sign+notarize
-      # every night fights a real release for the Mac and for Apple's notarization queue.
-      - name: Package unsigned (dry run or unpublished schedule)
-        if: (github.event_name == 'workflow_dispatch' && inputs.dry_run == true) || (github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH != 'true')
+      - name: Nightly semver
+        run: |
+          STAMP="$(date -u +%Y%m%d)"
+          BASE="$(node -p "require('./apps/desktop/package.json').version")"
+          echo "NIGHTLY_STAMP=$STAMP" >> "$GITHUB_ENV"
+          echo "NIGHTLY_VERSION=$(node scripts/ci/nightly-version.mjs "$BASE" "$STAMP")" >> "$GITHUB_ENV"
+
+      - name: Package unsigned (dry run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == true
         working-directory: apps/desktop
-        run: IDX_BUILD_FLAVOR=nightly CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --mac zip --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false
+        run: IDX_BUILD_FLAVOR=nightly CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --mac zip --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false -c.extraMetadata.version="$NIGHTLY_VERSION"
 
       - name: Package, sign and notarize
         if: vars.NIGHTLY_PUBLISH == 'true' && (github.event_name != 'workflow_dispatch' || inputs.dry_run != true)
@@ -81,7 +89,7 @@ jobs:
         run: |
           if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
           rm -rf release
-          pnpm run package:nightly
+          pnpm run package:nightly -- -c.extraMetadata.version="$NIGHTLY_VERSION"
 
       - name: Notarize and staple the DMG
         if: vars.NIGHTLY_PUBLISH == 'true' && (github.event_name != 'workflow_dispatch' || inputs.dry_run != true)
@@ -100,17 +108,15 @@ jobs:
         run: |
           set -eu
           shopt -s nullglob
-          STAMP="$(date -u +%Y%m%d)"
-          TAG="nightly-$STAMP"
-          VERSION="$(node -p "require('./apps/desktop/package.json').version")"
-          ASSETS=(apps/desktop/release/*"$VERSION"*arm64*)
+          TAG="v$NIGHTLY_VERSION"
+          ASSETS=(apps/desktop/release/*"$NIGHTLY_VERSION"*arm64*)
           [ "${#ASSETS[@]}" -ge 1 ] || { echo "no nightly build output"; exit 1; }
           # electron-updater asks for nightly-mac.yml when the channel is nightly. The stable name stays out of this upload.
           if [ -f apps/desktop/release/latest-mac.yml ]; then
             cp apps/desktop/release/latest-mac.yml apps/desktop/release/nightly-mac.yml
             ASSETS+=(apps/desktop/release/nightly-mac.yml)
           fi
-          gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$RELEASES_REPO" --prerelease --title "IDX Nightly $STAMP" --notes "Nightly from dev. Not the stable release."
+          gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$RELEASES_REPO" --prerelease --title "IDX Nightly $NIGHTLY_STAMP" --notes "Nightly from dev. Not the stable release."
           gh release upload "$TAG" "${ASSETS[@]}" --repo "$RELEASES_REPO" --clobber
           echo "uploaded prerelease $TAG (not Latest)"
 

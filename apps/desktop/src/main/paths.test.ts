@@ -37,6 +37,7 @@ describe('resolveDataDir', () => {
     expect(resolveDataDir({ appData: '/AS', flavor: 'dev', env: {} })).toBe('/AS/IDX-dev');
     expect(resolveDataDir({ appData: '/AS', flavor: 'nightly', env: {} })).toBe('/AS/IDX-nightly');
     expect(nightlySharesStableData('/AS/IDX-nightly', '/AS/IDX')).toBe(false);
+    expect(nightlySharesStableData('/AS/IDX-dev', '/AS/IDX-dev')).toBe(true);
     expect(nightlySharesStableData('/AS/IDX', '/AS/IDX')).toBe(true);
     expect(nightlySharesStableData('/AS/IDX/nested', '/AS/IDX')).toBe(true);
     expect(resolveDataDir({ appData: '/AS', flavor: 'prod', env: { IDX_DATA_DIR: '/tmp/x' } })).toBe('/tmp/x');

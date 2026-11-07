@@ -1,4 +1,4 @@
-import { ABOUT, FOLDS, GUIDE, nightlyStatusLine, UPDATE_UI } from '#config';
+import { ABOUT, appIdentity, FOLDS, GUIDE, nightlyStatusLine, UPDATE_UI } from '#config';
 import { openInAppGuide } from '../guide/guideStore';
 import { useGuideOn } from '../store/labs';
 import { nightlyFlavor } from '../lib/devMarker';
@@ -84,7 +84,7 @@ export function About() {
             <span data-testid="build-id" className="font-mono text-2xs text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
           </div>
         </Row>
-        {nightlyFlavor() ? <Row label="Chats" description={nightlyStatusLine()}><span className="text-sm text-muted-foreground">Separate</span></Row> : null}
+        {nightlyFlavor() ? <Row label="Chats" description={nightlyStatusLine()}><span className="font-mono text-sm text-muted-foreground">{appIdentity('nightly').dataDirName}</span></Row> : null}
         <Row label={ABOUT.serviceLabel}><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
         <Row label="Updates" description={failure ? undefined : describeUpdate(status).text}>
           {note ? null : <UpdateControls status={status} withCheck />}
