@@ -1,4 +1,4 @@
-import { Activity, ArrowDown, ArrowUp, Download, RefreshCw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { USAGE_ACTIVITY } from '#config';
 import { BRAND_COLOUR } from '@idx/protocol/brand-icons';
@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, formatUsd, relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient } from '../store/context';
-import { Button, Check, EmptyState, Segmented, toast } from '../ui';
+import { Button, Check, Segmented, toast } from '../ui';
 import {
   buildQuery, changePercent, cliLabel, dayString, describeFilters, effectiveRange, groupOf, hasFilters, loadFilters, parseDay, rowName, saveFilters, sortRows,
   statusLabel, type ActivityFilters, type SortKey, type SortState,
@@ -41,6 +41,7 @@ function Toggle({ label, tip, checked, onChange }: { label: string; tip?: string
 /** One big number with its words. `onClick` makes the number a way into the chats behind it. */
 function Tile({ id, label, value, sub, onClick, lead = false, title }: { id: string; label: string; value: string; sub?: string | undefined; onClick?: (() => void) | undefined; lead?: boolean; title?: string | undefined }) {
   const quiet = value === C.notReported || value === '—';
+  const word = TILE_WORD[id] ?? label;
   const body = (
     <>
       <span className="text-xs text-muted-foreground">{label}</span>
@@ -59,6 +60,11 @@ const tokenText = (n: number | null): string => (n === null ? C.notReported : fo
 const num = (text: string, extra?: string): string => cn('whitespace-nowrap px-3 py-2 text-right tabular-nums', text === C.notReported && 'text-muted-foreground', extra);
 const costText = (t: Pick<ActivityTotals, 'costCliUsd'>): string => (t.costCliUsd === null ? C.notReported : formatUsd(t.costCliUsd));
 const timeText = (t: Pick<ActivityTotals, 'durationMs'>): string => (t.durationMs === null ? C.notReported : formatDuration(t.durationMs));
+/** A missing figure is a dash. The words stay for the screen reader and for tests. */
+function Figure({ text }: { text: string }) {
+  if (text !== C.notReported) return text;
+  return <><span aria-hidden>—</span><span className="sr-only">{C.notReported}</span></>;
+}
 
 function changeText(cur: number | null, prev: number | null, hasPrev: boolean): string | undefined {
   if (!hasPrev) return C.noPrevious;
@@ -88,7 +94,7 @@ function DayBars({ days }: { days: ActivityResult['days'] }) {
   const max = Math.max(1, ...list.map(([, v]) => v.reduce((n, x) => n + (x.out ?? 0), 0)));
   if (list.length < 2) return null;
   return (
-    <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-days aria-label={C.daysTitle}>
+    <section className="flex flex-col gap-2 border-b border-border pb-3" data-activity-days aria-label={C.daysTitle}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-sm font-medium">{C.daysTitle}</h3>
         <span className="flex-1" />
@@ -138,7 +144,7 @@ function SortHead({ col, sort, onSort }: { col: Col; sort: SortState | null; onS
 
 function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen: (r: ActivityRow) => void; now: number }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-border" data-activity-chats>
+    <div className="overflow-x-auto border-b border-border" data-activity-chats>
       <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
         <thead><tr className="text-left text-xs text-muted-foreground">
           <th scope="col" className="sticky left-0 bg-background px-3 py-2 font-normal">{C.colName.chat}</th><th scope="col" className="px-3 py-2 font-normal">{C.colState}</th>
@@ -157,9 +163,9 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
                 </td>
                 <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
-                <td className={num(tokenText(r.out))}>{tokenText(r.out)}</td>
-                <td className={num(costText(r))}>{costText(r)}</td>
-                <td className={num(timeText(r))}>{timeText(r)}</td>
+                <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>
+                <td className={num(costText(r))}><Figure text={costText(r)} /></td>
+                <td className={num(timeText(r))}><Figure text={timeText(r)} /></td>
                 <td className={num('x', 'text-muted-foreground')}>{relativeAge(now - r.lastTs)}</td>
                 <td className="px-3 py-2 text-right">
                   <Button size="xs" variant="outline" disabled={gone || !r.projectId} aria-label={C.openLabel(name)} onClick={() => onOpen(r)}>{C.open}</Button>
@@ -236,18 +242,22 @@ export function ActivityPanel() {
     <section className="flex flex-col gap-3" data-usage-activity aria-labelledby="usage-activity-title">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="usage-activity-title" className="section-title">{C.title}</h2>
-        <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground" title={C.scopeTip} data-testid="activity-scope">{scope}</span>
+        <span className="text-xs text-muted-foreground" title={C.scopeTip} data-testid="activity-scope">{scope}</span>
         <span className="flex-1" />
         <Button size="xs" variant="ghost-muted" onClick={() => setNonce((n) => n + 1)} aria-label={C.refresh} title={C.refresh}><RefreshCw aria-hidden className="size-icon-sm" /></Button>
         <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('csv')}><Download aria-hidden className="size-icon-sm" />{C.exportCsv}</Button>
-        <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('json')}>{C.exportJson}</Button>
+        <Button size="xs" variant="ghost" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('json')}>{C.exportJson}</Button>
       </div>
       {nothingEver || (t && t.turns > 0) ? null : <p className="text-xs text-muted-foreground">{C.lead}</p>}
 
       {nothingEver ? null : <div className="flex flex-wrap items-center gap-2">
         <Segmented label={C.viewsLabel} value={filters.view} onValueChange={(v) => set({ view: v })} options={A.views.map((v) => ({ value: v.id, label: v.label }))} />
-        {rangeEditable ? <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{C.rangeLabel}</span> : null}
-        {rangeEditable ? <Segmented label={C.rangeLabel} value={filters.range} onValueChange={(v) => set({ range: v })} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} /> : null}
+        {rangeEditable ? (
+          <span className="ml-auto flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">{C.rangeLabel}</span>
+            <Segmented label={C.rangeLabel} value={filters.range} onValueChange={(v) => set({ range: v })} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
+          </span>
+        ) : null}
         {rangeEditable && custom ? (
           <span className="flex flex-wrap items-center gap-2 text-sm" data-activity-custom>
             <label className="flex items-center gap-1 text-xs text-muted-foreground">{C.from}<input type="date" value={filters.from} max={dayString(now)} onChange={(e) => set({ from: e.target.value })} className={SELECT} aria-label={C.from} /></label>
@@ -321,17 +331,19 @@ export function ActivityPanel() {
             <Tile id="chats" label={C.tileChats} value={nf(t!.chats)} sub={t!.errorChats > 0 ? C.chatsWithErrors(t!.errorChats) : undefined} title={filters.view === 'chat' ? undefined : C.seeChats} onClick={filters.view === 'chat' ? undefined : () => goChats()} />
             <Tile id="time" label={C.tileTime} value={timeText(t!)}  />
           </div>
+          {t!.unpricedTurns > 0 ? <p className="text-xs text-muted-foreground" data-testid="activity-cost-note">{C.costNote(t!.unpricedTurns)}</p> : null}
 
           <DayBars days={res.days} />
 
           {t!.turns === 0 ? (
-            <div data-testid="activity-none">
-              <EmptyState icon={Activity} title={C.emptyFiltered} action={hasFilters(filters) ? <Button size="xs" variant="outline" onClick={reset}>{C.clear}</Button> : undefined} />
+            <div data-testid="activity-none" className="flex flex-wrap items-center gap-2 pt-2">
+              <p className="text-sm text-muted-foreground">{C.emptyFiltered}</p>
+              {hasFilters(filters) ? <Button size="xs" variant="outline" onClick={reset}>{C.clear}</Button> : null}
             </div>
           ) : (
             <>
-              {group === 'chat' ? <ChatRows rows={shown} onOpen={open} now={now} /> : (
-                <div className="overflow-x-auto rounded-xl border border-border" data-activity-table={group}>
+              {group === 'chat' ? <ChatRows rows={shown} onOpen={open} now={now} /> : group === 'day' && shown.length < 2 ? null : (
+                <div className="overflow-x-auto border-b border-border" data-activity-table={group}>
                   <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
                     <thead><tr className="text-left text-xs text-muted-foreground">{columnsFor(group).map((c) => <SortHead key={c.key} col={c} sort={sort} onSort={onSort} />)}</tr></thead>
                     <tbody>
@@ -345,10 +357,10 @@ export function ActivityPanel() {
                                 className="whitespace-normal break-words rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
                             </td>
                             <td className={num('x')}>{nf(r.turns)}</td>
-                            <td className={num(tokenText(r.out))}>{tokenText(r.out)}</td>
-                            <td className={num(tokenText(r.inTotal))}>{tokenText(r.inTotal)}</td>
-                            <td className={num(costText(r))} title={r.unpricedTurns > 0 && r.costCliUsd !== null ? C.costNote(r.unpricedTurns) : undefined}>{costText(r)}{r.unpricedTurns > 0 && r.costCliUsd !== null ? '*' : ''}</td>
-                            <td className={num(timeText(r))}>{timeText(r)}</td>
+                            <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>
+                            <td className={num(tokenText(r.inTotal))}><Figure text={tokenText(r.inTotal)} /></td>
+                            <td className={num(costText(r))} title={costText(r) === C.notReported ? C.notReported : r.unpricedTurns > 0 && r.costCliUsd !== null ? C.costNote(r.unpricedTurns) : undefined}>{costText(r) === C.notReported ? <Figure text={costText(r)} /> : <>{costText(r)}{r.unpricedTurns > 0 && r.costCliUsd !== null ? '*' : ''}</>}</td>
+                            <td className={num(timeText(r))}><Figure text={timeText(r)} /></td>
                             {group !== 'day' ? <td className={num('x', 'text-muted-foreground')}>{relativeAge(now - r.lastTs)}</td> : null}
                           </tr>
                         );

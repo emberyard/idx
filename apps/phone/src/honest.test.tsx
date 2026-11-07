@@ -71,6 +71,7 @@ describe('Inbox: only the Mac can say "nothing needs you"', () => {
     setHome({ projects: [project], sessions: [], attention: [], profiles: [] });
     withConn(<Home />);
     expect(screen.getByTestId('nothing-needs-you').textContent).toBe(A.nothingNeedsYou);
+    expect(screen.queryByTestId('inbox-search')).toBeNull();
   });
 
   it('lists kept from an earlier visit show while offline, with their time, and empty groups stay unsaid', () => {

@@ -147,6 +147,8 @@ export function Home() {
   const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
   const needsRest = inbox.needsYou.length - needs.length;
   const nothingYet = loadedAt === null;
+  // A quiet inbox is one line, not three empty group titles (Things does not title an empty list three times).
+  const quiet = known && inbox.needsYou.length === 0 && inbox.running.length === 0 && inbox.done.length === 0;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   const wide = useWide();
@@ -168,7 +170,11 @@ export function Home() {
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
         </div>
       )}
-      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
+      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : quiet ? (
+        <div className="empty-hero empty-hero-quiet" data-testid="inbox-quiet">
+          <p data-testid="nothing-needs-you">{A.nothingNeedsYou}</p>
+        </div>
+      ) : (
         <>
           {inbox.needsYou.length > 0 ? (
             needs.length === 1 && needsRest === 0 ? (

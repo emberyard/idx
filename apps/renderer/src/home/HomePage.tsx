@@ -190,8 +190,8 @@ function EmptyNext() {
 /** ticket 879: projects are open but nothing is ready, working, recent, unsaved or ticketed. One line; the sidebar already lists the projects. */
 function Quiet() {
   return (
-    <div className="flex min-h-0 flex-1 justify-center px-6 pt-[18vh]">
-      <p data-testid="home-quiet" className="max-w-sm text-center text-sm text-muted-foreground">{C.quiet}</p>
+    <div className="flex min-h-0 flex-1 items-center justify-center px-8">
+      <p data-testid="home-quiet" className="w-full max-w-md text-left text-sm text-muted-foreground">{C.quiet}</p>
     </div>
   );
 }

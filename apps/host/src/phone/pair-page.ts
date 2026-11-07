@@ -5,7 +5,8 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeA
 /**
  * IDX-624: the only page an unpaired phone can load. No data, no app code: a code field (filled from the URL fragment of
  * the QR, which never reaches the server's request line), a name, and a POST to /api/pair. Colours are the browser's own
- * system colours (light and dark), so nothing here duplicates the design tokens. `nonce` admits the one inline script.
+ * system colours (light and dark), so nothing here duplicates the design tokens. The button is the text colour, not the
+ * system accent, so a blue OS accent does not shout on this one screen. `nonce` admits the one inline script.
  */
 export function pairPage(nonce: string): string {
   const c = PHONE_REMOTE.pairPage;
@@ -21,7 +22,7 @@ h1{font-size:24px;margin:8px 0}p{margin:0 0 20px;opacity:.8}
 label{display:block;font-weight:600;margin:16px 0 6px}
 input{box-sizing:border-box;width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid GrayText;background:Field;color:FieldText}
 #code{font:600 24px ui-monospace,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase}
-button{margin-top:24px;width:100%;font:inherit;font-weight:600;padding:14px;border-radius:12px;border:0;background:AccentColor;color:AccentColorText}
+button{margin-top:24px;width:100%;font:inherit;font-weight:600;padding:14px;border-radius:12px;border:0;background:CanvasText;color:Canvas}
 #msg{margin-top:16px;min-height:1.5em}
 </style></head><body><main>
 <h1>${esc(c.title)}</h1><p>${esc(c.intro)}</p>

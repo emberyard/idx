@@ -217,7 +217,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* The ⋯ sits in the reserved end slot. The time stays (Cursor keeps duration on the row). */}
           <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 pr-6 text-xs text-sidebar-subtle-foreground">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-            {mode && showMode ? <span className="hidden @3xs:inline-flex"><ModeBadge info={mode} neutral /></span> : null}
+            {mode && showMode ? <span className="inline-flex"><ModeBadge info={mode} neutral /></span> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
             {showCli ? <CliMark session={session} always={aboutOn && !slim} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
