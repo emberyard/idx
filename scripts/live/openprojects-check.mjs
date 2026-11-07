@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-openprojects-shots');
@@ -62,10 +62,8 @@ const open = async () => {
   await until('app', () => C.eval(`!!window.__idxTest && document.querySelectorAll('nav[aria-label=Sidebar]').length >= 1`), 30000);
   // ticket 616: the seeded chats carry old timestamps, so the Observer (514) would put a Watch list above the projects mid-drag and shift every row. This suite is about projects, so every rule is switched off.
   await C.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); localStorage.setItem('idx.prefs', JSON.stringify({ ...p, observerOff: ['stuck', 'failing', 'over', 'waiting'] })); location.reload(); })()`);
-  await sleep(1500);
   await until('app after reload', () => C.eval(`!!window.__idxTest && document.querySelectorAll('nav[aria-label=Sidebar]').length >= 1`), 30000);
-  await sleep(1200);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   return { first, C };
 };
@@ -183,7 +181,9 @@ try {
   await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
   await sleep(300);
   { // left edges at 1440: nothing moves when the front tab changes
-    const a = await geo(); await T(C, `return s.actions.openProject(${JSON.stringify(a.it[1][0])})`); await sleep(350); const b = await geo();
+    const a = await geo(); await T(C, `return s.actions.openProject(${JSON.stringify(a.it[1][0])})`);
+    await until('tab geometry settled', async () => sameGeo(a, await geo()) ? true : null, 4000);
+    const b = await geo();
     check('2a at 1440 no tab and not the + moved sideways when focus changed (x and width, whole strip)', sameGeo(a, b), { a, b });
     await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`); await sleep(300);
   }
@@ -196,7 +196,7 @@ try {
   check('2b a project with a working chat asks once, lists the chat, and Keep open has focus', !!dlg && /Fix the login|Write the release|Plan the week|Draft the email|What changed|Review the diff/.test(dlg.text) && /Keep open/.test(dlg.focus ?? ''), dlg);
   check('2b nothing closed while the question is open', (await stripIds(C)).includes(ids.notes));
   await C.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  await sleep(500);
+  await until('close question gone', async () => !(await C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`)) ? true : null, 4000);
   check('2b Esc keeps the project open (Cancel is the default)', (await stripIds(C)).includes(ids.notes) && !(await C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`)));
   await C.eval(`document.querySelector('${closeBtn(ids.notes)}')?.click()`);
   await until('dialog 2', () => C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`), 5000);
@@ -297,7 +297,7 @@ try {
   const rc = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(rowSel(sbc[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(rowSel(sbc.at(-1)))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
   await dragOpen(C, rowSel(sbc[0]), rowItems, 'y', [[0, rc / 2], [0, rc]]);
   await C.eval(`window.dispatchEvent(new Event('dragend'))`);
-  await sleep(450);
+  await until('sidebar drag cancelled', async () => JSON.stringify(await sideIds(C)) === JSON.stringify(sbc) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length`) ? true : null, 4000);
   check('4 a cancelled sidebar drag changes nothing: same order, no line, no lift', JSON.stringify(await sideIds(C)) === JSON.stringify(sbc) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length`));
 
   // 4b. the tab strip (horizontal)
@@ -334,7 +334,7 @@ try {
     // Esc / a drop outside the strip first: the tabs glide home and the order is unchanged
     await C.eval(`window.dispatchEvent(new Event('dragend'))`);
     const midGlide = await C.eval(`[...document.querySelectorAll('[data-strip-item]')].some((e) => e.hasAttribute('data-live-reorder'))`);
-    await sleep(450);
+    await until('tabs glided home', async () => JSON.stringify(await stripIds(C)) === JSON.stringify(st0) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('[data-strip-item]')].some((e) => e.style.transform)`) ? true : null, 4000);
     check('4e a cancelled tab drag glides the tabs back (marks stay for the glide), then nothing is left and the order is unchanged', midGlide && JSON.stringify(await stripIds(C)) === JSON.stringify(st0) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('[data-strip-item]')].some((e) => e.style.transform)`), { midGlide });
     const tm2 = await dragOpen(C, tabSel(st0[0]), '[data-strip-item]', 'x', [[tw / 3, 0], [(tw * 2) / 3, 0], [tw, 0]]);
     await watchFlicker(C, '[data-strip-item]', `(e) => e.dataset.stripItem`, st0);
@@ -374,7 +374,7 @@ try {
   // 5. empty state and the Go to project… palette
   await T(C, `const st = s.getState(); s.setState({ sessions: Object.fromEntries(Object.entries(st.sessions).map(([k, x]) => [k, { ...x, status: 'idle' }])) }); return 1`);
   for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
-  await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => null);
+  check('5 only the front project stays open', await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => false), await stripIds(C));
   // IDX-955: #739 dropped the empty note and the Projects count; with a project in front and nothing else open the list says nothing
   check('5 with nothing else open the sidebar adds no empty note', await C.eval(`!document.querySelector('[data-open-projects-empty]') && !/No other project is open/.test(document.body.innerText)`));
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true, 'projects')`); // ⌘P

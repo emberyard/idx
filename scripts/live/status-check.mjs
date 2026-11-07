@@ -82,7 +82,7 @@ try {
   const sent = s1.find((x) => x.line?.kind === 'sent' || x.line?.kind === 'tool');
   check('1 slow tool: a line is on screen from the first samples after Send (never a blank wait)', !!sent && sent.t < 2500, sent?.t);
   await until('settled', async () => (await hostStatus(a)) !== 'working', 20000);
-  await sleep(800);
+  await until('status line gone', async () => (await line()) === null ? true : null, 4000);
   check('1 the line is gone when the chat is idle, and was never shown while idle', (await line()) === null && lies(s1).length === 0, lies(s1).slice(0, 2));
   await M.shot(join(OUT, 'slow-tool.png'));
 
@@ -107,7 +107,7 @@ try {
   const words = [...new Set(s2.filter((x) => x.line?.kind === 'agents').map((x) => x.line.text.split(' · ')[0]))];
   check('2 the line counts down: Waiting for 3 agents, 2 agents, 1 agent', words.join('|').includes('Waiting for 3 agents') && words.join('|').includes('Waiting for 2 agents') && words.join('|').includes('Waiting for 1 agent'), words);
   await until('settled', async () => (await hostStatus(g)) !== 'working', 20000);
-  await sleep(800);
+  await until('agent line gone', async () => (await line()) === null ? true : null, 4000);
   check('2 the line is gone when the turn ends, and never showed while idle', (await line()) === null && lies(s2).length === 0, lies(s2).slice(0, 2));
   await M.shot(join(OUT, 'parallel-agents.png'));
 
@@ -142,7 +142,7 @@ try {
   await M.shot(join(OUT, 'no-output.png'));
   await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
   await until('stopped', async () => (await hostStatus(z)) !== 'working', 15000);
-  await sleep(1000);
+  await until('stopped line gone', async () => (await line()) === null ? true : null, 4000);
   check('5 Stop stops the turn and the line goes', (await line()) === null);
 
   // ---------- 6. Follow mode (IDX-400, Labs chats.follow-mode) — written without a Mac run; first run on the Mac may need selector tweaks ----------

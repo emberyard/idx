@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 // IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
 // The Simpler layout has its own check (simpler-check.mjs).
@@ -55,7 +55,7 @@ try {
   await host.call('session.rename', { id: b.id, title: 'My own name' });
   await host.call('session.send', { id: b.id, input: { text: 'Plan IDX-123 follow-ups' } });
   const sb = await until('labels of B', async () => { const s = await get(b.id); return s?.labels?.ticket ? s : null; }, 20_000).catch(() => null);
-  await sleep(2500);
+  await hold('a chosen title stays', async () => (await get(b.id))?.title === 'My own name', 2500);
   const sb2 = await get(b.id);
   check('B: labels read, but the title the person set is untouched', !!sb && sb2.title === 'My own name' && sb2.titleSource === 'user', sb2 && { title: sb2.title, labels: sb2.labels });
 

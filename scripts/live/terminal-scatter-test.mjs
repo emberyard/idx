@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const EXPLORE = process.argv.includes('--explore');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-scatter-')));
@@ -142,8 +142,8 @@ try {
   await until('alt tab in front', async () => (await inspect(W, 'scat-alt'))?.attached);
   await typeInto('scat-alt', 'x');
   const junk = await until('junk on screen', async () => (await inspect(W, 'scat-alt'))?.lines.some((l) => l.includes('#####')));
-  await sleep(800); // a TUI does not heal itself: the junk stays
-  check('a misdrawn screen is not whole (the premise of the redraw check)', junk && screenProblems(await inspect(W, 'scat-alt'), 'alt') !== '');
+  // a TUI does not heal itself: the junk stays
+  check('a misdrawn screen is not whole (the premise of the redraw check)', junk && await hold('junk stays', async () => screenProblems(await inspect(W, 'scat-alt'), 'alt') !== '', 800));
   const before = await inspect(W, 'scat-alt');
   const n = await redraws();
   check('Redraw terminal (⌘K command) reaches the terminals on screen', n >= 1, { redrawn: n });
@@ -163,6 +163,7 @@ try {
   let slow = 0;
   process.kill(tuiPid, 'SIGSTOP');
   try { slow = await redraws(); await sleep(400); } finally { process.kill(tuiPid, 'SIGCONT'); }
+  await until('slow redraw counted', () => (slow >= 1 ? true : null), 1000);
   check('Redraw terminal with a slow program reaches the terminal on screen', slow >= 1, { redrawn: slow });
   await verify(W, 'after Redraw terminal with a slow program: the TUI repainted itself, whole', 'scat-alt', 'alt', 20000);
   const afterSlow = await inspect(W, 'scat-alt');

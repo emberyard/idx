@@ -18,7 +18,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
 mkdirSync(OUT, { recursive: true });
@@ -60,7 +60,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
   const M = await rendererFor(PORTS, first.id, LAUNCH_MS);
   await ready(M);
-  check('startup: first window interactive', true, { ms: Date.now() - run.t0 });
+  check('startup: first window interactive', await M.eval(`!!window.idx && !document.querySelector('[aria-label^="Starting"]')`), { ms: Date.now() - run.t0 });
   const host = await hostRpc(DIR);
   // IDX-419: the sidebar lists open projects only (IDX-415), so a project made over RPC is opened as a tab in this window unless `open` is false.
   const mkProject = async (name, open = true) => {
@@ -82,11 +82,15 @@ try {
   await host.call('session.send', { id: s3.id, input: { text: 'Gamma chat four', attachments: [] } });
   const q = await host.call('session.quickStart', { firstPrompt: 'Quick chat three', permissionMode: 'ask' });
   await host.call('session.send', { id: q.session.id, input: { text: 'Quick chat three', attachments: [] } });
-  await sleep(1200);
+  // Under load the sidebar rows land late. A fixed pause misses them (IDX-1030; nightly treats switch as a load flake).
+  await until('sidebar has the new chats', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 2`), 8000);
 
   // ---------- switching ----------
   const openChat = async (projectName, sessionId) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${sessionId}"] button')`))) { await clickButton(M, `^Expand ${projectName}$`); await sleep(300); }
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${sessionId}"] button')`))) {
+      await clickButton(M, `^Expand ${projectName}$`);
+      await until(`chat row ${sessionId}`, () => M.eval(`!!document.querySelector('[data-chat-row="${sessionId}"] button')`), 4000).catch(() => null);
+    }
     return M.eval(`(() => { const b = document.querySelector('[data-chat-row="${sessionId}"] button'); if (b) b.click(); return !!b; })()`);
   };
   for (const [name, s, title] of [['alpha', s1, 'Alpha chat one'], ['beta', s2, 'Beta chat two'], ['alpha', s1, 'Alpha chat one']]) {
@@ -96,7 +100,10 @@ try {
   }
   const openQuick = async () => {
     const row = `document.querySelector('[data-quick-chat="${q.session.projectId}"] button')`;
-    if (!(await M.eval(`!!${row}`))) { await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`); /* IDX-419: the label is small capitals now, so innerText reads QUICK CHATS */ await sleep(300); }
+    if (!(await M.eval(`!!${row}`))) {
+      await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`); /* IDX-419: the label is small capitals now, so innerText reads QUICK CHATS */
+      await until('quick chat row', () => M.eval(`!!${row}`), 4000).catch(() => null);
+    }
     return M.eval(`(() => { const b = ${row}; if (b) b.click(); return !!b; })()`);
   };
   await openQuick();
@@ -158,8 +165,7 @@ try {
   check('project window: not Home, shows the stub', !pwSt.home && pwSt.stub, pwSt);
   await moveAndResize(run.main, first.id)();
   await moveAndResize(run.main, pwId)();
-  await sleep(1200);
-  check('main window stays on its project after its own move/resize', !(await M.eval(STATE)).home);
+  check('main window stays on its project after its own move/resize', await hold('main stays off Home', async () => !(await M.eval(STATE)).home, 1200));
   check('project window stays on its project after its own move/resize', !(await PW.eval(STATE)).home);
 
   // ---------- Dock back + close-to-dock ----------
@@ -171,7 +177,10 @@ try {
   const vs = await host.call('view.list', {});
   check('Dock back (pop-out header): window closed, chat back in main (no stub, not Home)', !vs.some((v) => v.id === vA.id) && !afterDock.stub && !afterDock.home && afterDock.composer, afterDock);
   await run.main.eval(`__idxWindows.close(${JSON.stringify(bId)})`);
-  await sleep(1500);
+  await until('pop-out docked', async () => {
+    const views = await host.call('view.list', {});
+    return !views.some((v) => v.ref.sessionId === q.session.id) && !(await windowIds(run.main)).has(bId) ? true : null;
+  }, 8000).catch(() => null);
   const vs2 = await host.call('view.list', {});
   check('closing a pop-out window docks its chat back', !vs2.some((v) => v.ref.sessionId === q.session.id) && !(await windowIds(run.main)).has(bId), { views: vs2.length });
   // ---------- IDX-53 ⌘W focus chain (closes what has focus; ⌘⇧T reopens; never deletes) ----------
@@ -207,17 +216,16 @@ try {
       .catch(async (e) => { throw new Error(`${e.message}; clicked ${clicked}; panel: ${await panelDump()}`); });
     await clickButton(M, '^New terminal tab$');
     await until('two terminals', async () => (await termTabs(M)) === 2, 8000);
-    await sleep(1500); // shells up
-    await focusTerm(M);
+    await until('shell ready', () => focusTerm(M), 4000);
     await M.send('Input.insertText', { text: 'sleep 30' });
     await key(M, 'Enter', 'Enter', 13, 0, '\r');
-    await sleep(1500);
+    await until('command on screen', () => M.eval(`document.body.innerText.includes('sleep 30') ? true : null`), 4000);
     await focusTerm(M);
     await cmdW(M);
     const ask = await until('close terminal confirm', () => dialogText(M), 6000).catch(() => null);
     check('⌘W on a Terminal tab running a command asks first (names the command)', !!ask && /sleep/.test(ask), ask);
     await clickButton(M, '^Cancel$');
-    await sleep(400);
+    await until('terminal tabs kept', async () => (await termTabs(M)) === 2 ? true : null, 4000);
     check('⌘W confirm: Cancel keeps the tab', (await termTabs(M)) === 2, await termTabs(M));
     await focusTerm(M);
     await cmdW(M);
@@ -357,9 +365,9 @@ try {
 
     // A main window never closes on ⌘W: at Home it stops.
     await key(M, '0', 'Digit0', 48, 4);
-    await sleep(500);
-    for (let i = 0; i < 3; i++) { await cmdW(M); await sleep(300); }
-    check('⌘W at Home in a main window does nothing (the window stays, the app keeps running)', (await windowIds(run.main)).has(first.id) && (await M.eval(STATE)).home);
+    await until('home', async () => (await M.eval(STATE)).home ? true : null, 4000);
+    for (let i = 0; i < 3; i++) await cmdW(M);
+    check('⌘W at Home in a main window does nothing (the window stays, the app keeps running)', await hold('main window stays', async () => (await windowIds(run.main)).has(first.id) && (await M.eval(STATE)).home, 900));
     await M.shot(join(OUT, 'cmd-w-home.png'));
   }
 
@@ -384,12 +392,12 @@ try {
       await host.call('session.send', { id: s.id, input: { text: t, attachments: [] } });
       chats.push(s);
     }
-    await sleep(1200);
+    await until('sandbox chats listed', async () => (await host.call('session.list', { projectId: sb.id })).filter((x) => x.kind !== 'shell').length === 3 ? true : null, 8000).catch(() => null);
     const rows = await M.eval(`document.querySelectorAll('[data-project-row=${JSON.stringify(sb.id)}] [data-session-row], [data-project-row=${JSON.stringify(sb.id)}] li li').length`);
     check('sandbox: holds 3 chats (unlimited, like any project)', (await host.call('session.list', { projectId: sb.id })).filter((x) => x.kind !== 'shell').length === 3, { rows });
     // Terminal (⌃\`): the drawer opens in the sandbox folder.
     await inPage(M, { key: '`', code: 'Backquote', ctrlKey: true });
-    await sleep(1500);
+    await until('sandbox terminal', () => M.eval(`!!document.querySelector('.xterm, [data-terminal]')`), 8000);
     check('sandbox: the terminal drawer opens', await M.eval(`!!document.querySelector('.xterm, [data-terminal]')`));
     await inPage(M, { key: '`', code: 'Backquote', ctrlKey: true });
     // Keep as project: a Claude transcript for the sandbox folder (scratch HOME) moves with it; the chat resumes after.
@@ -473,7 +481,10 @@ try {
     const asked = await until('unlock question', () => W2.eval(`/Unlock this window to add it\\?/.test(document.body.innerText)`), 6000).catch(() => false);
     check('placement: moving into a locked window asks "Unlock this window to add it?" and moves nothing', mv.ok === false && mv.needsUnlock === true && asked && (await holders(pb.id)).join() === first.id, { mv, asked });
     await clickButton(W2, '^Unlock and move');
-    await sleep(1200);
+    await until('project moved', async () => {
+      const now = await wins();
+      return now[w2].locked === false && now[w2].projectIds.includes(pb.id) ? true : null;
+    }, 8000).catch(() => null);
     const st4 = await wins();
     check('placement: Unlock and move unlocks the window and moves the project; the source keeps its other tab', st4[w2].locked === false && st4[w2].projectIds.includes(pb.id) && st4[first.id].projectIds.includes(pa.id) && !st4[first.id].projectIds.includes(pb.id), st4);
     // 5. Move to Window; Bring Here (a MOVE, not a copy); an emptied window stays open.
@@ -482,12 +493,16 @@ try {
     const st5 = await wins();
     check('placement: Move to Window and Bring Here MOVE (one holder each); the emptied-and-left window stays open',
       r5.here === false && (await holders(pd.id)).join() === first.id && (await holders(pc.id)).join() === w3 && Object.keys(st5).includes(w3), st5);
-    await sleep(500);
+    await until('brought tab', async () => (await tabNames(M)).some((n) => /place-d/.test(n)) ? true : null, 4000);
     check('placement: the group window now shows the brought tab', (await tabNames(M)).some((n) => /place-d/.test(n)), await tabNames(M));
     // 6. lock the window that holds place-c; everything is recorded for the relaunch check.
     await W(`__idxWindows.setLocked(${JSON.stringify(w3)}, true)`);
     placementExpected = Object.fromEntries(Object.entries(await wins()).map(([id, w]) => [id, { projects: w.projectIds, locked: w.locked }]));
-    await sleep(1500); // the persister settles
+    await hold('placement stays while it is saved', async () => {
+      const now = await wins();
+      const got = Object.fromEntries(Object.entries(now).map(([id, w]) => [id, { projects: w.projectIds, locked: w.locked }]));
+      return JSON.stringify(got) === JSON.stringify(placementExpected);
+    }, 1500);
   }
 
   // ---------- ticket 182: which project am I in, and switching ----------
@@ -563,8 +578,10 @@ try {
     const hwSt = HW ? await HW.eval(STATE) : null;
     check('relaunch: the home window shows the stub for the popped chat', hwSt?.stub, hwSt);
     await clickButton(R, '^Dock back');
-    await sleep(1500);
-    const docked = HW ? await HW.eval(STATE) : null;
+    const docked = HW ? await until('docked home', async () => {
+      const s = await HW.eval(STATE);
+      return s && !s.stub && !s.home && s.composer && String(s.text).includes('Gamma chat four') ? s : null;
+    }, 6000).catch(() => null) : null;
     check('relaunch: Dock back returns the chat to its home window', docked && !docked.stub && !docked.home && docked.composer && docked.text.includes('Gamma chat four'), docked);
     host2.close();
   }
@@ -573,8 +590,8 @@ try {
   if (run) log('app output tail:', run.output().slice(-1500));
 } finally {
   if (run) await run.close();
-  // IDX-158: anything of this run still alive is a leak (spawn-helpers stuck before their exec included).
-  await sleep(2500); // Chromium's crashpad handler exits a moment after the app does
+  // IDX-158: anything of this run still alive is a leak (spawn-helpers stuck before their exec included). Crashpad is not counted.
+  await settled(run);
   const left = killLeftovers(DIR);
   check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(-200)));
 }

@@ -11,7 +11,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-working-'));
 const LABEL = process.argv[3] ?? 'audit';
@@ -83,7 +83,7 @@ try {
   await M.eval(`(() => { const ta = document.querySelector('textarea, [contenteditable=true]'); ta?.focus(); })()`);
   await host.call('session.send', { id: chat.id, input: { text: '!rahul I have few videos in here, upload them and make proxies' } });
   await until('working', async () => (await hostStatus()) === 'working', 15000);
-  await sleep(9000); // jobs started, the foreground wait is running
+  await until('foreground wait', async () => /Wait for the proxy encode to finish/.test((await read()).live ?? '') ? true : null, 30000, 400);
   await expandAll();
   await sleep(500);
   await openSteps();
@@ -108,7 +108,7 @@ try {
   check('5 one running count: the Background work list says "2 running"; the header chip is hidden while the list is on screen, or says the same', /^2 running\b/.test(w.bgHeader ?? '') && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });
 
   await until('settled', async () => (await hostStatus()) !== 'working', 90000);
-  await sleep(1200);
+  await hold('stays settled', async () => (await hostStatus()) !== 'working', 1200);
   await openBg();
   await sleep(200);
   facts.after = await read();

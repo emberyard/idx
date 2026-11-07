@@ -13,12 +13,12 @@
 //      stored and still there after a relaunch; the guide's "Learn these next" lists the clicked action and a learned
 //      one shows its tick.
 //   5e. (IDX-498, IDX-638) switching tabs by mouse is counted but never tipped: holding ⌘ shows each tab's number instead. A learned key
-//      (⌘J) clicked again gives "Still clicking?" (Relentless, again after the cooldown); "Don't remind me about this" mutes it,
+//      (⌘J) clicked again gives "Still clicking?" (Relentless, again after the store clock says the cooldown elapsed); "Don't remind me about this" mutes it,
 //      Settings lists it with "Remind me again". Screenshots at 1440.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-shortcuts-'));
 mkdirSync(OUT, { recursive: true });
@@ -52,7 +52,7 @@ try {
   await openProject(c, proj.id);
   const s1 = await host.call('session.create', { projectId: proj.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.rename', { id: s1.id, title: 'Shortcut check' }).catch(() => null);
-  await sleep(1500);
+  await until('renamed chat', () => c.eval(`document.body.innerText.includes('Shortcut check') ? true : null`), 4000).catch(() => {});
 
   // 1. three ways in
   await key(c, '/', 'Slash', 191, META);
@@ -78,10 +78,10 @@ try {
 
   // 2. search + focus order
   await typeInto(c, '[role="dialog"] input[aria-label="Search shortcuts"]', 'fork');
-  await sleep(300);
+  await until('fork row', async () => JSON.stringify(await rows(c)) === JSON.stringify(['session.fork']) ? true : null, 4000);
   check('search "fork" leaves only Fork chat', JSON.stringify(await rows(c)) === JSON.stringify(['session.fork']), await rows(c));
   await typeInto(c, '[role="dialog"] input[aria-label="Search shortcuts"]', 'cmd shift d');
-  await sleep(300);
+  await until('fork by keys', async () => (await rows(c)).includes('session.fork') ? true : null, 4000);
   check('search by keys ("cmd shift d") finds it too', (await rows(c)).includes('session.fork'));
 
   // 3. note, persisted
@@ -102,7 +102,7 @@ try {
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win2 = await until('window after relaunch', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win2.id);
-  await sleep(1500);
+  await until('page after relaunch', () => c.eval(`!!window.__idxTest`), 8000);
   await key(c, '/', 'Slash', 191, META);
   await until('guide after relaunch', () => guideOpen(c), 5000);
   const note = await c.eval(`document.querySelector('li[data-shortcut="session.fork"] [data-testid="note"]')?.textContent ?? null`);
@@ -164,7 +164,7 @@ try {
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win3 = await until('window after relaunch 2', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win3.id);
-  await sleep(1500);
+  await until('page after relaunch 2', () => c.eval(`!!window.__idxTest`), 8000);
   st = await state();
   check('counts and learned survive a relaunch', st.clicks?.['sidebar.toggle'] === 8 && st.learned?.['panel.toggle'] === true && st.shown?.['sidebar.toggle'] === 1, JSON.stringify(st));
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
@@ -181,7 +181,7 @@ try {
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win4 = await until('window after relaunch 3', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win4.id);
-  await sleep(1500);
+  await until('page after relaunch 3', () => c.eval(`!!window.__idxTest`), 8000);
   st = await state();
   check("Don't remind me is still there after a relaunch", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
   await key(c, '/', 'Slash', 191, META);
@@ -190,7 +190,8 @@ try {
   await closeGuide(c);
 
   // 6. where the guide lives (the sidebar was toggled an odd number of times above)
-  if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) { await key(c, 'b', 'KeyB', 66, META); await sleep(600); }
+  if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) await key(c, 'b', 'KeyB', 66, META);
+  await until('shortcuts button', () => c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`), 4000);
   check('a Shortcuts button sits in the sidebar footer', await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`));
   await click(c, `document.querySelector('[data-testid="shortcuts-button"]')`);
   check('the Shortcuts button opens the guide', await until('button→guide', () => guideOpen(c), 5000).catch(() => false));
@@ -211,7 +212,6 @@ try {
   const sent = await sendHold('!hold build the thing').catch((e) => String(e));
   // A relaunched window lands on Home now (no 'Open' button on a project card): open the chat directly.
   await c.eval(`window.__idxTest.actions.openChat(${JSON.stringify(s1.projectId)}, ${JSON.stringify(s1.id)})`);
-  await sleep(1500);
   const working = await until('turn running', async () => c.eval(`!!document.querySelector('button[aria-label="Stop"]')`), 10000).catch(() => false);
   check('(Esc) a held turn shows the Stop button', working, working ? undefined : JSON.stringify({ sent, body: (await c.eval(`document.body.innerText.slice(0, 600)`)) }));
   if (!working) await c.shot(join(OUT, 'no-stop.png'));
@@ -239,8 +239,7 @@ try {
     await typeText(' @');
     await sleep(500);
     await key(c, 'Escape', 'Escape', 27);
-    await sleep(300);
-    check('(Esc) Esc with the @ menu open closes the menu and opens no confirm', !(await focusInfo()).confirm);
+    check('(Esc) Esc with the @ menu open closes the menu and opens no confirm', await hold('no stop confirm', async () => !(await focusInfo()).confirm, 400));
     await c.eval(`(() => { const b = ${box}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(b, 'drxaft'); b.dispatchEvent(new Event('input', { bubbles: true })); b.setSelectionRange(2, 2); return true; })()`);
     await key(c, 'Escape', 'Escape', 27);
     await until('confirm 3', async () => (await focusInfo()).confirm, 3000);
@@ -279,7 +278,7 @@ try {
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win5 = await until('window after relaunch 4', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win5.id);
-  await sleep(1500);
+  await until('page after relaunch 4', () => c.eval(`!!window.__idxTest`), 8000);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(win5.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(400);
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
   await openProject(c, proj.id); await openProject(c, beta.id);
@@ -303,7 +302,7 @@ try {
   check('IDX-638: holding ⌘ shows each tab its number, 1 and 2 in strip order', JSON.stringify(held) === JSON.stringify(['1', '2']), held);
   await c.shot(join(OUT, 'tabs-cmd-held-1440.png'));
   await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: 0 });
-  await sleep(200);
+  await until('slot numbers gone', async () => (await slotNums()).every((x) => x === null) ? true : null, 4000);
   check('IDX-638: releasing ⌘ hides the numbers (icons back)', (await slotNums()).every((x) => x === null), await slotNums());
   // learned by keyboard (⌘1, ⌘2) is a mark only
   await keys('1', 'Digit1', 49, 1); await keys('2', 'Digit2', 50, 1);
@@ -321,8 +320,8 @@ try {
   st = await state();
   check('still clicking after learned: counted, but no second tip inside the cooldown', (st.since?.['panel.toggle'] ?? 0) >= 5 && (await tips()).length === 1, JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
   // IDX-602 Relentless: no once-per-session limit. After the 60 s cooldown, 3 more clicks bring the same hint again in the SAME session.
-  log('waiting 62 s for the Relentless cooldown (deliberate, stated wait)');
-  await sleep(62000);
+  // The cooldown arithmetic is unit-tested. Here the same store the app writes moves lastShownAt back, still in this session, then the real clicks must hint again.
+  await c.eval(`(() => { const l = window.__idxTest.learn.getState(); l.set({ ...l.state, lastShownAt: Date.now() - 120000 }); return true; })()`);
   await c.eval(`window.__tips = []; true`);
   await press('Toggle right panel', 3);
   const t5 = await tips();
@@ -334,9 +333,9 @@ try {
   check("Don't remind me about this mutes panel.toggle for good", st.muted?.['panel.toggle'] === true, JSON.stringify(st.muted));
   // Settings lists the muted ones and can undo
   await key(c, ',', 'Comma', 188, META);
-  await until('settings open', async () => c.eval(`window.__idxTest.getState().view === 'settings'`), 8000).catch(() => null);
+  await until('settings open', async () => c.eval(`window.__idxTest.getState().view === 'settings'`), 8000);
   await c.eval(`window.__idxTest.setState({ settingsSection: 'shortcuts' })`);
-  await until('muted list', async () => c.eval(`!!document.querySelector('[data-testid="muted-hints"]')`), 8000).catch(() => null);
+  await until('muted list', async () => c.eval(`!!document.querySelector('[data-testid="muted-hints"]')`), 8000);
   const mutedList = await c.eval(`document.querySelector('[data-testid="muted-hints"]')?.textContent ?? ''`);
   check('Settings lists the muted shortcuts (Toggle right panel and the earlier Toggle sidebar)', mutedList.includes('Toggle right panel') && mutedList.includes('Toggle sidebar'), mutedList);
   await c.shot(join(OUT, 'settings-muted-1440.png'));

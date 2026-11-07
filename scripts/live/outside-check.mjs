@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts, stallWatch } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, until, openAllProjects, livePorts, stallWatch } from './lib.mjs';
 import { IDS, WORDS, writeOutsideFixture } from './outside-fixture.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-outside-scratch-')));
@@ -94,7 +94,7 @@ try {
   await C.shot(join(OUT, 'dialog-preview-1440.png'));
   for (const [w, h] of [[900, 560], [3840, 2160]]) {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
-    await sleep(800);
+    await until('dialog inside', () => C.eval(`(() => { const d = document.querySelector('[role=dialog]'); if (!d) return null; const r = d.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight ? true : null; })()`), 4000);
     const m = await C.eval(`(() => { const d = document.querySelector('[role=dialog]'); if (!d) return null; const r = d.getBoundingClientRect();
       const spill = [...d.querySelectorAll('[data-outside-chat]')].filter((e) => e.scrollWidth > e.clientWidth + 1).length;
       return { inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, spill, pageScroll: document.documentElement.scrollWidth > innerWidth }; })()`);
@@ -103,13 +103,13 @@ try {
   }
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  await until('dialog closed', () => C.eval(`!document.querySelector('[role=dialog]')`), 5000).catch(() => null);
+  await until('dialog closed', () => C.eval(`!document.querySelector('[role=dialog]')`), 5000);
 
   // ---- 4. ⌘K: outside text with its CLI tag ----
   // IDX-955: IDX-920 (#750) made Past chats (setting recallIndex, on by default) the one place ⌘K finds other CLIs' chats; the older started-elsewhere
   // hits are only added while it is off, so this section turns it off to keep testing those.
   await host.call('settings.set', { recallIndex: false });
-  await until('index ready', async () => (await host.call('search.status', {})).state === 'ready', 30000, 300).catch(() => null);
+  await until('index ready', async () => (await host.call('search.status', {})).state === 'ready', 30000, 300);
   await host.call('outside.list', { projectId: alpha.id, refresh: true }); // the list call puts the text in the index
   const hits = await host.call('session.search', { query: 'KESTREL' });
   check('search: a word only in the Cursor chat started elsewhere is found, tagged as outside', hits.some((h) => h.outside?.cli === 'cursor' && h.outside.nativeId === IDS.cursor), hits);

@@ -194,6 +194,11 @@ export class FakeDriver implements SessionDriver {
       timer.unref?.();
       return { messageId: id };
     }
+    if (input.text.trim().startsWith('!crash')) {
+      const message = input.text.trim().slice('!crash'.length).trim() || 'The agent stopped.';
+      this.crash(message);
+      return { messageId: id };
+    }
     if (this.permissionPrefix !== undefined && input.text.trim().startsWith(this.permissionPrefix)) {
       this.setStatus({ status: 'working' });
       const pid = randomUUID();

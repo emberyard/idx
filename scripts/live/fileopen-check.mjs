@@ -106,7 +106,6 @@ try {
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 1 || document.querySelectorAll('[data-project-row]').length >= 1`));
   // The editor is the macOS default app: its open is stubbed and recorded (nothing real launches).
   await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
-  await sleep(2500);
   M = await rendererFor(PORTS, first.id);
   await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await setBounds(1600, 1000);

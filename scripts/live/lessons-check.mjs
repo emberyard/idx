@@ -72,11 +72,11 @@ try {
   await M.eval(`(() => { const i = document.querySelector('[role="dialog"] input'); if (i) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Lessons'); i.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
   await sleep(400);
   await M.eval(`document.querySelector('[role="dialog"] input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
-  await sleep(600);
+  await until('lessons list', () => M.eval(`(() => { const d = document.body.innerText; return d.includes('Port already in use') && d.includes('Disputed by a newer lesson'); })()`), 4000);
   check('choosing it opens the list with both lessons and what disputes the older one', await M.eval(`(() => { const d = document.body.innerText; return d.includes('Port already in use') && d.includes('Disputed by a newer lesson'); })()`));
 
   await host.call('labs.set', { id: 'lessons.ledger', state: 'off' });
-  await sleep(500);
+  await until('lessons after labs off', async () => (await host.call('lesson.search', {})).length === 2 ? true : null, 4000);
   check('finished: lesson.search still answers after labs.set off', (await host.call('lesson.search', {})).length === 2);
   check('finished: ⌘K Lessons… stays', (await paletteText()).includes('Lessons…'));
   host.close(); host = undefined;
@@ -126,10 +126,10 @@ try {
   await M.eval(`document.querySelector('[role="dialog"] input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
   await sleep(600);
   await M.eval(`(() => { const i = document.querySelector('[role="dialog"] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'docker'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await sleep(500);
+  await until('evidence link', () => M.eval(`!!document.querySelector('[data-evidence="command"] [data-evidence-goto]')`), 4000);
   check('the list shows the evidence with its Open in the chat link', await M.eval(`!!document.querySelector('[data-evidence="command"] [data-evidence-goto]')`));
   await M.eval(`document.querySelector('[data-lessons-copy-context]')?.click()`);
-  await sleep(800);
+  await until('lessons copied', () => M.eval(`[...document.querySelectorAll('textarea')].some((t) => t.value.includes('Docker cache miss') && t.value.includes('pin the base image'))`), 4000);
   check('Copy as context puts the lessons in the message box', await M.eval(`[...document.querySelectorAll('textarea')].some((t) => t.value.includes('Docker cache miss') && t.value.includes('pin the base image'))`));
   check('and sends nothing: no session was created', JSON.stringify(await host.call('session.list', {}).catch(() => [])) === before);
 } finally {

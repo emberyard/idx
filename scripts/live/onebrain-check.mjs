@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-onebrain-shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-onebrain-scratch-'));
@@ -109,8 +109,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);
   await until('shell', () => C.eval(`!!document.querySelector('[role=tablist]') || !!document.querySelector('nav[aria-label=Sidebar]')`), 30000);
-  await sleep(1000);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   await openAllProjects(C);
   mkdirSync(OUT, { recursive: true });

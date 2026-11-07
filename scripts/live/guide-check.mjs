@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-guide-'));
 mkdirSync(OUT, { recursive: true });
@@ -24,7 +24,7 @@ try {
   const win = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const c = await rendererFor(PORTS, win.id);
   await until('window painted', () => c.eval(`document.body?.innerText?.length > 0`), 20000);
-  await sleep(1000);
+  await skipIntro(c);
   const clickHelp = () => run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const help = Menu.getApplicationMenu().items.find((i) => i.role === 'help'); const it = help.submenu.items.find((i) => i.label === 'Guide'); it.click(); return it.label; })()`);
   let helped = await clickHelp();
   let opened = await until('help→guide', () => guideOpen(c), 4000).catch(() => false);

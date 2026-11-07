@@ -18,7 +18,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadavg } from 'node:os';
-import { SMOKE, RELEASE_SMOKE, RELEASE_POST_PUBLISH, META, MEASUREMENT, RUN_AS, rowFor } from './suite-map.mjs';
+import { SMOKE, RELEASE_POST_PUBLISH, META, MEASUREMENT, RUN_AS, releaseSmokeFirst, rowFor } from './suite-map.mjs';
 import { slotCount, runBounded } from './slots.mjs';
 import { liveBase, acquireRunner, releaseRunner, pidAlive } from './runner-lock.mjs';
 import { maxLoad, waitForLoad, LOAD_ABORT } from './load-guard.mjs';
@@ -333,9 +333,7 @@ async function main(argv) {
     for (const s of suites) console.error(`  ${s}`);
   }
   if (opt.smoke) {
-    const known = loadSuites().map((x) => x.name);
-    const want = new Set([...suites, ...RELEASE_SMOKE]);
-    suites = known.filter((n) => want.has(n) && !MEASUREMENT.includes(n));
+    suites = releaseSmokeFirst(suites, loadSuites().map((x) => x.name));
   }
   if (opt.gate) suites = suites.filter((n) => !RELEASE_POST_PUBLISH.includes(n));
   if (opt.except.length) suites = suites.filter((n) => !opt.except.includes(n));

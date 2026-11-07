@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-motion-'));
 const LABEL = process.argv[3] ?? 'motion';
@@ -111,7 +111,7 @@ try {
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
   await openProject(M, project.id);
-  await sleep(1200);
+  await hold('idle stays still', async () => (await M.eval(CENSUS)).infinite === 0, 1200);
 
   // 0. Idle: an app with nothing running moves nothing.
   facts.idle = await M.eval(CENSUS);
@@ -125,7 +125,7 @@ try {
   await M.eval(SHIFT_START);
   await host.call('session.send', { id: chat.id, input: { text: 'stream an answer', attachments: [] } });
   await until('working', async () => (await status(chat.id)) === 'working', 15000);
-  await sleep(1800);
+  await hold('still working for the census', async () => (await status(chat.id)) === 'working', 1800);
   facts.working = await M.eval(CENSUS);
   log('working census:', JSON.stringify({ total: facts.working.total, infinite: facts.working.infinite, byArea: facts.working.byArea }));
   await M.shot(join(OUT, `${LABEL}-working.png`));
@@ -174,7 +174,7 @@ try {
     crashFacts.status = await status(crash.id);
     crashFacts.wall = Date.now() - crashT0;
     if (crashFacts.status !== 'working' && !crashFacts.headerWorking && !crashFacts.liveLine && crashFacts.infinite.length === 0) break;
-    await sleep(1000);
+    await sleep(200);
   }
   facts.crash = crashFacts;
   rmSync(ENV.FAKE_EXIT_FILE, { force: true });
@@ -187,7 +187,7 @@ try {
   await M.eval(`document.querySelector('[data-chat-row="${chat.id}"] button').click()`);
   await host.call('session.send', { id: chat.id, input: { text: 'stream again', attachments: [] } });
   await until('working again', async () => (await status(chat.id)) === 'working', 15000);
-  await sleep(1200);
+  await hold('still working under reduced motion', async () => (await status(chat.id)) === 'working', 1200);
   facts.reduced = await M.eval(`(() => { const c = ${CENSUS}; c.rotating = document.getAnimations().filter((a) => a.playState === 'running' && /spin|in$/.test(a.animationName ?? '') && a.effect.getComputedTiming().duration > 1).map((a) => a.animationName); return c; })()`);
   check('reduced motion: nothing rotates or slides', facts.reduced.rotating.length === 0, facts.reduced.rotating);
   check('reduced motion: a working mark still breathes (never a frozen arc)', facts.reduced.items.some((i) => i.anim === 'idx-breathe'), facts.reduced.items);

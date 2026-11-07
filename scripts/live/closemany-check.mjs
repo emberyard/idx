@@ -17,7 +17,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
+import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until, untilGone } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-closemany-'));
 mkdirSync(OUT, { recursive: true });
@@ -70,7 +70,7 @@ try {
   await M.eval(`(() => { const s = window.__idxTest; const st = s.getState(); s.setState({ sessions: { ...st.sessions, 'cm-w': { ...st.sessions['cm-w'], status: 'working' } } }); return true; })()`);
   await M.eval(`window.idx.browser.open(${PID}, ${JSON.stringify(SITE)})`);
   await M.eval(`window.__idxTest.actions.openTerminalIn(${PID}).then(() => true)`);
-  await sleep(1000);
+  await until('browser tab registered', () => run.main.eval(`(__idxWindows.browserState(${PID}).tabs || []).length >= 1`), 8000).catch(() => null);
 
   const click = (sel, text) => M.eval(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})]; const el = els.find((e) => ${text ? `new RegExp(${JSON.stringify(text)}, 'i').test(e.innerText || e.getAttribute('aria-label') || '')` : 'true'}); if (!el) return false; el.click(); return true; })()`);
   const openNow = () => M.eval(`(async () => { window.__idxTest.actions.openNow(${PID}); return true; })()`);
@@ -91,8 +91,8 @@ try {
   await until('confirm', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`), WAIT);
   check('2 the confirm names the count (2 finished chats; not the one in front, not the working one)', await M.eval(`document.querySelector('[data-close-many=chats]').dataset.closeManyCount === '2'`));
   await click('[data-close-many=chats] button', 'Cancel');
-  await sleep(300);
-  check('2 Cancel puts nothing away', (await snoozed()).length === 0, await snoozed());
+  await untilGone('confirm dialog', () => M.eval(`document.querySelector('[data-close-many=chats]')`));
+  check('2 Cancel puts nothing away', await hold('nothing snoozed', async () => (await snoozed()).length === 0, 400), await snoozed());
   await openNow();
   await until('dialog again', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
   await click('[data-open-now-section=chats] header button', 'Put away 2 finished');
@@ -117,7 +117,7 @@ try {
   check('3 Close all terminals asks with the count', nT >= 2, nT);
   await click('[data-close-many=terminals] button', 'Close \\d+ terminals');
   await until('closed', () => M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length === 0`), WAIT);
-  check('3 the terminal tabs are gone', true);
+  check('3 the terminal tabs are gone', (await M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length`)) === 0);
   await click('[role=status] button, [data-toast] button', 'Undo');
   await until('reopened', () => M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length >= 1`), WAIT).catch(() => {});
   check('3 Undo opens fresh shells', await M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length >= 1`));

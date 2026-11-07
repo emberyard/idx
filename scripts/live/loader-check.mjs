@@ -113,11 +113,10 @@ try {
 
   await host.call('session.send', { id: chat.id, input: { text: 'stream a long answer', attachments: [] } });
   await until('working', async () => (await hostStatus()) === 'working', 15000);
-  await sleep(1500);
+  await until('a working mark is on screen', () => M.eval(`document.querySelector('[data-turn-working], [data-loader], [aria-busy=true]') ? true : null`), 8000);
   facts.inventory = await M.eval(`(() => [...document.querySelectorAll('[data-turn-tag], [data-glyph], [data-turn-working], [data-loader], [role=progressbar], [aria-busy=true], [role=status]')].map((e) => ({ tag: e.tagName, attrs: [...e.attributes].map((a) => a.name + '=' + a.value.slice(0, 40)).join(' '), anims: e.querySelector('*') ? [...e.querySelectorAll('*')].flatMap((c) => c.getAnimations().map((a) => a.animationName)) : e.getAnimations().map((a) => a.animationName) })))()`);
   log('inventory:', JSON.stringify(facts.inventory).slice(0, 1200));
   await until('header loader on screen', () => M.eval(`!!(${FIND})(${JSON.stringify(SPOTS.header)})`), 10000);
-  await sleep(1500);
 
   /** Close-ups at 2x: the chat header, the live line and the sidebar row of the working chat, plus the window. */
   const closeUps = async (tag) => {

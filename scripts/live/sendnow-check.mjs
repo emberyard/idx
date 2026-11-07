@@ -22,7 +22,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sendnow-'));
 mkdirSync(OUT, { recursive: true });
@@ -129,7 +129,7 @@ try {
   const b = await chat();
   await send(b, '!stream write a lot');
   await until('stream turn', () => cl(b).some((e) => e.event === 'turn'));
-  await sleep(1000);
+  await until('words on screen', async () => (await messages(b)).messages.some((m) => m.role === 'assistant' && textOf(m).length > 0) ? true : null, 8000);
   const tb = Date.now();
   await send(b, 'change of plan', 'now');
   await until('cut in', () => replayLog(b, 'change of plan'), 6000);
@@ -150,7 +150,7 @@ try {
   // IDX-689: sent as the person's own message (origin human), Send now moves the running shell command to the background (it keeps running
   // and reports when done) and the message is read at once in the same turn, instead of waiting for the command.
   check('Send now during a tool: sent as the person\'s message (origin human); the tool is moved to the background, not killed; read at once in the same turn', userLog(c, 'now please')?.origin === 'human' && cl(c).some((e) => e.event === 'tool' && e.how === 'backgrounded') && !cl(c).some((e) => e.how === 'killed') && replayLog(c, 'now please').t - tc < 3000 && cl(c).find((e) => e.event === 'end')?.how === 'done', { took: replayLog(c, 'now please').t - tc });
-  await until('the backgrounded step still finishes', () => cl(c).some((e) => e.event === 'bg-done'), TOOL_MS + 5000).then(() => check('Send now during a tool: the step moved to the background still ran to its end', true), () => check('Send now during a tool: the step moved to the background still ran to its end', false));
+  await until('the backgrounded step still finishes', () => cl(c).some((e) => e.event === 'bg-done'), TOOL_MS + 5000).then(() => check('Send now during a tool: the step moved to the background still ran to its end', cl(c).some((e) => e.event === 'bg-done')), () => check('Send now during a tool: the step moved to the background still ran to its end', false));
   await calm(c);
 
   // ---------- 3. Redirect, withdraw ----------
@@ -224,7 +224,7 @@ try {
 
   // ---------- 4b. stopped chat ----------
   await host.call('session.release', { id: a.id });
-  await sleep(1500);
+  await until('chat released', async () => (await status(a)) !== 'working' ? true : null, 8000).catch(() => null);
   const startsBefore = cl(a).filter((x) => x.event === 'start').length;
   await send(a, 'back again', 'now');
   await until('resumed and answered', async () => (await messages(a)).messages.some((m) => m.role === 'assistant' && /back again/.test(textOf(m))), 20000);
@@ -240,7 +240,8 @@ try {
   process.kill(cl(h).filter((x) => x.event === 'start').at(-1).pid, 'SIGKILL');
   const back = await until('handed back', () => events.seen.find((p) => p.sessionId === h.id && p.event?.type === 'message_returned'), 15000);
   check('the CLI died with a message unread: the host hands it back with the text and a reason, not drops it', back.event.message.text === 'IMPORTANT: use staging' && /stopped|closed|exited/.test(back.event.message.reason), back.event);
-  await sleep(800);
+  // takeReturned consumes. Poll the draft the window writes, then ask once.
+  await until('window saved the handed-back draft', () => M.eval(`Object.values(localStorage).some((v) => String(v).includes('IMPORTANT: use staging'))`), 8000);
   check('...and the host forgot it once a window took it (handed back once)', (await host.call('session.takeReturned', { id: h.id })).length === 0 && (await queued(h)).length === 0);
   await openChat(h.id);
   check('...and it is in that chat\'s message box when the chat is opened', await until('draft', async () => (await draftText()) === 'IMPORTANT: use staging', 6000).then(() => true, async () => false), await draftText());
@@ -253,7 +254,7 @@ try {
   // The whole app dies (SIGKILL): nothing gets to clean up.
   try { host.close(); events.close(); } catch { /* gone */ }
   run.app.kill('SIGKILL');
-  await sleep(1500);
+  await until('app killed', () => (run.app.exitCode !== null || run.app.signalCode !== null) ? true : null, 4000, 50);
   run.dropAfterCrash(); // frees the page server (the app is already gone)
   killLeftovers(DIR);
   run = await launch(DIR, PORTS, ENV);
@@ -262,7 +263,8 @@ try {
   first = await until('first window again', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(1500); // boot ends: the window asks the host for what never arrived and saves it with the chat's draft
+  // Boot asks the host for what never arrived and writes it onto the chat's draft. Wait for that write (IDX-1030: 1.5 s lost the race under load).
+  await until('boot saved the unread message', () => M.eval(`Object.values(localStorage).some((v) => String(v).includes('survive the crash'))`), 15000);
   await openChat(i.id);
   check('the app was killed with a message unread: after the relaunch it is in that chat\'s message box (nothing silently dropped)', queuedAtCrash === 1 && await until('draft after relaunch', async () => (await draftText()) === 'survive the crash', 8000).then(() => true, () => false), { box: await draftText(), saved: await M.eval(`JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter((k) => /draft/i.test(k)).map((k) => [k.slice(-6), localStorage.getItem(k).slice(0, 60)])))`), queuedAtCrash });
   check('...and the host has nothing left to hand back', (await host.call('session.takeReturned', {})).length === 0);
@@ -273,7 +275,7 @@ try {
     await send(gm1, '!hold a long job');
     await until('gemini turn', () => gl(gm1).some((x) => x.event === 'prompt'), 15000);
     await send(gm1, 'and then this');
-    await sleep(800);
+    await until('gemini held the follow-up', async () => (await queued(gm1)).length === 1, 8000);
     const held = await queued(gm1);
     check('Gemini: a message sent mid-turn is held by the app ("held until the turn ends"), not pushed to the CLI', held.length === 1 && held[0].heldBy === 'host' && gl(gm1).filter((x) => x.event === 'prompt').length === 1, { held: held.length, prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
     const refused = await send(gm1, 'right now', 'now').then(() => null, (err) => String(err.message));
@@ -283,14 +285,14 @@ try {
     const gback = await host.call('session.takeReturned', { id: gm1.id });
     check('Gemini: a plain stop hands the held message back to the message box (text kept), it is not sent after the stop', gback.length === 1 && gback[0].messages.length === 1 && gback[0].messages[0].text === 'and then this', gback);
     await calm(gm1);
-    await sleep(1500);
+    await until('gemini queue empty after stop', async () => (await queued(gm1)).length === 0, 8000);
     check('Gemini: ...the CLI never got it, nothing left waiting', gl(gm1).filter((x) => x.event === 'prompt').length === 1 && (await queued(gm1)).length === 0, { prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
     // IDX-955: the held message still goes out after a turn that ENDS normally (no stop): the fake turn ends by itself after FAKE_HOLD_MS.
     const gm2 = await chat('gemini', 'ask');
     await send(gm2, '!hold a second job');
     await until('gemini turn 2', () => gl(gm2).some((x) => x.event === 'prompt'), 15000);
     await send(gm2, 'and then this');
-    await sleep(800);
+    await until('gemini held the second follow-up', async () => (await queued(gm2)).length === 1, 8000);
     check('Gemini: a second message mid-turn is held by the app', (await queued(gm2)).length === 1 && gl(gm2).filter((x) => x.event === 'prompt').length === 1);
     await until('held message goes after the turn ends', () => gl(gm2).filter((x) => x.event === 'prompt').length === 2, 60000);
     const prompts = gl(gm2).filter((x) => x.event === 'prompt');
@@ -321,7 +323,7 @@ try {
   await typeInto('use staging please');
   await press('Enter');
   await until('choice bar', () => M.eval(`!!document.querySelector('[data-testid=send-choice]')`), 5000);
-  await sleep(500);
+  await until('keyboard stayed in the box', () => M.eval(`document.activeElement === document.querySelector('textarea[aria-label=Message]') && document.querySelector('textarea[aria-label=Message]').value === 'use staging please'`), 4000);
   check('window: Enter with a card waiting asks first; nothing was sent, the text and the keyboard stay in the box', !userLog(ask, 'use staging') && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === 'use staging please' && (await M.eval(`document.activeElement === document.querySelector('textarea[aria-label=Message]')`)));
   await press('Enter');
   await until('queued behind the card', () => userLog(ask, 'use staging'), 8000);
@@ -356,8 +358,14 @@ try {
     await until('reached the CLI', () => userLog(k, 'status and eta'), 8000);
     const got = userLog(k, 'status and eta');
     check('IDX-689 fact: IDX holds nothing; the message reaches the CLI at once (priority next, origin human)', got.t - tk < 3000 && got.priority === 'next' && got.origin === 'human' && got.turnRunning === true, { ms: got.t - tk, got });
-    await sleep(4000);
-    check('IDX-689 fact (CLI rule, documented): a Send message is not read while the one shell command runs', !replayLog(k, 'status and eta'));
+    // Fail as soon as the CLI reads it. A fixed 4 s both waits when it already leaked and misses a late read.
+    let heldQuiet = 0;
+    const held = await until('send stays unread while the shell runs', () => {
+      if (replayLog(k, 'status and eta')) return 'read';
+      heldQuiet += 1;
+      return heldQuiet >= 6 ? 'unread' : null;
+    }, 8000, 200);
+    check('IDX-689 fact (CLI rule, documented): a Send message is not read while the one shell command runs', held === 'unread' && !replayLog(k, 'status and eta'));
     const line = await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000);
     check('IDX-689 window: the queued line names the step it waits for and its time', /^Queued · waits for the current step: Install local Kokoro TTS into a venv and retry the test line · \d+s$/.test(line), line);
     const card = await M.eval(`(() => { const c = document.querySelector('[data-status-answer]'); return c ? { text: c.innerText, step: c.querySelector('[data-status-row="Current step"]')?.innerText ?? null } : null; })()`);
@@ -493,7 +501,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* gone */ }
   try { await run?.close(); } catch { /* gone */ }
-  await sleep(1000);
+  await settled(run);
   const left = killLeftovers(DIR);
   if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'sendnow-results.json'), JSON.stringify(list, null, 2));

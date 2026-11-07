@@ -15,7 +15,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-perm-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector', 'renderer']); // a fixed renderer port keeps localStorage across the relaunch
@@ -70,8 +70,7 @@ try {
   await run.close();
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   C = await open();
-  await sleep(2500);
-  check('after a relaunch the first-run screen does not come back', !(await has('[data-perm-intro]')) && !(await has('[data-setup-step]')));
+  check('after a relaunch the first-run screen does not come back', await hold('first-run stays gone', async () => !(await has('[data-perm-intro]')) && !(await has('[data-setup-step]')), 2500));
   const before = calls().length;
 
   // 3. Settings > Trust & permissions > Mac permissions
@@ -106,8 +105,7 @@ try {
   // 5. drift: macOS revokes Full Disk Access and Accessibility behind IDX's back; the window regains focus
   setStatus({ ...readStatus(), fullDisk: 'granted', accessibility: 'granted', camera: 'granted' });
   await C.eval(`window.dispatchEvent(new Event('focus'))`);
-  await sleep(800);
-  check('while everything granted stays granted there is no banner', !(await has('[data-perm-drift]')));
+  check('while everything granted stays granted there is no banner', await hold('no drift banner', async () => !(await has('[data-perm-drift]')), 800));
   setStatus({ ...readStatus(), fullDisk: 'denied', accessibility: 'denied', camera: 'granted' });
   await C.eval(`window.dispatchEvent(new Event('focus'))`);
   check('revoked behind IDX: a calm banner names both', !!(await until('banner', async () => { const t = await txt('[data-perm-drift]'); return /2 permissions were turned off/.test(t) && /Full Disk Access/.test(t) && /Accessibility/.test(t) ? t : null; }, 8000).catch(() => null)));
@@ -117,8 +115,7 @@ try {
   check('Fix is one click and reaches the backend (pane for Full Disk Access)', calls().at(-1).call === 'openPane' && calls().at(-1).id === 'fullDisk');
   await click('[data-drift-dismiss]', 'Dismiss');
   await C.eval(`window.dispatchEvent(new Event('focus'))`);
-  await sleep(800);
-  check('Dismiss quiets the banner, even on the next focus', !(await has('[data-perm-drift]')));
+  check('Dismiss quiets the banner, even on the next focus', await hold('dismiss stays quiet', async () => !(await has('[data-perm-drift]')), 800));
   check('the whole run never reached a real macOS API (only the fake recorded calls)', calls().every((c) => ['grant', 'openPane'].includes(c.call)));
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 500));

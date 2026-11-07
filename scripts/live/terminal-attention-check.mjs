@@ -19,7 +19,7 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termattn-'));
 mkdirSync(OUT, { recursive: true });
@@ -67,7 +67,7 @@ try {
   win = first.id;
   M = await rendererFor(PORTS, win);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(2500);
+  await skipIntro(M);
   const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); return host.call('project.create', { path }); };
   const alpha = await mk('alpha');
   const beta = await mk('beta');
@@ -79,7 +79,7 @@ try {
   await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
   log('screen:', await M.eval(`document.body.innerText.slice(0, 700).replace(/\\s+/g, ' ')`));
   check('start A in the Claude terminal', await until('terminal offer', () => clickClaudeTerminalStart(M), 8000).catch(() => false));
-  await sleep(4000); log('after click:', await M.eval(`document.body.innerText.slice(0, 500).replace(/\\s+/g, ' ')`), JSON.stringify(await claudeChats()).slice(0,300));
+  log('after click:', await M.eval(`document.body.innerText.slice(0, 500).replace(/\\s+/g, ' ')`), JSON.stringify(await claudeChats()).slice(0,300));
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);
   await newChatIn(alpha.id);
@@ -108,7 +108,7 @@ try {
   check('1 working: the row shows Working', s.row.includes('running'), s);
   fire(tA, { hook_event_name: 'Stop' });
   await until('A done', async () => (await status(A)) === 'done', 8000);
-  await sleep(1200);
+  await until('unread row', async () => (await S(A)).row.includes('unread') ? true : null, 4000).catch(() => {});
   s = await S(A);
   const a1 = await attention();
   check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
@@ -122,7 +122,7 @@ try {
   check('1 finished: no dock badge, no bounce', (dk.badge.at(-1) ?? '') === '' && dk.bounce.length === d0.bounce.length, dk);
   check('1 finished: window title carries no count', !/^\(\d+\)/.test(s.title), s.title);
   await open(A.id);
-  await sleep(1500);
+  await until('unread cleared', async () => (await S(A)).row.includes('unread') ? null : true, 4000).catch(() => {});
   s = await S(A);
   check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('unread'), s);
   check('1 the badge stays empty', ((await dock()).badge.at(-1) ?? '') === '', (await dock()).badge);
@@ -135,10 +135,9 @@ try {
   await sleep(300);
   fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
   if (process.env.TERMATTN_LEGACY) fire(tA, { hook_event_name: 'Notification', notification_type: 'permission_prompt' }); // baseline runs on code that ignores PermissionRequest
-  await sleep(300);
-  check('2 prompt: not needs_you before the settle', (await status(A)) === 'working', await status(A));
+  check('2 prompt: not needs_you before the settle', await hold('still working before settle', async () => (await status(A)) === 'working', 300), await status(A));
   await until('A needs_you', async () => (await status(A)) === 'needs_you', 8000);
-  await sleep(1000);
+  await until('approval row', async () => (await S(A)).row.includes('approval') ? true : null, 4000).catch(() => {});
   s = await S(A);
   check('2 prompt: PermissionRequest alone makes the chat need you (permission)', (await attention()).some((a) => a.sessionId === A.id && a.kind === 'permission'), await attention());
   check('2 prompt: row shows the diamond', s.row.includes('approval'), s);
@@ -149,8 +148,7 @@ try {
   check('2 prompt: one notification (not swallowed by the earlier Finished one)', nn.length - n1 === 1, nn.slice(n1));
   check('2 prompt: one Dock bounce', (await dock()).bounce.length - d0.bounce.length === 1, (await dock()).bounce);
   fire(tA, { hook_event_name: 'Notification', notification_type: 'permission_prompt' });
-  await sleep(SETTLE + 800);
-  check('2 prompt: the repeat Notification does not notify again', (await notes()).length - n1 === 1, (await notes()).slice(n1));
+  check('2 prompt: the repeat Notification does not notify again', await hold('one note only', async () => (await notes()).length - n1 === 1, SETTLE + 800), (await notes()).slice(n1));
   fire(tA, { hook_event_name: 'PostToolUse', tool_name: 'Bash' });
   await until('A working again', async () => (await status(A)) === 'working', 8000);
   await sleep(800);
@@ -159,16 +157,14 @@ try {
 
   // 4. a long tool: nothing more arrives, it stays working; idle_prompt never needs you
   fire(tA, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
-  await sleep(SETTLE + 1500);
-  check('4 long tool: still Working', (await status(A)) === 'working', await status(A));
+  check('4 long tool: still Working', await hold('long tool stays working', async () => (await status(A)) === 'working', SETTLE + 1500), await status(A));
   fire(tA, { hook_event_name: 'Notification', notification_type: 'idle_prompt' });
-  await sleep(SETTLE + 800);
-  check('4 idle_prompt does not need you', (await status(A)) === 'working', await status(A));
+  check('4 idle_prompt does not need you', await hold('idle prompt stays working', async () => (await status(A)) === 'working', SETTLE + 800), await status(A));
 
   // 3. question, then error
   fire(tA, { hook_event_name: 'Notification', notification_type: 'elicitation_dialog' });
   await until('A question', async () => (await attention()).some((a) => a.sessionId === A.id && a.kind === 'question'), 8000);
-  check('3 question: needs you (question)', true);
+  check('3 question: needs you (question)', (await attention()).some((a) => a.sessionId === A.id && a.kind === 'question'));
   fire(tA, { hook_event_name: 'UserPromptSubmit' });
   await until('A working 3', async () => (await status(A)) === 'working', 8000);
   fire(tA, { hook_event_name: 'StopFailure', message: 'API error' });
@@ -181,7 +177,7 @@ try {
   fire(tA, { hook_event_name: 'Stop' });
   await until('A done 3b', async () => (await status(A)) === 'done', 8000);
   await open(A.id);
-  await sleep(1200);
+  await until('terminal in front', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).catch(() => null);
 
   // 5. the chat in front of a focused window: no notification; then unfocused: notified (IDX-636: finished banners are opt-in, so on here)
   await host.call('settings.set', { notifyFinished: true });
@@ -193,7 +189,7 @@ try {
   await until('B working 5', async () => (await status(B)) === 'working', 8000);
   fire(tB, { hook_event_name: 'Stop' });
   await until('B done 5', async () => (await status(B)) === 'done', 8000);
-  await sleep(1800);
+  await hold('focused finish stays quiet', async () => (await notes()).length === n5 && (await dock()).bounce.length === b5, 1800);
   s = await S(B);
   check('5 looking at B: no notification', (await notes()).length === n5, (await notes()).slice(n5));
   check('5 looking at B: no bounce', (await dock()).bounce.length === b5);
@@ -203,7 +199,7 @@ try {
   await until('B working 5b', async () => (await status(B)) === 'working', 8000);
   fire(tB, { hook_event_name: 'Stop' });
   await until('B done 5b', async () => (await status(B)) === 'done', 8000);
-  await sleep(1500);
+  await until('unfocused finished note', async () => (await notes()).length - n5 === 1, 8000);
   check('5 window unfocused: notified even for the chat in front', (await notes()).length - n5 === 1, (await notes()).slice(n5));
   await run.main.eval(`__idxWindows.focusAs(${JSON.stringify(win)})`);
   await host.call('settings.set', { notifyFinished: false });
@@ -216,8 +212,7 @@ try {
   fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
   await until('A needs_you 7', async () => (await status(A)) === 'needs_you', 8000);
   await write(tA, '\x1b[O'); await write(tA, '\x1b[I'); await write(tA, '\x1b[12;40R'); // focus reports and a cursor reply: not typing
-  await sleep(800);
-  check('7 a focus report / terminal reply does not answer the prompt', (await status(A)) === 'needs_you', await status(A));
+  check('7 a focus report / terminal reply does not answer the prompt', await hold('focus report leaves the prompt', async () => (await status(A)) === 'needs_you', 800), await status(A));
   await write(tA, 'y');
   await until('A working after answer', async () => (await status(A)) === 'working', 5000).catch(() => null);
   check('7 typing the answer: the chat is Working again (not Idle) while the tool runs', (await status(A)) === 'working', await status(A));
@@ -227,7 +222,7 @@ try {
 
   // 8. in the terminal in front: a chip when scrolled up, an edge flash when it starts waiting
   for (let i = 0; i < 160; i++) fire(tA, 'print line ' + i);
-  await sleep(1200);
+  await until('lines painted', () => M.eval(`(document.querySelector('[data-testid=chat-terminal]')?.innerText ?? '').includes('print line 159')`), 8000).catch(() => null);
   const box = await M.eval(`(() => { const r = document.querySelector('[data-testid=chat-terminal]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY: -3000 });
   await sleep(600);
@@ -250,7 +245,7 @@ try {
   fire(tA, { hook_event_name: 'PostToolUse' });
   await until('A working 8b', async () => (await status(A)) === 'working', 8000);
   fire(tA, { hook_event_name: 'Stop' });
-  await sleep(1500);
+  await until('A done after the scrolled stop', async () => (await status(A)) === 'done', 8000).catch(() => null);
 
   // 9. screenshots (IDX_LIVE_SHOTS=1): A waiting + scrolled up in front, B finished unread; 5120x2880 and 1280x800, light and dark
   if (process.env.IDX_LIVE_SHOTS === '1') {
@@ -267,13 +262,13 @@ try {
     await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box9.x, y: box9.y, deltaX: 0, deltaY: -3000 });
     fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
     await until('A needs_you 9', async () => (await status(A)) === 'needs_you', 8000);
-    await sleep(2500); // let the edge flash end: the shots show the calm resting state
+    await hold('approval stays for the resting shot', async () => (await status(A)) === 'needs_you', 2500);
     mkdirSync(join(OUT, 'shots'), { recursive: true });
     for (const [w, h] of [[5120, 2880], [1280, 800]]) {
       for (const scheme of ['light', 'dark']) {
         await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
         await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-        await sleep(1200);
+        await sleep(400);
         const r = await M.send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(join(OUT, 'shots', `attention-${w}-${scheme}.png`), Buffer.from(r.data, 'base64'));
       }
@@ -292,14 +287,14 @@ try {
   await open(A.id);
   fire(tB, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
   await until('B needs_you', async () => (await status(B)) === 'needs_you', 8000);
-  await sleep(1000);
+  await hold('setting off stays quiet', async () => (await notes()).length === n6, 1000);
   s = await S(B);
   check('6 setting off: no notification', (await notes()).length === n6, (await notes()).slice(n6));
   check('6 setting off: the rail still shows it', s.rail >= 1, s);
 
   if (process.env.IDX_LIVE_SHOTS === '1') {
     await clickButton(M, '^Settings$');
-    await sleep(1500);
+    await sleep(400);
     const sr = await M.send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(OUT, 'shots', 'settings-notify.png'), Buffer.from(sr.data, 'base64'));
   }

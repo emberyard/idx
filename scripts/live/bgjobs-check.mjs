@@ -20,7 +20,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-bgjobs-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -98,8 +98,7 @@ try {
     await openChat(other.id);
     const mark = await until('job end marks the chat', async () => { const x = await attn(a); return x?.kind === 'done' ? x : null; }, 20000).catch(() => null);
     check('A: the finished job gives the quiet New reply mark (host done), not an error', mark?.kind === 'done', mark);
-    await sleep(1500);
-    check('A: not in Needs you', (await needsRow(a)) === null);
+    check('A: not in Needs you', await hold('finished job stays out of Needs you', async () => (await needsRow(a)) === null, 1500));
     check('A: the sidebar row shows the New reply mark', await newReplyMark(a));
     check('A: no notification for a finished job (the toggle is off)', (await notes()).length === before, (await notes()).slice(before));
     check('A: the row is gone once the job ended', (await row(id)) === null);
@@ -132,7 +131,7 @@ try {
     const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
     check('B: IDX-644 its own chat shows the job row as Failed, with its last line and "1 failed"', !!fr && failedRow?.failed === true && failedRow.state === 'Failed' && failedRow.count === '1 failed' && fr.name === 'pull2 · all' && fr.tail.length === 1, { fr, failedRow });
     await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-job="${id}"] [data-bg-dismiss]')?.click()`);
-    await sleep(400);
+    await until('failed row dismissed', async () => (await row(id)) === null ? true : null, 4000);
     check('B: IDX-644 Dismiss removes the failed row', (await row(id)) === null);
     await host.call('attention.dismiss', { sessionId: b.id });
   });

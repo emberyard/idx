@@ -11,7 +11,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-startover-'));
 mkdirSync(OUT, { recursive: true });
@@ -77,21 +77,22 @@ try {
   const transcript = join(DIR, 'home', '.claude', 'projects', realpathSync(path).replace(/[^A-Za-z0-9]/g, '-'), `${id1}.jsonl`);
   await until('start-up lines on disk', () => existsSync(transcript), 10000);
   check('2. the CLI wrote start-up lines and no conversation', !/"type":"(user|assistant)"/.test(readFileSync(transcript, 'utf8')));
-  process.kill(lastPid(), 'SIGKILL'); // that one fake CLI, by its pid
-  await sleep(1500);
+  const burnt = lastPid();
+  process.kill(burnt, 'SIGKILL'); // that one fake CLI, by its pid
+  await until('burnt cli gone', () => { try { process.kill(burnt, 0); return null; } catch { return true; } }, 4000);
   await reopen();
   await until('second start', () => starts().length >= 2, 30000);
   const id2 = starts()[1].sessionId;
   check('2. opening it again starts under a NEW id, not the burnt one', id2 !== id1, { id1, id2 });
   check('2. the chat row carries the new id; the old transcript is untouched', (await providerId()) === id2 && existsSync(transcript), await providerId());
-  await sleep(1500);
-  check('2. the CLI did not refuse the second start', !clog().some((e) => e.event === 'refused'), clog().filter((e) => e.event === 'refused'));
+  check('2. the CLI did not refuse the second start', await hold('no refusal', () => !clog().some((e) => e.event === 'refused'), 1500), clog().filter((e) => e.event === 'refused'));
   check('2. no start-over note while all is well', (await W.eval(`!!document.querySelector('[data-testid=terminal-start-over]')`)) === false);
 
   // 3. the CLI refuses: one calm line, one click
   for (const why of ['inuse', 'noconv']) {
-    process.kill(lastPid(), 'SIGKILL');
-    await sleep(1500);
+    const gone = lastPid();
+    process.kill(gone, 'SIGKILL');
+    await until(`cli gone before ${why}`, () => { try { process.kill(gone, 0); return null; } catch { return true; } }, 4000);
     writeFileSync(REFUSE, why);
     const before = starts().length;
     await reopen();
@@ -108,8 +109,8 @@ try {
     const idNew = starts().at(-1).sessionId;
     check(`3. ${why}: one click gives the same chat a new id and the CLI starts under it`, idNew !== refusedId && (await providerId()) === idNew, { refusedId, idNew, row: await providerId() });
     check(`3. ${why}: same chat, same title`, (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.title === titleBefore);
-    await until('note gone', async () => (await W.eval(`!!document.querySelector('[data-testid=terminal-start-over]')`)) === false, 15000);
-    check(`3. ${why}: the note is gone and the terminal is running`, true);
+    await until('note gone', async () => ((await W.eval(`!!document.querySelector('[data-testid=terminal-start-over]')`)) === false ? true : null), 15000);
+    check(`3. ${why}: the note is gone and the terminal is running`, (await W.eval(`!!document.querySelector('[data-testid=terminal-start-over]')`)) === false && starts().at(-1)?.sessionId === idNew);
   }
 
   // 4. the chat menu (in the terminal view, where the header is; an empty chat has none in the chat view)

@@ -20,7 +20,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-history-'));
 mkdirSync(OUT, { recursive: true });
@@ -56,7 +56,10 @@ try {
   const a1 = await chat(alpha.id, 'Alpha chat one');
   const a2 = await chat(alpha.id, 'Alpha chat two');
   const b1 = await chat(beta.id, 'Beta chat one');
-  await sleep(1500);
+  await until('three chats on the host', async () => {
+    const ids = new Set((await host.call('session.list', {})).map((s) => s.id));
+    return ids.has(a1.id) && ids.has(a2.id) && ids.has(b1.id) ? true : null;
+  }, 8000);
 
   const key = async (k, code, vk, modifiers = 0) => {
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -107,8 +110,7 @@ try {
   const atStart = { back: await btn('back'), fwd: await btn('forward') };
   check('⌘[ again reaches alpha one; Back is dimmed there and Forward lit', atStart.back?.disabled === 'true' && atStart.fwd?.disabled === 'false', atStart);
   await cmdBack();
-  await sleep(500);
-  check('⌘[ at the start does nothing', /Alpha chat one/.test(await shown()), await shown());
+  check('⌘[ at the start does nothing', await hold('history stays on the first chat', async () => /Alpha chat one/.test(await shown()), 500), await shown());
   await cmdFwd();
   await front('Alpha chat two');
   check('⌘] goes forward to alpha two', /Alpha chat two/.test(await shown()), await shown());
@@ -178,12 +180,12 @@ try {
   // IDX-715: a scroll that curves sideways at its end (one gesture: down, then 240 px sideways) is still a scroll.
   const curve = await gesture([[0, 60, 20], [-30, 2, 8]]);
   check('a vertical scroll that curves sideways at its end does not navigate', (await settled()) === before, { before, after: await here(), curve });
-  await sleep(settleMs + 200); // the next gesture starts after a real pause
+  check('the place in front stays put before the next gesture', await hold('back stays', async () => (await here()) === before, 650));
   const right = await swipe(-40);
   await landed((h) => h !== null && h !== before);
   const afterRight = await settled(); // settled, so a second Back from the same gesture would show
   check('a two-finger swipe right goes Back, once', afterRight !== before && afterRight !== null, { before, afterRight, right });
-  await sleep(settleMs + 200);
+  check('Back stays the place in front before Forward', await hold('forward waits', async () => (await here()) === afterRight, 650));
   const left = await swipe(40);
   const afterLeft = await landed((h) => h === before);
   check('a swipe left goes Forward', afterLeft === before, { expected: before, got: afterLeft, left });
@@ -195,8 +197,7 @@ try {
   await sleep(500);
   const beforeBrowser = await here();
   await cmdBack();
-  await sleep(700);
-  check('7. ⌘[ with the Browser panel in focus leaves the chat alone', (await here()) === beforeBrowser, { beforeBrowser, now: await here() });
+  check('7. ⌘[ with the Browser panel in focus leaves the chat alone', await hold('browser keeps the chat', async () => (await here()) === beforeBrowser, 700), { beforeBrowser, now: await here() });
 
   // 9. IDX-731: numbered window-state pushes.
   if (await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`)) { await key('j', 'KeyJ', 74, META); await sleep(500); } // step 7 opened the Browser panel: close it
@@ -231,18 +232,16 @@ try {
   const stale = { id: winId, projectIds, activeProjectId: other, layout: base?.layout ?? null, seq: (nums.seq ?? 0) + 100, rev: Math.max(0, (nums.rev ?? 0) - 1) };
   await M.eval(`window.__fronts = [window.__idxTest.getState().activeProjectId]`);
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(stale)})`);
-  await sleep(600);
-  check('a push made before main applied the window\'s latest change (older rev) is ignored', (await activeNow()) === here0 && (await fronts()).length === 1, { here0, now: await activeNow(), fronts: await fronts() });
+  check('a push made before main applied the window\'s latest change (older rev) is ignored', await hold('stale push ignored', async () => (await activeNow()) === here0 && (await fronts()).length === 1, 600), { here0, now: await activeNow(), fronts: await fronts() });
   const current = { ...stale, seq: (nums.seq ?? 0) + 101, rev: nums.rev ?? 0 };
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(current)})`);
   await until('a current push is applied', async () => (await activeNow()) === other, 4000).catch(() => null);
   check('a current push (it includes the window\'s latest change) is applied', (await activeNow()) === other, { other, now: await activeNow() });
   const replay = { ...current, seq: (nums.seq ?? 0) + 50, activeProjectId: here0 };
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(replay)})`);
-  await sleep(600);
-  check('a push with an older number than one already received is ignored', (await activeNow()) === other, { other, now: await activeNow() });
+  check('a push with an older number than one already received is ignored', await hold('old push ignored', async () => (await activeNow()) === other, 600), { other, now: await activeNow() });
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify({ ...current, seq: (nums.seq ?? 0) + 102, activeProjectId: here0 })})`);
-  await until('window back on its project', async () => (await activeNow()) === here0, 4000).catch(() => null);
+  check('the window comes back to its project', await until('window back on its project', async () => (await activeNow()) === here0, 4000).catch(() => false));
 
   // 8. Saved with the window.
   const saved = await run.main.eval(`JSON.stringify(__idxWindows.list().map((w) => w.layout?.chatHistory ?? null))`).catch(() => null);
@@ -251,7 +250,7 @@ try {
   check('8. the trail is saved with the window layout', /chatHistory/.test(persisted) && persisted.includes(a1.id), persisted.slice(0, 300));
 } finally {
   if (run) await run.close();
-  await sleep(2500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(-200)));
 }

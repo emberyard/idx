@@ -14,7 +14,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, launch, livePorts, log, openProject, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-fork-'));
 mkdirSync(OUT, { recursive: true });
@@ -71,8 +71,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:1000})`);
   const C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
-  await sleep(1000);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await openProject(C, project.id);
   await T(C, `return s.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(parent.id)})`);
   await until('labs ready in window', () => C.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 15000);

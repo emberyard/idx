@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, step, until, untilGone, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-details-'));
 mkdirSync(OUT, { recursive: true });
@@ -202,7 +202,7 @@ try {
   await until('progress line follows', async () => /Checking the retry backoff tests/.test(await jobLine()));
   await setSummary(null);
   await until('fallback to the step', async () => /Using Read/.test(await jobLine()) && !/Checking the retry/.test(await jobLine()));
-  check('1 IDX-342 a running job shows the model-written progress line on its Background work row, follows the next one in place, and falls back to the step when there is none', true);
+  check('1 IDX-342 a running job shows the model-written progress line on its Background work row, follows the next one in place, and falls back to the step when there is none', /Using Read/.test(await jobLine()) && !/Checking the retry/.test(await jobLine()), await jobLine());
   await setSummary('Reading sync.test.ts');
   check('1 no inline steps in the thread (the card is a chip)', await M.eval(`!document.querySelector('[role=log] [data-subagent] [data-tool-step]')`));
   const closedState = await M.eval(`({ open: __idxTest.getState().rightPanel.open, aside: !!document.querySelector('aside[aria-label=Panel]'), tabs: Object.keys(localStorage).filter((k) => k.startsWith('idx.details.')).length })`);
@@ -220,12 +220,12 @@ try {
   const view = await M.eval(`(() => { const v = document.querySelector('[data-testid=agent-view]'); return { tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim(), prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText, head: document.querySelector('[data-testid=agent-title]')?.innerText }; })()`);
   check('2 Details tab (selected, no count badge) shows the prompt, six steps and the result of the run', /^Details$/.test(view.tab) && /Find every caller/.test(view.prompt) && view.steps === 6 && /Two callers swallow/.test(view.result) && view.head === 'Explore', view);
   await clickChip('ag1');
-  await sleep(300);
+  await untilGone('details panel', () => M.eval(`document.querySelector('aside[aria-label=Panel]')`));
   check('2 a second click on the same chip closes the item and the empty panel', await M.eval(`!document.querySelector('aside[aria-label=Panel]')`));
   await M.eval(`document.querySelector('${chipSel('ag1')}')?.focus()`);
   await key('o');
   await until('keyboard open', () => M.eval(`!!document.querySelector('[data-testid=agent-view]')`));
-  await sleep(300);
+  await until('focus on the item header', async () => (await M.eval(active)).header ? true : null, 4000);
   check('2 O on a focused chip opens it and focus moves to the item header', (await M.eval(active)).header, await M.eval(active));
   await shotThread('details-2-open-finished-2560x1440@2x.png').catch(() => {});
 
@@ -263,7 +263,8 @@ try {
   await key('Escape'); await sleep(300);
   const esc1 = await M.eval(`({ ...${active}, panel: !!document.querySelector('aside[aria-label=Panel]') })`);
   check('4 Esc closes Details and focus returns to the chip that opened it', !esc1.panel && esc1.chip === 'agent:ag1', esc1);
-  await key('Escape'); await sleep(300);
+  await key('Escape');
+  await until('focus in the message box', async () => (await M.eval(active)).composer ? true : null, 4000);
   check('4 Esc again goes to the message box', (await M.eval(active)).composer, await M.eval(active));
 
   // 5. pin + relaunch
@@ -276,7 +277,7 @@ try {
     return M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`);
   }, 6000, 100).catch(() => false);
   check('5 a double click keeps the tab (pinned)', pinned);
-  await sleep(1200); // the layout and the open items are written after a short delay
+  await hold('the pin stays while the layout is saved', () => M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`), 1200);
   await run.close();
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   run = undefined;
@@ -285,8 +286,8 @@ try {
   await openChat();
   await M.eval(`__idxTest.actions.openPanel('details')`);
   await until('restored tab', () => M.eval(`!!document.querySelector('[data-details-tab]')`), 6000).catch(() => {});
-  const restored = await sleep(300).then(() => M.eval(`({ pinned: !!document.querySelector('[data-details-tab][data-pinned]'), head: document.querySelector('[data-testid=agent-title]')?.innerText ?? null })`));
-  check('5 after a relaunch the pinned tab and the open item are back', restored.pinned && restored.head === 'Explore', restored);
+  const restored = await until('pinned tab back', () => M.eval(`(() => { const v = { pinned: !!document.querySelector('[data-details-tab][data-pinned]'), head: document.querySelector('[data-testid=agent-title]')?.innerText ?? null }; return v.pinned && v.head === 'Explore' ? v : null; })()`), 4000).catch(() => null);
+  check('5 after a relaunch the pinned tab and the open item are back', !!restored?.pinned && restored?.head === 'Explore', restored);
   await M.eval(`__idxTest.actions.closePanel()`);
 
   // 8. Phase 2 (IDX-261/262): outputs, changes, plan and to-do in Details
@@ -322,7 +323,8 @@ try {
   await key('o'); await sleep(500);
   const df = await M.eval(`({ ...${active}, view: !!document.querySelector('[data-testid=diff-view]'), counts: document.querySelector('[data-testid=diff-view] [data-counts]')?.innerText ?? null })`);
   check('8 O on the Edit button opens the change at full size (+N) and moves focus to the item header', df.view && df.header && /\+1/.test(df.counts ?? ''), df);
-  await key('Escape'); await sleep(300);
+  await key('Escape');
+  await until('focus back on the Edit chip', async () => (await M.eval(active)).chip === 'diff:o-edit' ? true : null, 4000);
   check('8 Esc closes Details and focus returns to the Edit button', (await M.eval(active)).chip === 'diff:o-edit', await M.eval(active));
   await mouseClick(`[data-detail-chip="plan:o-plan"]`); await sleep(500);
   const pv = await M.eval(`({ body: document.querySelector('[data-testid=plan-body]')?.innerText ?? '', status: document.querySelector('[data-plan-status]')?.getAttribute('data-plan-status') })`);
@@ -534,7 +536,8 @@ try {
   check('6 with the chat width control on Narrow, Medium, Wide, Full and Auto the chat never runs under or past the panel', Object.keys(widthBad).length === 0, widthBad);
   // Columns: a column is shown only when it keeps 640 px, so the count steps down when the panel takes room; whatever the count, no column may run under the panel.
   await setBounds(3840, 2160);
-  await M.eval(`__idxTest.actions.openInColumn('chat-b')`); await sleep(1500);
+  await M.eval(`__idxTest.actions.openInColumn('chat-b')`);
+  await until('a second column', () => M.eval(`document.querySelectorAll('[data-chat-column]').length >= 2`), 8000).catch(() => null);
   const cols = await M.eval(PROBE);
   const roomForTwo = cols.main && cols.main.w >= 1280;
   check('6 chat columns beside the panel (3840 wide): as many columns as fit, every one inside the chat area and none under the panel', cols.logs.length >= (roomForTwo ? 2 : 1) && cols.logs.every((l) => cols.aside && l.r <= cols.aside.l + 1) && !cols.overflow, cols);

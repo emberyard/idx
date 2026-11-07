@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-undoturn-'));
 mkdirSync(OUT, { recursive: true });
@@ -117,7 +117,7 @@ try {
   check('undo: Show changes loads the file\'s diff (the turn\'s change turned around)', /TWO|two/.test(diff ?? ''), diff);
   await C.eval(`[...document.querySelectorAll('[data-testid=snapshot-file]')].find((r) => r.innerText.startsWith('f.txt')).querySelector('[data-testid=snapshot-pick]').click()`); // leave f.txt out
   await C.eval(`document.querySelector('[data-testid=snapshot-restore]').click()`);
-  await sleep(200);
+  await until('confirm counts one file', async () => (/1 file/.test(await q('[data-testid=snapshot-confirm]') ?? '') ? true : null), 4000);
   check('undo: asks once more before touching files, and counts only the chosen file', existsSync(join(path, 'c.md')) && /1 file/.test(await q('[data-testid=snapshot-confirm]') ?? ''), await q('[data-testid=snapshot-confirm]'));
   await C.eval(`document.querySelector('[data-testid=snapshot-confirm]').click()`);
   const result = await until('undone', () => q('[data-testid=snapshot-result]'), 15000).catch(() => null);
@@ -135,12 +135,12 @@ try {
   // ---- Labs Off ----
   await C.eval(`document.querySelector('[data-testid=rewind-panel]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   await host.call('labs.set', { id: LAB, state: 'off' });
-  await sleep(1500);
+  await until('line why off', async () => (await why('new', 2)).kind === 'off' ? true : null, 8000).catch(() => null);
   const off = await why('new', 2);
   check('Labs Off: lineWhy answers off', off.kind === 'off', off);
   await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=rewind-here]').click()`);
   await until('panel body', () => C.eval(`!!document.querySelector('[data-testid=rewind-prompt]')`), 10000).catch(() => undefined);
-  await sleep(500);
+  await untilGone('undo offer', () => C.eval(`document.querySelector('[data-testid=snapshot-section]')`));
   check('Labs Off: the panel no longer offers Undo this turn', !(await C.eval(`!!document.querySelector('[data-testid=snapshot-section]')`)));
   writeFileSync(join(OUT, 'snapshots.json'), JSON.stringify({ entries: jsonl(join(store, 'idx', 'snapshots.jsonl')), turns: jsonl(join(store, 'idx', 'turns.jsonl')) }, null, 2));
   host.close();

@@ -27,7 +27,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-layout-'));
 mkdirSync(OUT, { recursive: true });
@@ -124,10 +124,9 @@ try {
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
   // ticket 218: the first-run "Set up permissions" dialog sat over every screen of this run (audits skip dialogs, so the screens behind it were never judged); skip it.
-  await sleep(1500);
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
-  await sleep(500);
+  await skipIntro(M);
   // IDX-763: New look ships On, so a fresh window carries data-look="v2" with no click.
+  await until('new look on', () => M.eval(`document.documentElement.dataset.look === 'v2'`), 4000);
   check('New look On by default: data-look="v2" on the root', await M.eval(`document.documentElement.dataset.look === 'v2'`));
   if (LOOK_ON) {
     await host.call('labs.set', { id: 'look.new', state: 'on' });
@@ -237,7 +236,7 @@ try {
   // ticket 218: an empty chat of the 200-character project (the hero title is an unbroken string)
   await openChat('chat-long-0');
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true, bubbles: true }))`);
-  await sleep(700);
+  await until('long project hero', () => M.eval(`/Start a chat in Avery/.test(document.body.innerText)`), 4000);
   check('seed: the new-chat hero shows the long project name', await M.eval(`/Start a chat in Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
   await sweep('new chat (200-char project)');
   await openChat('chat-fuzz');

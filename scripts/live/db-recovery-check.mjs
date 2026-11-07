@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, livePorts, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, livePorts, rendererFor, results, settled, sleep, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-dbrecovery-'));
 mkdirSync(OUT, { recursive: true });
@@ -29,9 +29,9 @@ const open = async (withHost) => {
   run = await launch(DIR, PORTS, {});
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
-  if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`)); await sleep(1500); }
+  if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`)); }
 };
-const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; M?.close(); await run.close().catch(() => {}); await sleep(1500); };
+const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; M?.close(); await run.close().catch(() => {}); await settled(run); };
 const texts = () => M.eval(`[...document.querySelectorAll('[data-testid=recovery] button')].map((b) => (b.innerText || '').trim())`);
 const clickText = (t) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-testid=recovery] button')].find((b) => (b.innerText || '').trim() === ${JSON.stringify(t)}); if (b) b.click(); return !!b; })()`);
 const shots = async (name) => {

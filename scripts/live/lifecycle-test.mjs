@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
@@ -114,7 +114,7 @@ try {
   run = await launch(DIR, PORTS, ENV);
   host = await rpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20_000);
-  await sleep(4000); // the model-list probe runs and exits
+  await until('probes exited', () => (liveChatGroups().length === 0 ? true : null), 8000).catch(() => {});
   log('host pid', await run.main.eval('__idxWindows.hostPid()').catch((e) => String(e)));
   const atLaunch = await sample('atLaunch', run);
   check('launch: no chat CLI runs at launch (only a probe may, and it exits)', liveChatGroups().length === 0, atLaunch);
@@ -140,7 +140,7 @@ try {
   }
   numbers.openChatsMs = Date.now() - t0;
   const lastUse = Date.now(); // the last reply: the newest chat's idle clock starts here
-  await sleep(1500);
+  await hold('under the cap', async () => liveChatGroups().length <= CAP, 1500);
   clearInterval(watch);
   const after = await sample('afterChats', run);
   numbers.peakLiveChatGroups = peakLive;
@@ -154,7 +154,7 @@ try {
   check('Diagnostics: Running now lists each live chat CLI with its chat and memory', chatRows.length === liveChatGroups().length && chatRows.every((p) => p.title && p.rssBytes > FAKE_MB * 1048576 * 0.5 && p.processCount >= 2), running.processes.map((p) => ({ k: p.kind, t: p.title, mb: Math.round(p.rssBytes / 1048576), n: p.processCount })));
   const victim = chatRows[0];
   const stop = await host.call('processes.stop', { sessionId: victim.sessionId });
-  await sleep(500);
+  await until('stopped group gone', async () => stop.stopped && !ps().some((r) => r.pgid === victim.pid) ? true : null, 8000);
   check('Diagnostics: Stop frees that chat\'s CLI (its whole group)', stop.stopped && !ps().some((r) => r.pgid === victim.pid), { stop, pid: victim.pid });
 
   // ================= 3. idle stop =================
@@ -169,8 +169,8 @@ try {
     await host.call('settings.set', { chatIdleStopMinutes: -1 });
     check('auto: choosing Automatic again hands the idle time back to the budget', (await view()).budget.automatic, {});
     const liveNow = liveChatGroups().length;
-    await sleep(IDLE_MS / 2 + CHECK_MS * 2); // longer than a minimum idle time would allow if memory were tight
-    check('auto: while memory is plentiful, idle chats stay alive', liveChatGroups().length === liveNow && liveNow > 0, { liveNow, after: liveChatGroups().length });
+    // longer than a minimum idle time would allow if memory were tight
+    check('auto: while memory is plentiful, idle chats stay alive', await hold('idle chats stay', () => liveChatGroups().length === liveNow && liveNow > 0, IDLE_MS / 2 + CHECK_MS * 2), { liveNow, after: liveChatGroups().length });
     sim({ pressure: 'warn' }); // the host re-reads the file at each refresh
     const shed = await until('pressure warn sheds chats down to the halved limit', () => (liveChatGroups().length <= CAP / 2 ? liveChatGroups().length : null), 15_000).catch(() => liveChatGroups().length);
     numbers.afterPressureWarn = { live: liveChatGroups().length };
@@ -186,7 +186,7 @@ try {
     await sample('afterIdle', run);
     check('auto: under pressure every idle chat (and its grandchildren) stops within the short idle time', emptyAt !== null, { liveLeft: liveChatGroups().length });
     sim({}); // memory recovers
-    await until('limit recovers', async () => (await view()).maxLive === CAP, 10_000).then(() => check('auto: when pressure ends the limit comes back', true, {}), (e) => check('auto: when pressure ends the limit comes back', false, String(e)));
+    await until('limit recovers', async () => (await view()).maxLive === CAP, 10_000).then(async () => check('auto: when pressure ends the limit comes back', (await view()).maxLive === CAP, await view()), (e) => check('auto: when pressure ends the limit comes back', false, String(e)));
     const statuses0 = (await host.call('session.list', { projectId: project.id })).map((s) => s.status);
     check('auto: a shed chat still reads as it did (done/idle, never error)', statuses0.every((s) => s === 'done' || s === 'idle'), [...new Set(statuses0)]);
   } else {
@@ -227,7 +227,11 @@ try {
 
   // ================= 6. kill -9 the host with chats live =================
   for (const c of chats.slice(0, 3)) await host.call('session.send', { id: c.id, input: { text: 'keep me alive' } });
-  await sleep(1500);
+  await until('chats working before the kill', async () => {
+    const list = await host.call('session.list', {});
+    const ids = new Set(chats.slice(0, 3).map((c) => c.id));
+    return list.some((s) => ids.has(s.id) && s.status === 'working') ? true : null;
+  }, 8000).catch(() => {});
   const doomed = groupsOf(cliProcesses());
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   numbers.beforeHostKill = { groups: doomed.size, processes: cliProcesses().length };
@@ -251,7 +255,11 @@ try {
 
   // ================= 7. quit =================
   for (const c of chats.slice(3, 5)) await host.call('session.send', { id: c.id, input: { text: 'one more before quit' } });
-  await sleep(1500);
+  await until('chats working before quit', async () => {
+    const list = await host.call('session.list', {});
+    const ids = new Set(chats.slice(3, 5).map((c) => c.id));
+    return list.some((s) => ids.has(s.id) && s.status === 'working') ? true : null;
+  }, 8000).catch(() => {});
   numbers.beforeQuit = { processes: cliProcesses().length };
   host.close();
   await run.close();

@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-sidebar-shots');
@@ -86,8 +86,7 @@ const open = async () => {
   const C = await rendererFor(PORTS, first.id);
   await until('sidebar', () => C.eval(`document.querySelectorAll('[data-sidebar-section], [data-project-row]').length >= 1`), 30000)
     .catch(async (e) => { log('page text:', await C.eval('document.body.innerText.slice(0, 500)').catch(() => '?'), 'size', await C.eval('innerWidth + "x" + innerHeight').catch(() => '?')); throw e; });
-  await sleep(1200);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   return { first, C };
 };
@@ -374,8 +373,8 @@ try {
     await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     await C.eval(`document.documentElement.dataset.theme = 'dark'`);
 
-    // 6. remembered after a relaunch (the window's layout)
-    await sleep(1500);
+    // 6. remembered after a relaunch (the window's layout). The save is debounced; the wait is the assertion that the order holds.
+    await hold('order holds until the window saves it', async () => JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:recent`)) === JSON.stringify(sideBefore), 1500);
     await C.eval(`window.dispatchEvent(new Event('pagehide'))`);
     await run.close(); run = undefined;
     await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
@@ -390,11 +389,16 @@ try {
     check('after a relaunch Chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     const navBefore = await T(C, `return s.getState().nav.otherOpen`);
     const clicked = await clickText(C, 'button[aria-expanded]', '^Other projects');
-    await sleep(2500);
     const navAfter = await T(C, `return s.getState().nav.otherOpen`);
-    const hostNow = await hostRpc(DIR);
-    const saved = (await hostNow.call('window.list', {}).catch(() => [])).map((w) => w.layout?.nav?.otherOpen);
-    hostNow.close();
+    const readSaved = async () => {
+      const hostNow = await hostRpc(DIR);
+      try { return (await hostNow.call('window.list', {}).catch(() => [])).map((w) => w.layout?.nav?.otherOpen); }
+      finally { hostNow.close(); }
+    };
+    const saved = await until('fold saved', async () => {
+      const list = await readSaved();
+      return list.includes(false) ? list : null;
+    }, 8000).catch(() => readSaved());
     check('the collapsed fold is saved in the window layout before the relaunch', saved.includes(false), { saved, navBefore, clicked, navAfter });
     await run.close(); run = undefined;
     await until('port free 2', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);

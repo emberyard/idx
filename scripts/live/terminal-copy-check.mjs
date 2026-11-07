@@ -126,7 +126,8 @@ try {
   await screenHas('copy-alt', 'footer prompt >');
   await clickTab(1);
   await until('alt tab shown', () => W.eval(`window.__idxTerm.inspect('copy-alt')?.attached === true`), 8000);
-  await until('select hint shows (the program has the mouse)', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`), 8000).then(() => check('the Option-drag select hint shows while the program has the mouse', true), () => check('the Option-drag select hint shows while the program has the mouse', false));
+  const hintShown = await until('select hint shows (the program has the mouse)', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`), 8000).then(() => true, () => false);
+  check('the Option-drag select hint shows while the program has the mouse', hintShown && await W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`));
   // Edit ▸ Select All (⌘A) with the focus in the terminal selects its whole scrollback
   await W.eval(`[...document.querySelectorAll('[data-testid=terminal-view] .xterm-helper-textarea')].find((t) => t.offsetParent !== null || t.closest('[data-testid=terminal-view]')?.offsetParent !== null)?.focus()`);
   const accel = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const edit = Menu.getApplicationMenu().items.find((i) => i.label === 'Edit'); const it = edit.submenu.items.find((i) => i.label === 'Select All'); it.click(); return it.accelerator; })()`).catch((e) => String(e));
@@ -205,7 +206,8 @@ try {
   check('the session toast says what was copied', (await toasts()).some((t) => /Copied session as Markdown/.test(t)));
   await W.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await until('chat menu again', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
-  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim() === 'Copy')?.click()`); await sleep(250);
+  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim() === 'Copy')?.click()`);
+  await until('copy terminal output', () => W.eval(`[...document.querySelectorAll('[role=menuitem]')].some((m) => m.textContent.startsWith('Copy terminal output'))`), 4000);
   check('Chat menu ▸ Copy in Terminal view also offers Copy terminal output', await W.eval(`[...document.querySelectorAll('[role=menuitem]')].some((m) => m.textContent.startsWith('Copy terminal output'))`));
   await W.shot(join(OUT, 'chat-menu.png'));
   await key(W, 'Escape', 'Escape', 27);

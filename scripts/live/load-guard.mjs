@@ -62,6 +62,6 @@ export async function waitForLoad({ max, load, sleep, now, onWait }) {
       hotSince = null;
     }
     onWait?.(load1);
-    await sleep(2000);
+    await sleep(400);
   }
 }

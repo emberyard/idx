@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Cdp, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { Cdp, hold, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
 import { makeReceiver, startFakePush } from './fake-push.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-phone-scratch-'));
@@ -153,7 +153,7 @@ try {
   await P.send('Page.navigate', { url: 'about:blank' }); // a scanned QR opens a fresh page
   await P.send('Page.navigate', { url: `${pairing.url}#${pairing.code}` });
   await until('paired and on Home', async () => (await P.eval('location.pathname')) === '/' && /Needs you/i.test(await text()), 20000);
-  check('scanning the QR pairs the phone and opens Home', true);
+  check('scanning the QR pairs the phone and opens Home', (await P.eval('location.pathname')) === '/' && /Needs you/i.test(await text()));
   const st = await until('device listed', async () => { const s = await host.call('phone.status', {}); return s.devices.length === 1 && s.devices[0].connected > 0 ? s : null; }, 10000).catch(() => null);
   check('the Mac lists the phone as connected', !!st, st?.devices);
   // IDX-746: a phone of this version is compatible, so Settings ▸ Phone shows no update notice for it.
@@ -204,7 +204,7 @@ try {
   // IDX-922: anything above low risk asks once more in a sheet that shows the whole command.
   if (await until('confirm sheet', () => has('[data-testid=allow-confirm-send]'), 3000).catch(() => false)) await tap('[data-testid=allow-confirm-send]');
   await until('approval gone, answer in', async () => !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0, 20000);
-  check('Allow on the phone answers the request and the reply arrives live', true);
+  check('Allow on the phone answers the request and the reply arrives live', !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0);
   check('chat markdown styles are on the page (code block, sticky table column)', await P.eval(`!![...document.styleSheets].some((s) => { try { return [...s.cssRules].some((r) => (r.selectorText || '').includes('.md-code') && [...s.cssRules].some((q) => (q.selectorText || '').includes('.md-sticky'))); } catch { return false; } })`));
   const logged = await until('approvals log', async () => (await host.call('approvals.log', {})).entries.find((e) => e.id === permId && e.outcome === 'you-allowed') ?? null, 10000).catch(() => null);
   check('the approvals log records the answer as from the phone', !!logged && logged.via === 'phone', logged);
@@ -292,13 +292,12 @@ try {
   await tap('[data-testid=alerts-kind-finished]');
   await until('finished off on the Mac', async () => (await host.call('phone.status', {})).devices[0]?.alerts?.kinds.finished === false, 10000);
   await until('reset shown', () => has('[data-testid=alerts-reset]'), 10000);
-  check('S2: a switched-off kind shows Reset', true);
+  check('S2: a switched-off kind shows Reset', await has('[data-testid=alerts-reset]'));
   const before2 = pushSvc.pushes.length;
   const sB = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Quiet one' });
   await host.call('session.send', { id: sB.id, input: { text: 'hello' } });
   await until('B done', async () => (await host.call('session.list', {})).find((x) => x.id === sB.id)?.status === 'done', 15000);
-  await sleep(800);
-  check('S2: with "A chat finished" off, a finished chat sends no alert', pushSvc.pushes.slice(before2).every((x) => x.payload.kind !== 'finished'), pushSvc.pushes.slice(before2).map((x) => x.payload.kind));
+  check('S2: with "A chat finished" off, a finished chat sends no alert', await hold('no finished alert', () => pushSvc.pushes.slice(before2).every((x) => x.payload.kind !== 'finished'), 800), pushSvc.pushes.slice(before2).map((x) => x.payload.kind));
   await tap('[data-testid=alerts-reset]');
   await until('reset on the Mac', async () => (await host.call('phone.status', {})).devices[0]?.alerts?.custom === false, 10000);
 
@@ -330,7 +329,10 @@ try {
   await host.call('phone.configure', { enabled: false });
   await host.call('phone.configure', { enabled: true, port: PORTS.phone });
   await host.call('session.send', { id: sB.id, input: { text: 'while you slept' } });
-  await sleep(1500);
+  await until('the missed reply landed while the page stayed frozen', async () => {
+    const msgs = await host.call('session.messages', { id: sB.id });
+    return JSON.stringify(msgs).includes('while you slept') ? true : null;
+  }, 15000);
   await P.send('Page.setWebLifecycleState', { state: 'active' });
   await P.eval(`document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')); true`);
   const woke = await until('reconnected with the missed reply', () => P.eval(`!document.querySelector('[data-testid=phone-offline]') && document.body.innerText.includes('while you slept')`), 20000).catch(() => false);
@@ -379,8 +381,7 @@ try {
     log('quiet setup:', JSON.stringify({ attention: (await host.call('attention.list', {})).filter((a) => a.sessionId === sD.id || a.sessionId === sE.id), sessions: all.filter((x) => x.id === sD.id || x.id === sE.id).map((x) => ({ status: x.status, mode: x.permissionMode })), pend: (await host.call('session.messages', { id: sD.id })).pendingPermissions, msgs: (await host.call('session.messages', { id: sD.id })).messages.map((m) => `${m.role}:${JSON.stringify(m.parts).slice(0, 160)}`), log: (await host.call('approvals.log', {})).entries.filter((e) => e.sessionId === sD.id) }));
   }
   check('P0: two chats wait for an approval while you are at the Mac', !!bothWaiting);
-  await sleep(1500);
-  check('P0: while you are at the Mac a waiting chat sends no phone alert', pushSvc.pushes.slice(quietFrom).every((x) => x.payload.sessionId !== sD.id && x.payload.sessionId !== sE.id), pushSvc.pushes.slice(quietFrom).map((x) => x.payload.kind));
+  check('P0: while you are at the Mac a waiting chat sends no phone alert', await hold('no phone alert at the desk', () => pushSvc.pushes.slice(quietFrom).every((x) => x.payload.sessionId !== sD.id && x.payload.sessionId !== sE.id), 1500), pushSvc.pushes.slice(quietFrom).map((x) => x.payload.kind));
   const pendQE = (await host.call('session.messages', { id: sE.id })).pendingPermissions[0];
   if (pendQE) await host.call('session.answerPermission', { id: sE.id, permissionId: pendQE.id, decision: 'allow' });
   await until('E answered', async () => !(await host.call('attention.list', {})).some((a) => a.sessionId === sE.id && a.kind === 'permission'), 10000);
@@ -390,8 +391,7 @@ try {
     pushes: pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sD.id ? 'D' : x.payload.sessionId === sE.id ? 'E' : 'other'}`),
     attention: (await host.call('attention.list', {})).filter((x) => x.sessionId === sD.id).map((x) => x.kind), sample: await run.main.eval('__idxPresence.sample()'),
   });
-  await sleep(800);
-  check('P0: the approval answered on the Mac meanwhile is never alerted', pushSvc.pushes.slice(quietFrom).every((x) => !(x.payload.sessionId === sE.id && x.payload.kind === 'approval')), pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sE.id ? 'E' : 'other'}`));
+  check('P0: the approval answered on the Mac meanwhile is never alerted', await hold('answered chat stays quiet', () => pushSvc.pushes.slice(quietFrom).every((x) => !(x.payload.sessionId === sE.id && x.payload.kind === 'approval')), 800), pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sE.id ? 'E' : 'other'}`));
   const pendQD = (await host.call('session.messages', { id: sD.id })).pendingPermissions[0];
   if (pendQD) await host.call('session.answerPermission', { id: sD.id, permissionId: pendQD.id, decision: 'deny' });
 
@@ -409,7 +409,7 @@ try {
   const before = (await host.call('project.list', {})).length;
   await tap('[data-testid=new-sandbox]');
   await until('sandbox made', async () => (await host.call('project.list', {})).length === before + 1, 15000);
-  check('New sandbox makes a project', true);
+  check('New sandbox makes a project', (await host.call('project.list', {})).length === before + 1);
 
   // 6. Layout at three iPhone widths.
   for (const [w, h] of [[375, 667], [390, 844], [430, 932]]) {
@@ -492,15 +492,15 @@ try {
   const dev = (await host.call('phone.status', {})).devices[0];
   await host.call('phone.revoke', { deviceId: dev.id });
   const afterRevoke = pushSvc.pushes.length;
-  await host.call('phone.alerts.get', { deviceId: dev.id }).then(() => check('S2: Remove deletes the phone\'s alerts and push subscription', false), () => check('S2: Remove deletes the phone\'s alerts and push subscription', true));
+  const alertsGone = await host.call('phone.alerts.get', { deviceId: dev.id }).then(() => false, () => true);
+  check('S2: Remove deletes the phone\'s alerts and push subscription', alertsGone);
   const sC = await host.call('session.create', { projectId: alpha.id, kind: 'claude' });
   await host.call('session.send', { id: sC.id, input: { text: 'after removal' } });
-  await sleep(1200);
-  check('S2: a removed phone gets no alert', pushSvc.pushes.length === afterRevoke, pushSvc.pushes.slice(afterRevoke).map((x) => x.payload.kind));
+  check('S2: a removed phone gets no alert', await hold('revoked phone stays quiet', () => pushSvc.pushes.length === afterRevoke, 1200), pushSvc.pushes.slice(afterRevoke).map((x) => x.payload.kind));
   // IDX-955: IDX-922 (#744) the Mac card on a tab screen says unpaired (Settings shows no banner), so look at the Inbox.
   await P.eval(`location.hash = '#/'`);
   await until('unpaired banner', () => has('[data-testid=mac-card][data-state=unpaired]'), 20000);
-  check('Remove on the Mac: the phone shows it is not paired any more', true);
+  check('Remove on the Mac: the phone shows it is not paired any more', await has('[data-testid=mac-card][data-state=unpaired]'));
   await shot('10-unpaired');
   check('a removed phone gets only the pairing page again', (await P.eval(`fetch('/', { cache: 'no-store' }).then((r) => r.status)`)) === 401);
 

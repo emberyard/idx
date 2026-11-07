@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-switchcarry-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -70,7 +70,8 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(3000);
+  await skipIntro(M);
+  await until('built-in accounts', async () => (await host.call('profile.list', {})).length >= 5 ? true : null, 8000);
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });
   const alpha = await host.call('project.create', { path });
@@ -84,7 +85,6 @@ try {
 
   await newChatIn(M, alpha.id);
   await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
-  await sleep(1500);
   await pick(M, 'profile', `^${L.claude}`);
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text: 'keep this draft' });
@@ -145,7 +145,10 @@ try {
 
   // 5. New chats start with
   const setPrefs = (o) => M.eval(`window.__idxTest.prefs.getState().update(${JSON.stringify(o)})`);
-  const startsOn = async () => { await newChatIn(M, alpha.id); await sleep(700); return chip(M, 'profile'); };
+  const startsOn = async () => {
+    await newChatIn(M, alpha.id);
+    return until('profile chip', () => chip(M, 'profile'), 4000);
+  };
   check('5. default is Last used (follows the last CLI picked: Claude, picked in step 4)', lc(await startsOn()).includes(L.claude), await chip(M, 'profile'));
   await setPrefs({ newChatCli: 'cursor' });
   check('5. Settings "Cursor": a new chat opens on Cursor', lc(await startsOn()).includes(L.cursor), await chip(M, 'profile'));

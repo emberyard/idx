@@ -86,7 +86,7 @@ try {
   await clickLink();
   await until('site tab', async () => (await tabs()).length === 1, WAIT);
   await clickLink();
-  await sleep(800);
+  await until('one tab', async () => (await tabs()).length === 1, 4000);
   check('1 the same chat link twice: one tab', (await tabs()).length === 1, (await tabs()).map((t) => t.url));
   for (const f of files) { await open(fileUrl(f)); await sleep(150); }
   await until('11 tabs', async () => (await tabs()).length === 11, WAIT);
@@ -211,10 +211,10 @@ try {
   // Another project: its own layout (beside the chat, tabs on top).
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj2.id)}, ${JSON.stringify(`${SITE}other`)})`);
   await openProjectById(proj2.id);
-  await sleep(1200);
+  await until('other project layout', async () => (await full()) !== 'true' && !(await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`)) ? true : null, 8000).catch(() => null);
   const two = { full: await full(), side: await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`) };
   await openProjectById(proj.id);
-  await sleep(1200);
+  await until('this project layout back', async () => (await full()) === 'true' && (await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`)) ? true : null, 8000).catch(() => null);
   const one = { full: await full(), side: await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`) };
   check('7 each project keeps its own layout: the other is beside the chat with tabs on top; back here, full width and side tabs', two.full !== 'true' && !two.side && one.full === 'true' && one.side, { two, one });
   await pageKey('J', 'KeyJ');

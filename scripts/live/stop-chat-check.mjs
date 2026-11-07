@@ -18,7 +18,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHAT_STOP } from '../../packages/protocol/src/config.ts';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openAllProjects, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-stopchat-'));
@@ -66,7 +66,7 @@ try {
   const B = await chat(alpha, 'hello B');
   const C = await chat(alpha, 'hello C');
   const D = await chat(beta, 'hello D');
-  await sleep(800);
+  await until('four CLIs', () => cliNow().length === 4, 8000);
   check('setup: four chats, four running CLIs', cliNow().length === 4, cliNow().map((r) => r.command.slice(0, 80)));
 
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
@@ -101,7 +101,6 @@ try {
   check('row menu: Stop chat is there, enabled, with "Frees memory, keeps it in the list"', itemA && !itemA.disabled && itemA.text.includes(CHAT_STOP.copy.menuHint), itemA);
   await clickMenuItem('^Stop chat');
   await until('A stopped', () => !alive(pidA), 8000).catch(() => undefined);
-  await sleep(600);
   check('Stop chat: the process of that chat is gone within seconds, the other three keep running', !alive(pidA) && cliNow().length === 3, { n: cliNow().length });
   check('Stop chat: memory comes back (the CLIs together use less)', cliNow().reduce((a, r) => a + r.rssKb, 0) < mem0, { before: mem0, after: cliNow().reduce((a, r) => a + r.rssKb, 0) });
   const dA = await dot(A.id);
@@ -116,7 +115,7 @@ try {
   await closeMenu();
   await host.call('session.send', { id: A.id, input: { text: 'hello again A' } });
   await until('A resumed', async () => logEvents().some((e) => e.event === 'start' && e.sessionId === A.providerSessionId && e.pid !== pidA), 15_000);
-  await sleep(800);
+  await until('A dot filled', async () => (await dot(A.id))?.stopped === false ? true : null, 8000);
   const aResumed = await rows(A.id);
   check('resume: the next message starts it again with the same conversation (claude --resume <same id>), dot filled again', aResumed.providerSessionId === A.providerSessionId && (await dot(A.id))?.stopped === false && (await liveInStore()).includes(A.id),
     { provider: aResumed.providerSessionId, dot: await dot(A.id) });
@@ -127,10 +126,14 @@ try {
   const pidB = pidOf(B.providerSessionId);
   const itemB = await rowMenu(B.id);
   check('row menu: a busy chat still offers Stop chat (it will ask)', itemB && !itemB.disabled, itemB);
-  await clickMenuItem('^Stop chat'); await sleep(900);
-  const dlg = await dialogText();
+  await clickMenuItem('^Stop chat');
+  const dlg = await until('stop confirm', async () => {
+    const t = await dialogText();
+    return t && t.includes(CHAT_STOP.copy.confirmTitle) ? t : null;
+  }, 8000).catch(() => null);
   check('busy chat: Stop chat opens a confirm that says why and nothing is stopped yet', dlg && dlg.includes(CHAT_STOP.copy.confirmTitle) && dlg.includes('It is working on a turn') && alive(pidB), { dlg, alive: alive(pidB) });
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Keep going/.test(b.innerText))?.click()`); await sleep(500);
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Keep going/.test(b.innerText))?.click()`);
+  await untilGone('stop confirm', dialogText, 4000);
   check('busy chat: Keep going leaves it running and the dialog closes', alive(pidB) && (await dialogText()) === null, { alive: alive(pidB) });
   await rowMenu(B.id); await clickMenuItem('^Stop chat'); await sleep(700);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => new RegExp('^' + ${JSON.stringify(CHAT_STOP.copy.confirmStop)}).test(b.innerText.trim()))?.click()`);
@@ -160,7 +163,7 @@ try {
   check('⌘K: "Stop chat" is offered for the chat in front', pal.some((t) => t.includes('Stop chat')), pal);
   await key('Escape'); await sleep(300);
   // Dim state survives a reload (the renderer asks the host which chats run).
-  await M.eval('location.reload()'); await sleep(3500);
+  await M.eval('location.reload()');
   await until('sidebar after reload', () => M.eval(`document.querySelectorAll('[data-project-row], [data-this-project]').length >= 2`), 20_000);
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(600);
   const liveReload = await liveInStore();
@@ -169,7 +172,8 @@ try {
   // ---- 4. what closing really does ----
   await openChat(alpha.id, C.id);
   const pidC = pidOf(C.providerSessionId);
-  await key('w', 'metaKey: true,'); await sleep(1500);
+  await key('w', 'metaKey: true,');
+  await until('idle chat process ended', () => !alive(pidC), 8000).catch(() => undefined);
   check('⌘W on an idle chat: the view closes AND its process ends; the chat is still in the list', !alive(pidC) && (await rows(C.id)) && !(await rows(C.id)).archived && !(await liveInStore()).includes(C.id), { alive: alive(pidC) });
   await key('t', 'metaKey: true, shiftKey: true,'); await sleep(900);
   const reopened = await T(`return s.activeSessionByProject[${JSON.stringify(alpha.id)}] ?? null`);
@@ -179,21 +183,26 @@ try {
   await until('A is working', async () => (await rows(A.id)).status === 'working', 15_000);
   const pidA2 = logEvents().filter((e) => e.event === 'start' && e.sessionId === A.providerSessionId).at(-1).pid;
   await openChat(alpha.id, A.id);
-  await key('w', 'metaKey: true,'); await sleep(1500);
-  check('⌘W on a busy chat (a turn is running): the view closes, the process keeps running', alive(pidA2), { alive: alive(pidA2) });
+  await key('w', 'metaKey: true,');
+  check('⌘W on a busy chat (a turn is running): the view closes, the process keeps running', await hold('busy chat keeps running', () => alive(pidA2), 1500), { alive: alive(pidA2) });
   // closing a project tab / a window
   const pidD = pidOf(D.providerSessionId);
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(beta.id)}, ${JSON.stringify(D.id)})`); await sleep(700);
-  await M.eval(`window.__idxTest.actions.closeProject(${JSON.stringify(beta.id)})`); await sleep(1500);
+  await M.eval(`window.__idxTest.actions.closeProject(${JSON.stringify(beta.id)})`);
+  await until('project tab closed the idle chat', () => !alive(pidD), 8000).catch(() => undefined);
   check('closing a project tab: the idle chat of that project stops (like ⌘W) and stays in the list, not archived (ticket 299)', !alive(pidD) && !(await liveInStore()).includes(D.id) && !!(await rows(D.id)) && !(await rows(D.id)).archived, { alive: alive(pidD) });
   // the chat comes back with the next message; then closing the project's window stops it again, and a busy chat of that window would not
   await host.call('session.send', { id: D.id, input: { text: 'back again' } });
   await until('D runs again', async () => (await liveInStore()).includes(D.id) && (await rows(D.id)).status !== 'working', 20_000);
   const pidD2 = logEvents().filter((e) => e.event === 'start' && e.sessionId === D.providerSessionId).at(-1).pid;
-  await M.eval(`window.__idxTest.actions.openProjectWindow(${JSON.stringify(beta.id)})`); await sleep(2500);
+  await M.eval(`window.__idxTest.actions.openProjectWindow(${JSON.stringify(beta.id)})`);
+  await until('project window', async () => (await run.main.eval('__idxWindows.list()')).some((w) => w.id !== first.id) ? true : null, 8000).catch(() => null);
   const wins = await run.main.eval('__idxWindows.list()');
   const projWin = wins.find((w) => w.id !== first.id);
-  if (projWin) { await run.main.eval(`__idxWindows.close(${JSON.stringify(projWin.id)})`); await sleep(2500); }
+  if (projWin) {
+    await run.main.eval(`__idxWindows.close(${JSON.stringify(projWin.id)})`);
+    await until('window close stopped the idle chat', () => !alive(pidD2), 8000).catch(() => undefined);
+  }
   check('closing a window: the idle chats of its project stop; the chat stays in the list (ticket 299)', !!projWin && !alive(pidD2) && !!(await rows(D.id)) && !(await rows(D.id)).archived, { opened: !!projWin, alive: alive(pidD2) });
 
   // A held turn never ends by itself (and the fake ignores an interrupt): stop those chats so the app can quit cleanly.

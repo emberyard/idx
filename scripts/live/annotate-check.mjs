@@ -20,7 +20,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
 import { writeFileSync } from 'node:fs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-annotate-'));
@@ -74,7 +74,7 @@ try {
     await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
     await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
     await until('panel opens the page', async () => (await M.eval(`document.querySelector('[aria-label=Address]')?.title ?? ''`)).startsWith(FIX), WAIT);
-    await sleep(2200); // past the empty-page check
+    await until('page has text', () => run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => (w.getURL() || '').startsWith(${JSON.stringify(FIX)})); return w ? w.executeJavaScript('document.body && document.body.innerText.trim().length > 40') : null; })()`), 8000).catch(() => null);
     return M;
   };
   step('launch');
@@ -141,7 +141,7 @@ try {
   await mouse('mouseMove', 300, 200);
   await mouse('mouseUp', 300, 200);
   await until('area named', async () => /area/.test(await M.eval(`document.querySelector('[data-testid=annotate-target]')?.innerText ?? ''`)), WAIT);
-  check('5 a drag picks an area', true);
+  check('5 a drag picks an area', /area/.test(await M.eval(`document.querySelector('[data-testid=annotate-target]')?.innerText ?? ''`)));
 
   step('comment');
   await M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((r) => r.innerText.trim() === 'Comment'); r?.click(); return !!r; })()`);
@@ -153,17 +153,16 @@ try {
   await shot('comment-list');
   await btn('Mark resolved');
   await until('resolved in host', async () => (await host.call('annotate.list', { projectId: proj.id }))[0]?.status === 'resolved', WAIT);
-  check('7 Mark resolved is kept by the host', true);
+  check('7 Mark resolved is kept by the host', (await host.call('annotate.list', { projectId: proj.id }))[0]?.status === 'resolved');
 
   step('esc');
   await key('keyDown', 'Escape');
   await key('keyUp', 'Escape');
   await until('mode ends', async () => !(await el('[data-testid=annotate-bar]')), WAIT);
   await until('overlay gone', async () => !(await overlay()), WAIT);
-  check('8 Esc in the page leaves the mode and removes the overlay', true);
+  check('8 Esc in the page leaves the mode and removes the overlay', !(await el('[data-testid=annotate-bar]')) && !(await overlay()));
   await host.call('labs.set', { id: 'browser.annotate', state: 'off' });
-  await sleep(500);
-  check('9 finished: the Annotate button stays after labs.set off', await el('button[aria-label="Annotate"]'));
+  check('9 finished: the Annotate button stays after labs.set off', await hold('annotate stays', () => el('button[aria-label="Annotate"]'), 500));
 
   step('relaunch');
   host.close();

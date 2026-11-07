@@ -17,7 +17,7 @@
     "notices": "node scripts/third-party-notices.ts",
     "dmg:background": "node scripts/dmg-background.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run && node --test ../../scripts/dev/latest-plan.test.mjs ../../scripts/dev/check-pr.test.mjs",
+    "test": "vitest run && node --test ../../scripts/dev/latest-plan.test.mjs ../../scripts/dev/check-pr.test.mjs ../../scripts/live/lib-until.test.mjs ../../scripts/live/sleep-check.test.mjs",
     "package:dir": "(pnpm -w run build && IDX_BUILD_FLAVOR=dev CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac zip --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false); rc=$?; bash ../../scripts/unregister-built-apps.sh release; exit $rc",
     "package:release": "node scripts/third-party-notices.ts && electron-vite build && IDX_BUILD_FLAVOR=prod electron-builder --mac --arm64"
   },

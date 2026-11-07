@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
 import { press, pressNamed, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-shell-'));
@@ -139,7 +139,7 @@ try {
   check('3 the process is really running', alive('sleep 30.7'));
   await M.eval(`[...document.querySelectorAll('[data-shell-run]')].find((r) => r.querySelector('[data-shell-command]')?.title === 'sleep 30.7').querySelector('[data-testid=shell-stop]').click()`);
   const stopped = await until('stopped', async () => { const r = await rowOf('sleep 30.7'); return r?.status === 'stopped' ? r : null; }, 8000);
-  await sleep(300);
+  await untilGone('sleep 30.7 process', () => alive('sleep 30.7'), 8000);
   check('3 Stop ends it within seconds: the row says Stopped and no process is left', Date.now() - t0 < 15000 && /Stopped/.test(stopped.state) && !alive('sleep 30.7'), { ms: Date.now() - t0, alive: alive('sleep 30.7') });
   await focus();
   await ran('sleep 30.8', { wait: false });
@@ -155,7 +155,8 @@ try {
   check('4 after a run the box is back in normal mode (it does not stay in shell mode)', (await mode()) === null, await mode());
   await typeIn('!');
   check('4 a new ! enters shell mode again', (await mode()) === 'shell', await mode());
-  await pressNamed(M, 'Escape'); await sleep(150);
+  await pressNamed(M, 'Escape');
+  await until('left shell mode', async () => (await mode()) === null ? true : null, 4000);
   check('4 Esc leaves shell mode', (await mode()) === null);
   await typeIn('what did you see?');
   await enter();
@@ -193,14 +194,15 @@ try {
   await host.call('session.answerPermission', { id: chat.id, permissionId: pending.id, decision: 'deny' });
   await until('turn over after deny', async () => (await host.call('session.list', { projectId: project.id })).find((s) => s.id === chat.id)?.status !== 'working', 20000);
   await M.eval(`(() => { const t = ${box}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await pressNamed(M, 'Escape'); await sleep(150);
+  await pressNamed(M, 'Escape');
+  await until('left shell mode after the block', async () => (await mode()) === null ? true : null, 4000);
 
   // closing the chat ends a command that is still running
   await ran('sleep 41.1', { wait: false });
   await until('close-test running', async () => (await rowOf('sleep 41.1'))?.status === 'running', 8000);
   await host.call('session.release', { id: chat.id });
   const closed = await until('closed', async () => { const r = await rowOf('sleep 41.1'); return r?.status === 'stopped' ? r : null; }, 8000);
-  await sleep(300);
+  await untilGone('sleep 41.1 process', () => alive('sleep 41.1'), 8000);
   check('5 closing the chat stops its running command (the whole process group)', !!closed && !alive('sleep 41.1'), { alive: alive('sleep 41.1') });
 
   // the Settings switch
@@ -223,7 +225,7 @@ try {
   await press(M, ',', { mods: 4, code: 'Comma', vk: 188 });
   await until('settings row again', () => M.eval(`!!document.querySelector('input[aria-label="Run commands with ! in the message box"]')`), 8000);
   await M.eval(`document.querySelector('input[aria-label="Run commands with ! in the message box"]').click()`);
-  await sleep(600);
+  await until('shell mode saved on', async () => (await host.call('settings.get', {})).shellMode === true, 4000);
   check('5 turning the switch back on is saved and works again from the box', (await host.call('settings.get', {})).shellMode === true);
   await press(M, 'w', { mods: 4, code: 'KeyW', vk: 87 });
   await sleep(500);
@@ -280,7 +282,7 @@ try {
   try { host.close(); } catch { /* gone */ }
   run.app.kill('SIGKILL');
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ } // the host dies hard with the app (a crash, a power cut): nothing cleans up
-  await sleep(1500);
+  await until('killed app exited', () => (run.app.exitCode !== null || run.app.signalCode !== null) ? true : null, 4000).catch(() => null);
   run.dropAfterCrash();
   killLeftovers(DIR);
   run = await launch(DIR, PORTS, ENV);
@@ -288,7 +290,6 @@ try {
   host = await hostRpc(DIR);
   await until('host ready again', () => host.call('host.ping', {}).then(() => true), 20000);
   await open();
-  await sleep(1500);
   await openChat(chat.id);
   await until('rows after relaunch', async () => (await rows()).length >= snapshot.length, 10000);
   const back = (await rows()).filter((r) => r.cmd !== 'sleep 40.3').map((r) => ({ cmd: r.cmd, status: r.status, state: r.state }));
@@ -296,10 +297,11 @@ try {
   const persisted = await rowOf('echo persist-me; exit 4');
   check('6 the output survived too', /persist-me/.test(persisted?.text ?? '') && /Exit 4/.test(persisted?.state ?? ''), persisted);
   const crashed = await until('stale row', async () => { const r = await rowOf('sleep 40.3'); return r?.status === 'stopped' ? r : null; }, 10000).catch(async () => { console.log('rows after relaunch', JSON.stringify((await rows()).map((r) => [r.cmd, r.status]))); return null; });
-  await sleep(1500);
+  await untilGone('killed sleep', () => alive('sleep 40.3'), 8000);
   check('6 the command that was running when the app was killed is Stopped after the relaunch, and nothing keeps running', !!crashed && !alive('sleep 40.3'), { crashed: crashed?.state, alive: alive('sleep 40.3') });
   await focus();
-  await pressNamed(M, 'ArrowUp'); await sleep(200);
+  await pressNamed(M, 'ArrowUp');
+  await until('history recalled', async () => (await mode()) === 'shell' && (await val()) !== '' ? true : null, 4000);
   check('6 Up brings back the last command in shell mode (the history includes !commands)', (await mode()) === 'shell' && (await val()) !== '', { mode: await mode(), value: await val() });
   await M.shot(join(OUT, 'shell-final.png'));
 

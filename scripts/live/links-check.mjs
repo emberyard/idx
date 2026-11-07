@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-links-'));
 mkdirSync(OUT, { recursive: true });
@@ -115,8 +115,7 @@ try {
   const expect1b = (() => { const i = before1b.indexOf(activeId); if (i <= 0) return before1b; const o = [...before1b]; [o[i - 1], o[i]] = [o[i], o[i - 1]]; return o; })();
   check('1b tabs: the Move Tab Left key moves the tab you are on one place left', activeId !== null && JSON.stringify(after1b) === JSON.stringify(expect1b) && JSON.stringify(await tabsDom()) === JSON.stringify(expect1b), { activeId, before: before1b, after: after1b, dom: await tabsDom() });
   await M.eval(`window.idx.browser.move(${JSON.stringify(after1b[0])}, { by: -1 })`);
-  await sleep(300);
-  check('1b tabs: the first tab cannot move left (nothing changes)', JSON.stringify(await tabsMain()) === JSON.stringify(after1b), await tabsMain());
+  check('1b tabs: the first tab cannot move left (nothing changes)', await hold('first tab stays', async () => JSON.stringify(await tabsMain()) === JSON.stringify(after1b), 400), await tabsMain());
   for (const id of after1b.filter((x) => x !== ta)) await M.eval(`window.idx.browser.close(${JSON.stringify(id)})`);
   await until('one tab again', async () => (await tabsMain()).length === 1, 6000);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
@@ -183,13 +182,13 @@ try {
 
   // 3. ⌘-click = the other way; hover button = the other way
   await click(PAGE, true);
-  await sleep(300);
+  await until('cmd-click opened', async () => (await ext()).length === 2, 5000);
   check('3 ⌘-click opens the other way (the default browser)', (await ext()).length === 2 && (await ext())[1] === PLAIN, await ext());
   await M.eval(`${PAGE}.parentElement.querySelector('button[data-other-way]').click()`);
-  await sleep(300);
+  await until('hover button opened', async () => (await ext()).length === 3, 5000);
   check('3 the hover "open the other way" button does the same', (await ext()).length === 3 && (await ext())[2] === PLAIN, await ext());
   await M.eval(`(() => { const a = ${PAGE}; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); })()`);
-  await sleep(300);
+  await until('cmd-enter opened', async () => (await ext()).length === 4, 5000);
   check('3 ⌘↵ on a focused link opens it the other way', (await ext()).length === 4 && (await ext())[3] === PLAIN, await ext());
 
   // 4. a sign-in link goes to the browser by itself, with the one-line toast and without its query string
@@ -215,10 +214,9 @@ try {
   const menu = await M.eval(`document.querySelector('[role=menu]').innerText`);
   check('6 the right-click menu offers both ways, Always for the site, and Copy link', ['Open in panel', 'Open in browser', 'Always open 127.0.0.1 in my browser', 'Always open 127.0.0.1 in the built-in browser', 'Copy link'].every((s) => menu.includes(s)), menu);
   await M.eval(`[...document.querySelectorAll('[role^=menuitem]')].find((e) => e.innerText.trim() === 'Always open 127.0.0.1 in my browser').click()`);
-  await sleep(300);
   const n6 = (await ext()).length;
   await click(PAGE);
-  await sleep(300);
+  await until('always-open sent it out', async () => (await ext()).length === n6 + 1, 5000);
   check('6 after "Always open 127.0.0.1 in my browser" a plain click goes to the browser', (await ext()).length === n6 + 1 && (await ext()).at(-1) === PLAIN, await ext());
 
   // 7. Settings: Open links in, and the remembered site listed and removable
@@ -229,7 +227,7 @@ try {
   check('7 the remembered site is listed with a Remove button', st.includes('127.0.0.1: your browser') && (await M.eval(`!!document.querySelector('button[aria-label="Remove 127.0.0.1"]')`)));
   await M.shot(join(OUT, 'links-settings.png'));
   await M.eval(`document.querySelector('button[aria-label="Remove 127.0.0.1"]').click()`);
-  await sleep(300);
+  await until('site removed', async () => !(await body()).includes('127.0.0.1: your browser') ? true : null, 4000);
   check('7 Remove forgets it (nothing silently permanent)', !(await body()).includes('127.0.0.1: your browser'));
 
   // 8. Ask each time: the chooser, Remember
@@ -247,28 +245,27 @@ try {
   await M.shot(join(OUT, 'links-chooser.png'));
   await M.eval(`document.querySelector('[data-testid=link-chooser] input[type=checkbox]').click()`);
   await M.eval(`[...document.querySelectorAll('[data-testid=link-chooser] button')].find((b) => b.innerText.trim() === 'My browser').click()`);
-  await sleep(400);
+  await until('chooser opened the browser', async () => (await ext()).length === n8 + 1, 5000);
   check('8 choosing "My browser" opens it there', (await ext()).length === n8 + 1 && (await ext()).at(-1) === PLAIN);
   await click(PAGE);
-  await sleep(400);
+  await until('remembered open', async () => (await ext()).length === n8 + 2, 5000);
   check('8 Remember skips the question next time', (await ext()).length === n8 + 2 && !(await M.eval(`!!document.querySelector('[data-testid=link-chooser]')`)));
 
   // 9. ⌘K "Open link in the other browser" re-opens the last link the other way (it went to the browser, so now the panel)
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
   await until('palette', () => M.eval(`!!document.querySelector('[role=dialog][aria-modal=true] input')`), 5000);
   await M.eval(`(() => { const i = document.querySelector('[role=dialog][aria-modal=true] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'other browser'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await sleep(400);
+  await until('palette lists the other browser', () => M.eval(`document.querySelector('[role=dialog][aria-modal=true]')?.innerText.includes('Open link in the other browser')`), 4000);
   check('9 ⌘K lists "Open link in the other browser"', (await M.eval(`document.querySelector('[role=dialog][aria-modal=true]').innerText`)).includes('Open link in the other browser'));
   const n9 = (await ext()).length;
   await M.eval(`document.querySelector('[role=dialog][aria-modal=true] input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
-  await sleep(600);
+  await until('last link opened in the panel', async () => (await address())?.startsWith(`${FIX}/page`) ? true : null, 5000);
   check('9 running it opens the last link the other way (the Browser panel, not the browser)', (await ext()).length === n9 && (await address())?.startsWith(`${FIX}/page`), { ext: (await ext()).length - n9, addr: await address() });
 
   // 10. safety: only http(s) leaves
   const n10 = (await ext()).length;
   const r = await M.eval(`Promise.all(['file:///etc/hosts', 'javascript:alert(1)', 'vscode://open', 'ftp://example.com/x'].map((u) => window.idx.shell.openExternal(u).then((v) => v, (e) => String(e))))`);
-  await sleep(300);
-  check('10 file:, javascript:, custom and ftp: addresses never reach openExternal', (await ext()).length === n10, { results: r });
+  check('10 file:, javascript:, custom and ftp: addresses never reach openExternal', await hold('no external open', async () => (await ext()).length === n10, 400), { results: r });
 
   // 11. no query string or token in any log
   host.close();

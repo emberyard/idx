@@ -72,6 +72,15 @@ describe('FakeDriver', () => {
     await expect(g.start(opts)).rejects.toThrow('boom');
   });
 
+  it('a !crash prompt ends the turn in an error and does not echo a reply', async () => {
+    const d = new FakeDriver('s1', { autoReply: true });
+    const seen = record(d);
+    await d.send({ text: '!crash disk full' });
+    expect(seen.failures).toEqual(['disk full']);
+    expect(d.status).toBe('error');
+    expect(seen.messages.some((m) => m.role === 'assistant')).toBe(false);
+  });
+
   it('crash() emits failure then an error status', () => {
     const d = new FakeDriver('s1');
     const seen = record(d);

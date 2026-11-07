@@ -18,7 +18,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-devservers-'));
 mkdirSync(OUT, { recursive: true });
@@ -87,8 +87,7 @@ try {
   await until('question', async () => (await rowOf())?.asking, WAIT);
   await M.shot(join(OUT, 'dev-server-stop-asks.png'));
   await M.eval(`[...document.querySelectorAll('[data-dev-server="${port}"] [data-stop-confirm] button')].find((b) => b.innerText.trim() === 'Cancel').click()`);
-  await sleep(1500);
-  check('3 Cancel keeps the server answering', (await answers(port)) && (await mine()) !== null && !(await rowOf()).asking);
+  check('3 Cancel keeps the server answering', await hold('server stays up', async () => (await answers(port)) && (await mine()) !== null && !(await rowOf()).asking, 1500));
 
   step('chat ends');
   await host.call('processes.stop', { sessionId: chat.id });

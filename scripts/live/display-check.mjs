@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
 import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
@@ -467,7 +467,8 @@ try {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:720,height:480})`); await sleep(900);
     await reset(); await key(',', 'metaKey: true,'); await sleep(600);
     const navUp = (label) => M.eval(`(document.querySelector('nav[aria-label=${label}]')?.getBoundingClientRect().width ?? 0) > 0`);
-    if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
+    if (!(await navUp('Settings'))) await click('^Toggle sidebar$');
+    await until('settings drawer', () => navUp('Settings'), 4000);
     check('narrow Settings: the section list opens as a drawer', await navUp('Settings'));
     for (const label of ['Accounts', 'Appearance', 'Data']) {
       if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
@@ -490,8 +491,8 @@ try {
       check('narrow Settings: Data then Open the Archive leaves the drawer closed and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
     // Archive is its own page (ticket 792). Its Back to chats is the page button, not a row in the Settings drawer.
-    await click('^Back to chats$'); await sleep(500);
-    check('narrow Settings: Back to chats leaves no drawer open over the chat', !(await navUp('Sidebar')) && !(await navUp('Settings')));
+    await click('^Back to chats$');
+    check('narrow Settings: Back to chats leaves no drawer open over the chat', await hold('drawers stay closed', async () => !(await navUp('Sidebar')) && !(await navUp('Settings')), 800));
     await reset();
   }
   if (flag('--matrix-only') || SHARD_I === 1) throw MATRIX_ONLY;
@@ -507,11 +508,16 @@ try {
     for (const sess of [live, liveG]) {
       for (const pp of (await host.call('session.messages', { id: sess.id })).pendingPermissions ?? []) await host.call('session.answerPermission', { id: sess.id, permissionId: pp.id, decision: 'deny' }).catch(() => undefined);
     }
-    await sleep(1500);
+    await until('approvals cleared', async () => {
+      for (const sess of [live, liveG]) {
+        if (((await host.call('session.messages', { id: sess.id })).pendingPermissions ?? []).length) return null;
+      }
+      return true;
+    }, 8000).catch(() => null);
     for (const [w, h] of [[720, 480], [800, 480], [1024, 680], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(800);
       // a fresh page, so the in-memory click counts start from the cleared state
-      await M.eval(`localStorage.removeItem('idx.shortcuts.learning'); location.reload()`); await sleep(3000);
+      await M.eval(`localStorage.removeItem('idx.shortcuts.learning'); location.reload()`);
       await until('sidebar after reload', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1 || !!document.querySelector('button[aria-label="Toggle sidebar"]')`), 15000).catch(() => undefined);
       await reset(); await openChat('chat-claude'); await click('^Close panel$'); await sleep(300); // the composer spans the chat column, as in the report
       for (let i = 0; i < 3; i++) { await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(600); }
@@ -647,7 +653,8 @@ try {
     // is looking at): the card of the unfocused column neither takes focus nor answers a key press, and answers go to their own chat.
     await M.eval(`(() => { const t = window.__idxTest; window.__ans = []; t.actions.answerPermission = (sid, pid, d) => { window.__ans.push([sid, pid, d]); return Promise.resolve(); };
       window.__card = (sessionId, id) => ({ id, sessionId, tool: 'Bash', input: { command: 'rm -rf ./build && make' }, suggestions: [], ts: Date.now(), allowAlways: true, defaultToNo: false, isQuestion: false }); })()`);
-    await setCols(['chat-claude', cA, cB], 0); await sleep(1200);
+    await setCols(['chat-claude', cA, cB], 0);
+    await until('three columns', () => M.eval(`document.querySelectorAll('[data-chat-column]').length >= 3`), 8000).catch(() => null);
     await M.eval(`(() => { const t = window.__idxTest; t.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } })); })()`); await sleep(700);
     const cards = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => ({ i: +c.dataset.chatColumn, cards: c.querySelectorAll('section[role=group]').length, pending: !!c.querySelector('[data-testid=column-pending]') })))`).then(JSON.parse);
     check('columns: a pending approval in an unfocused column shows as a badge on its header', cards[1].pending && cards[2].pending && !cards[0].pending && cards[1].cards >= 1, cards);
@@ -883,16 +890,19 @@ try {
     check('width control: choosing Full in the chat menu applies at once (the transcript is the whole column)', Math.abs((await logW()) - (await availW())) <= 1 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
     let pf = await prefsNow();
     check('width control: the pick is remembered for this project only; the Settings default is untouched', pf.chatWidth === 'auto' && pf.byProject[main.id] === 'full' && Object.keys(pf.byWindow).length === 0, pf);
-    await key('w', 'metaKey: true, ctrlKey: true,'); await sleep(500);
+    await key('w', 'metaKey: true, ctrlKey: true,');
+    await until('width Auto', async () => (await btnState()) === 'auto' ? true : null, 4000);
     check('width control: Ctrl+Cmd+W steps to the next width (Full -> Auto) and shows a note', (await btnState()) === 'auto' && (await M.eval(`!!document.body.innerText.match(/Chat width: Auto/)`)), await btnState());
-    await key('w', 'metaKey: true, ctrlKey: true,'); await sleep(300);
+    await key('w', 'metaKey: true, ctrlKey: true,');
+    await until('width Narrow', async () => (await btnState()) === 'narrow' ? true : null, 4000);
     check('width control: Ctrl+Cmd+W again goes to Narrow, 736px', (await btnState()) === 'narrow' && Math.abs((await logW()) - px(TOKEN_SIZE.chat)) <= 1, { state: await btnState(), log: await logW() });
     // palette
     await key('k', 'metaKey: true,'); await sleep(500);
     await M.eval(`(() => { const i = document.querySelector('[role=dialog] input, input[role=combobox]'); if (i) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Chat width'); i.dispatchEvent(new Event('input', { bubbles: true })); } })()`); await sleep(500);
     const palRows = await M.eval(`[...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
     check('width control: Cmd-K lists "Chat width: next size" and one command per width', ['next size', 'Auto', 'Narrow', 'Medium', 'Wide', 'Full'].every((t) => palRows.some((r) => r.includes('Chat width') && r.includes(t))), palRows.slice(0, 8));
-    await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`); await sleep(500);
+    await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`);
+    await until('width Wide', async () => (await btnState()) === 'wide' ? true : null, 4000);
     check('width control: the palette command "Chat width: Wide" applies 1152px', (await btnState()) === 'wide' && Math.abs((await logW()) - px(TOKEN_SIZE['chat-wide'])) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
@@ -907,9 +917,10 @@ try {
     const activeNow = await M.eval(`window.__idxTest.getState().activeProjectId`);
     check('width memory: another project follows the Settings default (Auto), not this project\'s pick', activeNow === projects[1].id && /max-w-chat-auto/.test(await slabClass()) && other.byProject[main.id] === 'wide', { active: activeNow, cls: await slabClass(), other });
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, 'chat-claude')`); await sleep(700);
-    await M.eval(`location.reload()`); await sleep(3500);
+    await M.eval(`location.reload()`);
     await until('chat after reload', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
-    await openChat('chat-claude'); await sleep(500);
+    await openChat('chat-claude');
+    await until('wide after reload', async () => (await btnState()) === 'wide' ? true : null, 8000);
     check('width memory: the project\'s width survives a reload (Wide)', (await btnState()) === 'wide', { state: await btnState(), prefs: await prefsNow() });
     // window override: Only this window beats the project; Use the Settings default clears both
     await pick('Only this window');
@@ -945,14 +956,18 @@ try {
   // DISPLAY.autoNewLook: 3200+ is Large (DISPLAY.scale.large === 1.3), not Extra large 1.5. 1.299 passes within 0.01.
   check('display: Auto grows a 3840-wide window (Large, 1.3x)', Math.abs((await zoomNow()) - 1.3) < 0.01, await zoomNow());
   await setWin(1920, 1080);
-  await key('=', 'metaKey: true,'); await sleep(500);
+  await key('=', 'metaKey: true,');
+  await until('zoom 1.15', async () => Math.abs((await zoomNow()) - 1.15) < 0.01 ? true : null, 4000);
   check('display: Cmd+= makes this window one step bigger', Math.abs((await zoomNow()) - 1.15) < 0.01, await zoomNow());
-  await key('-', 'metaKey: true,'); await key('-', 'metaKey: true,'); await sleep(500);
+  await key('-', 'metaKey: true,'); await key('-', 'metaKey: true,');
+  await until('zoom 0.9', async () => Math.abs((await zoomNow()) - 0.9) < 0.01 ? true : null, 4000);
   check('display: Cmd+- twice goes down to Compact (0.9x)', Math.abs((await zoomNow()) - 0.9) < 0.01, await zoomNow());
-  await key('0', 'metaKey: true, shiftKey: true,'); await sleep(500);
+  await key('0', 'metaKey: true, shiftKey: true,');
+  await until('zoom 1', async () => Math.abs((await zoomNow()) - 1) < 0.01 ? true : null, 4000);
   check('display: Cmd+Shift+0 clears the window override (back to Auto = 1x at 1920)', Math.abs((await zoomNow()) - 1) < 0.01, { zoom: await zoomNow(), outer: await M.eval('outerWidth'), prefs: await M.eval("JSON.parse(localStorage.getItem('idx.prefs')).displaySizeByWindow") });
   await key(',', 'metaKey: true,'); await sleep(600); await click('^Appearance'); await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Large/.test(r.innerText || r.getAttribute('aria-label')))?.click()`); await sleep(600);
+  await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Large/.test(r.innerText || r.getAttribute('aria-label')))?.click()`);
+  await until('zoom 1.3', async () => Math.abs((await zoomNow()) - 1.3) < 0.01 ? true : null, 4000);
   check('display: Settings > Display size Large applies 1.3x', Math.abs((await zoomNow()) - 1.3) < 0.01, await zoomNow());
   await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Auto/.test(r.innerText || r.getAttribute('aria-label')))?.click()`); await sleep(600);
   await reset();

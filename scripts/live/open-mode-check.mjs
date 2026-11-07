@@ -17,7 +17,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DANGER_DIALOGS } from '../../packages/protocol/src/config.ts';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-openmode-'));
 mkdirSync(OUT, { recursive: true });
@@ -56,9 +56,8 @@ const open = async () => {
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showTurnUsage = true; p.showProjectTabs = true; p.projectTabsChosen = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
   await M.send('Page.reload');
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(3000);
 };
-const quit = async () => { try { host?.close(); } catch { /* gone */ } M?.close(); await run.close().catch(() => {}); await sleep(1500); };
+const quit = async () => { try { host?.close(); } catch { /* gone */ } M?.close(); await run.close().catch(() => {}); await settled(run); };
 const prefs = () => M.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}')`);
 const has = (sel) => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
 const claudeChats = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
@@ -96,9 +95,9 @@ try {
   const alpha = await mk('alpha');
   const beta = await mk('beta');
   await until('alpha in sidebar', listed('alpha', alpha.id), 10000);
-  await sleep(400);
 
   // 1. no history
+  await until('default open rule', async () => { const s = (await prefs()).chatSurface; return s === undefined || s === 'last' ? true : null; }, 4000);
   check('no history: the default rule is Same as last time', (await prefs()).chatSurface === undefined || (await prefs()).chatSurface === 'last', (await prefs()).chatSurface);
   check('no history: New chat opens the chat view', (await newChatIn(alpha.id)) && (await until('draft', async () => (await surface()) === 'chat', 8000).catch(() => false)) === true);
   check('no history: no session yet (a draft)', (await claudeChats()).length === 0);
@@ -110,7 +109,6 @@ try {
   check('the project remembers Terminal', p2.lastSurfaceByProject?.[alpha.id] === 'terminal', p2.lastSurfaceByProject);
   const first = await claudeChats();
   check('one chat exists, shown as a terminal', first.length === 1);
-  await sleep(500);
   // ticket 423: a New chat that opens as a terminal is a draft (the Start card, no session) until Start.
   check('New chat in the same project is now a terminal draft (Start card, nothing created)', (await newChatIn(alpha.id)) && (await until('terminal draft', () => has('[data-testid=terminal-draft]'), 8000).catch(() => false)) === true && (await claudeChats()).length === 1);
   check('Start makes it a terminal (a second chat)', (await clickButton(M, '^Start$')) && (await until('second terminal', async () => (await claudeChats()).length === 2 && (await surface()) === 'terminal', 15000).catch(() => false)) === true, await claudeChats().then((c) => c.length));
@@ -122,7 +120,7 @@ try {
   await until('back to chat', async () => (await surface()) === 'chat', 15000);
   check('the project remembers Chat', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'chat', (await prefs()).lastSurfaceByProject);
   const n3 = (await claudeChats()).length;
-  check('the next New chat is a draft (chat view), no new session, other chats unchanged', (await newChatIn(alpha.id)) && (await sleep(1500), true) && (await surface()) === 'chat' && (await claudeChats()).length === n3);
+  check('the next New chat is a draft (chat view), no new session, other chats unchanged', (await newChatIn(alpha.id)) && (await until('chat draft', async () => (await surface()) === 'chat', 8000).catch(() => false)) === true && (await claudeChats()).length === n3);
 
   // 6. a started chat (the header shows once there is something said): the menu explains the rule
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
@@ -149,7 +147,7 @@ try {
   await closeMenu();
   await openSurfaceSub('alpha');
   await menuPick('Same as last time');
-  await sleep(300);
+  await until('surface menu closed', async () => !(await M.eval(`!!document.querySelector('[role=menu]')`)) ? true : null, 4000);
 
   // 4. Terminal again, restart, still remembered
   check('toggle to Terminal again', await segment('Claude CLI'));
@@ -175,7 +173,7 @@ try {
   // 5. another project keeps its own memory
   await until('beta in sidebar', listed('beta', beta.id), 10000);
   const n5 = (await claudeChats()).length;
-  check('beta (no history) opens a chat view, alpha\'s memory does not leak', (await newChatIn(beta.id)) && (await sleep(1500), true) && (await surface()) === 'chat' && (await claudeChats()).length === n5);
+  check('beta (no history) opens a chat view, alpha\'s memory does not leak', (await newChatIn(beta.id)) && (await until('beta chat', async () => (await surface()) === 'chat', 8000).catch(() => false)) === true && (await claudeChats()).length === n5);
 
   // IDX-330 (c): new chats start in the mode last used, per project; Bypass is shown, never silent, and never leaks to a project that did not confirm it.
   const gamma = await mk('gamma');
@@ -186,9 +184,8 @@ try {
   const firstLabel = (await modeChip())?.label;
   check("gamma: nothing remembered yet, the mode chip is not Bypass", firstLabel !== "Mode: Bypass", firstLabel);
   await M.eval(`document.querySelector('button[data-picker="mode"]').click()`);
-  await sleep(400);
+  await until('mode menu', () => M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^Bypass/.test(e.innerText.trim()))`), 4000);
   check('gamma: pick Bypass in the composer', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^Bypass/.test(e.innerText.trim())); if (r) r.click(); return !!r; })()`));
-  await sleep(400);
   check('gamma: the in-app Bypass confirm appears and is accepted', await until('bypass confirm', () => M.eval(`(() => { const d = document.querySelector('[role=dialog]'); const b = d && [...d.querySelectorAll('button')].find((x) => x.innerText.trim() === ${JSON.stringify(DANGER_DIALOGS.bypass.confirm)}); if (b) b.click(); return !!b; })()`), 6000).catch(() => false));
   await until('chip says Bypass', async () => (await modeChip())?.label === 'Mode: Bypass', 6000);
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
@@ -217,7 +214,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* gone */ }
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'open-mode-results.json'), JSON.stringify({ list }, null, 2));

@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 const LIVE = process.env.IDX_SCROLL_LIB ?? new URL('.', import.meta.url).pathname;
-const { hostRpc, launch, log, rendererFor, ROOT, sleep, until, openAllProjects, livePorts } = await import(pathToFileURL(join(LIVE, 'lib.mjs')).href);
+const { hold, hostRpc, launch, log, rendererFor, ROOT, sleep, until, watchUntilEnds, whileLive, openAllProjects, livePorts } = await import(pathToFileURL(join(LIVE, 'lib.mjs')).href);
 const { seedMessy, typeText, pressNamed, press } = await import(pathToFileURL(join(LIVE, 'dogfood-lib.mjs')).href);
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-scrollcheck-'));
@@ -63,7 +63,7 @@ try {
   const openChat = (re) => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => ${re}.test(b.innerText))?.click()`);
   await openChat('/long messy/i');
   await until('long chat', () => M.eval(`/Finished step/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
-  await sleep(1200);
+  await until('scroller', () => M.eval(`!!document.querySelector('[data-transcript-scroller]')`), 8000);
   const sc = `document.querySelector('[data-transcript-scroller]')`;
   const setTop = (js) => M.eval(`(() => { const s = ${sc}; s.scrollTop = ${js}; return s.scrollTop; })()`);
   const toBottom = () => setTop('s.scrollHeight');
@@ -89,15 +89,17 @@ try {
     obs[name] = sum; writeFileSync(join(OUT, `trace-${name}.json`), JSON.stringify({ ...sum, samples: sm })); log(name, JSON.stringify(sum)); return sum;
   });
   const sendHost = (id, text) => host.call('session.send', { id, input: { text, attachments: [] } });
-  const waitDone = async () => { await until('turn done', () => M.eval(`(() => { const s = ${sc}; return /Done\\. The tests pass\\./.test(document.querySelector('[role=log]')?.innerText ?? '') && !/Working/.test(document.querySelector('main')?.innerText ?? ''); })()`).catch(() => false), 30000).catch(() => null); await sleep(800); };
+  const waitDone = async () => { await until('turn done', () => M.eval(`(() => { const s = ${sc}; return /Done\\. The tests pass\\./.test(document.querySelector('[role=log]')?.innerText ?? '') && !/Working/.test(document.querySelector('main')?.innerText ?? ''); })()`).catch(() => false), 30000); await sleep(800); };
   const blur = () => M.eval(`(() => { window.dispatchEvent(new Event('blur')); })()`);
   const focus = () => M.eval(`(() => { window.dispatchEvent(new Event('focus')); })()`);
+  const working = () => M.eval(`/Working/.test(document.querySelector('main')?.innerText ?? '')`);
+  const watchStream = (maxMs) => watchUntilEnds('answer still streaming', working, { startMs: 15000, minMs: 300, maxMs });
 
   // a. at the bottom while streaming
   await toBottom(); await sleep(500);
   await M.eval(RECORD);
   await sendHost('long', 'stream a');
-  await sleep(7500);
+  await watchStream(8000);
   const a = await stopRec('a-bottom');
   check('a. pinned to the bottom while an answer streams', a.maxBottomGap <= 150 && a.endBottomGap <= 4, a);
   await waitDone();
@@ -106,7 +108,7 @@ try {
   await setTop('Math.round(s.scrollHeight / 2)'); await sleep(500);
   await M.eval(RECORD);
   await sendHost('long', 'stream b');
-  await sleep(7500);
+  await watchStream(8000);
   const b = await stopRec('b-middle');
   const bm = await metrics();
   check('b. the middle stays put while an answer streams', b.scrollTopMax - b.scrollTopMin <= 2 && (b.anchorMoved ?? 99) <= 2, b);
@@ -118,7 +120,7 @@ try {
   const cStart = await metrics();
   await M.eval(RECORD);
   await sendHost('long', 'stream c');
-  await sleep(7500);
+  await watchStream(8000);
   const c = await stopRec('c-top');
   check('c. the top stays put while an answer streams', c.scrollTopMax <= 2 || (c.scrollTopMax - c.scrollTopMin <= 2 && (c.anchorMoved ?? 99) <= 2), { ...c, cStart });
   await waitDone();
@@ -130,10 +132,11 @@ try {
     await M.eval(RECORD);
     await blur(); await sleep(300);
     await sendHost('long', `stream d ${where}`);
-    await sleep(6500);
-    await focus(); await sleep(2500);
+    await watchStream(7000);
+    await focus();
+    const stillFocused = await whileLive('still streaming after focus', working, { minMs: 200, maxMs: 2500 });
     const d = await stopRec(`d-focus-${where}`);
-    check(`d. focus away and back (${where}) does not move the view`, where === 'middle' ? (d.scrollTopMax - d.scrollTopMin <= 2 && (d.anchorMoved ?? 99) <= 2) : d.endBottomGap <= 4 && d.maxBottomGap <= 150, d);
+    check(`d. focus away and back (${where}) does not move the view`, where === 'middle' ? (d.scrollTopMax - d.scrollTopMin <= 2 && (d.anchorMoved ?? 99) <= 2) : d.endBottomGap <= 4 && d.maxBottomGap <= 150, { stillFocused, ...d });
     await waitDone();
   }
 
@@ -146,7 +149,7 @@ try {
   await toBottom(); await sleep(600);
   await M.eval(RECORD);
   await sendHost('long', 'stream g');
-  await sleep(7500);
+  await watchStream(8000);
   const g = await stopRec('g-find-open');
   check('g. Find open: streaming content does not pull the view to the match', findOpen && g.endBottomGap <= 4 && g.maxBottomGap <= 150, { findOpen, ...g });
   await waitDone();
@@ -167,13 +170,16 @@ try {
   // f. switch away while streaming and back
   await openChat('/long messy/i'); await sleep(600); await toBottom(); await sleep(400);
   await sendHost('long', 'stream f');
-  await sleep(1500);
-  await openChat('/other short/i'); await sleep(1500);
-  await openChat('/long messy/i'); await sleep(500);
+  await until('stream f', working, 15000);
+  await openChat('/other short/i');
+  await until('other chat', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /other short/i.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 8000);
+  await hold('stayed on the other chat', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /other short/i.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 1500);
+  await openChat('/long messy/i');
+  await until('long chat back', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /long messy/i.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 8000);
   await M.eval(RECORD);
-  await sleep(5500);
+  const stillThere = await whileLive('still streaming after the switch', working, { minMs: 200, maxMs: 6000 });
   const f = await stopRec('f-switch-back');
-  check('f. back from another chat mid-stream: at the bottom and following', f.endBottomGap <= 4, f);
+  check('f. back from another chat mid-stream: at the bottom and following', f.endBottomGap <= 4, { stillThere, ...f });
   await waitDone();
 
   await M.shot(join(OUT, 'end.png')).catch(() => {});

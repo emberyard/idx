@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-attnsurf-'));
 mkdirSync(OUT, { recursive: true });
@@ -80,10 +80,9 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval('!!window.__idxTest'), 30000);
-  await sleep(1200);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await openAllProjects(C);
-  await sleep(2500);
+  await until('seed on screen', () => C.eval(`(() => { const st = window.__idxTest.getState(); return Object.keys(st.projects).length >= 13 && Object.keys(st.sessions).length === 120 ? true : null; })()`), 8000).catch(() => null);
 
   // ---------- 1. calm ----------
   const seen = await C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, tabs: document.querySelectorAll('[data-strip-tab]').length }; })()`);
@@ -103,7 +102,7 @@ try {
   await host.call('session.send', { id: ask.id, input: { text: '!permission sudo rm -rf node_modules && pnpm install' } });
   await until('host permission', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === ask.id && a.kind === 'permission'), 15000);
   await until('badge 1', async () => (await lastBadge()) === '1', 10000).catch(() => null);
-  await sleep(1500);
+  await until('title shows the count', async () => /^\(1\) /.test((await surfaces()).title) ? true : null, 8000).catch(() => null);
   const s2 = await surfaces();
   const d2 = await dock();
   const n2 = await notes();
@@ -117,7 +116,9 @@ try {
   const done = await host.call('session.create', { projectId: ids[2], kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: done.id, input: { text: 'hello there' } });
   await until('host done', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === done.id && a.kind === 'done'), 15000);
-  await sleep(2500);
+  const notesAtDone = (await notes()).length;
+  const bouncesAtDone = (await dock()).bounce.length;
+  await hold('a finished reply stays quiet', async () => (await notes()).length === notesAtDone && (await dock()).bounce.length === bouncesAtDone, 2500);
   const d3 = await dock();
   const n3 = await notes();
   check('3 finished reply: no notification, no bounce (default)', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
@@ -139,7 +140,7 @@ try {
   const pid = msgs?.pendingPermissions?.[0]?.id;
   if (pid) await host.call('session.answerPermission', { id: ask.id, permissionId: pid, decision: 'allow' }).catch((e) => log('answer', String(e).slice(0, 160)));
   await until('badge cleared', async () => (await lastBadge()) === '', 10000).catch(() => null);
-  await sleep(1000);
+  await until('title cleared', async () => !/^\(\d+\)/.test((await surfaces()).title) ? true : null, 8000).catch(() => null);
   const s5 = await surfaces();
   check('5 approval answered: badge empty, no "(N)", no tab marked', (await lastBadge()) === '' && !/^\(\d+\)/.test(s5.title) && s5.tabGlyphs.length === 0, { pid, s5, badge: (await dock()).badge.slice(-4) });
 } catch (err) {
