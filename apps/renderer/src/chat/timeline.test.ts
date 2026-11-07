@@ -39,6 +39,18 @@ it('marks a live turn and its trailing text as streaming', () => {
   expect(t.kind === 'text' && t.streaming).toBe(true);
 });
 
+it('replacing the streaming message keeps the closed turn the same objects', () => {
+  const u1 = makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 });
+  const a1 = makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('done'), { type: 'worked', durationMs: 10, toolCount: 0 }], ts: 2 });
+  const u2 = makeMessage({ id: 'u2', role: 'user', parts: [textPart('two')], ts: 3 });
+  const a2 = makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('partial')], ts: 4 });
+  const first = buildTimeline([u1, a1, u2, a2], true);
+  const second = buildTimeline([u1, a1, u2, makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('partial more')], ts: 4 })], true);
+  expect(second[0]).toBe(first[0]);
+  expect(second[1]).toBe(first[1]);
+  expect(second.map((i) => i.kind)).toEqual(first.map((i) => i.kind));
+});
+
 it('reuses the item objects of turns whose messages did not change (rows can skip re-rendering)', () => {
   const m = [
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 }),

@@ -66,7 +66,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     return () => { live = false; };
   }, [conn, online, session?.profileId]);
 
-  const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
+  const rawMessages = chat?.messages;
+  const messages = useMemo(() => repairReplays(rawMessages ?? []).messages, [rawMessages]); // IDX-953: replayed rows shown once, as in the window
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   // IDX-942: "Working" (and its spinner and Stop) only while the Mac can say so; offline the last known status is not shown as live.
