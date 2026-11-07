@@ -4,7 +4,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Session } from '@idx/protocol/schemas';
 import { go, hrefOf } from '../app';
 import { chatsOf, splitSnoozed, unreadIds, usePhone } from '../store';
-import { CliMark, Header, ModeBadge, SnoozedList, when } from '../parts/ui';
+import { Header, ModeBadge, SnoozedList, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton, useListsKnown } from './Home';
 
@@ -46,7 +46,6 @@ export function ProjectScreen({ id }: { id: string }) {
                       <span dir="auto" className="row-title">{c.title || GLOSSARY.newChat}</span>
                       <span className="row-meta">
                         {st.word ? <span className={`word ${st.tone}`} data-testid={st.tone === 'word-new' ? 'chat-unread' : undefined}>{st.word}</span> : null}
-                        <CliMark session={c} />
                         <span>{when(c.lastEventAt)}</span>
                         <ModeBadge mode={c.permissionMode} projectId={c.projectId} />
                       </span>

@@ -237,11 +237,15 @@ export function App({ conn }: { conn: Connection }) {
   const more = v2On || !v2Checked;
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
   const wide = useWide();
-  const split = wide && (route.name === 'home' || route.name === 'projects' || route.name === 'chat');
-  const listTab = route.name === 'projects' ? 'projects' : 'home';
-  const list = route.name === 'projects' ? <ProjectsScreen /> : <Home />;
+  const split = wide && (route.name === 'home' || route.name === 'projects' || route.name === 'project' || route.name === 'chat');
+  const listTab = route.name === 'projects' || route.name === 'project' ? 'projects' : 'home';
+  const list = listTab === 'projects' ? <ProjectsScreen /> : <Home />;
   const sessions = usePhone((s) => s.sessions);
-  const previewId = route.name === 'chat' ? route.id : Object.values(sessions).sort((a, b) => (a.status === 'working' ? 0 : 1) - (b.status === 'working' ? 0 : 1) || b.lastEventAt - a.lastEventAt)[0]?.id ?? '';
+  const projects = usePhone((s) => s.projects);
+  const openProject = route.name === 'project' ? route.id : projects.find((p) => !p.quick)?.id ?? '';
+  const previewId = route.name === 'chat'
+    ? route.id
+    : Object.values(sessions).sort((a, b) => (a.status === 'working' ? 0 : 1) - (b.status === 'working' ? 0 : 1) || b.lastEventAt - a.lastEventAt)[0]?.id ?? '';
   return (
     <ConnContext.Provider value={conn}>
       <DeskOpenContext.Provider value={split ? previewId : ''}>
@@ -253,7 +257,9 @@ export function App({ conn }: { conn: Connection }) {
             <TabBar current={listTab} more={more} />
           </div>
           <div className="stage-main">
-            {previewId ? (
+            {listTab === 'projects' && openProject ? (
+              <ScreenBoundary key={openProject}><ProjectScreen id={openProject} /></ScreenBoundary>
+            ) : previewId && listTab === 'home' ? (
               <ScreenBoundary key={previewId}><ChatScreen key={previewId} id={previewId} /></ScreenBoundary>
             ) : (
               <div className="stage-empty"><p className="quiet-line" data-testid="choose-chat">{PHONE_WEB.copy.chooseChat}</p></div>
