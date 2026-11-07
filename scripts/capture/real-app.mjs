@@ -56,7 +56,7 @@ try {
   msg('chat-tools', 'tool:t2', 'tool', [{ type: 'tool_result', id: 't2', output: 'export function ToolStep', isError: false }]);
   msg('chat-tools', 'tool:t3', 'tool', [{ type: 'tool_result', id: 't3', output: 'updated', isError: false }]);
   msg('chat-tools', 'ta2', 'assistant', [{ type: 'text', text: 'The step title already names the server and the tool. The extra badge is gone.' }]);
-  msg('chat-tools', 'turn:tools', 'system', [{ type: 'worked', durationMs: 94000, toolCount: 3 }, { type: 'files_changed', files: [{ path: 'apps/renderer/src/chat/ToolStep.tsx', add: 12, del: 3 }], diff: false }, usage]);
+  msg('chat-tools', 'turn:tools', 'system', [{ type: 'worked', durationMs: 94000, toolCount: 3 }, { type: 'files_changed', files: [{ path: 'apps/renderer/src/chat/ToolStep.tsx', add: 12, del: 3 }], diff: true }, usage]);
 
   sess('chat-approval', 'Approval waiting', 'needs_you');
   msg('chat-approval', 'au', 'user', [{ type: 'text', text: 'Push the branch.' }]);
@@ -72,10 +72,8 @@ try {
 
   sess('chat-queued', 'Queued message');
   msg('chat-queued', 'qu', 'user', [{ type: 'text', text: 'Ship the quieter column.' }]);
-  msg('chat-queued', 'qa', 'assistant', [{ type: 'text', text: 'Working on the column.' }, { type: 'tool_use', id: 'qt', name: 'Bash', input: { command: 'pnpm test', description: 'Run tests' } }]);
-  db.prepare(`INSERT INTO outbox (id, session_id, text, images, delivery, held_by, state, reason, created_at) VALUES (?, ?, ?, '[]', 'send', 'host', 'queued', NULL, ?)`).run(
-    'out-1', 'chat-queued', 'Still waiting · next', now,
-  );
+  msg('chat-queued', 'qa', 'assistant', [{ type: 'text', text: 'Working on the column.' }]);
+  // A persisted outbox is handed back to the composer on launch (IDX-199). The bubble is the live queue row.
 
   sess('chat-bypass', 'Bypass notice');
   msg('chat-bypass', 'bu', 'user', [{ type: 'text', text: 'Deploy the preview.' }]);
@@ -110,6 +108,11 @@ try {
 
   for (const [scene, title] of scenes) {
     await openChat(title);
+    if (scene === 'queued') {
+      // Dev builds expose the store. A host restart never keeps a queued row, so the shot plants the real bubble.
+      await M.eval(`(() => { const t = window.__idxTest; if (!t) return 'no-hook'; const id = 'chat-queued'; t.setState((s) => ({ messages: { ...s.messages, [id]: [...(s.messages[id] ?? []), { id: 'out-1', sessionId: id, role: 'user', ts: Date.now(), queued: true, queuedAs: 'next', heldBy: 'cli', parts: [{ type: 'text', text: 'Still waiting · next' }] }] } })); return 'ok'; })()`);
+      await sleep(300);
+    }
     if (scene === 'tools') {
       await M.eval(`document.querySelector('[role=log] [data-work-label]')?.closest('button')?.click()`);
       await sleep(300);
