@@ -39,8 +39,9 @@ function ReaderSwitches() {
     </div>
   );
   return (
-    <details className="w-full rounded-lg border border-border bg-card px-3 py-2">
-      <summary className="cursor-pointer text-sm text-foreground" data-testid="usage-readers-note">{C.readersNote}</summary>
+    <details className="w-full">
+      <summary className="cursor-pointer text-sm text-foreground" data-testid="usage-readers-note">{C.readersTitle}</summary>
+      <p className="mt-2 max-w-prose text-xs text-muted-foreground">{C.readersNote}</p>
       <div className="mt-2 flex max-w-md flex-col">
         {row('readGrokUsage', C.readSwitch.grok)}
         {row('readCursorUsage', C.readSwitch.cursor)}
