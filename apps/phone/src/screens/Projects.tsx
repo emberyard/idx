@@ -7,7 +7,7 @@ import { chatsOf, unreadIds, usePhone } from '../store';
 import { MacCard } from '../parts/MacCard';
 import { Icon } from '../parts/icons';
 import { when } from '../parts/ui';
-import { Skeleton, useListsKnown } from './Home';
+import { Skeleton, useListsKnown, useWide } from './Home';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -43,9 +43,11 @@ export function ProjectsScreen() {
   const all = [...rows.pinned, ...rows.rest];
   const freshOf = (id: string) => chatsOf({ sessions }, id).filter((c) => unread.has(c.id)).length;
   const noProjects = loadedAt !== null && known && all.length === 0 && quick.length === 0;
+  const wide = useWide();
 
   return (
-    <main className="screen screen-root">
+    <main className={`screen screen-root${wide ? ' is-desk' : ''}`}>
+      <div className="desk-col">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
         {noProjects ? null : <button type="button" className="icon-btn icon-btn-ink" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>}
@@ -81,6 +83,12 @@ export function ProjectsScreen() {
           )}
         </section>
       )}
+      </div>
+      {wide ? (
+        <aside className="desk-stage" data-testid="desk-stage">
+          {all[0] ? <div className="desk-read"><p className="desk-kicker">{W.tabs.projects}</p><h2 dir="auto">{all[0].project.name}</h2></div> : null}
+        </aside>
+      ) : null}
     </main>
   );
 }

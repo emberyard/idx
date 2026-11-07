@@ -12,7 +12,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeBadge, ago, startOf, statusWord, useCliName } from '../parts/ui';
+import { BypassSheet, Header, ModeBadge, ago, statusWord, useCliName } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -215,13 +215,7 @@ export function ChatScreen({ id }: { id: string }) {
 
   return (
     <main className={`screen screen-chat${messages.length <= 2 && streaming.length === 0 ? ' chat-short' : ''}`}>
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')}
-        action={session ? (
-          <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-            <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
-            {session.permissionMode === startOf(safety, session.projectId) || !session.permissionMode ? <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span> : null}
-          </button>
-        ) : undefined} />
+      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')} />
       {picking ? (
         <div className="sheet-back" role="presentation" onClick={() => setPicking(false)}>
           <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>
@@ -253,7 +247,13 @@ export function ChatScreen({ id }: { id: string }) {
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
-          {canDictate ? <button type="button" className={`round-btn round-quiet${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></button> : null}
+          {session ? (
+            <button type="button" className="mode-inline" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+              <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
+              <span className="mode-word">{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+            </button>
+          ) : null}
+          {canDictate ? <button type="button" className={`round-btn round-quiet dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></button> : null}
           <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}

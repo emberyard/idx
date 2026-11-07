@@ -148,8 +148,10 @@ export function Home() {
   const nothingYet = loadedAt === null;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
+  const wide = useWide();
   return (
-    <main className="screen screen-root">
+    <main className={`screen screen-root${wide ? ' is-desk' : ''}`}>
+      <div className="desk-col">
       <header className="large-bar">
         <div className="large-titles">
           <h1>{W.title}</h1>
@@ -264,6 +266,52 @@ export function Home() {
           ) : null}
         </>
       )}
+      </div>
+      {wide ? <DeskStage inbox={inbox} /> : null}
     </main>
+  );
+}
+
+export function useWide(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
+    const mq = matchMedia('(min-width: 1100px)');
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+/** Wide window: the list stays a phone column. The rest of the window is the thing you are reading, with no second set of buttons. */
+function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
+  const need = inbox.needsYou[0];
+  const run = inbox.running[0];
+  const waiting = usePhone((s) => (need ? s.waiting[need.session.id] : undefined));
+  const ask = waiting?.title ?? waiting?.displayName ?? waiting?.tool ?? need?.item.summary;
+  const command = waiting && !waiting.isQuestion ? waiting.description : undefined;
+  const reason = waiting?.risk?.reason && waiting.risk.reason !== ask ? waiting.risk.reason : null;
+  if (!need && !run) return <aside className="desk-stage" data-testid="desk-stage" />;
+  return (
+    <aside className="desk-stage" data-testid="desk-stage">
+      <div className="desk-read">
+        {need ? (
+          <>
+            <p className="desk-kicker">{need.session.title || GLOSSARY.newChat}</p>
+            {ask ? <h2 dir="auto">{ask}</h2> : null}
+            {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
+            {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
+          </>
+        ) : run ? (
+          <>
+            <p className="desk-kicker">{PHONE_V2.copy.running}</p>
+            <h2 dir="auto">{run.session.title || GLOSSARY.newChat}</h2>
+            {run.session.preview ? <p className="desk-note" dir="auto">{run.session.preview}</p> : null}
+          </>
+        ) : null}
+      </div>
+    </aside>
   );
 }
