@@ -68,7 +68,6 @@ function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
           <p className="text-sm text-muted-foreground">{formatBytes(chosen.bytes)}{chosen.schema != null ? ` · ${C.settings.schemaOf(chosen.schema)}` : ''}{C.settings.reason[chosen.reason] ? ` · ${C.settings.reason[chosen.reason]}` : ''}</p>
           <p className="max-w-prose text-sm text-muted-foreground">{can ? C.screen.selectedBody : (chosen.usable ? C.screen.newerBackup : C.screen.unusableBackup)}</p>
         </div>
-        {can ? <div><Button size="sm" variant="outline" disabled={busy} data-testid="recovery-pick" onClick={() => onRestore(chosen.name)}>{C.screen.pickerRestore}</Button></div> : null}
       </div>
     </div>
   );
@@ -151,7 +150,12 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="primary" disabled={busy} onClick={() => onExit(first)}>{busy ? C.screen.busy : label(first)}</Button>
+              <Button size="sm" variant="primary" disabled={busy} data-testid={showList && first === 'restoreLatest' ? 'recovery-pick' : undefined} onClick={() => {
+                if (showList && first === 'restoreLatest') {
+                  const name = picked ?? some[0]?.name;
+                  if (name) void run('restoreBackup', name);
+                } else onExit(first);
+              }}>{busy ? C.screen.busy : (showList && first === 'restoreLatest' ? C.screen.pickerRestore : label(first))}</Button>
               {rest.map((a) => (
                 <Button key={a} size="sm" variant="outline" data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>{label(a)}</Button>
               ))}

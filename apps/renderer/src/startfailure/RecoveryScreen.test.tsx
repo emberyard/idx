@@ -50,8 +50,8 @@ describe('RecoveryScreen', () => {
 
   it('Restore latest backup asks main for exactly that', async () => {
     render(<RecoveryScreen report={report('corrupt')} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Restore latest backup' }));
-    expect(pm().recovery.run).toHaveBeenCalledWith('restoreLatest', undefined);
+    await userEvent.click(screen.getByRole('button', { name: 'Restore this one' }));
+    expect(pm().recovery.run).toHaveBeenCalledWith('restoreBackup', backup(2).name);
   });
 
   it('Choose a backup lists them; only a readable one can be picked', async () => {
