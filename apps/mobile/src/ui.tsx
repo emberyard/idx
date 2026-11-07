@@ -149,7 +149,7 @@ export function placeTitle(place: Place, sessions: Readonly<Record<string, Sessi
 }
 
 /**
- * Compact nav bar: a chevron and the previous screen's name (a short word: the tab, or "Back"), then the title on its own line
+ * Compact nav bar: the previous screen on the left, the title centered, an action on the right.
  * so a long chat name gets the whole width. The subtitle (project · state) sits under it at footnote size.
  */
 export function Bar({ title, subtitle, onBack, backLabel, action }: { title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel?: string; action?: ReactNode }) {
@@ -168,12 +168,12 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
             <Chevron color={c.foreground} size={SPACE.lg + SPACE.xs} />
             <T style={[TYPE.body, s.backWord, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{from}</T>
           </Pressable>
-        ) : null}
+        ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
           <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
           {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
-        {action ? <View style={s.barAction}>{action}</View> : null}
+        <View style={s.barSide}>{action}</View>
       </View>
       <ConnectionLine />
     </View>
@@ -555,11 +555,11 @@ export const s = StyleSheet.create({
   center: { textAlign: 'center' },
   bold: SEMIBOLD,
   pressed: { opacity: 0.6 },
-  bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE, gap: SPACE.xs },
-  back: { flexDirection: 'row', alignItems: 'center', flexGrow: 0, flexShrink: 1, maxWidth: '34%', minHeight: HIT, gap: SPACE.xs / 2, paddingRight: SPACE.xs },
+  bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE },
+  back: { flexDirection: 'row', alignItems: 'center', width: 96, flexShrink: 1, minHeight: HIT, gap: SPACE.xs / 2 },
   backWord: { flexShrink: 1 },
-  barAction: { flexGrow: 0, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center' },
-  barTitle: { flex: 1, alignItems: 'flex-start', justifyContent: 'center', minWidth: 0 },
+  barSide: { width: 96, alignItems: 'flex-end', justifyContent: 'center' },
+  barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
   iconBtn: { width: HIT, height: HIT, borderRadius: HIT / 2, alignItems: 'center', justifyContent: 'center' },
