@@ -186,7 +186,7 @@ def _usable(lines: list[str]) -> list[str]:
             line = " ".join(words)
         if len(words) >= 3:
             kept.append(line)
-    return kept or lines
+    return kept
 
 
 def describe_change(before: np.ndarray, after: np.ndarray, region: dict) -> str:

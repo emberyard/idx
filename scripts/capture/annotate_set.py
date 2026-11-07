@@ -118,7 +118,7 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
   html[data-theme="light"] {{ color-scheme: light; --bg:#f4f2ec; --ink:#14120e; --muted:#5c584e; --line:#ddd6c8; --gold:#a86b00; }}
   body {{ margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 ui-sans-serif, system-ui, sans-serif; }}
   header {{ display:flex; justify-content:space-between; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }}
-  .wrap {{ display:grid; grid-template-columns: 240px 1fr; gap:8px; align-items:start; padding:12px 16px 24px; }}
+  .wrap {{ display:grid; grid-template-columns: 320px 1fr; gap:12px; align-items:start; padding:12px 16px 24px; }}
   .stage {{ position:relative; max-width:min(1440px, 100%); margin:16px auto; }}
   .stage img {{ width:100%; display:block; user-select:none; }}
   .spot {{ position:absolute; z-index:3; pointer-events:none; border:2px solid var(--gold); border-radius:8px; box-shadow:0 0 0 4000px rgba(8,8,10,.58); }}
@@ -128,7 +128,7 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
   .tag.was {{ left:8px; }}
   .tag.now {{ right:8px; }}
   ol.caps {{ max-width:min(1440px, 100%); margin:0 auto 32px; color:var(--muted); }}
-  ol.caps li {{ margin:4px 0; cursor:pointer; }}
+  ol.caps li {{ margin:8px 0; cursor:pointer; line-height:1.35; }}
   ol.caps li:hover {{ color:var(--ink); }}
   input[type=range] {{ width:min(1440px, calc(100% - 32px)); display:block; margin:8px auto 24px; accent-color:var(--gold); }}
   button {{ background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:4px 10px; }}
