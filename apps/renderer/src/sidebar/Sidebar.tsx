@@ -4,8 +4,9 @@ import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { GLOSSARY, NIGHTLY_MARKER, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
 
-import { Archive, ChevronDown, Clock, House, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { Archive, ChevronDown, Clock, House, Keyboard, LayoutGrid, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { HOME_PAGE } from '@idx/protocol/config-home';
+import { COCKPIT } from '@idx/protocol/config-cockpit';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -19,7 +20,7 @@ import { IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
-import { NeedsYouRail } from './NeedsYouRail';
+
 import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
 import { ThisProject } from './ThisProject';
@@ -72,6 +73,7 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onHome = useIdx((s) => s.view === 'home'); // ticket 727
+  const onBoard = useIdx((s) => s.view === 'cockpit');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter and no Watch list (Stuck and Failing are Needs you reasons); their stored switches are kept.
   const simpler = useSimpler();
@@ -115,6 +117,7 @@ export function Sidebar() {
               onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())} />
             {/* ticket 727: Home (where the window lands) sits between New chat and Projects. */}
             <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={HOME_PAGE.copy.navLabel} current={onHome} onClick={() => actions.openHome()} />
+            <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={onBoard} onClick={() => actions.openCockpit()} />
             <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
@@ -124,7 +127,7 @@ export function Sidebar() {
         <SupervisorEngine />
         <FrecencyEngine />
         {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
-        <NeedsYouRail />
+        {/* The Board is the only triage list. The sidebar does not repeat Needs you. */}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
@@ -224,6 +227,8 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
       </button>
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
+      <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={false}
+        onClick={() => actions.openCockpit()} />
     </div>
   );
 }

@@ -52,11 +52,12 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   // "Open projects 0" heading with a how-to note repeated it. The section comes back with the first project.
   const anyProject = useIdx((s) => Object.values(s.projects).some(isListedProject));
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));
+  const closed = useClosedRunning(here, currentId);
   if (!anyProject && !anyWorking) return null;
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<SectionLabel label={label} count={ordered.length > 0 ? SIDEBAR_NAV.copy.sectionCount(ordered.length) : undefined} />}
+        label={<SectionLabel label={label} count={ordered.length === 0 && closed.length > 0 ? undefined : ordered.length > 0 ? SIDEBAR_NAV.copy.sectionCount(ordered.length) : undefined} />}
         headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
         actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
         {pinned.length > 0 ? (
@@ -70,8 +71,8 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
           </ul>
         ) : null}
         {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
-        {ordered.length === 0 && !currentId ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.noneOpen}</p> : null}
-        <ClosedRunning openIds={here} currentId={currentId} />
+        {ordered.length === 0 && !currentId && closed.length === 0 ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.noneOpen}</p> : null}
+        <ClosedRunning rows={closed} />
       </Fold>
     </section>
   );
@@ -81,12 +82,11 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
  * ticket 415: chats still working in a project that is not open here (it was closed). One quiet line per project; a click reopens the
  * project and focuses the working chat. Chats that need you are not here: they stay in Needs you (their row reopens the project too).
  */
-function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; currentId: string | null }) {
-  const actions = useActions();
+function useClosedRunning(openIds: readonly string[], currentId: string | null) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const openByWindow = useIdx((s) => s.openByWindow);
-  const rows = useMemo(() => {
+  return useMemo(() => {
     const elsewhere = new Set(Object.values(openByWindow).flat());
     const open = new Set(openIds);
     const by = new Map<string, { sessionId: string; n: number }>();
@@ -99,6 +99,11 @@ function ClosedRunning({ openIds, currentId }: { openIds: readonly string[]; cur
     }
     return [...by].map(([projectId, v]) => ({ projectId, ...v }));
   }, [sessions, projects, openIds, openByWindow, currentId]);
+}
+
+function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string; n: number }[] }) {
+  const actions = useActions();
+  const projects = useIdx((s) => s.projects);
   if (rows.length === 0) return null;
   return (
     <div data-closed-running className="mt-1 flex flex-col gap-px">
