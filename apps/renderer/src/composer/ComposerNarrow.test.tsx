@@ -111,7 +111,7 @@ describe('Composer toolbar at a narrow width (IDX-484)', () => {
     renderWithIdx(<Composer />, { state });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['profile', 'model', 'mode', 'settings']);
+    expect(order).toEqual(['profile', 'model', 'mode']);
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');

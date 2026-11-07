@@ -913,7 +913,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1">
-            <ModelPicker compact={compact} /><ModePicker />
+            {/* IDX-1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
+            <CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker />
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -960,7 +961,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           ) : null}
           </div>
         </div>
-        <div className="hidden" data-composer-palette><CliPicker compact={compact} /><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
+        <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
       </form>
     </div>
   );

@@ -1,5 +1,5 @@
-import { PRODUCT_NAME } from '#config';
-import { setPreloadForTests, type IdxPreload } from '../host/preload';
+import { PRODUCT_NAME, appIdentity } from '#config';
+import { setPreloadForTests, type IdxPreload } from '../src/host/preload';
 
 /** Enough of the Electron bridge for the real App to boot in a browser. Unknown calls resolve to null. */
 function branch(path: string): unknown {

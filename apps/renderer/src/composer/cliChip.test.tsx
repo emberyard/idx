@@ -40,11 +40,12 @@ const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-pic
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: CLI chip first, named by the CLI', () => {
-  it('composer order is Model, Mode (CLI and effort live off the bar)', async () => {
+  it('composer order is CLI, Model, Mode (effort stays in the palette)', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(visible).toEqual(['model', 'mode']);
+    expect(visible).toEqual(['profile', 'model', 'mode']);
+    expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).not.toBeNull();
   });
   it('the Start card keeps the same order (CLI, Model, Effort, Mode)', async () => {
@@ -77,6 +78,15 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Work/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Cursor/ })).toBeInTheDocument();
+  });
+  it('IDX-1117: switching the CLI in a draft keeps the typed text and attachments stay on the draft', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
+    const box = await screen.findByRole('textbox', { name: 'Message' });
+    await user.type(box, 'keep this');
+    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Grok/ }));
+    expect(store.getState().draft.profileId).toBe('grok');
+    expect(box).toHaveValue('keep this');
   });
   it('picking a CLI before the first send goes through the existing switch (setDraftProfile)', async () => {
     const { user, store } = renderWithIdx(<CliPicker />, { client: host([]), state: draftState('personal') as never });

@@ -1,13 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from '../app/App';
-import { initTheme } from '../theme/theme';
+import { App } from '../src/app/App';
+import { initTheme } from '../src/theme/theme';
 import { CAPTURE_FIXTURE, RENDERER } from '#config';
-import { createIdxStore } from '../store/store';
-import { createFakeHost } from '../test/fakeHost';
-import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { createIdxStore } from '../src/store/store';
+import { createFakeHost } from '../src/test/fakeHost';
+import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { installCapturePreload } from './preloadStub';
-import '../styles.css';
+import '../src/styles.css';
 
 const q = new URLSearchParams(location.search);
 const scene = q.get('scene') ?? 'chat';
@@ -28,7 +28,16 @@ initTheme();
 
 const now = Date.now();
 const project = makeProject({ id: 'p1', name: 'Repo', path: '/tmp/idx-capture/repo', kind: 'repo', createdAt: now - 86_400_000, lastOpenedAt: now - 60_000 });
-const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude' });
+const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
+const profiles = [
+  profile,
+  makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }),
+  makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' }),
+  makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' }),
+  makeProfile({ id: 'kimi', label: 'Kimi', provider: 'kimi', kind: 'kimi-default' }),
+  makeProfile({ id: 'oc', label: 'OpenCode', provider: 'opencode', kind: 'opencode-default' }),
+  makeProfile({ id: 'dsh', label: 'DeepSeek', provider: 'dsh', kind: 'dsh-default' }),
+];
 const session = makeSession({
   id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',
   permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
@@ -55,7 +64,13 @@ const messages = scene === 'empty'
 
 const host = createFakeHost({
   'project.list': () => [project],
-  'profile.list': () => [profile],
+  'profile.list': () => profiles,
+  'account.models': (p: { id: string }) => ({
+    models: p.id === 'grok'
+      ? [{ value: 'grok-build', displayName: 'Grok Build', isDefault: true }]
+      : [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }],
+    source: 'cli' as const,
+  }),
   'window.list': () => [{
     id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
     projectIds: ['p1'], activeProjectId: 'p1',
@@ -69,7 +84,7 @@ const host = createFakeHost({
 const store = createIdxStore('w1', {
   connection: 'open',
   projects: { p1: project },
-  profiles: [profile],
+  profiles,
   windowProjectIds: ['p1'],
   activeProjectId: 'p1',
   sessions: scene === 'empty' ? {} : { s1: session },
@@ -79,11 +94,25 @@ const store = createIdxStore('w1', {
   permissions: scene === 'approval' ? { s1: [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs })] } : {},
   sidebarOpen: true,
   view: 'chat',
-  draft: scene === 'bypass' ? { model: null, mode: 'bypass', profileId: 'personal' } : { model: null, mode: 'ask', profileId: 'personal' },
+  draft: scene === 'bypass' ? { model: null, mode: 'bypass', profileId: 'personal' } : { model: null, mode: 'ask', profileId: profiles.some((p) => p.id === q.get('cli')) ? q.get('cli')! : 'personal' },
   outgoing: scene === 'queued' ? { s1: [{ id: 'out1', text: 'Also drop the glass on menus.', attachments: [], mode: 'send', at: Date.now(), state: 'sending', cli: 'Claude', starting: false }] } : {},
 });
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 createRoot(root).render(<StrictMode><App client={host} store={store} /></StrictMode>);
+const open = q.get('open');
+const cliName = q.get('cli');
+if (cliName) {
+  window.setTimeout(() => {
+    document.querySelector<HTMLElement>('[data-picker="profile"]')?.click();
+    window.setTimeout(() => {
+      const row = [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find((el) => (el.textContent ?? '').toLowerCase().startsWith(cliName));
+      row?.click();
+      if (open === 'model') window.setTimeout(() => document.querySelector<HTMLElement>('[data-picker="model"]')?.click(), 500);
+    }, 250);
+  }, 400);
+} else if (open === 'cli' || open === 'model') {
+  window.setTimeout(() => document.querySelector<HTMLElement>(`[data-picker="${open === 'cli' ? 'profile' : 'model'}"]`)?.click(), 400);
+}
 document.documentElement.dataset.capture = 'ready';
