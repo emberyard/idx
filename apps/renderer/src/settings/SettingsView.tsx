@@ -687,7 +687,10 @@ function CliMarkStyle() {
 /** The window is the preview. A drawn face was a sketch of a window the person is already looking at. */
 function ColorScheme() {
   const pref = useTheme((t) => t.preference);
+  const resolved = useTheme((t) => t.resolved);
   const set = useTheme((t) => t.setPreference);
+  const following = resolved === 'dark' ? 'Dark' : 'Light';
+  const description = pref === 'system' ? `This window is the preview. System is ${following} on this Mac.` : 'This window is the preview.';
   return (
     <section aria-label="Color scheme" className="flex flex-col gap-2">
       <h2 className="section-title">Color scheme</h2>
