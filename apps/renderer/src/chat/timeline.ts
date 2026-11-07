@@ -270,6 +270,8 @@ interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; dep
  * memoised rows skip re-rendering. While a reply streams only the last turn is rebuilt.
  */
 const turnCache = new WeakMap<Message, Cached>();
+/** A finished turn's reply messages, so the next token does not walk them again. `after` is the message that followed the turn. */
+const closedSpan = new WeakMap<Message, { msgs: readonly Message[]; startedAt: number; after: Message | null }>();
 
 function sameRefs(a: readonly Message[], b: readonly Message[]): boolean {
   if (a.length !== b.length) return false;
@@ -473,33 +475,55 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const tasks = new Map<string, TaskPart>();
   const taskMsgs = new Map<string, Message>();
   let g: Group | null = null;
-  for (const m of messages) {
-    // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
-    if (m.queued) { queued.push(m); continue; }
-    // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
+  const noteSide = (m: Message): boolean => {
     if (m.parentToolUseId) {
       const list = children.get(m.parentToolUseId);
       if (list) list.push(m); else children.set(m.parentToolUseId, [m]);
-      continue;
+      return true;
     }
     for (const p of m.parts) {
       if (p.type === 'task' && p.toolUseId) { tasks.set(p.toolUseId, p); taskMsgs.set(p.toolUseId, m); }
     }
-    if (divider && m.id === dividerAt) { groups.push({ synced: divider }); g = null; }
+    return false;
+  };
+  const rememberClosed = (after: Message | null) => {
+    if (g?.prompt && g.closed) closedSpan.set(g.prompt, { msgs: g.msgs, startedAt: g.startedAt, after });
+  };
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i]!;
+    // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
+    if (m.queued) { queued.push(m); continue; }
+    // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
+    if (noteSide(m)) continue;
+    if (divider && m.id === dividerAt) { rememberClosed(m); groups.push({ synced: divider }); g = null; }
     // ticket 357: a `!` run is its own row in the order it happened; it never joins or ends a turn.
     const ran = shellItem(m);
     if (ran) { groups.push({ synced: ran }); continue; }
     const synced = syncedPart(m);
     if (synced?.type === 'synced') {
+      rememberClosed(m);
       groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count, ...(synced.note ? { note: synced.note } : {}), ...(synced.fork ? { fork: true } : {}), ...(synced.fork && synced.chatLeaf ? { branchable: true } : {}), ...(synced.source === 'self' ? { self: true as const } : {}) } });
       g = null;
       continue;
     }
     if (isPrompt(m)) {
+      const hit = closedSpan.get(m);
+      const end = hit ? i + 1 + hit.msgs.length : -1;
+      const afterMsg = hit && end <= messages.length ? (end < messages.length ? messages[end]! : null) : undefined;
+      if (hit && hit.msgs.length > 0 && end <= messages.length && messages[i + 1] === hit.msgs[0] && messages[end - 1] === hit.msgs[hit.msgs.length - 1] && afterMsg === hit.after) {
+        rememberClosed(m);
+        for (const child of hit.msgs) noteSide(child);
+        g = { prompt: m, startedAt: hit.startedAt, msgs: hit.msgs as Message[], closed: true };
+        groups.push(g);
+        i = end - 1;
+        continue;
+      }
+      rememberClosed(m);
       g = { prompt: m, startedAt: m.ts, msgs: [], closed: false };
       groups.push(g);
     } else if (!g || (g.closed && !isMeta(m))) {
       // A reply after a finished turn with no prompt of its own: Claude went on by itself (a background task finished).
+      rememberClosed(m);
       g = { prompt: null, startedAt: m.ts, msgs: [m], closed: closesTurn(m) };
       groups.push(g);
     } else {
@@ -507,6 +531,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       if (closesTurn(m)) g.closed = true;
     }
   }
+  rememberClosed(null);
   const side: Side = { children, tasks };
   let lastTurn = -1;
   groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });

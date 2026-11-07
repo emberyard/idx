@@ -123,6 +123,14 @@ function headerFields(s: Session | undefined): HeaderFields | undefined {
   return s && { projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, handedOff: s.handoff !== undefined };
 }
 
+/** The turn tag owns the age clock, so a tick does not re-measure the title. */
+function HeaderTurn({ sessionId, hidden, column, className, compact }: { sessionId: string | null; hidden: boolean; column: boolean; className?: string | undefined; compact: boolean }) {
+  const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
+  const turn = useTurn(sessionId, now);
+  if (hidden) return null;
+  return <TurnTag info={turn} variant="header" sessionId={sessionId} column={column} now={now} className={className} compact={compact} />;
+}
+
 /**
  * `embedded` (ticket 58): a popped-out chat window puts this row INTO its slim title bar instead of showing the title
  * twice (bar + row). It is then always shown (the window has no other title), borderless, and its controls opt out
@@ -138,9 +146,6 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const sessionId = useChatSessionId();
   const focused = useChatFocused();
   const pendingHere = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));
-  // ticket 502: whose turn it is (one answer for every CLI; the row in the sidebar says the same).
-  const turnNow = useNow(RENDERER.ageTickMs);
-  const turn = useTurn(sessionId, turnNow);
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
@@ -310,7 +315,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
-      {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" sessionId={sessionId} column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
+      <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">

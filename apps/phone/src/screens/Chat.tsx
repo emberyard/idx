@@ -23,6 +23,15 @@ const NEAR_BOTTOM_PX = 120;
  * IDX-922: the live line of a running turn: how long since you sent it and the last step it took ("Working · 2m · Edited Usage.tsx"),
  * instead of a bare grey "Working". Pure, so a test can pin it.
  */
+const WorkingLine = memo(function WorkingLine({ messages }: { messages: readonly Message[] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
+    return () => window.clearInterval(t);
+  }, []);
+  return <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p>;
+});
+
 export function workingLine(messages: readonly Message[], now: number): string {
   let since: number | null = null;
   let step: string | null = null;
@@ -97,7 +106,8 @@ export function ChatScreen({ id }: { id: string }) {
     return () => document.removeEventListener('visibilitychange', mark);
   }, [conn, id, online, unread]);
 
-  const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
+  const rawMessages = chat?.messages;
+  const messages = useMemo(() => repairReplays(rawMessages ?? []).messages, [rawMessages]); // IDX-953: replayed rows shown once, as in the window
   const [tail, setTail] = useState(LONG_CHAT.tailRows);
   useEffect(() => { setTail(LONG_CHAT.tailRows); }, [id]);
   const start = Math.max(0, messages.length - tail);
@@ -121,7 +131,9 @@ export function ChatScreen({ id }: { id: string }) {
 
   useLayoutEffect(() => {
     const el = list.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el || !stick.current) return;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (gap > 1) el.scrollTop = el.scrollHeight;
   }, [messages.length, streamChars, pending.length, result?.finishedAt]);
 
   const loadEarlier = async () => {
@@ -150,14 +162,9 @@ export function ChatScreen({ id }: { id: string }) {
   const stop = useCallback(() => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [conn, id]);
 
   const working = session?.status === 'working';
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!working) return undefined;
-    const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
-    return () => clearInterval(t);
-  }, [working]);
   const agent = useCliName(session);
-  const word = session ? statusWord(session.status) : null;
+  // The thread line already says Working. The subtitle does not say it again.
+  const word = session && !working ? statusWord(session.status) : null;
 
   return (
     <main className="screen screen-chat">
@@ -187,8 +194,8 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && start === 0 && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {visible.map((m) => <MessageView key={m.id} m={m} results={results} />)}
-        {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
-        {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
+        {streaming.map((t, i) => <div key={streaming.length === 1 ? 'live' : `live-${i}`} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
+        {working && streaming.length === 0 ? <WorkingLine messages={messages} /> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
