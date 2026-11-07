@@ -30,6 +30,12 @@ export function exitsFor(r: RecoveryReport): RecoveryAction[] {
 
 const when = (ms: number): string => new Date(ms).toLocaleString();
 
+/** Copies this build can open come first. The rest stay listed, under Leave these. */
+export function orderedBackups(r: RecoveryReport): BackupInfo[] {
+  const open = (b: BackupInfo): boolean => b.usable && (b.schema === null || b.schema <= r.appSchema);
+  return [...r.backups].sort((a, b) => Number(open(b)) - Number(open(a)) || b.createdAt - a.createdAt);
+}
+
 export const detailsText = (r: RecoveryReport): string => r.kind === 'host-silent' ? [C.kinds[r.kind].title, C.kinds[r.kind].reason, `Reported: ${r.detail}`, `Data folder: ${r.dataDir}`].join('\n') : [
   C.kinds[r.kind].title, C.kinds[r.kind].reason, `Check: ${r.detail}`, `File: ${r.file} (${r.bytes} bytes, schema ${r.schema ?? 'unknown'}, this build knows ${r.appSchema})`,
   `Backups: ${r.backups.length === 0 ? 'none' : r.backups.map((b) => `${b.name} (${b.bytes} bytes, ${b.schema == null ? 'version unknown' : C.settings.schemaOf(b.schema)}${b.usable ? '' : ', not readable'})`).join('; ')}`,
@@ -45,11 +51,14 @@ function SelectedCopy({ report, picked, onPick }: {
   return (
     <div data-testid="recovery-choose" className="grid w-full max-w-3xl grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card text-left">
       <ul className="w-sidebar overflow-auto border-r border-border">
-        {report.backups.map((b) => {
+        {report.backups.map((b, i) => {
           const openable = b.usable && (b.schema === null || b.schema <= report.appSchema);
+          const prev = report.backups[i - 1];
+          const prevOpen = prev ? prev.usable && (prev.schema === null || prev.schema <= report.appSchema) : true;
           const on = b.name === chosen.name;
           return (
             <li key={b.name}>
+              {!openable && prevOpen ? <p className="px-3 pt-3 text-2xs text-muted-foreground">{C.screen.leaveThese}</p> : null}
               <button type="button" aria-pressed={on} onClick={() => onPick(b.name)} className={`flex w-full flex-col items-start gap-0.5 border-l-2 px-3 py-2 text-left text-xs ${on ? 'border-foreground bg-muted text-foreground' : 'border-transparent text-foreground hover:bg-muted'}`}>
                 <span>{when(b.createdAt)}</span>
                 <span className="text-2xs opacity-80">{formatBytes(b.bytes)}{b.schema != null ? ` · ${C.settings.schemaOf(b.schema)}` : ''}</span>
@@ -104,7 +113,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
     const t = e.target as HTMLElement;
     if (e.key === 'Escape' && step !== 'main') { e.preventDefault(); setStep('main'); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const names = report.backups.map((b) => b.name);
+      const names = orderedBackups(report).map((b) => b.name);
       if (names.length === 0) return;
       e.preventDefault();
       const i = Math.max(0, names.indexOf(picked ?? names[0]!));
@@ -126,7 +135,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
   const openableName = (name: string | null): boolean => some.some((b) => b.name === name);
   const restoreName = (): string | undefined => {
     if (!showList || first !== 'restoreLatest') return undefined;
-    if (picked && openableName(picked)) return picked;
+    if (picked) return openableName(picked) ? picked : undefined;
     return some[0]?.name;
   };
 
@@ -177,7 +186,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             <p data-testid="recovery-message" className="mt-1 select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{detailsText(report)}</p>
           </details>
           {showList ? (
-            <SelectedCopy report={report} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} onPick={setPicked} />
+            <SelectedCopy report={{ ...report, backups: orderedBackups(report) }} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} onPick={setPicked} />
           ) : null}
         </div>
         </div>

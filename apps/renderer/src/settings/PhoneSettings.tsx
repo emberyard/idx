@@ -164,7 +164,7 @@ export function PhoneSettings() {
       {offerPair ? (
         <Card>
           <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex w-full basis-full flex-wrap justify-end gap-2">
               <Button size="sm" variant={tailscaleReady ? 'primary' : 'ghost-muted'} disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
               <Button size="sm" variant={!tailscaleReady && s.lanUrls.length > 0 ? 'primary' : 'ghost-muted'} disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
             </div>
