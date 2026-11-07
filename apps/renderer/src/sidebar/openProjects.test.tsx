@@ -76,10 +76,13 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     const working = { ...sessions, n: { ...sessions.n, status: 'working' as const } };
     const { user } = renderWithIdx(<Sidebar />, { state: { ...state, sessions: working, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], windowProjectIds: ['p1'] } });
     expect(rowsOf()).toEqual([]);
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText(/Hero copy/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(screen.queryByText(/Hero copy/)).toBeNull();
     const closed = document.querySelector('[data-closed-running]')!;
     expect(closed).not.toBeNull();
     expect(closed.querySelector('[data-closed-running-row="p3"]')).not.toBeNull();
+    expect(document.querySelector('[data-open-projects-empty]')).toBeNull();
+    expect(screen.queryByText(/Open projects 0/)).toBeNull();
     await user.click(closed.querySelector('[data-closed-running-row="p3"]')!);
     expect(pm().openPlace).toHaveBeenCalledWith('p3', expect.anything());
   });

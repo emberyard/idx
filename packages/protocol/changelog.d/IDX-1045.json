@@ -1,0 +1,4 @@
+{
+  "headline": "A board shows every chat that is working or waiting",
+  "new": ["The sidebar has a Board. It opens on the chats that are waiting. The selected chat shows its handoff in place. J and K move, Return opens the chat, and H copies that handoff. Working, settled, and all chats are one key away. All groups chats as Waiting, Working, and Settled. An error row says Error. The list is a reading column under a full-width header."]
+}

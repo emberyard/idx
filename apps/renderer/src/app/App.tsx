@@ -27,6 +27,7 @@ const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default:
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { HomePage } from '../home/HomePage';
+import { CockpitPage } from '../cockpit/CockpitPage';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { DetailsView } from '../details/DetailsView';
@@ -217,7 +218,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'archive' ? <Suspense fallback={<RouteFallback />}><ArchivePage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'cockpit' ? <Suspense fallback={<RouteFallback />}><CockpitPage /></Suspense> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'archive' ? <Suspense fallback={<RouteFallback />}><ArchivePage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (

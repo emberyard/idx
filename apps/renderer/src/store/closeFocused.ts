@@ -43,7 +43,7 @@ type ChainState = Pick<IdxState, 'windowKind' | 'view' | 'rightPanel' | 'drawer'
 export function nextClose(s: ChainState, pane: FocusPane, stripProjectId?: string | null): CloseStep {
   if (s.windowKind === 'view') return { do: 'window' };
   // Settings and the All chats page (ticket 112) are full pages: ⌘W goes back to the chat, whatever had focus before.
-  if (s.view !== 'chat' && s.view !== 'projects' && s.view !== 'home') return { do: 'settings' };
+  if (s.view !== 'chat' && s.view !== 'projects' && s.view !== 'home' && s.view !== 'cockpit') return { do: 'settings' };
   if (pane === 'strip') {
     const id = stripProjectId ?? s.activeProjectId;
     if (!id || !s.windowProjectIds.includes(id)) return { do: 'none' };
@@ -51,7 +51,7 @@ export function nextClose(s: ChainState, pane: FocusPane, stripProjectId?: strin
     return { do: 'project', projectId: id, closeWindow: s.dedicatedProjectId !== null && left.length === 0 };
   }
   // ticket 456: the Projects page is where a main window rests: ⌘W does nothing there (it never closes and never quits the app).
-  if (s.view === 'projects' || s.view === 'home') return { do: 'none' }; // ticket 727: Home rests a window like Projects
+  if (s.view === 'projects' || s.view === 'home' || s.view === 'cockpit') return { do: 'none' }; // ticket 727: Home rests a window like Projects
   const p = s.activeProjectId;
   if (pane === 'panel') {
     if (!s.rightPanel.open) return { do: 'none' };
