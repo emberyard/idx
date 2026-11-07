@@ -128,12 +128,12 @@ export function CockpitPage() {
     <div className="flex min-h-0 flex-1">
     <div className={`flex min-h-0 w-full flex-col ${wide ? 'max-w-xl' : 'max-w-3xl'}`}>
       {rows.length === 0 ? (
-        <div className="px-5 pt-8">
+        <div className="flex flex-1 flex-col items-start justify-center px-5 pb-16">
           <p className="max-w-sm text-sm text-muted-foreground">No chats yet. Start one in a project and it will show up here while it works or waits.</p>
           <button type="button" className="mt-4 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.newChat()}>{COCKPIT.start}</button>
         </div>
       ) : list.length === 0 ? (
-        <div className="px-5 pt-8">
+        <div className="flex flex-1 flex-col items-start justify-center px-5 pb-16">
           <div className="max-w-sm">
             <h2 className="text-sm font-medium">{active === 'needs' ? COCKPIT.caughtUp : active === 'all' ? COCKPIT.caughtUp : COCKPIT.empty[active]}</h2>
             {nextJump ? (
