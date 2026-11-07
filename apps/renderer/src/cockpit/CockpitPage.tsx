@@ -18,6 +18,18 @@ const SCOPES: { id: Scope; key: string }[] = [
   { id: 'all', key: '0' },
 ];
 
+function useWideBoard(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1800px)');
+    const apply = () => setWide(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+  return wide;
+}
+
 function statusLine(row: BoardRow, activity: { kind: string; text?: string } | undefined): string {
   const note = liveNote(activity);
   if (note && row.lane === 'working') return note;
@@ -94,6 +106,7 @@ export function CockpitPage() {
     return null;
   };
   const nextJump = jump();
+  const wide = useWideBoard();
 
   const head = (
     <header className="flex w-full flex-col items-start gap-2 border-b border-border px-5 py-3">
@@ -102,7 +115,7 @@ export function CockpitPage() {
         {SCOPES.map((s) => (
           <button key={s.id} type="button" role="tab" aria-selected={active === s.id} aria-keyshortcuts={s.key} onClick={() => { setScope(s.id); setCursor(0); }}
             className={`rounded-md px-2 py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === s.id ? 'bg-card text-foreground' : 'text-muted-foreground hover:bg-hover'}`}>
-            {COCKPIT.scopes[s.id]} <span className="tabular-nums">{counts[s.id]}</span>
+            {COCKPIT.scopes[s.id]} <span className={`ml-1 tabular-nums ${active === s.id ? 'text-muted-foreground' : 'text-subtle-foreground'}`}>{counts[s.id]}</span>
           </button>
         ))}
       </div>
@@ -112,6 +125,8 @@ export function CockpitPage() {
   return (
     <div data-cockpit aria-keyshortcuts="j k Enter h 1 2 3 0 Escape" className="flex h-full min-h-0 flex-col bg-background text-foreground">
       {head}
+    <div className="flex min-h-0 flex-1">
+    <div className={`flex min-h-0 w-full flex-col ${wide ? 'max-w-xl' : 'max-w-3xl'}`}>
       {rows.length === 0 ? (
         <div className="px-5 pt-8">
           <p className="max-w-sm text-sm text-muted-foreground">No chats yet. Start one in a project and it will show up here while it works or waits.</p>
@@ -121,7 +136,6 @@ export function CockpitPage() {
         <div className="px-5 pt-8">
           <div className="max-w-sm">
             <h2 className="text-sm font-medium">{active === 'needs' ? COCKPIT.caughtUp : active === 'all' ? COCKPIT.caughtUp : COCKPIT.empty[active]}</h2>
-            <p className="mt-2 text-sm text-muted-foreground">{COCKPIT.caughtUpMore}</p>
             {nextJump ? (
               <button type="button" className="mt-6 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setScope(nextJump.to); setCursor(0); }}>
                 {nextJump.label}
@@ -142,12 +156,12 @@ export function CockpitPage() {
               return (
                 <div key={r.id} role="listitem">
                   {group ? <p className="px-5 pb-1 pt-3 text-xs text-muted-foreground">{COCKPIT.scopes[r.lane]}</p> : null}
-                  <div className={`border-b border-border ${on ? 'bg-card' : ''}`}>
-                  <RowButton row={r} on={on} mixed={mixed} index={i} total={list.length} snippet={on ? '' : showLine ? line : ''} onPick={() => setCursor(i)} />
-                  {on ? (
-                    <div className="flex max-w-prose flex-col gap-2 pb-3 pl-9 pr-5">
+                  <div className={`${i < list.length - 1 || on ? 'border-b border-border' : ''} ${on ? 'bg-card' : ''}`}>
+                  <RowButton row={r} on={on} index={i} total={list.length} snippet={on && !wide ? '' : showLine ? line : ''} onPick={() => setCursor(i)} />
+                  {on && !wide ? (
+                    <div className="flex flex-col gap-2 pb-3 pl-9 pr-5">
                       {showLine ? <p className="text-sm text-foreground">{line}</p> : null}
-                      <p className="text-sm leading-relaxed">{letter}</p>
+                      <p className="text-base leading-relaxed">{letter}</p>
                       {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
                       <div className="flex items-center gap-3">
                         <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(r.projectId, r.id)}>{COCKPIT.open}</button>
@@ -163,23 +177,35 @@ export function CockpitPage() {
         </div>
       )}
     </div>
+    {wide && row ? (
+      <aside className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 border-l border-border px-8 py-6">
+        <h2 className="text-base font-medium">{row.title}</h2>
+        <p className="text-xs text-muted-foreground">{[row.project, row.error ? 'Error' : '', row.cli].filter(Boolean).join(' · ')}</p>
+        <p className="max-w-prose text-base leading-relaxed">{handoffText(row)}</p>
+        <div className="flex items-center gap-3">
+          <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(row.projectId, row.id)}>{COCKPIT.open}</button>
+          <span aria-live="polite" className="text-xs text-muted-foreground">{copied === 'ok' ? COCKPIT.handoffDone : copied === 'fail' ? COCKPIT.handoffFail : ''}</span>
+        </div>
+      </aside>
+    ) : null}
+    </div>
+    </div>
   );
 }
 
-function RowButton({ row, on, mixed, index, total, snippet, onPick }: { row: BoardRow; on: boolean; mixed: boolean; index: number; total: number; snippet: string; onPick: () => void }) {
+function RowButton({ row, on, index, total, snippet, onPick }: { row: BoardRow; on: boolean; index: number; total: number; snippet: string; onPick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!on) return;
     ref.current?.scrollIntoView({ block: 'nearest' });
     ref.current?.focus({ preventScroll: true });
   }, [on]);
-  const word = row.error ? 'Error' : mixed ? '' : COCKPIT.scopes[row.lane];
-  const where = [row.project, word, row.cli].filter(Boolean).join(' · ');
+  const where = [row.project, row.error ? 'Error' : '', row.cli].filter(Boolean).join(' · ');
   return (
     <button ref={ref} type="button" aria-current={on || undefined} aria-expanded={on} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
       className={`flex w-full items-start gap-2 px-5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${on ? '' : 'hover:bg-hover'}`}>
       <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${row.error ? 'bg-status-error' : row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
-      <span className="min-w-0 w-full max-w-xl">
+      <span className="min-w-0 w-full">
         <span className="flex items-baseline gap-2">
           <span className={`min-w-0 flex-1 truncate text-sm ${on ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>{row.title}</span>
           <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>

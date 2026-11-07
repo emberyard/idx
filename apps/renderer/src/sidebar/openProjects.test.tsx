@@ -81,6 +81,8 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     const closed = document.querySelector('[data-closed-running]')!;
     expect(closed).not.toBeNull();
     expect(closed.querySelector('[data-closed-running-row="p3"]')).not.toBeNull();
+    expect(document.querySelector('[data-open-projects-empty]')).toBeNull();
+    expect(screen.queryByText(/Open projects 0/)).toBeNull();
     await user.click(closed.querySelector('[data-closed-running-row="p3"]')!);
     expect(pm().openPlace).toHaveBeenCalledWith('p3', expect.anything());
   });

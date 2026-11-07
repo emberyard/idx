@@ -18,7 +18,7 @@ describe('CockpitPage', () => {
       },
     });
     expect(screen.getByRole('tab', { name: /Waiting/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toHaveAccessibleName(/Waiting/);
+    expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toHaveAccessibleName(/Claude/);
     expect(screen.getByText(/Writes the new table/)).toBeInTheDocument();
     expect(screen.getByText(/Continue "Allow the migration" in IDX with Claude/)).toBeInTheDocument();
     expect(screen.queryByText('Typecheck')).not.toBeInTheDocument();
@@ -35,7 +35,7 @@ describe('CockpitPage', () => {
     });
     await user.click(screen.getByRole('tab', { name: /Working/ }));
     expect(screen.getByText('Compacting this chat.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { current: true, name: /Typecheck/ })).toHaveAccessibleName(/Working/);
+    expect(screen.getByRole('button', { current: true, name: /Typecheck/ })).toBeInTheDocument();
   });
 
   it('moves to the next waiting chat from the Next line', async () => {
