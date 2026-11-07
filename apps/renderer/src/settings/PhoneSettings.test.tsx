@@ -66,7 +66,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(await screen.findByText(new RegExp(C.tailscaleMissing))).toBeInTheDocument();
     expect(screen.getByTestId('phone-serve-command')).toHaveTextContent(`tailscale serve --bg --https=443 http://127.0.0.1:${PHONE_REMOTE.defaultPort}`);
     for (const step of C.tailscaleSteps) expect(screen.getByText(step)).toBeInTheDocument();
-    expect(screen.getByTestId('phone-pair-tailscale')).toBeDisabled();
+    expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
     expect(screen.getByTestId('phone-pair-lan')).toBeDisabled();
     expect(screen.getByText(C.pairNeedsAddress)).toBeInTheDocument();
   });
@@ -104,7 +104,7 @@ describe('Settings > Phone (ticket 624)', () => {
     await user.click(within(screen.getByRole('dialog')).getByTestId('phone-revoke-confirm'));
     expect(await screen.findByText(C.pairTitle)).toBeInTheDocument();
     expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
-    expect(screen.getByTestId('phone-pair-tailscale')).toBeInTheDocument();
+    expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
   });
 
   it('says when pairing is locked by wrong codes, until a new code is shown', async () => {

@@ -41,10 +41,12 @@ export const detailsText = (r: RecoveryReport): string => r.kind === 'host-silen
   `Backups: ${r.backups.length === 0 ? 'none' : r.backups.map((b) => `${b.name} (${b.bytes} bytes, ${b.schema == null ? 'version unknown' : C.settings.schemaOf(b.schema)}${b.usable ? '' : ', not readable'})`).join('; ')}`,
 ].join('\n');
 
-function SelectedCopy({ report, picked, onPick }: {
+function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
   report: RecoveryReport;
   picked: string;
+  busy: boolean;
   onPick: (name: string) => void;
+  onRestore: (name: string) => void;
 }) {
   const chosen = report.backups.find((b) => b.name === picked) ?? report.backups[0]!;
   const can = chosen.usable && (chosen.schema === null || chosen.schema <= report.appSchema);
@@ -74,6 +76,7 @@ function SelectedCopy({ report, picked, onPick }: {
           <p className="text-2xl font-medium text-foreground">{when(chosen.createdAt)}</p>
           <p className="text-sm text-muted-foreground">{formatBytes(chosen.bytes)}{chosen.schema != null ? ` · ${C.settings.schemaOf(chosen.schema)}` : ''}{C.settings.reason[chosen.reason] ? ` · ${C.settings.reason[chosen.reason]}` : ''}</p>
           <p className="max-w-prose text-sm text-muted-foreground">{can ? C.screen.selectedBody : (chosen.usable ? C.screen.newerBackup : C.screen.unusableBackup)}</p>
+          {can ? <Button size="sm" variant="primary" className="self-start" disabled={busy} data-testid="recovery-pick" onClick={() => onRestore(chosen.name)}>{busy ? C.screen.busy : C.screen.pickerRestore}</Button> : null}
         </div>
       </div>
     </div>
@@ -149,7 +152,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
           <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>
           <p className="mt-auto text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
         </aside>
-        <div className="flex min-h-0 flex-col overflow-auto px-8 py-10">
+        <div className="flex min-h-0 flex-1 items-center overflow-auto px-8 py-10">
         <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex w-full flex-col items-start gap-4 text-left">
           {report.kind === 'host-silent' || showList ? null : (
             <p data-testid="recovery-backup" className="text-xs text-muted-foreground">
@@ -167,11 +170,9 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="primary" disabled={busy || (showList && first === 'restoreLatest' && !restoreName())} data-testid={showList && first === 'restoreLatest' ? 'recovery-pick' : undefined} onClick={() => {
-                const name = restoreName();
-                if (name) void run('restoreBackup', name);
-                else if (!(showList && first === 'restoreLatest')) onExit(first);
-              }}>{busy ? C.screen.busy : (showList && first === 'restoreLatest' ? C.screen.pickerRestore : label(first))}</Button>
+              {showList && first === 'restoreLatest' ? null : (
+                <Button size="sm" variant="primary" disabled={busy} onClick={() => onExit(first)}>{busy ? C.screen.busy : label(first)}</Button>
+              )}
               {rest.map((a) => (
                 <Button key={a} size="sm" variant="outline" data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>{label(a)}</Button>
               ))}
@@ -186,7 +187,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             <p data-testid="recovery-message" className="mt-1 select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{detailsText(report)}</p>
           </details>
           {showList ? (
-            <SelectedCopy report={{ ...report, backups: orderedBackups(report) }} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} onPick={setPicked} />
+            <SelectedCopy report={{ ...report, backups: orderedBackups(report) }} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} busy={busy} onPick={setPicked} onRestore={(name) => void run('restoreBackup', name)} />
           ) : null}
         </div>
         </div>

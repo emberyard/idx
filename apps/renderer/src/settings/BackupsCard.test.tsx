@@ -17,12 +17,13 @@ const C = DB_RECOVERY.settings;
 describe('Settings > Data > Backups (ticket 549)', () => {
   it('shows the last backup, where backups live, and the keep number', async () => {
     const client = createFakeHost({ 'db.status': () => status() });
-    renderWithIdx(ui, { ...data, client });
+    const { user } = renderWithIdx(ui, { ...data, client });
     expect(await screen.findByText(/Last backup 1h ago/)).toBeInTheDocument();
     expect(screen.getByText(C.onThisMac)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: C.openFolder })).toHaveAttribute('title', '/Users/r/Library/Application Support/IDX/backups');
     expect(screen.getByText(C.chatsStay)).toBeInTheDocument();
     expect(screen.getByText(C.maintenanceLine('2d', 3, 1))).toBeInTheDocument();
+    await user.click(screen.getByText(C.keepLabel, { selector: 'summary' }));
     expect(screen.getByRole('spinbutton', { name: C.keepLabel })).toHaveValue(7);
   });
 
@@ -37,7 +38,8 @@ describe('Settings > Data > Backups (ticket 549)', () => {
   it('Reset puts the keep number back to the default (only enabled when it differs)', async () => {
     const client = createFakeHost({ 'db.status': () => status({ keep: 3 }), 'db.setBackupKeep': () => ({ keep: 7, shortenDays: 90 }) });
     const { user } = renderWithIdx(ui, { ...data, client });
-    await user.click(await screen.findByRole('button', { name: C.reset }));
+    await user.click(await screen.findByText(C.keepLabel, { selector: 'summary' }));
+    await user.click(screen.getByRole('button', { name: C.reset }));
     expect(client.calls.find((c) => c.method === 'db.setBackupKeep')?.params).toEqual({ keep: null });
   });
 

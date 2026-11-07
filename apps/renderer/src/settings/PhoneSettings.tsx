@@ -165,8 +165,7 @@ export function PhoneSettings() {
         <Card>
           <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
             <div className="flex w-full basis-full flex-wrap justify-end gap-2">
-              <Button size="sm" variant={tailscaleReady ? 'primary' : 'ghost-muted'} disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
-              <Button size="sm" variant={!tailscaleReady && s.lanUrls.length > 0 ? 'primary' : 'ghost-muted'} disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
+              <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
             </div>
           </Row>
           {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
@@ -191,13 +190,13 @@ export function PhoneSettings() {
           </Row>
           {s.tailscale.serving ? null : (
             <div className="flex flex-col gap-2 px-4 py-3 text-sm">
-              <ol className="list-decimal space-y-1 pl-5">
-                {C.tailscaleSteps.map((step) => <li key={step}>{step}</li>)}
-              </ol>
               <div className="flex items-center gap-2">
                 <code data-testid="phone-serve-command" className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono text-xs whitespace-nowrap">{s.tailscale.serveCommand}</code>
                 <Button size="sm" variant="outline" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
               </div>
+              <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+                {C.tailscaleSteps.map((step) => <li key={step}>{step}</li>)}
+              </ol>
             </div>
           )}
         </Card>
