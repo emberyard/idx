@@ -328,10 +328,12 @@ try {
   await P.send('Page.setWebLifecycleState', { state: 'frozen' });
   await host.call('phone.configure', { enabled: false });
   await host.call('phone.configure', { enabled: true, port: PORTS.phone });
+  const beforeReplies = ((await host.call('session.messages', { id: sB.id })).messages ?? []).filter((m) => m.role === 'assistant').length;
   await host.call('session.send', { id: sB.id, input: { text: 'while you slept' } });
-  await until('the missed reply landed while the page stayed frozen', async () => {
-    const msgs = await host.call('session.messages', { id: sB.id });
-    return JSON.stringify(msgs).includes('while you slept') ? true : null;
+  await until('the assistant reply landed while the page stayed frozen', async () => {
+    const msgs = (await host.call('session.messages', { id: sB.id })).messages ?? [];
+    const replies = msgs.filter((m) => m.role === 'assistant');
+    return replies.length > beforeReplies ? true : null;
   }, 15000);
   await P.send('Page.setWebLifecycleState', { state: 'active' });
   await P.eval(`document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')); true`);
