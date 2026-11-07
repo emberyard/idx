@@ -19,7 +19,7 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termattn-'));
 mkdirSync(OUT, { recursive: true });
@@ -67,7 +67,7 @@ try {
   win = first.id;
   M = await rendererFor(PORTS, win);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(2500);
+  await skipIntro(M);
   const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); return host.call('project.create', { path }); };
   const alpha = await mk('alpha');
   const beta = await mk('beta');
@@ -177,7 +177,7 @@ try {
   fire(tA, { hook_event_name: 'Stop' });
   await until('A done 3b', async () => (await status(A)) === 'done', 8000);
   await open(A.id);
-  await sleep(1200);
+  await until('terminal in front', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).catch(() => null);
 
   // 5. the chat in front of a focused window: no notification; then unfocused: notified (IDX-636: finished banners are opt-in, so on here)
   await host.call('settings.set', { notifyFinished: true });
@@ -189,7 +189,7 @@ try {
   await until('B working 5', async () => (await status(B)) === 'working', 8000);
   fire(tB, { hook_event_name: 'Stop' });
   await until('B done 5', async () => (await status(B)) === 'done', 8000);
-  await sleep(1800);
+  await hold('focused finish stays quiet', async () => (await notes()).length === n5 && (await dock()).bounce.length === b5, 1800);
   s = await S(B);
   check('5 looking at B: no notification', (await notes()).length === n5, (await notes()).slice(n5));
   check('5 looking at B: no bounce', (await dock()).bounce.length === b5);
@@ -222,7 +222,7 @@ try {
 
   // 8. in the terminal in front: a chip when scrolled up, an edge flash when it starts waiting
   for (let i = 0; i < 160; i++) fire(tA, 'print line ' + i);
-  await sleep(1200);
+  await until('lines painted', () => M.eval(`(document.querySelector('[data-testid=chat-terminal]')?.innerText ?? '').includes('print line 159')`), 8000).catch(() => null);
   const box = await M.eval(`(() => { const r = document.querySelector('[data-testid=chat-terminal]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY: -3000 });
   await sleep(600);
@@ -245,7 +245,7 @@ try {
   fire(tA, { hook_event_name: 'PostToolUse' });
   await until('A working 8b', async () => (await status(A)) === 'working', 8000);
   fire(tA, { hook_event_name: 'Stop' });
-  await sleep(1500);
+  await until('A done after the scrolled stop', async () => (await status(A)) === 'done', 8000).catch(() => null);
 
   // 9. screenshots (IDX_LIVE_SHOTS=1): A waiting + scrolled up in front, B finished unread; 5120x2880 and 1280x800, light and dark
   if (process.env.IDX_LIVE_SHOTS === '1') {
@@ -287,7 +287,7 @@ try {
   await open(A.id);
   fire(tB, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
   await until('B needs_you', async () => (await status(B)) === 'needs_you', 8000);
-  await sleep(1000);
+  await hold('setting off stays quiet', async () => (await notes()).length === n6, 1000);
   s = await S(B);
   check('6 setting off: no notification', (await notes()).length === n6, (await notes()).slice(n6));
   check('6 setting off: the rail still shows it', s.rail >= 1, s);
