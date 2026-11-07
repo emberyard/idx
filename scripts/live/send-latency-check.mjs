@@ -168,7 +168,7 @@ try {
     const firstMs = await timeSend(M, cli, 'first send (new chat)', `first-${cli}-${++n}`);
     const created = await until(`${cli} session`, async () => (await sessions()).find((s) => !before.includes(s.id)), 30000);
     await settled(created.id);
-    await until(`${cli} reply`, () => M.eval(`document.querySelectorAll('main [data-answer], main [data-streaming]').length > 0`), 30000).catch(() => null);
+    await until(`${cli} reply`, () => M.eval(`document.querySelectorAll('main [data-answer], main [data-streaming]').length > 0`), 30000);
     const liveMs = await timeSend(M, cli, 'send (running chat)', `live-${cli}-${++n}`);
     await settled(created.id);
     // ⌘T (the composer has focus: a New chat draft in this project) and ⌘N (New chat with no project)

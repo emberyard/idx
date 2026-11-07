@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
-import { assertScratchDir, guardVerdict, hold, results, see, until, untilGone, watchUntilEnds, whileLive } from './lib.mjs';
+import { assertScratchDir, guardVerdict, hold, results, see, settled, until, untilGone, watchUntilEnds, whileLive } from './lib.mjs';
 
 test('a check rejects a string result and a missing result', () => {
   const { check, list } = results();
@@ -84,6 +84,16 @@ test('watchUntilEnds throws when the thing never starts and returns when it live
   let n = 0;
   const ok = await watchUntilEnds('brief', () => { n += 1; return n < 5; }, { startMs: 200, minMs: 20, maxMs: 2000, every: 10 });
   assert.equal(ok, true);
+});
+
+test('settled fails the run when the app is still up and passes when it has already exited', async () => {
+  const prev = process.exitCode;
+  const stuck = { exitCode: null, signalCode: null };
+  assert.equal(await settled({ app: stuck }, 40), false);
+  assert.equal(process.exitCode, 1);
+  process.exitCode = prev;
+  assert.equal(await settled({ app: { exitCode: 0, signalCode: null } }, 40), true);
+  assert.equal(await settled({}, 40), true);
 });
 
 test('guardVerdict fails a silent timeout and a leaked window, and passes a clean answer', () => {

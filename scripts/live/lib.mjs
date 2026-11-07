@@ -98,11 +98,17 @@ export async function skipIntro(page) {
   await page.eval(`[...document.querySelectorAll('[data-first-run] button, [role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText || ''))?.click()`);
 }
 
-/** Returns as soon as the launched app has exited. Close already asked it to quit; this does not add a fixed gap. */
+/** Returns as soon as the launched app has exited. Close already asked it to quit. If it is still up when the wait ends, the run fails. */
 export async function settled(run, ms = 4000) {
   const app = run?.app;
-  if (!app || app.exitCode !== null || app.signalCode !== null) return;
+  if (!app || app.exitCode !== null || app.signalCode !== null) return true;
   await until('app exited', () => (app.exitCode !== null || app.signalCode !== null) ? true : null, ms, 50).catch(() => {});
+  const gone = app.exitCode !== null || app.signalCode !== null;
+  if (!gone) {
+    console.error('FAIL the app was still running when the quit wait ended');
+    process.exitCode = 1;
+  }
+  return gone;
 }
 
 /**

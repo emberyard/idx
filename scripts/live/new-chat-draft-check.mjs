@@ -128,7 +128,6 @@ try {
       check(`${label} (the page is showing)`, await until('hero', () => has('[data-new-chat-page] h1'), 8000).then(() => true, () => false));
       check(label, await until(label, async () => (await notices()) === want && (await line()) === wantLine, 15000).then(() => true, () => false), { cards: await notices(), line: await line() });
     };
-    await see('new chat notices', () => notices(), 4000);
     await settled('', 'New chat page, all five fine: no notice at all');
     renameSync(join(GROK_HOME, 'auth.json'), join(GROK_HOME, 'auth.json.off'));
     const so = join(BIN, 'signed-out'); mkdirSync(so, { recursive: true });

@@ -374,7 +374,7 @@ try {
   // 5. empty state and the Go to project… palette
   await T(C, `const st = s.getState(); s.setState({ sessions: Object.fromEntries(Object.entries(st.sessions).map(([k, x]) => [k, { ...x, status: 'idle' }])) }); return 1`);
   for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
-  await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => null);
+  check('5 only the front project stays open', await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => false), await stripIds(C));
   // IDX-955: #739 dropped the empty note and the Projects count; with a project in front and nothing else open the list says nothing
   check('5 with nothing else open the sidebar adds no empty note', await C.eval(`!document.querySelector('[data-open-projects-empty]') && !/No other project is open/.test(document.body.innerText)`));
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true, 'projects')`); // ⌘P

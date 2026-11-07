@@ -13,7 +13,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, see, sleep, until } from './lib.mjs';
+import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-frecency-'));
 mkdirSync(OUT, { recursive: true });
@@ -36,15 +36,14 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
-  await see('intro', () => C.eval(`!![...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))`), 2000);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await openAllProjects(C);
   const open = async (name) => { await T(C, `s.actions.openChat(${JSON.stringify(ids[name])}); return 1`); await sleep(GAP); };
   const inRow = async () => {
     await T(C, `s.actions.newChat(); return 1`);
     await until('In row', () => C.eval(`!!document.querySelector('[data-in-row]')`), 10000);
-    await C.eval(`window.dispatchEvent(new Event('focus'))`); // the window re-reads the scores on focus
-    await sleep(800);
+    await C.eval(`window.dispatchEvent(new Event('focus'))`);
+    await until('in options', () => C.eval(`document.querySelectorAll('[data-in-option]').length > 1 ? true : null`), 4000);
     return C.eval(`[...document.querySelectorAll('[data-in-option]')].map((b) => b.dataset.inOption).filter((x) => x !== 'none')`);
   };
   const goTo = async () => {

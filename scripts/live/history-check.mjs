@@ -180,12 +180,12 @@ try {
   // IDX-715: a scroll that curves sideways at its end (one gesture: down, then 240 px sideways) is still a scroll.
   const curve = await gesture([[0, 60, 20], [-30, 2, 8]]);
   check('a vertical scroll that curves sideways at its end does not navigate', (await settled()) === before, { before, after: await here(), curve });
-  await sleep(settleMs + 200); // the next gesture starts after a real pause
+  check('the place in front stays put before the next gesture', await hold('back stays', async () => (await here()) === before, 650));
   const right = await swipe(-40);
   await landed((h) => h !== null && h !== before);
   const afterRight = await settled(); // settled, so a second Back from the same gesture would show
   check('a two-finger swipe right goes Back, once', afterRight !== before && afterRight !== null, { before, afterRight, right });
-  await sleep(settleMs + 200);
+  check('Back stays the place in front before Forward', await hold('forward waits', async () => (await here()) === afterRight, 650));
   const left = await swipe(40);
   const afterLeft = await landed((h) => h === before);
   check('a swipe left goes Forward', afterLeft === before, { expected: before, got: afterLeft, left });

@@ -93,7 +93,7 @@ try {
 
   // ---- modes
   await host.call('session.setMode', { id: s.id, mode: 'plan' });
-  await until('plan set', async () => events().some((e) => e.event === 'set_config_option' && e.configId === 'mode' && e.value === 'plan'), 8000).catch(() => null);
+  await until('plan set', async () => events().some((e) => e.event === 'set_config_option' && e.configId === 'mode' && e.value === 'plan'), 8000);
   check('Plan sets Kimi plan mode', events().some((e) => e.event === 'set_config_option' && e.configId === 'mode' && e.value === 'plan'), events().slice(-3));
   await host.call('session.setMode', { id: s.id, mode: 'bypass' });
   const answeredBefore = events().filter((e) => e.event === 'permission_answer').length;
