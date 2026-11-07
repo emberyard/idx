@@ -156,12 +156,11 @@
   transition-timing-function: var(--ease-standard);
 }
 @utility glass {
-  background-color: color-mix(in srgb, var(--idx-popover) var(--idx-glass-opacity), transparent);
-  backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
+  /* Solid popover. A translucent blur on dark muddies the menu and the dialog. */
+  background-color: var(--idx-popover);
 }
 @utility dialog-backdrop {
   background-color: var(--idx-backdrop);
-  backdrop-filter: blur(var(--idx-effect-backdrop-blur));
 }
 /* A dialog under another one must not add a second dim. One scrim, the front one. */
 .dialog-backdrop[data-behind] {
