@@ -141,7 +141,7 @@ export function Home() {
         {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       <MacCard />
-      {nothingYet ? null : (
+      {nothingYet || Object.keys(sessions).length === 0 ? null : (
         <div className="search" role="search">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
           {query ? <button type="button" className="btn btn-quiet search-clear" data-testid="search-clear" onClick={() => setQuery('')}>{W.search.clear}</button> : null}
@@ -154,7 +154,9 @@ export function Home() {
               <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
             </Section>
           ) : (known || fromCache || state === 'offline') ? (
-            <p className="empty quiet-line" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+            <div className="inbox-calm">
+              <p className="empty quiet-line" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+            </div>
           ) : null}
 
           {inbox.running.length > 0 ? (

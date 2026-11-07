@@ -143,7 +143,7 @@ export async function loadChat(conn: Connection, id: string): Promise<void> {
 }
 
 /** IDX-922: the screens a tab opens; they show the Mac card themselves (unpaired included), so the slim line is for the other screens only. */
-const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects', 'usage']);
+const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects']);
 
 /**
  * The slim connection line on screens that are not a tab (a chat, Changes, New chat): one line, never a second "not reachable"
@@ -220,7 +220,7 @@ export function App({ conn }: { conn: Connection }) {
                     : <Home />;
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
-  const tab = route.name === 'home' || route.name === 'projects' ? route.name : route.name === 'usage' ? (more ? 'usage' : 'home') : null;
+  const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
   return (
     <ConnContext.Provider value={conn}>
       <Banner route={route} />

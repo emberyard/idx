@@ -146,12 +146,12 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: 
           {variant === 'inbox' && onLater ? <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={busy || !online} onClick={onLater}>{N.later}</button> : null}
           {high ? (
             <>
-              <button type="button" className={`btn btn-primary${variant === 'dock' ? ' btn-big' : ''}`} data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
+              <button type="button" className="btn btn-primary" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
               <button type="button" className="btn btn-quiet" data-testid="review" disabled={busy || (!online && variant !== 'inbox')} onClick={() => request('allow')}>{N.review}</button>
             </>
           ) : (
             <>
-              <button type="button" className={`btn btn-primary${variant === 'dock' ? ' btn-big' : ''}`} data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>
+              <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>
               <button type="button" className="btn" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
             </>
           )}
@@ -181,7 +181,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: 
               </>
             ) : (
               <>
-                <div className="card-head"><h2 id={`allow-${p.id}`}>{C.confirmTitle}</h2><RiskPill risk={risk} /></div>
+                <h2 id={`allow-${p.id}`}>{C.confirmTitle}</h2>
                 <p className="sheet-sub">{title}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <RiskReason p={p} risk={risk} />

@@ -49,8 +49,16 @@ const messages = () => {
 const perm = {
   id: 'perm1', sessionId: 's2', ts: now - 1000, tool: 'Bash', title: 'Run the resize',
   input: { command: 'node scripts/resize.mjs --all' },
-  risk: { level: 'caution', reason: 'Runs a script in this project' }, held: false, isQuestion: false, resolvedAs: null,
+  risk: S === 'serious'
+    ? { level: 'serious', reason: 'This throws away commits that are not on the remote' }
+    : { level: 'caution', reason: 'Runs a script in this project' },
+  held: false, isQuestion: false, resolvedAs: null,
 };
+if (S === 'serious') {
+  perm.title = 'Reset the branch';
+  perm.input = { command: 'git reset --hard' };
+  sessions = [sess('s2', { title: 'Reset the branch', lastEventAt: now - 120_000 })];
+}
 
 async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
   if (S === 'resultfail' && m === 'session.result') throw new Error('connection reset');
@@ -64,7 +72,7 @@ async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
     case 'session.results': return [];
     case 'labs.get': return { features: [] };
     case 'host.version': return { version: '0.1.78', protocol: 1 };
-    case 'session.messages': return { messages: messages(), pendingPermissions: S === 'approval' ? [perm] : [] };
+    case 'session.messages': return { messages: messages(), pendingPermissions: S === 'approval' || S === 'serious' ? [perm] : [] };
     case 'session.result': return null;
     case 'account.usage': return [];
     case 'phone.alerts.get': return { enabled: false, kinds: {}, subscribed: false };
@@ -101,7 +109,7 @@ try {
     attention: attention as never,
     profiles: [{ id: 'a', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }] as never,
   }, now);
-  if (route.startsWith('/c/')) setChat('s2', messages() as never, (S === 'approval' ? [perm] : []) as never);
+  if (route.startsWith('/c/')) setChat('s2', messages() as never, (S === 'approval' || S === 'serious' ? [perm] : []) as never);
   createRoot(document.getElementById('root')!).render(<StrictMode><App conn={conn as never} /></StrictMode>);
 } catch (e) {
   document.body.textContent = e instanceof Error ? e.stack ?? e.message : String(e);

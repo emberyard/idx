@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useConn } from '../app';
 import { usePhone } from '../store';
-import { Section, ago } from '../parts/ui';
+import { Header, Section, ago } from '../parts/ui';
 import { loadUsage, untilText, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
@@ -47,7 +47,7 @@ export function UsageScreen() {
   const billed = rows.filter((r) => r.kind === 'billed');
   return (
     <main className="screen" data-testid="usage-screen">
-      <header className="large-bar"><h1>{U.title}</h1></header>
+      <Header back title={U.title} />
       <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
