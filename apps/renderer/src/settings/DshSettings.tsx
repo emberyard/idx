@@ -43,8 +43,8 @@ export function DshSettings() {
   const c = check.data;
   return (
     <>
-      <CliPathField label="DeepSeek Harness path" description={`The ${DSH_CLI.binaryNames[0]} command used for DeepSeek Harness chats. Leave empty to find it automatically. ${DSH_CLI.previewWarning}`}
-        inputLabel="DeepSeek Harness path" placeholder="Automatic" maxLength={DSH_CLI.pathMaxLength} value={draft ?? saved}
+      <CliPathField label="DeepSeek Harness" description={`The ${DSH_CLI.binaryNames[0]} command used for DeepSeek Harness chats. Leave empty to find it automatically. ${DSH_CLI.previewWarning}`}
+        inputLabel="DeepSeek Harness" placeholder="Automatic" maxLength={DSH_CLI.pathMaxLength} value={draft ?? saved}
         disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
         onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
         statusTestId="dsh-path-status" found={c ? c.found : undefined} warn={!!c && (!c.found || !c.keyFound)}

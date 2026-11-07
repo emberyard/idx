@@ -5744,7 +5744,7 @@ export const KIMI_CLI = {
   settings: {
     switchLabel: 'Kimi Code',
     switchHint: 'Offer Kimi Code as a CLI in the CLI picker. Off until you turn it on. IDX never signs in for you: run `kimi login` in a terminal.',
-    pathLabel: 'Kimi path',
+    pathLabel: 'Kimi',
     pathHint: (cmd: string): string => `The ${cmd} command used for Kimi chats. Leave empty to find it automatically.`,
   },
   copy: {
@@ -5829,7 +5829,7 @@ export const OPENCODE_CLI = {
   settings: {
     switchLabel: 'OpenCode',
     switchHint: 'Offer OpenCode as a CLI in the CLI picker. Off until you turn it on. IDX never signs in for you: add a provider with `opencode auth` in a terminal, or use its free models.',
-    pathLabel: 'OpenCode path',
+    pathLabel: 'OpenCode',
     pathHint: (cmd: string): string => `The ${cmd} command used for OpenCode chats. Leave empty to find it automatically.`,
   },
   copy: {
