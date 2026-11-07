@@ -813,7 +813,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         )}
       >
         {dragging ? (
-          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-background/80 text-sm font-medium text-foreground">
+          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-card text-sm font-medium text-foreground">
             Drop to attach
           </div>
         ) : null}

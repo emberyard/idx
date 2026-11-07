@@ -32,7 +32,16 @@ function stub(): IdxPreload {
       if (p === 'recovery') return { current: null, onChange: () => () => {} };
       return stub();
     },
-    apply: () => stub(),
+    apply() {
+      const value = stub();
+      const promise = Promise.resolve(value);
+      return new Proxy(value, {
+        get(target, prop, receiver) {
+          if (prop === 'then') return promise.then.bind(promise);
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    },
   });
 }
 

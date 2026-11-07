@@ -88,6 +88,13 @@
     "A dialog title has room under it before the body.",
     "Buttons do not squish when pressed. A disabled button stays readable.",
     "Quiet lines in the guide, the diff, and the browser use the muted colour.",
-    "Back and Forward stay readable when there is nowhere to go. They do not fade."
+    "Back and Forward stay readable when there is nowhere to go. They do not fade.",
+    "A tool step reads as one line: the verb is quiet and the file or command is the body colour.",
+    "Pasted text, work lists, and review notes use a solid card and a full border.",
+    "Dropping a file or a chat covers the target with the card colour, not a washed-out page.",
+    "A restore choice that cannot be used stays readable. It does not fade.",
+    "An empty panel sits closer to its neighbours. It is not a tall canyon.",
+    "The scrim behind a side panel uses the same dim as a dialog.",
+    "A chat that already has messages keeps the composer on the bottom edge."
   ]
 }

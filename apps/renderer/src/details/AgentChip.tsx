@@ -56,7 +56,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
     if (dismissKeys.some((k) => matchShortcut(e, k)) && !isActive(ref)) { e.preventDefault(); e.stopPropagation(); focusComposer(); }
   };
   return (
-    <div data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className={cn('min-w-0 rounded-lg border border-border/80', active && 'border-ring/60 bg-hover')}>
+    <div data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className={cn('min-w-0 rounded-lg border border-border', active && 'border-ring bg-hover')}>
       <div className="flex min-w-0 items-start gap-2">
       <button type="button" data-detail-chip={`${ref.kind}:${ref.id}`} data-chat={sessionId} data-active={active || undefined} aria-pressed={active} onClick={onClick} onKeyDown={onKeyDown}
         title={`${active ? 'Close' : DETAILS.copy.open} ${type} in Details${tokens ? `\n${tokens}` : ''}`}

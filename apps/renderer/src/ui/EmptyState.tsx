@@ -12,7 +12,7 @@ export interface EmptyStateProps {
 }
 export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false }: EmptyStateProps) {
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex flex-col items-center justify-center text-center', compact ? 'gap-2 py-6' : 'gap-3 py-10')}>
+    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex flex-col items-center justify-center text-center', compact ? 'gap-1.5 py-3' : 'gap-2 py-4')}>
       <Icon aria-hidden className={cn('size-icon', tone === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} />
       <p className={cn('max-w-full [overflow-wrap:anywhere]', compact ? 'text-sm font-medium' : 'text-base font-medium', tone === 'error' ? 'text-error-foreground' : 'text-foreground')}>{title}</p>
       {description ? <p className="max-w-dialog text-sm text-muted-foreground [overflow-wrap:anywhere]">{description}</p> : null}

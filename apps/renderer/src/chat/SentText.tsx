@@ -26,7 +26,7 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
   const panel = useId();
   const name = total > 1 ? `${PASTE_CHIP.name} ${index + 1}` : PASTE_CHIP.name;
   return (
-    <div data-pasted-block className={cn('flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-card/60 text-xs', muted && 'opacity-80')}>
+    <div data-pasted-block className={cn('flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-card text-xs', muted && 'text-muted-foreground')}>
       <div className="flex min-w-0 items-center gap-1 pr-1">
         <button type="button" aria-expanded={open} aria-controls={open ? panel : undefined}
           aria-label={`${name}, ${PASTE_CHIP.label(block.lines)}: ${open ? PASTE_CHIP.hide : PASTE_CHIP.show}`}
@@ -68,7 +68,7 @@ function Mentions({ text }: { text: string }) {
       {files.length > 0 ? (
         <ul aria-label="Attached files" className="flex flex-wrap gap-1.5">
           {files.map((f) => (
-            <li key={f} title={f} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border bg-card/60 px-2 py-1 text-xs">
+            <li key={f} title={f} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1 text-xs">
               <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><span className="truncate">{basename(f)}</span>
             </li>
           ))}

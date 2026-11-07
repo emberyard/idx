@@ -122,7 +122,7 @@ function ColumnsDropZone({ enabled, boxRef, children }: { enabled: boolean; boxR
       }}>
       {children}
       <div ref={hint} aria-hidden data-on="false" data-testid="column-drop-hint"
-        className="pointer-events-none absolute inset-y-2 right-2 z-30 hidden w-1/4 min-w-40 items-center justify-center rounded-2xl border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex">
+        className="pointer-events-none absolute inset-y-2 right-2 z-30 hidden w-1/4 min-w-40 items-center justify-center rounded-2xl border-2 border-dashed border-ring bg-card text-sm font-medium text-foreground data-[on=true]:flex">
         Open in a new column
       </div>
     </div>

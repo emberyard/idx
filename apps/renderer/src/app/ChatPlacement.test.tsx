@@ -43,12 +43,12 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.getByRole('heading', { name: 'Start a chat in site' })).toBeInTheDocument();
   });
 
-  it('one idle line stays with the composer instead of docking into a canyon', () => {
+  it('one idle line docks, so the composer stays on the bottom edge', () => {
     renderWithIdx(<ChatView />, { state: state('repo', true) });
-    expect(placement()).toBe('center');
+    expect(placement()).toBe('dock');
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('log', { name: 'Transcript' })).toBeInTheDocument();
-    expect(screen.getByTestId('chat-below')).toHaveClass('grow');
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow-0');
     // Polish A: no animated flex-grow (a layout shift every frame); the composer slides with a transform instead.
     expect(screen.getByTestId('chat-below')).not.toHaveClass('transition-dock');
   });

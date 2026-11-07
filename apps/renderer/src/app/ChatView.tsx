@@ -132,9 +132,9 @@ export function ChatView() {
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   // A short idle thread sits with the composer (the space is above the lines, not a canyon under them).
   // A running turn, a tool, or a question docks: the transcript is the page.
-  const shortThread = !working && pending.length === 0 && messages.length > 0 && messages.length <= 2
-    && messages.every((m) => (m.parts ?? []).every((p) => p.type === 'text'));
-  const centred = !working && !draftSending && (home || empty || shortThread);
+  // A chat with messages docks. Centring a short thread left a void under the composer (Claude, Cursor, and
+  // ChatGPT keep the box on the bottom edge as soon as there is a turn).
+  const centred = !working && !draftSending && (home || empty);
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -198,7 +198,7 @@ export function ChatView() {
       // The composer slab handles its own drops (and stops them); capture still clears this zone.
       onDropCapture={() => setDragDepth(0)} onDragEndCapture={() => setDragDepth(0)}>
       {dragDepth > 0 && !windowFolderish ? (
-        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
+        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-ring bg-card text-sm font-medium text-foreground">
           Drop files or images to attach
         </div>
       ) : null}

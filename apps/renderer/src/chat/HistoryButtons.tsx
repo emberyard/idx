@@ -5,7 +5,7 @@ import { IconButton, Tooltip } from '../ui';
 import { useHistoryAvailability, useHistoryStep } from './useHistoryNav';
 
 /**
- * ticket 697: small Back / Forward buttons at the start of the chat header. Dimmed (not hidden, so nothing moves) when there is
+ * ticket 697: small Back / Forward buttons at the start of the chat header. Still shown (so nothing moves) when there is
  * nowhere to go; the tooltip names the key. A press never takes focus from the message box.
  */
 export function HistoryButtons({ className }: { className?: string | undefined }) {
