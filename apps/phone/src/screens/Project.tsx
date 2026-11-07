@@ -34,7 +34,7 @@ export function ProjectScreen({ id }: { id: string }) {
       <Header back title={project ? (project.quick ? GLOSSARY.chats : project.name) : GLOSSARY.projects} subtitle={project && !project.quick ? project.path : undefined}
         action={<button type="button" className="icon-btn" aria-label={GLOSSARY.newChat} data-testid="new-chat" onClick={() => go({ name: 'new-chat', projectId: id })}><Icon name="compose" /></button>} />
       <section className="section">
-        {loadedAt === null && online ? <Skeleton lists /> : chats.length === 0 && snoozed.length === 0 ? (known ? <div className="empty-block"><p>{A.noChats}</p></div> : <p className="empty">{PHONE_WEB.copy.mac.unknown}</p>) : chats.length === 0 ? null : (
+        {loadedAt === null && online ? <Skeleton lists /> : chats.length === 0 && snoozed.length === 0 ? (known ? <p className="empty">{A.noChats}</p> : <p className="empty">{PHONE_WEB.copy.mac.unknown}</p>) : chats.length === 0 ? null : (
           <ul className="list" data-testid="chats">
             {chats.map((c) => {
               const st = stateOf(c, unread.has(c.id));

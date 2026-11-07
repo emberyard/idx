@@ -107,7 +107,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
             </select>
           </label>
         )}
-        {agents.length === 0 ? (known ? <div className="empty-block"><p>{A.noAgents}</p></div> : null) : (
+        {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : null) : (
           <fieldset className="pick pick-row-chips">
             <legend>{N.cli}</legend>
             {agents.map((k) => <button key={k} type="button" className="chip chip-big" aria-pressed={agent === k} data-testid={`sheet-cli-${k}`} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</button>)}
