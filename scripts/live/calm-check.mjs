@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hold, hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-calm-'));
@@ -121,8 +121,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:3840,height:2160})`);
   let C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
-  await sleep(1200);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await openAllProjects(C);
   await T(C, `return s.actions.openChat(${JSON.stringify(ids[0])})`);
   await until('this project', () => C.eval(`document.querySelector('[data-this-project]')?.getAttribute('data-this-project') === ${JSON.stringify(ids[0])}`), 20000);

@@ -11,7 +11,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-colour-shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-colour-scratch-'));
@@ -41,8 +41,7 @@ const open = async (ids) => {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:900})`);
   const C = await rendererFor(PORTS, first.id);
   await until('shell', () => C.eval(`!!document.querySelector('[role=tablist]') || !!document.querySelector('nav[aria-label=Sidebar]')`), 30000);
-  await sleep(1000);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   for (const id of ids) await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(id)})`);
   await until('tabs', () => C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length >= ${ids.length}`), 15000);

@@ -91,6 +91,13 @@ export async function see(what, fn, ms = 8000, every = 100) {
   return { ok: false, value: last };
 }
 
+/** The first-run offer is not part of these checks. Wait until its button is there, then skip it. If it never comes, the click is a no-op. */
+export async function skipIntro(page) {
+  const there = `!![...document.querySelectorAll('[data-first-run] button, [role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText || ''))`;
+  await see('intro', () => page.eval(there), 2000);
+  await page.eval(`[...document.querySelectorAll('[data-first-run] button, [role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText || ''))?.click()`);
+}
+
 /** Returns as soon as the launched app has exited. Close already asked it to quit; this does not add a fixed gap. */
 export async function settled(run, ms = 4000) {
   const app = run?.app;

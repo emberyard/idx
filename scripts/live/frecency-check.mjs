@@ -13,7 +13,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, see, sleep, until } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-frecency-'));
 mkdirSync(OUT, { recursive: true });
@@ -36,7 +36,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
-  await sleep(1200);
+  await see('intro', () => C.eval(`!![...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))`), 2000);
   await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await openAllProjects(C);
   const open = async (name) => { await T(C, `s.actions.openChat(${JSON.stringify(ids[name])}); return 1`); await sleep(GAP); };

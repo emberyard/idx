@@ -114,7 +114,7 @@ try {
   run = await launch(DIR, PORTS, ENV);
   host = await rpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20_000);
-  await sleep(4000); // the model-list probe runs and exits
+  await until('probes exited', () => (liveChatGroups().length === 0 ? true : null), 8000).catch(() => {});
   log('host pid', await run.main.eval('__idxWindows.hostPid()').catch((e) => String(e)));
   const atLaunch = await sample('atLaunch', run);
   check('launch: no chat CLI runs at launch (only a probe may, and it exits)', liveChatGroups().length === 0, atLaunch);

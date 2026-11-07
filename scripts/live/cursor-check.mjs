@@ -79,8 +79,8 @@ try {
   check('IDX-532: account.models answers the CLI\'s real list with no chat ever started', listed.source === 'acp' && listed.models.length > 5 && listed.models.some((m) => m.value === 'composer-2.5') && !listed.stale && !listed.refreshing, listed.models.length);
   check('IDX-532: the probe sent no prompt, no model or mode switch, and created no chat', events().length > 0 && events().every((e) => e.event === 'start') && (await host.call('session.list', {})).length === 0, events().map((e) => e.event));
   const probePid = events().find((e) => e.event === 'start')?.pid;
-  await sleep(1200);
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  await until('probe gone', () => (probePid && !alive(probePid) ? true : null), 4000).catch(() => {});
   check('IDX-532: the probe process is gone (killed by its own handle)', probePid !== undefined && !alive(probePid), probePid);
 
   // ---- a chat
