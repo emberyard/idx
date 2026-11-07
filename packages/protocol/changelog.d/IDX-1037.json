@@ -1,5 +1,5 @@
 {
-  "added": [
+  "new": [
     "On the phone web app, a message typed while the Mac is away waits on the phone and sends when the Mac is back, including after a reload.",
     "Sharing text to the phone opens New chat with that text already filled in.",
     "The message box can take dictation where the browser allows it.",
@@ -29,6 +29,7 @@
     "Field labels and result headings are sentence case. They are no longer set in small capitals. iPhone section labels are not tracked out.",
     "The chat name under a needs-you card is a full-height tap target.",
     "One request is the whole inbox: no section title, no search field, and no count line above it. Send appears only when the message box has text.",
-    "A short chat sits in the middle of the screen, on the composer. An empty Done list stays hidden. One running chat is the row itself. A quiet inbox offers New chat. A running chat says Working, not active. A serious card shows the Mac's reason once, with a left edge and no second High risk pill. The iPhone tab bar matches the phone web app: Inbox and Projects. Share-in and dictation are in the build and have not been captured on a device."
+    "A short chat sits in the middle of the screen, on the composer. An empty Done list stays hidden. One running chat is the row itself. A quiet inbox offers New chat. A running chat says Working, not active. A serious card shows the Mac's reason once, with a left edge and no second High risk pill. The iPhone tab bar matches the phone web app: Inbox and Projects. Share-in and dictation are in the build and have not been captured on a device.",
+    "On a wide window the inbox is a list and a letter. The decision sits with the letter. The phone keeps the card."
   ]
 }

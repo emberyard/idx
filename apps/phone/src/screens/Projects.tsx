@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { projectRows, type ProjectRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -44,9 +44,14 @@ export function ProjectsScreen() {
   const freshOf = (id: string) => chatsOf({ sessions }, id).filter((c) => unread.has(c.id)).length;
   const noProjects = loadedAt !== null && known && all.length === 0 && quick.length === 0;
   const wide = useWide();
+  const desk = wide && all.length > 0;
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-desk', desk);
+    return () => document.documentElement.removeAttribute('data-desk');
+  }, [desk]);
 
   return (
-    <main className={`screen screen-root${wide ? ' is-desk' : ''}`}>
+    <main className={`screen screen-root${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
@@ -84,12 +89,12 @@ export function ProjectsScreen() {
         </section>
       )}
       </div>
-      {wide ? (
+      {desk ? (
         <aside className="desk-stage" data-testid="desk-stage">
           {all[0] ? (
             <div className="desk-read">
-              <p className="desk-kicker">{W.projectFacts.chats(chatsOf({ sessions }, all[0].project.id).length)}</p>
               <h2 dir="auto">{all[0].project.name}</h2>
+              <p className="desk-kicker">{W.projectFacts.chats(chatsOf({ sessions }, all[0].project.id).length)}</p>
               <ul className="desk-chats">
                 {chatsOf({ sessions }, all[0].project.id).slice(0, 8).map((c) => (
                   <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}><span>{c.title || GLOSSARY.newChat}</span><span className="row-meta">{when(c.lastEventAt)}</span>{c.preview ? <span className="rail-line">{c.preview}</span> : null}</a></li>
