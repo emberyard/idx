@@ -1222,7 +1222,7 @@ export const PHONE_REMOTE = {
   /** The one page a phone sees before it is paired (served by the host itself, no data on it). */
   pairPage: {
     title: 'Pair this phone',
-    intro: 'Type the code shown on your Mac in Settings > Phone.',
+    intro: 'Type the code from this Mac. It is under Settings, Phone.',
     codeLabel: 'Pairing code',
     nameLabel: 'Name for this phone',
     defaultName: 'iPhone',
