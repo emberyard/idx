@@ -62,6 +62,9 @@ try {
     await page.eval(`window.__idxTest.actions.openSettings('profiles')`);
     await sleep(1600);
     for (const [w, h] of SIZES) await shot(`after-accounts-${theme}-${w}.png`, w, h);
+    await page.eval(`window.__idxTest.actions.openSettings('permissions')`);
+    await sleep(300);
+    for (const [w, h] of SIZES) await shot(`after-trust-${theme}-${w}.png`, w, h);
   }
   console.log('data', join(DIR, 'data'));
 } catch (err) {
