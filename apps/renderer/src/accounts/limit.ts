@@ -2,9 +2,10 @@ import { ACCOUNTS, AGENT_ACTIVITY, LIMIT_REACHED } from '#config';
 import { create } from 'zustand';
 import { latestLimit } from '../chat/timeline';
 import type { AccountUsage, Message, Profile } from '../host/rpc';
+import { useMemo } from 'react';
 import { useNow } from '../lib/useNow';
 import { preload } from '../host/preload';
-import { useIdx } from '../store/context';
+import { useIdx, useIdxStore } from '../store/context';
 import { kindInfo } from '../store/profiles';
 import { isReached, useAccountMeta, whenText, windowApplies } from './meta';
 
@@ -98,9 +99,36 @@ export const chatReach = (u: AccountUsage | undefined, messages: readonly Messag
 };
 
 const NONE: readonly Message[] = [];
+
+const stampHit = new WeakMap<Message, { len: number; prev: Message | undefined; id: string; ts: number; role: string; clears: boolean; lim: boolean; stamp: string }>();
+
+const clearsLimit = (m: Message | undefined): boolean => !!m && m.role === 'assistant' && m.parts.some((p) => p.type === 'text' && p.text.trim() !== '' && !isLimitText(p.text));
+const noticeLimit = (m: Message | undefined): boolean => !!m && m.parts.some((p) => p.type === 'notice' && p.kind === 'limit');
+
+/** Stable while a streamed sentence does not change whether a limit is reached. */
+export function limitInputStamp(messages: readonly Message[]): string {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  if (!head || !last) return '';
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const clears = clearsLimit(last);
+  const lim = noticeLimit(last);
+  const hit = stampHit.get(head);
+  if (hit && hit.len === len && hit.prev === prev && hit.id === last.id && hit.ts === last.ts && hit.role === last.role && hit.clears === clears && hit.lim === lim) return hit.stamp;
+  const stamp = `${len}:${last.id}:${last.role}:${clears ? 1 : 0}:${lim ? 1 : 0}`;
+  stampHit.set(head, { len, prev, id: last.id, ts: last.ts, role: last.role, clears, lim, stamp });
+  return stamp;
+}
+
 /** The limit state of a chat's account (usage and the chat's own notice), re-checked on the limit tick so it clears itself at the reset. */
 export function useChatLimit(sessionId: string | null): { reach: LimitReach | null; account: Profile | null; now: number } {
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? NONE : NONE));
+  const stamp = useIdx((s) => limitInputStamp(sessionId ? s.messages[sessionId] ?? NONE : NONE));
+  const store = useIdxStore();
+  const messages = useMemo(() => {
+    void stamp;
+    return sessionId ? store.getState().messages[sessionId] ?? NONE : NONE;
+  }, [stamp, sessionId, store]);
   const profileId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId ?? null : null));
   const account = useIdx((s) => s.profiles.find((p) => p.id === profileId) ?? null);
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));

@@ -21,27 +21,23 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const clocks = useAccountMeta((s) => Object.keys(s.usage).length > 0);
   const now = useNow(clocks ? USAGE_STRIP.tickMs : 0);
+  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now));
+  const ctxFull = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const asked = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).some((m) => m.role === 'user'));
   const windows = useMemo(() => {
     const mine = profiles.filter((p) => p.id === profileId);
     return headerMeterWindows(stripAccounts(mine, usage, details, now)[0]);
   }, [profiles, profileId, usage, details, now]);
-  const context = useMemo(() => {
-    const ctx = latestContext(messages);
-    if (!ctx || ctx.maxTokens <= 0 || !Number.isFinite(ctx.percentage)) return undefined;
-    return Math.round(ctx.percentage);
-  }, [messages]);
+  const context = ctxFull && ctxFull.maxTokens > 0 && Number.isFinite(ctxFull.percentage) ? Math.round(ctxFull.percentage) : undefined;
   const profile = profiles.find((p) => p.id === profileId);
   const kind = profile ? (accountKind(profile).split('-')[0] as string) : undefined;
-  const totals = useMemo(() => chatTotals(messages, now), [messages, now]);
-  const asked = messages.some((m) => m.role === 'user');
+
   // A CLI that reports no context says so; one that does says it is waiting for its first reading. Nothing is guessed.
   const reports = kind === undefined ? undefined : CHAT_HEADER_METER.reports[kind];
   const gap = context !== undefined || reports === undefined ? undefined : reports ? (asked ? CHAT_HEADER_METER.waiting : undefined) : CHAT_HEADER_METER.none;
   const cost = totals.reported || totals.estimated ? formatUsd(totals.costUsd) : undefined;
-  const ctxFull = useMemo(() => latestContext(messages), [messages]);
   const cliName = kind === undefined ? '' : CLI_FEATURES.names[kind as 'cursor'] ?? '';
   // Hover: everything this chat has used, with the source of every figure. Nothing is guessed; a CLI that reports nothing says so.
   const detail = [

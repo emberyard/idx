@@ -9,7 +9,7 @@ import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from '
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -97,7 +97,7 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
  * `onLeave` (Home): ↓ with the caret at the end, or ↑ at the start, hands the keyboard to the list below;
  * it returns false when there is nothing to move to, and the key does what it normally does.
  */
-export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
+export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useChatSessionId();
@@ -951,4 +951,4 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       </form>
     </div>
   );
-}
+});

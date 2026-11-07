@@ -3,7 +3,7 @@ import { LifeBuoy, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
 import { useAskStop } from '../composer/useRequestStop';
@@ -27,6 +27,30 @@ import type { TimelineItem } from './timeline';
  * brings them back the next time it goes quiet. Per window, never stored.
  */
 const keptWaiting = new Map<string, number | undefined>();
+const sigHit = new WeakMap<object, { len: number; prev: object | undefined; last: object; sig: string }>();
+
+/** Stable while a streamed tail is not a new prompt and not a new task. */
+function messageSig(messages: readonly { id: string; role: string; queued?: boolean | undefined; parts: readonly { type: string }[] }[]): string {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const hit = head ? sigHit.get(head) : undefined;
+  const moves = (m: typeof last): boolean => !!m && (m.role === 'user' || m.parts.some((p) => p.type === 'task' || p.type === 'tool_result'));
+  if (head && hit && last && hit.len === len && hit.prev === prev && (hit.last === last || (!moves(hit.last as typeof last) && !moves(last)))) {
+    if (hit.last !== last) sigHit.set(head, { len, prev, last, sig: hit.sig });
+    return hit.sig;
+  }
+  let prompts = 0;
+  let tasks = 0;
+  for (const m of messages) {
+    if (m.role === 'user' && !m.queued) prompts += 1;
+    for (const p of m.parts) if (p.type === 'task') tasks += 1;
+  }
+  const sig = `${prompts}:${tasks}:${len}`;
+  if (head && last) sigHit.set(head, { len, prev, last, sig });
+  return sig;
+}
 
 function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; input: LiveStatusInput; onlyStalled?: boolean }) {
   const now = useNow(RENDERER.clockTickMs);
@@ -93,7 +117,13 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const waiting = useIdx((s) => { const x = s.sessions[sessionId]; return x !== undefined && waitCauseOf(s, x) !== null; });
   const approval = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).some(isToolApproval));
   const sending = useIdx((s) => s.sending[sessionId] ?? 0);
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  // Text tokens do not change queued prompts or running tasks. Subscribing to the list redrew this line on every one.
+  const store = useIdxStore();
+  const msgSig = useIdx((s) => messageSig(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const messages = useMemo(() => {
+    void msgSig;
+    return store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
+  }, [msgSig, sessionId, store]);
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, items, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);

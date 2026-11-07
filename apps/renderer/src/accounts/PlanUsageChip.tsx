@@ -4,8 +4,8 @@ import { useMemo, useRef, useState } from 'react';
 import { chip, Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
-import { useIdx } from '../store/context';
-import { settleUsage, whenText } from './limit';
+import { useIdx, useIdxStore } from '../store/context';
+import { limitInputStamp, settleUsage, whenText } from './limit';
 import { asOfText, displayUsagePercent, isReached, limitWhy, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
 import { useAccountCapabilities } from './capabilities';
 import { meterTone } from './parts';
@@ -22,8 +22,13 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
   const account = useIdx((s) => s.profiles.find((p) => p.id === profileId) ?? null);
   const { caps } = useAccountCapabilities(profileId ?? undefined);
   const rawUsage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] : undefined));
-  const usage = useMemo(() => settleUsage(rawUsage, messages ?? []), [rawUsage, messages]);
+  const stamp = useIdx((s) => limitInputStamp(sessionId ? s.messages[sessionId] ?? [] : []));
+  const store = useIdxStore();
+  const messages = useMemo(() => {
+    void stamp;
+    return sessionId ? store.getState().messages[sessionId] ?? [] : [];
+  }, [stamp, sessionId, store]);
+  const usage = useMemo(() => settleUsage(rawUsage, messages), [rawUsage, messages]);
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
