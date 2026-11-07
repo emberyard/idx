@@ -21,7 +21,10 @@ try {
   W = await rendererFor(PORTS, first.id);
   await until('ready', () => W.eval(`!!window.__idxTest && !!window.__idxTerm`), 30000);
   await W.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ terminalScrollback: ${SCROLL} })); location.reload(); true`).catch(() => {});
-  await sleep(1500);
+  await until('page target back', async () => {
+    const list = await (await fetch(`http://127.0.0.1:${PORTS.cdp}/json`)).json();
+    return list.some((t) => t.type === 'page') ? true : null;
+  }, 15000);
   W = await rendererFor(PORTS, first.id);
   await until('ready2', () => W.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]')`), 30000);
   const host = await hostRpc(DIR);

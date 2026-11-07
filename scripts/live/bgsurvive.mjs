@@ -19,7 +19,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, until } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-bgsurvive-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -46,7 +46,8 @@ const boot = async () => {
 };
 /** The app dies without cleanup (host first, so it never sees its CLIs die). The detached jobs are not its children. */
 const crash = async () => {
-  await sleep(1200);
+  const pids = detachPids();
+  await hold('detached jobs alive up to the kill', () => pids.length > 0 && pids.every(alive), 1200);
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   host.close();
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ }
