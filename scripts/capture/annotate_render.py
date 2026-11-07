@@ -261,8 +261,13 @@ def render_composite(
     font_badge = load_font(13)
 
     # One crop row per change: was | now, the thing a reviewer actually reads.
-    crop_h = 124
-    legend_h = 56 if same or not regions else 28 + crop_h * len(regions) + (22 if omitted else 0)
+    def _row_h(reg: dict) -> int:
+        # A very wide bar cannot sit beside its pair without cutting the words.
+        if reg["w"] > max(reg["h"], 1) * 8:
+            return 168
+        return 124
+
+    legend_h = 56 if same or not regions else 28 + sum(_row_h(r) for r in regions) + (22 if omitted else 0)
     body_w = im_a.width * 2 + GAP + PAD * 2
     body_h = im_a.height + 28
     total_h = HEADER_H + body_h + legend_h + PAD
@@ -316,11 +321,20 @@ def render_composite(
             draw.text((PAD + (22 - tw) / 2, yy + 6), num, fill=INK, font=font_badge)
             draw.text((PAD + 30, yy + 6), cap[:42], fill=fg, font=font_s)
             draw.text((PAD + 30, yy + 26), f"{reg['w']}×{reg['h']}", fill=muted, font=font_b)
-            draw.text((PAD + 200, yy), "was", fill=muted, font=font_b)
-            draw.text((PAD + 860, yy), "now", fill=muted, font=font_b)
-            _paste_crop(sheet, src_a, reg, PAD + 200, yy + 18, 640, 84, "left")
-            _paste_crop(sheet, src_b, reg, PAD + 860, yy + 18, 640, 84, "left")
-            yy += crop_h
+            wide = reg["w"] > max(reg["h"], 1) * 8
+            avail = max(240, body_w - PAD - 220)
+            if wide:
+                draw.text((PAD + 200, yy), "was", fill=muted, font=font_b)
+                _paste_crop(sheet, src_a, reg, PAD + 200, yy + 16, avail, 56, "left")
+                draw.text((PAD + 200, yy + 76), "now", fill=muted, font=font_b)
+                _paste_crop(sheet, src_b, reg, PAD + 200, yy + 92, avail, 56, "left")
+            else:
+                half = max(160, (avail - 16) // 2)
+                draw.text((PAD + 200, yy), "was", fill=muted, font=font_b)
+                draw.text((PAD + 200 + half + 16, yy), "now", fill=muted, font=font_b)
+                _paste_crop(sheet, src_a, reg, PAD + 200, yy + 18, half, 84, "left")
+                _paste_crop(sheet, src_b, reg, PAD + 200 + half + 16, yy + 18, half, 84, "left")
+            yy += _row_h(reg)
         if omitted:
             draw.text((PAD, yy), f"{omitted} smaller changes omitted", fill=muted, font=font_s)
 
