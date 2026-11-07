@@ -241,7 +241,7 @@ try {
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(replay)})`);
   check('a push with an older number than one already received is ignored', await hold('old push ignored', async () => (await activeNow()) === other, 600), { other, now: await activeNow() });
   await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify({ ...current, seq: (nums.seq ?? 0) + 102, activeProjectId: here0 })})`);
-  await until('window back on its project', async () => (await activeNow()) === here0, 4000).catch(() => null);
+  check('the window comes back to its project', await until('window back on its project', async () => (await activeNow()) === here0, 4000).catch(() => false));
 
   // 8. Saved with the window.
   const saved = await run.main.eval(`JSON.stringify(__idxWindows.list().map((w) => w.layout?.chatHistory ?? null))`).catch(() => null);
