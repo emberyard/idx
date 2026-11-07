@@ -208,7 +208,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
           const name = path.split(/[/\\]/).pop() || path;
           return held ? (
             <View key={path} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
-              <View style={[st.fileWell, { backgroundColor: c.well }]} />
+              <View style={[st.fileWell, { backgroundColor: c.muted }]} />
               <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{name}</T>
               <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${ACP_TURN.pictureMark}`}</T>
             </View>

@@ -244,7 +244,7 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
         ) : null}
         {item.files?.map((f) => (
           <View key={f.name} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
-            <View style={[st.fileWell, { backgroundColor: c.well }]} />
+            <View style={[st.fileWell, { backgroundColor: c.muted }]} />
             <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{f.name}</T>
             {f.mark ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${f.mark}`}</T> : null}
           </View>
