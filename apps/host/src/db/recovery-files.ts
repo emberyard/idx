@@ -262,18 +262,52 @@ export const writeRestoreRequest = (dataDir: string, name: string, now: number):
 export const readRestoreRequest = (dataDir: string): { name: string; at: number } | null => readJson<{ name: string; at: number }>(control(dataDir, DB_SAFETY.files.restoreRequest));
 export const clearRestoreRequest = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.restoreRequest), { force: true }); };
 
-/** The number of backups kept: the person's choice (Settings > Data), else the default. Lives beside idx.db so it is readable before the database opens. */
-export function readBackupKeep(dataDir: string): number {
-  const v = readJson<{ keep?: unknown }>(control(dataDir, DB_SAFETY.files.backupSettings))?.keep;
-  return typeof v === 'number' && Number.isInteger(v) ? Math.min(DB_SAFETY.keep.max, Math.max(DB_SAFETY.keep.min, v)) : DB_SAFETY.keep.default;
+type BackupPrefs = { keep?: unknown; shortenDays?: unknown };
+
+function clampKeep(v: number): number {
+  return Math.min(DB_SAFETY.keep.max, Math.max(DB_SAFETY.keep.min, Math.round(v)));
 }
-/** `null` = Reset to the default. */
-export function writeBackupKeep(dataDir: string, keep: number | null): number {
+function clampDays(v: number): number {
+  const a = DB_SAFETY.retention.ageDays;
+  return Math.min(a.max, Math.max(a.min, Math.round(v)));
+}
+
+/** Choices that must be readable before idx.db opens. Missing keys use the defaults. */
+export function readBackupPrefs(dataDir: string): { keep: number; shortenDays: number } {
+  const j = readJson<BackupPrefs>(control(dataDir, DB_SAFETY.files.backupSettings)) ?? {};
+  const keep = typeof j.keep === 'number' && Number.isInteger(j.keep) ? clampKeep(j.keep) : DB_SAFETY.keep.default;
+  const shortenDays = typeof j.shortenDays === 'number' && Number.isInteger(j.shortenDays) ? clampDays(j.shortenDays) : DB_SAFETY.retention.ageDays.default;
+  return { keep, shortenDays };
+}
+
+/** The number of backups kept: the person's choice (Settings > Data), else the default. */
+export function readBackupKeep(dataDir: string): number {
+  return readBackupPrefs(dataDir).keep;
+}
+
+function writePrefs(dataDir: string, patch: { keep?: number | null; shortenDays?: number | null }): { keep: number; shortenDays: number } {
   const file = control(dataDir, DB_SAFETY.files.backupSettings);
-  if (keep === null) { rmSync(file, { force: true }); return DB_SAFETY.keep.default; }
-  const n = Math.min(DB_SAFETY.keep.max, Math.max(DB_SAFETY.keep.min, Math.round(keep)));
-  writeJson(file, { keep: n });
-  return n;
+  const prev = readJson<BackupPrefs>(file) ?? {};
+  const next: { keep?: number; shortenDays?: number } = {};
+  if (typeof prev.keep === 'number') next.keep = prev.keep;
+  if (typeof prev.shortenDays === 'number') next.shortenDays = prev.shortenDays;
+  if (patch.keep === null) delete next.keep;
+  else if (typeof patch.keep === 'number') next.keep = clampKeep(patch.keep);
+  if (patch.shortenDays === null) delete next.shortenDays;
+  else if (typeof patch.shortenDays === 'number') next.shortenDays = clampDays(patch.shortenDays);
+  if (next.keep === undefined && next.shortenDays === undefined) rmSync(file, { force: true });
+  else writeJson(file, next);
+  return readBackupPrefs(dataDir);
+}
+
+/** `null` = Reset to the default. Other keys in the file stay. */
+export function writeBackupKeep(dataDir: string, keep: number | null): number {
+  return writePrefs(dataDir, { keep }).keep;
+}
+
+/** `null` = Reset. How many days before a large old tool result may be shortened. */
+export function writeShortenDays(dataDir: string, days: number | null): number {
+  return writePrefs(dataDir, { shortenDays: days }).shortenDays;
 }
 
 /** The report a refused start carries: what is wrong, plus the backups the person can restore. */

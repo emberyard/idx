@@ -1,4 +1,5 @@
 import { URGENT_ATTENTION_KINDS } from '@idx/protocol/config';
+import { PHONE_BADGE_SQL } from '@idx/protocol/phone-badge';
 import type { Db } from '../db/database.js';
 
 /**
@@ -8,14 +9,7 @@ import type { Db } from '../db/database.js';
  */
 export function phonePushBadge(db: Db): number {
   const urgent = URGENT_ATTENTION_KINDS.map(() => '?').join(',');
-  const needs = db.prepare(
-    `SELECT COUNT(*) AS n FROM attention a JOIN sessions s ON s.id = a.session_id
-     WHERE s.archived = 0 AND s.kind <> 'shell' AND a.kind IN (${urgent})`,
-  ).get(...URGENT_ATTENTION_KINDS) as { n: number };
-  const unread = db.prepare(
-    `SELECT COUNT(*) AS n FROM attention a JOIN sessions s ON s.id = a.session_id
-     WHERE s.archived = 0 AND s.kind <> 'shell' AND a.kind = 'done'
-       AND NOT EXISTS (SELECT 1 FROM chat_snoozes z WHERE z.session_id = a.session_id)`,
-  ).get() as { n: number };
+  const needs = db.prepare(`${PHONE_BADGE_SQL.needs}(${urgent})`).get(...URGENT_ATTENTION_KINDS) as { n: number };
+  const unread = db.prepare(PHONE_BADGE_SQL.unread).get() as { n: number };
   return needs.n + unread.n;
 }

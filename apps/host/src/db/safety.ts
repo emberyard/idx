@@ -7,7 +7,7 @@ import type { Log } from '../context.js';
 import { migrations, type Db } from './database.js';
 import {
   backupFileName, backupsDir, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
-  readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest,
+  readBackupPrefs, readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest, writeShortenDays,
 } from './recovery-files.js';
 import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, readMaintenanceNote, trimLargeBlobs, vacuumInto, writeMaintenanceNote, type MaintenanceNote } from './retention.js';
 
@@ -224,6 +224,10 @@ export interface BackupStatus {
   keepDefault: number;
   keepMin: number;
   keepMax: number;
+  shortenDays: number;
+  shortenDefault: number;
+  shortenMin: number;
+  shortenMax: number;
   backups: BackupInfo[];
   /** Files kept aside by earlier recoveries. */
   asides: number;
@@ -248,6 +252,7 @@ export class BackupService {
     try { dbBytes = statSync(dbFile(dataDir)).size; } catch { /* none */ }
     return {
       dir: backupsDir(dataDir), keep: readBackupKeep(dataDir), keepDefault: DB_SAFETY.keep.default, keepMin: DB_SAFETY.keep.min, keepMax: DB_SAFETY.keep.max,
+      shortenDays: readBackupPrefs(dataDir).shortenDays, shortenDefault: DB_SAFETY.retention.ageDays.default, shortenMin: DB_SAFETY.retention.ageDays.min, shortenMax: DB_SAFETY.retention.ageDays.max,
       backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, appSchema: migrations.length,
       maintenance: readMaintenanceNote(dataDir),
     };
@@ -258,10 +263,11 @@ export class BackupService {
   }
 
   /** `null` = Reset. Prunes at once when the new number is smaller. */
-  setKeep(keep: number | null): number {
+  setKeep(keep: number | null, shortenDays?: number | null): { keep: number; shortenDays: number } {
     const n = writeBackupKeep(this.deps.dataDir, keep);
+    const days = shortenDays === undefined ? readBackupPrefs(this.deps.dataDir).shortenDays : writeShortenDays(this.deps.dataDir, shortenDays);
     pruneBackups(this.deps.dataDir, n);
-    return n;
+    return { keep: n, shortenDays: days };
   }
 
   /** The daily backup: when the newest backup of any kind is older than a day. */
@@ -292,7 +298,7 @@ export class BackupService {
     try {
       const newest = listBackups(this.deps.dataDir)[0];
       if (!newest || now - newest.createdAt > 60 * 60 * 1000) await this.backupNow('maintenance');
-      const trimmed = trimLargeBlobs(this.deps.db, { now });
+      const trimmed = trimLargeBlobs(this.deps.db, { now, ageMs: readBackupPrefs(this.deps.dataDir).shortenDays * 24 * 60 * 60 * 1000 });
       incrementalVacuum(this.deps.db);
       const freelist = this.deps.db.pragma('freelist_count', { simple: true }) as number;
       const copy = trimmed.messages + trimmed.permissions === 0 && freelist === 0 ? null : vacuumInto(this.deps.db, this.deps.dataDir);

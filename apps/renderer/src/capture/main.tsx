@@ -31,6 +31,7 @@ const backup = (n: number, over: Record<string, unknown> = {}) => ({
 const status = {
   dir: '/tmp/idx-1001/backups',
   keep: 7, keepDefault: 7, keepMin: 1, keepMax: 60,
+  shortenDays: 90, shortenDefault: 90, shortenMin: 30, shortenMax: 365,
   backups: [
     backup(1),
     backup(5, { reason: 'maintenance', schema: 24 }),

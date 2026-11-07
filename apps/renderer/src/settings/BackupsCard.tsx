@@ -19,7 +19,7 @@ function rank(b: BackupInfo, appSchema: number | undefined): number {
 }
 
 function blocked(b: BackupInfo, appSchema: number | undefined): string | null {
-  if (!b.usable) return C.unusableBackup;
+  if (!b.usable) return DB_RECOVERY.screen.unusableBackup;
   if (appSchema != null && b.schema != null && b.schema > appSchema) return DB_RECOVERY.screen.newerBackup;
   return null;
 }
@@ -45,6 +45,7 @@ export function BackupsCard() {
     status.retry();
   };
   const setKeep = (keep: number | null) => { void client.call('db.setBackupKeep', { keep }).then(status.retry, () => status.retry()); };
+  const setDays = (shortenDays: number | null) => { if (!s) return; void client.call('db.setBackupKeep', { keep: s.keep, shortenDays }).then(status.retry, () => status.retry()); };
   const restore = async () => {
     if (!picked) return;
     const running = await client.call('session.list', {}).then((l) => l.filter((x) => x.status === 'working' && !x.archived).length, () => 0);
@@ -65,6 +66,25 @@ export function BackupsCard() {
       {s?.maintenance ? (
         <Row label={C.maintenanceLabel} description={C.maintenanceLine(formatAge(Date.now() - s.maintenance.at), s.maintenance.messages, s.maintenance.permissions, s.maintenance.compact)} compact><span /></Row>
       ) : null}
+      {s ? (
+        <Row label={C.shortenLabel} description={C.shortenHint} compact>
+          <div className="flex items-center gap-2">
+            <Input type="number" aria-label={C.shortenLabel} className="w-20" min={s.shortenMin} max={s.shortenMax} value={s.shortenDays}
+              onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= s.shortenMin && n <= s.shortenMax) setDays(n); }} />
+            <span className="text-2xs text-muted-foreground">{C.shortenUnit}</span>
+            <Button size="xs" variant="ghost-muted" aria-label="Reset shorten days" disabled={s.shortenDays === s.shortenDefault} onClick={() => setDays(null)}>{C.reset}</Button>
+          </div>
+        </Row>
+      ) : null}
+      {s ? (
+        <Row label={C.keepLabel} description={C.keepHint} compact>
+          <div className="flex items-center gap-2">
+            <Input type="number" aria-label={C.keepLabel} className="w-20" min={s.keepMin} max={s.keepMax} value={s.keep}
+              onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= s.keepMin && n <= s.keepMax) setKeep(n); }} />
+            <Button size="xs" variant="ghost-muted" disabled={s.keep === s.keepDefault} onClick={() => setKeep(null)}>{C.reset}</Button>
+          </div>
+        </Row>
+      ) : null}
       {s && all.length === 0 ? <Row label={C.none} description={C.emptyCopies} compact><span /></Row> : null}
       {all.map((b) => {
         const why = blocked(b, s?.appSchema);
@@ -76,15 +96,6 @@ export function BackupsCard() {
           </Row>
         );
       })}
-      {s ? (
-        <Row label={C.keepLabel} description={C.keepHint} compact>
-          <div className="flex items-center gap-2">
-            <Input type="number" aria-label={C.keepLabel} className="w-20" min={s.keepMin} max={s.keepMax} value={s.keep}
-              onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= s.keepMin && n <= s.keepMax) setKeep(n); }} />
-            <Button size="xs" variant="ghost-muted" disabled={s.keep === s.keepDefault} onClick={() => setKeep(null)}>{C.reset}</Button>
-          </div>
-        </Row>
-      ) : null}
       {s ? (
         <Row label={C.folderLabel} description={s.asides > 0 ? `${C.onThisMac}. ${C.asideLine(s.asides)}` : C.onThisMac} compact>
           <IconButton label={C.openFolder} title={s.dir} size="sm" onClick={() => void preload().revealInFinder(s.dir)}><FolderOpen /></IconButton>

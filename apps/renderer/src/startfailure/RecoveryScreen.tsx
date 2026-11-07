@@ -35,6 +35,45 @@ export const detailsText = (r: RecoveryReport): string => r.kind === 'host-silen
   `Backups: ${r.backups.length === 0 ? 'none' : r.backups.map((b) => `${b.name} (${b.bytes} bytes, ${b.schema == null ? 'version unknown' : C.settings.schemaOf(b.schema)}${b.usable ? '' : ', not readable'})`).join('; ')}`,
 ].join('\n');
 
+function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
+  report: RecoveryReport;
+  picked: string;
+  busy: boolean;
+  onPick: (name: string) => void;
+  onRestore: (name: string) => void;
+}) {
+  const chosen = report.backups.find((b) => b.name === picked) ?? report.backups[0]!;
+  const can = chosen.usable && (chosen.schema === null || chosen.schema <= report.appSchema);
+  return (
+    <div data-testid="recovery-choose" className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card text-left">
+      <ul className="overflow-auto border-r border-border">
+        {report.backups.map((b) => {
+          const openable = b.usable && (b.schema === null || b.schema <= report.appSchema);
+          const on = b.name === chosen.name;
+          return (
+            <li key={b.name}>
+              <button type="button" aria-pressed={on} onClick={() => onPick(b.name)} className={`flex w-full flex-col items-start gap-0.5 border-l-2 px-3 py-2 text-left text-xs ${on ? 'border-foreground bg-muted text-foreground' : 'border-transparent text-foreground hover:bg-muted'}`}>
+                <span>{when(b.createdAt)}</span>
+                <span className="text-2xs opacity-80">{formatBytes(b.bytes)}{b.schema != null ? ` · ${C.settings.schemaOf(b.schema)}` : ''}</span>
+                {!openable ? <span className="text-2xs">{b.usable ? C.screen.newerBackup : C.screen.unusableBackup}</span> : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-col items-start gap-4 p-6">
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium text-foreground">{C.screen.selectedTitle}</p>
+          <p className="text-2xl font-medium text-foreground">{when(chosen.createdAt)}</p>
+          <p className="text-sm text-muted-foreground">{formatBytes(chosen.bytes)}{chosen.schema != null ? ` · ${C.settings.schemaOf(chosen.schema)}` : ''}{C.settings.reason[chosen.reason] ? ` · ${C.settings.reason[chosen.reason]}` : ''}</p>
+          <p className="max-w-prose text-sm text-muted-foreground">{can ? C.screen.selectedBody : (chosen.usable ? C.screen.newerBackup : C.screen.unusableBackup)}</p>
+        </div>
+        {can ? <div><Button size="sm" variant="outline" disabled={busy} data-testid="recovery-pick" onClick={() => onRestore(chosen.name)}>{C.screen.pickerRestore}</Button></div> : null}
+      </div>
+    </div>
+  );
+}
+
 /** The Recovery screen: the host refused idx.db and says why in plain words, with every way out. Nothing it does deletes data. */
 export function RecoveryScreen({ report }: { report: RecoveryReport }) {
   const info = C.kinds[report.kind];
@@ -44,7 +83,8 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => { setStep('main'); setMessage(null); setBusy(false); }, [report.at]);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => { setStep('main'); setMessage(null); setBusy(false); setPicked(null); }, [report.at]);
   useEffect(() => { rootRef.current?.focus(); }, [report.at]);
 
   const run = async (action: 'restoreLatest' | 'restoreBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'quit', name?: string): Promise<void> => {
@@ -66,6 +106,15 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || busy) return;
     const t = e.target as HTMLElement;
     if (e.key === 'Escape' && step !== 'main') { e.preventDefault(); setStep('main'); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const names = report.backups.map((b) => b.name);
+      if (names.length === 0) return;
+      e.preventDefault();
+      const i = Math.max(0, names.indexOf(picked ?? names[0]!));
+      const next = names[(i + (e.key === 'ArrowDown' ? 1 : names.length - 1)) % names.length]!;
+      setPicked(next);
+      return;
+    }
     if (e.key === 'Enter' && step === 'main' && (t === e.currentTarget || t.tagName === 'DIV')) { e.preventDefault(); onExit(exits[0]!); }
   };
   const newest = some[0];
@@ -76,12 +125,12 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
   return (
     <div ref={rootRef} tabIndex={-1} data-testid="recovery" data-kind={report.kind} onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col bg-background outline-none">
       <div className="app-drag h-topbar shrink-0 border-b border-border" />
-      <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-auto px-8 py-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:content-stretch">
+      <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-6 overflow-auto px-8 py-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
         <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex flex-col items-start gap-3 text-left">
           <p data-testid="recovery-title" className="text-lg font-medium text-foreground">{info.title}</p>
           <p data-testid="recovery-reason" className="text-sm text-muted-foreground">{info.reason}</p>
           <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>
-          {report.kind === 'host-silent' ? null : (
+          {report.kind === 'host-silent' || showList ? null : (
             <p data-testid="recovery-backup" className="text-xs text-muted-foreground">
               {newest ? `${C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes))}${newest.schema != null ? ` · ${C.settings.schemaOf(newest.schema)}` : ''}` : C.screen.noBackups}
             </p>
@@ -114,23 +163,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
           </details>
         </div>
         {showList ? (
-          <div data-testid="recovery-choose" className="flex min-h-0 flex-col gap-2 overflow-auto rounded-xl border border-border bg-card p-4 text-left text-xs">
-            <p className="text-sm font-medium text-foreground">{C.screen.pickerTitle}</p>
-            <p className="text-muted-foreground">{C.screen.pickerHint}</p>
-            <ul className="flex flex-col">
-              {report.backups.map((b) => {
-                const openable = b.usable && (b.schema === null || b.schema <= report.appSchema);
-                return (
-                  <li key={b.name} className="flex items-center justify-between gap-3 border-b border-border py-2 last:border-b-0">
-                    <span className="min-w-0">{when(b.createdAt)} · {formatBytes(b.bytes)}{b.schema != null ? ` · ${C.settings.schemaOf(b.schema)}` : ''}{C.settings.reason[b.reason] ? ` · ${C.settings.reason[b.reason]}` : ''}</span>
-                    {openable
-                      ? <Button size="xs" variant="outline" disabled={busy} data-testid="recovery-pick" onClick={() => void run('restoreBackup', b.name)}>{C.screen.pickerRestore}</Button>
-                      : <span className="shrink-0 text-2xs text-subtle-foreground">{b.usable ? C.screen.newerBackup : C.screen.unusableBackup}</span>}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          <SelectedCopy report={report} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} busy={busy} onPick={setPicked} onRestore={(name) => void run('restoreBackup', name)} />
         ) : <div className="hidden lg:block" />}
       </div>
     </div>

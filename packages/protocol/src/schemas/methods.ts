@@ -182,6 +182,7 @@ export const BackupInfoSchema = z.object({
 });
 export const DbBackupStatus = z.object({
   dir: z.string(), keep: z.number().int(), keepDefault: z.number().int(), keepMin: z.number().int(), keepMax: z.number().int(),
+  shortenDays: z.number().int(), shortenDefault: z.number().int(), shortenMin: z.number().int(), shortenMax: z.number().int(),
   backups: z.array(BackupInfoSchema), asides: z.number().int().nonnegative(), dbBytes: z.number().int().nonnegative(),
   appSchema: z.number().int().nonnegative().optional(),
   maintenance: z.object({ at: z.number(), messages: z.number().int().nonnegative(), permissions: z.number().int().nonnegative(), compact: z.boolean() }).nullable().optional(),
@@ -932,7 +933,10 @@ export const methods = {
   /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */
   'db.backupNow': { params: Empty, result: z.object({ backup: BackupInfoSchema }) },
   /** IDX-549: how many backups to keep; null = Reset to the default. */
-  'db.setBackupKeep': { params: z.object({ keep: z.number().int().min(DB_SAFETY.keep.min).max(DB_SAFETY.keep.max).nullable() }), result: z.object({ keep: z.number().int() }) },
+  'db.setBackupKeep': { params: z.object({
+    keep: z.number().int().min(DB_SAFETY.keep.min).max(DB_SAFETY.keep.max).nullable(),
+    shortenDays: z.number().int().min(DB_SAFETY.retention.ageDays.min).max(DB_SAFETY.retention.ageDays.max).nullable().optional(),
+  }), result: z.object({ keep: z.number().int(), shortenDays: z.number().int() }) },
   /** IDX-67: per-day aggregate counters (oldest first) and timing stats for the last `days` days. */
   'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
   /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */

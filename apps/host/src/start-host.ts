@@ -791,7 +791,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-549: backups of idx.db (Settings > Data).
   server.handle('db.status', () => backups.status());
   server.handle('db.backupNow', async () => ({ backup: await backups.backupNow('manual') }));
-  server.handle('db.setBackupKeep', (p) => ({ keep: backups.setKeep(p.keep) }));
+  server.handle('db.setBackupKeep', (p) => backups.setKeep(p.keep, p.shortenDays));
   // IDX-708: Install previous version lists what restoring a backup would lose (read only).
   server.handle('rollback.losses', (p) => rollbackLosses(db, p.since));
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));

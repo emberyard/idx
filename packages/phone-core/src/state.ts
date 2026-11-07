@@ -1,4 +1,5 @@
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
+import { phoneBadgeCount } from '@idx/protocol/phone-badge';
 import type { Attention, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 
 /**
@@ -94,7 +95,11 @@ export function unreadIds(s: Pick<CoreState, 'attention' | 'sessions'> & Partial
 
 /** The app badge: chats that need you plus unread replies (one per chat). */
 export function badgeCount(s: Pick<CoreState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<CoreState, 'snoozes'>>): number {
-  return needsYou(s).length + unreadIds(s).size;
+  const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
+  return phoneBadgeCount(s.attention.map((a) => {
+    const x = s.sessions[a.sessionId];
+    return { sessionId: a.sessionId, kind: a.kind, archived: x?.archived === true, sessionKind: x?.kind ?? 'shell', snoozed: snoozed.has(a.sessionId) };
+  }));
 }
 
 /** Live chats a phone lists (never archived, never a plain shell). */

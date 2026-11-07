@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
+import { phoneBadgeCount } from '@idx/protocol/phone-badge';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { Attention, Profile, Project, Session, type ChatResult, type Message, type Permission, type SessionEvent, type Snooze } from '@idx/protocol/schemas';
 import type { ConnState } from './connection';
@@ -224,7 +225,11 @@ export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'> & Partia
 
 /** The Home Screen badge: chats that need you plus unread replies (one per chat). */
 export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<PhoneState, 'snoozes'>>): number {
-  return needsYou(s).length + unreadIds(s).size;
+  const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
+  return phoneBadgeCount(s.attention.map((a) => {
+    const x = s.sessions[a.sessionId];
+    return { sessionId: a.sessionId, kind: a.kind, archived: x?.archived === true, sessionKind: x?.kind ?? 'shell', snoozed: snoozed.has(a.sessionId) };
+  }));
 }
 
 /**
