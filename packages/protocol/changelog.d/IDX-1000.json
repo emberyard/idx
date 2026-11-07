@@ -113,6 +113,10 @@
     "While a chat is waiting for an answer, the composer does not also show the CLI, model, and mode chips.",
     "A file search that stopped early says so in a note above the results.",
     "A chat that already sits in Needs you is a dot in the project list, and a section of one does not also wear a count.",
-    "Other projects omits the count when that list is empty."
+    "Other projects omits the count when that list is empty.",
+    "While a request is waiting, the composer is one line. Attach, the context ring, and the setting chips stay off it until you type.",
+    "A request in the thread is not repeated as a header chip, and the Needs you row says the word without a second mark.",
+    "Bypass is one line above the composer: what still asks, and that a run cannot be taken back.",
+    "A turn that is only Working does not also print Working under the messages. The header clock is the status."
   ]
 }

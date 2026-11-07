@@ -1,4 +1,4 @@
-import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
@@ -773,6 +773,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />
       <SpendBanner profileId={accountId} sessionId={sessionId} />
+      {mode === 'bypass' ? <p role="status" data-bypass-line className="mb-2 px-1 text-xs text-muted-foreground">Bypass · {MENU_DANGER.bypass}</p> : null}
       {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
@@ -890,10 +891,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           onKeyDown={onKeyDown}
           placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:text-muted-foreground', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
+          className={cn('field-sizing-content w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:text-muted-foreground', pending ? 'min-h-0 py-2' : 'min-h-composer-min', shell ? 'pt-1.5 font-mono text-code-inline' : pending ? '' : 'pt-3 text-prompt')}
         />
-        {/* Order: CLI, Model, Mode, Chat settings. Effort lives in Chat settings. */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
+        {/* Order: CLI, Model, Mode, Chat settings. Effort lives in Chat settings. A request in front owns the screen, so this row goes. */}
+        {pending && !text.trim() ? null : <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
           {pending ? null : <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>}
           {/* The queue hint used to sit in this row and push the CLI name off. The placeholder and the Send tooltip already say what Enter does. */}
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
@@ -903,11 +904,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
           {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
-          <Tooltip label="Attach files">
+          {pending ? null : <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
-          </Tooltip>
+          </Tooltip>}
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-          {sessionId ? <ContextRing sessionId={sessionId} /> : null}
+          {pending || !sessionId ? null : <ContextRing sessionId={sessionId} />}
           {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>
@@ -939,7 +940,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             </Tooltip>
           ) : null}
           </div>
-        </div>
+        </div>}
       </form>
     </div>
   );
