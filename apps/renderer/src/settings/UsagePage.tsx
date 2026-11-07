@@ -189,10 +189,7 @@ export function UsagePage() {
       <ActivityPanel />
 
       <section className="flex flex-col gap-3" data-usage-eaters>
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="section-title flex-1">{C.eatTitle}</h2>
-          <span className="text-xs text-muted-foreground">{USAGE_PAGE.ranges.find((r) => r.id === USAGE_PAGE.defaultRange)?.label}</span>
-        </div>
+        <h2 className="section-title">{C.eatTitle}<span className="font-normal text-muted-foreground"> · {USAGE_PAGE.ranges.find((r) => r.id === USAGE_PAGE.defaultRange)?.label}</span></h2>
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
             <div className="max-w-full overflow-x-auto border-b border-border">
               <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:align-bottom">
