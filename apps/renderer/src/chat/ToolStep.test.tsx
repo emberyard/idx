@@ -40,7 +40,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const { container } = step({ input: { command: 'ls nope' }, output: 'Exit code 2\nls: nope: No such file or directory', isError: true });
     expect(container.querySelector('[data-tool-step]')).toHaveAttribute('data-status', 'error');
     expect(container.querySelector('[data-exit="2"]')).toHaveTextContent('exit 2');
-    expect(screen.getByText('failed')).toBeInTheDocument();
+    expect(screen.queryByText('failed')).toBeNull();
     const out = container.querySelector('[data-output][data-error]');
     expect(out).toHaveTextContent('ls: nope: No such file or directory');
     expect(out).not.toHaveTextContent('Exit code 2');

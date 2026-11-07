@@ -31,9 +31,11 @@ export function RestartedRow({ sessionId, messageId, detail }: { sessionId: stri
   // A request still open is answered on its own card; once it is closed (the resume ended it) there is nothing to answer and Continue carries on.
   const canContinue = latest && !open;
   const run = (go: () => Promise<unknown>) => { setBusy(true); void go().finally(() => setBusy(false)); };
+  // The open card already says Resume. A second "Interrupted by restart" above it is the same fact twice.
+  if (open) return null;
   // The waiting copy already began with the row title, so the line read "Interrupted by restart · Interrupted by restart".
   // While the request is on the card under this row, the long sentence only repeats the card.
-  const rest = open ? '' : (detail ?? RESTART_RESUME.copy.rowDetail).replace(new RegExp(`^${RESTART_RESUME.copy.row}\\s*·\\s*`), '');
+  const rest = (detail ?? RESTART_RESUME.copy.rowDetail).replace(new RegExp(`^${RESTART_RESUME.copy.row}\\s*·\\s*`), '');
   return (
     <div data-notice="restarted" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       {/* ticket 926: Continue is a real button (it read as a faint link next to Dismiss). Title and detail are one run of text, so a wrap never starts a line with the "·". */}

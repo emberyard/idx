@@ -41,6 +41,14 @@ import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } fr
 /** Keys come from the shortcut table (Settings ▸ Shortcuts lists the same ones). */
 const keyOf = (id: 'permission.allow' | 'permission.always' | 'permission.deny'): string => shortcutInfo(id).keys[0] ?? '';
 const KEYS = { allow: keyOf('permission.allow'), always: keyOf('permission.always'), deny: keyOf('permission.deny') } as const;
+/**
+ * The card focuses itself when it arrives, so focus-within would keep the chips up the whole time it waits.
+ * They show when the pointer is on the card, or when keyboard focus is on that decision.
+ */
+const keyReveal = 'focus-visible:[&_[data-key-hint]]:opacity-100';
+function KeyHint({ keys, tone = 'default' }: { keys: string; tone?: 'default' | 'on-primary' }) {
+  return <span data-key-hint className="opacity-0 transition-quick group-hover/permit:opacity-100"><Kbd keys={keys} tone={tone} /></span>;
+}
 const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
 /** The same three keys, by position, for the plan card's choices and a question's options. */
 const ORDINAL_KEYS: readonly string[] = [KEYS.allow, KEYS.always, KEYS.deny];
@@ -282,6 +290,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const isCommand = (t: string): boolean => bare(t) === toolSummary(permission.tool, permission.input).trim() || (command !== null && bare(t) === command.trim());
   const ownTitle = permission.title && !isCommand(permission.title) ? permission.title : null;
   const title = steps ? commandHeadline(steps, agent, heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
+  // One short step already shows its tag and the command. The sentence "wants to run a command that…" says both again.
+  const oneLine = !!(steps && command && heldSteps.length === 0 && steps.steps.length === 1 && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars);
   // A description that only repeats what the body shows (WebFetch's URL, a title that is the command) is dropped.
   const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
   const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
@@ -319,8 +329,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
           )
         ) : outbound ? (
           <>
-            <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} tone="on-primary" /></Button>
-            <Button size="sm" variant="outline" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} /></Button>
+            <Button ref={allowRef} size="sm" className={keyReveal} disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <KeyHint keys={KEYS.deny} tone="on-primary" /></Button>
+            <Button size="sm" variant="outline" className={keyReveal} disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <KeyHint keys={KEYS.allow} /></Button>
           </>
         ) : (
           <>

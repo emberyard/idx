@@ -44,8 +44,8 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
     <div role="alert" data-testid="session-stopped" className="transcript-card border-border border-l-2 border-l-[var(--idx-error)] bg-card px-3 py-2.5 text-sm text-foreground">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{STOP_ERROR.title}</p>
-          <p data-testid="stop-reason" className="mt-0.5">{reason}</p>
+          <p className="sr-only">{STOP_ERROR.title}</p>
+          <p data-testid="stop-reason" className="font-medium">{reason}</p>
           {detail !== null && (!long || open) ? (
             <pre data-testid="stop-detail" className="mt-1.5 whitespace-pre-wrap break-words rounded-md bg-well px-2 py-1.5 font-mono text-xs text-well-foreground">{detail}</pre>
           ) : null}
@@ -53,11 +53,13 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
               <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button>
-            <Button size="sm" variant="ghost" title={STOP_ERROR.logHint} onClick={() => actions.openSettings('diagnostics')}><LifeBuoy aria-hidden />{STOP_ERROR.log}</Button>
-            {long ? (
-              <Button size="sm" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
-            ) : null}
+            <span className="inline-flex flex-wrap items-center gap-1.5 opacity-0 transition-quick group-hover/stop:opacity-100 group-focus-within/stop:opacity-100">
+              <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button>
+              <Button size="sm" variant="ghost" title={STOP_ERROR.logHint} onClick={() => actions.openSettings('diagnostics')}><LifeBuoy aria-hidden />{STOP_ERROR.log}</Button>
+              {long ? (
+                <Button size="sm" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
+              ) : null}
+            </span>
             {extra}
           </div>
         </div>
