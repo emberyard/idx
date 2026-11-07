@@ -5,7 +5,7 @@ import { SpendBanner } from '../accounts/SpendBanner';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { foldersOf, readDrop } from '../lib/dropModel';
-import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
+import { ArrowUp, Compass, Paperclip, Play, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
@@ -926,7 +926,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>
-              <IconButton label="Stop" shape="round" size="sm" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}><Square /></IconButton>
+              <Button size="sm" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>Stop</Button>
             </Tooltip>
           ) : null}
           {canCorrect && correctPlan.ok ? (

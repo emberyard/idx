@@ -167,7 +167,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
-          {shown.map((item) => (
+          {(shown.some((item) => item.kind === 'user' && item.queued) ? shown.filter((item) => !(item.kind === 'user' && item.queued)) : shown).map((item) => (
             <Fragment key={item.id}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
               {item.kind === 'finished-agents'
@@ -175,6 +175,10 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
                 : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
             </Fragment>
           ))}
+          <LiveStatusLine sessionId={sessionId} items={items} />
+          {shown.map((item) => item.kind === 'user' && item.queued ? (
+            <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={false} enter={seen !== null && !seen.has(item.id)} />
+          ) : null)}
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
@@ -182,7 +186,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <BackgroundWork sessionId={sessionId} />
         <WorkflowRows sessionId={sessionId} />
         <ScheduledWork sessionId={sessionId} />
-        <LiveStatusLine sessionId={sessionId} items={items} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopError sessionId={sessionId} />
