@@ -274,7 +274,7 @@ export function SectionTitle({ title, count, inset = true, tone }: { title: stri
   const { c } = useTheme();
   return (
     <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
-      {title.toUpperCase()}{count ? `  ${count}` : ''}
+      {title}{count ? `  ${count}` : ''}
     </T>
   );
 }

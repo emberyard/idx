@@ -14,7 +14,7 @@ import { ToolActions } from '../parts/Approve';
 import { NeedsCard } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { useV2 } from '../v2';
-import { CliMark, Section, SnoozedList, ago, when } from '../parts/ui';
+import { CliMark, Section, SnoozedList, ago, statusWord, when } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -315,7 +315,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
   const results = useMemo(() => resultsOf(messages), [messages]);
   const kicker = need
     ? [need.project && !need.project.quick ? need.project.name : null, when(need.item.since, Date.now())].filter(Boolean).join(' · ')
-    : run ? [run.project && !run.project.quick ? run.project.name : null, when(run.session.lastEventAt, Date.now())].filter(Boolean).join(' · ') : '';
+    : run ? [run.project && !run.project.quick ? run.project.name : null, statusWord(run.session.status), when(run.session.lastEventAt, Date.now())].filter(Boolean).join(' · ') : '';
   return (
     <aside className="desk-stage" data-testid="desk-stage">
       {focus ? (

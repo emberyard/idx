@@ -34,6 +34,7 @@
   ],
   "improved": [
     "On a wide window a running chat's letter says the project and the time. The open row is marked, and those rows have no chevron. The phone still uses the chevron.",
-    "When the lists fail, Inbox says the failure and offers Try again. It does not also offer a new chat."
+    "When the lists fail, Inbox says the failure and offers Try again. It does not also offer a new chat.",
+    "Section labels on iPhone are sentence case, the same as the phone web app."
   ]
 }
