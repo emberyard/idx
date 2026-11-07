@@ -60,9 +60,8 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
   it('a request that waits is Needs you and agrees with the attention item', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
-    // IDX-755: the row and the Needs you list read one rule: the list has it with its word, the row has its dot.
-    const inList = document.querySelector('[data-needs-row="i"]')!;
-    expect(inList).toHaveAttribute('data-needs-reason', 'answer');
+    // The board is the waiting list. The sidebar row keeps the dot and does not repeat a second list.
+    expect(document.querySelector('[data-needs-row="i"]')).toBeNull();
     const row = screen.getAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!;
     expect(row.querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'answer');
   });

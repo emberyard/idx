@@ -19,8 +19,8 @@ it('never says "Nothing needs you" while a chat waits on an error or a question 
   const rail = screen.getByTestId('approvals-rail');
   expect(rail).not.toHaveTextContent('Nothing needs you');
   expect(rail.querySelectorAll('[data-rail-chat]')).toHaveLength(2);
-  expect(rail).toHaveTextContent('2'); // the badge counts chats, as the sidebar does
-  expect(screen.getByRole('region', { name: 'Needs you' }).querySelectorAll('button[class*="flex-1"]')).toHaveLength(2);
+  expect(rail).toHaveTextContent('2'); // the badge counts chats
+  expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
 });
 
 it('a dismissed error is gone from the rail', () => {
