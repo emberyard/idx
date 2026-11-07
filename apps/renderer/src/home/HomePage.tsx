@@ -16,8 +16,7 @@ import { loadAllSessions } from '../store/hydrate';
 import { waitingCount } from '../store/needsYou';
 import { activityAt, isListedProject, isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { House } from 'lucide-react';
-import { Button, EmptyState, StatusGlyph, Truncate } from '../ui';
+import { Button, StatusGlyph, Truncate } from '../ui';
 import { Kbd } from '../ui/Kbd';
 import { ATTENTION_VISUAL, type AttentionLook, lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
@@ -191,7 +190,11 @@ function EmptyNext() {
 
 /** ticket 879: projects are open but nothing is ready, working, recent, unsaved or ticketed. One line; the sidebar already lists the projects. */
 function Quiet() {
-  return <div data-testid="home-quiet" className="max-w-prose"><EmptyState compact icon={House} title={C.quiet} /></div>;
+  return (
+    <div className="flex min-h-0 flex-1 justify-center px-6 pt-[18vh]">
+      <p data-testid="home-quiet" className="max-w-sm text-center text-sm text-muted-foreground">{C.quiet}</p>
+    </div>
+  );
 }
 
 function Body({ width }: { width: number | null }) {
