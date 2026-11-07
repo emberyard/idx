@@ -247,7 +247,7 @@ def gallery_html(items: list[dict]) -> str:
         omitted = int(it.get("omitted") or 0)
         count = "No visual change" if same else f"{n} change{'s' if n != 1 else ''}"
         if omitted:
-            count += f", {omitted} smaller left out"
+            count += f", {omitted} smaller not shown"
         first = ""
         caps = it.get("captions") or []
         if caps:
