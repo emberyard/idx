@@ -27,7 +27,7 @@ export function SettingsScreen() {
   }, [conn, state]);
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   return (
-    <main className="screen" data-testid="settings-screen">
+    <main className="screen screen-settings" data-testid="settings-screen">
       <Header back title={S.title} />
       <Section title={S.macs}>
         <ul className="list">
