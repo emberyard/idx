@@ -105,7 +105,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         className={cn(
           'flex h-control-xs w-full items-center gap-1.5 rounded-sm pr-2 text-left text-xs transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           special ? 'cursor-default' : 'hover:bg-hover',
-          node.path === selected && 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)] ring-1 ring-border',
+          node.path === selected && 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]',
           dim && 'text-muted-foreground',
         )}
       >

@@ -62,6 +62,8 @@
     "Find in a short chat still opens over the lines.",
     "Code labels, turn tags, rules, and the changed-files note use the row text size.",
     "A disabled reorder handle stays readable.",
-    "Tool times, task groups, and approval placeholders use the muted text colour."
+    "Tool times, task groups, and approval placeholders use the muted text colour.",
+    "Jump to latest fades in. It does not scale.",
+    "The open file is a raised row with a bar. It does not also wear a ring."
   ]
 }

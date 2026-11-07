@@ -168,7 +168,7 @@ export function JumpToLatest({ onJump }: { onJump: () => void }) {
     <div className="pointer-events-none sticky bottom-0 h-0">
       <div className="absolute inset-x-0 bottom-3 flex justify-center">
         <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><button type="button" aria-label="Jump to latest" onClick={onJump}
-          className="glass pointer-events-auto inline-flex h-control-xs animate-popup-in items-center gap-1 rounded-full border border-border px-2.5 text-xs font-medium text-foreground shadow-menu transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm">
+          className="glass pointer-events-auto inline-flex h-control-xs animate-tooltip-in items-center gap-1 rounded-full border border-border px-2.5 text-xs font-medium text-foreground shadow-menu transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm">
           <ArrowDown aria-hidden />Latest
         </button></Tooltip>
       </div>
