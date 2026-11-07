@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { basename, dirname, isAbsolute } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { CURSOR_CLI } from '@idx/protocol/config'
+import { unreadablePictures } from '@idx/protocol'
+import { CURSOR_CLI, INTERRUPT } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -15,7 +16,7 @@ import {
   type AcpSessionUpdate, type AcpSpawn, type AcpToolCall,
 } from '@idx/acp'
 import {
-  aggregateChanges, autoApproves, blockedReply, classifySetup, cursorFailureText, fileChanges, isChatId, isEditKind, isIncludedModel, isRouterModel,
+  aggregateChanges, autoApproves, blockedReply, classifySetup, cursorFailureText, fileChanges, isChatId, isEditKind, isIncludedModel, isRouterModel, resolvedChangePath,
   launchArgs, permissionOutcome, pickIncludedModel, presentTool, toModelOptions, toolOutput, type CursorSetup, type ModelMethod,
 } from './cursor-map.js'
 
@@ -29,6 +30,8 @@ export interface CursorDeps {
   now?: (() => number) | undefined
   handshakeTimeoutMs?: number | undefined
   quietHintMs?: number | undefined
+  /** Overrides `CURSOR_CLI.cancelGraceMs` in tests. */
+  cancelGraceMs?: number | undefined
   /** The installed CLI's build id (host: from `--version`), shown in the hint on an unexplained failure. */
   cursorVersion?: (() => string | undefined) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -47,6 +50,7 @@ interface Turn {
   text: string
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
+  endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
 }
 interface PendingPermission { options: AcpRequestPermission['options']; key: string; resolve(o: AcpPermissionOutcome): void }
@@ -120,21 +124,20 @@ export class CursorAcpDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     const images = input.imagePaths ?? []
-    this.events.emit('message', {
-      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
-      parts: [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))],
-    })
     const prompt = await this.#promptBlocks(input.text, images)
-    if (input.context) prompt.unshift({ type: 'text', text: input.context })
+    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
+    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
+    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+    if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
     ).finally(finish)
@@ -147,6 +150,7 @@ export class CursorAcpDriver implements SessionDriver {
     turn.interrupted = true
     this.#cancelPending()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+    this.#armEnd(turn, this.#d.cancelGraceMs ?? CURSOR_CLI.cancelGraceMs, 'cancelled')
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
@@ -373,13 +377,14 @@ export class CursorAcpDriver implements SessionDriver {
     this.events.emit('status', { status: this.#status, detail: this.#blocked })
   }
 
-  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+  async #promptBlocks(text: string, images: string[]): Promise<{ blocks: AcpContentBlock[]; unread: string[] }> {
     const blocks: AcpContentBlock[] = [{ type: 'text', text }]
     const read = this.#d.readImage ?? defaultReadImage
+    const unread: string[] = []
     for (const p of images) {
-      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { unread.push(p) }
     }
-    return blocks
+    return { blocks, unread }
   }
 
   // ---- agent -> client ----
@@ -389,7 +394,11 @@ export class CursorAcpDriver implements SessionDriver {
     // Cursor extension methods (cursor.com/docs/cli/acp). Newer builds only; response shapes are from the docs, not seen live.
     if (method === 'cursor/create_plan') return this.#askPlan(params)
     if (method === 'cursor/ask_question') return this.#askQuestion(params)
-    if (method === 'cursor/generate_image') return { outcome: 'rejected' }
+    if (method === 'cursor/generate_image') {
+      const now = this.#d.now ?? Date.now
+      this.events.emit('message', { id: `img:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', ts: now(), parts: [{ type: 'notice', kind: 'info', title: CURSOR_CLI.copy.imageDeclined, tone: 'warning' }] })
+      return { outcome: 'rejected' }
+    }
     throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
   }
 
@@ -553,7 +562,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (isEditKind(t.kind)) {
       const path = t.content?.find((c) => c.type === 'diff')
       const file = path && path.type === 'diff' ? path.path : t.locations?.[0]?.path
-      if (file !== undefined && isAbsolute(file)) this.events.emit('fileWillChange', { path: file, toolUseId: t.toolCallId })
+      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
     }
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
@@ -583,8 +592,18 @@ export class CursorAcpDriver implements SessionDriver {
     turn.quiet.unref?.()
   }
 
+  #armEnd(turn: Turn, ms: number, stopReason: AcpPromptResult['stopReason']): void {
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    turn.endTimer = setTimeout(() => {
+      turn.endTimer = undefined
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason }, undefined)
+    }, ms)
+    turn.endTimer.unref?.()
+  }
+
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) { clearTimeout(turn.endTimer); turn.endTimer = undefined }
     if (this.#turn !== turn) return
     this.#closeOpen(turn)
     this.#turn = null
@@ -599,6 +618,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     // Cursor reports no token usage over ACP (re-tested on 2026.10.22: the prompt result and notifications carry a stopReason only), so there is no usage line.
     // `cursor-agent -p --output-format stream-json` does carry usage on its result line (fixtures/cursor-2026.10.22-print-usage.json); IDX does not drive that mode (IDX-496 docs/adapters/usage.md).
+    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (err !== undefined) {

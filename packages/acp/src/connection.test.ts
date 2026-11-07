@@ -65,6 +65,17 @@ describe('AcpConnection (shared ACP client)', () => {
     expect(f.sent.find((m) => m.id === 7)).toMatchObject({ result: { outcome: { outcome: 'selected', optionId: 'allow-once' } } })
   })
 
+  it('counts only JSON-RPC 2.0 lines as frames', async () => {
+    const f = fakeProc()
+    const c = new AcpConnection(f.proc, { request: async () => null, notification: () => undefined, exit: () => undefined })
+    f.raw('{"id":1,"result":true}\n')
+    f.raw('{"jsonrpc":"1.0","method":"nope"}\n')
+    f.agent({ method: 'ok' })
+    await tick()
+    expect(c.framesSeen).toBe(1)
+    expect(c.junkLines).toHaveLength(2)
+  })
+
   it('ignores log noise on stdout', async () => {
     const f = fakeProc()
     const notes: string[] = []

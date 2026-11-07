@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from 'react';
 import { tail } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
@@ -40,7 +40,7 @@ export function FailedOutput({ output }: { output: string }) {
   );
 }
 
-function partView(p: Part, results: Map<string, StepResult>, key: number): ReactNode {
+function partView(p: Part, results: Map<string, StepResult>, key: number, followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined; busy?: boolean | undefined }): ReactNode {
   switch (p.type) {
     case 'text':
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
@@ -56,7 +56,9 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
       );
     }
     case 'notice':
-      return <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
+      return p.kind === 'stopped'
+        ? <div key={key} className="notice notice-stopped" role={followUp ? 'status' : undefined} aria-busy={followUp?.busy || undefined} data-notice="stopped" data-live={followUp ? '' : undefined} data-settle={followUp ? '' : undefined}><span className="notice-line"><span className="notice-title">{p.title}</span>{followUp ? <button type="button" className="btn btn-small btn-quiet" data-action="continue" disabled={followUp.busy} onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button> : null}{followUp?.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" disabled={followUp.busy} onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}{followUp ? <span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span> : null}</span></div>
+        : <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
     case 'files_changed':
       return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;
     case 'worked':
@@ -100,20 +102,31 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results }: { m: Msg; results: Map<string, StepResult> }) {
+export const MessageView = memo(function MessageView({ m, results, followUp }: { m: Msg; results: Map<string, StepResult>; followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined; busy?: boolean | undefined } | undefined }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-    if (!text) return null;
+    const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
+    const warning = m.parts.find((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
+    const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
+    const held = warning !== undefined && images.length > 0;
+    if (!text && note?.type !== 'notice' && images.length === 0) return null;
     return (
-      <div className={m.queued ? 'msg msg-user msg-user-queued' : 'msg msg-user'} data-testid="msg-user">
-        <RichText text={text} />
-        {m.queued ? <span className="msg-meta msg-queued">{A.queued}</span> : null}
+      <div className="msg-user-wrap" data-testid="msg-user">
+        {text || (note?.type === 'notice' && !held) || m.queued ? (
+          <div className={m.queued ? 'msg msg-user msg-user-queued' : 'msg msg-user'}>
+            {text ? <RichText text={text} /> : null}
+            {note?.type === 'notice' && !held ? <p className={`msg-note${note.tone === 'error' ? ' msg-note-error' : note.tone === 'warning' ? ' msg-note-warning' : ''}`} data-prompt-note>{note.title}</p> : null}
+            {m.queued ? <span className="msg-meta msg-queued">{A.queued}</span> : null}
+          </div>
+        ) : null}
+        {images.map((path) => <p key={path} className="msg-file" data-attachment data-held={held ? '' : undefined}>{path.split(/[/\\]/).pop() || path}{held ? <span className="msg-held"> · {ACP_TURN.pictureMark}</span> : null}</p>)}
       </div>
     );
   }
-  const body = agentBody(m.parts, results);
-  if (body.length === 0) return null;
+  const stopAt = followUp ? m.parts.findLastIndex((p) => p.type === 'notice' && p.kind === 'stopped') : -1;
+  const body = m.parts.map((p, i) => partView(p, results, i, i === stopAt ? followUp : undefined)).filter(Boolean);
+  if (body.length === 0 && !followUp) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (
     <div className="msg msg-agent" data-testid="msg-agent" onContextMenu={(e) => {

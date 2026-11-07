@@ -61,6 +61,7 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
   const flushing = useRef(false);

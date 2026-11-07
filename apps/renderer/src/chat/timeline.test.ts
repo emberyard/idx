@@ -227,6 +227,15 @@ it('ticket 823: a prompt typed on the phone carries its origin', () => {
   expect(items[0]).toMatchObject({ kind: 'user', via: 'phone' });
 });
 
+it('IDX-999: Not sent is only for a warning on a picture', () => {
+  const picture = { type: 'image' as const, path: '/tmp/pic.png' };
+  const warned = buildTimeline([makeMessage({ id: 'u1', role: 'user', parts: [textPart('look'), picture, { type: 'notice', kind: 'info', tone: 'warning', title: 'left out' }], ts: 1 })], false);
+  expect(warned[0]).toMatchObject({ kind: 'user', held: true, note: 'left out', noteTone: 'warning' });
+  const plain = buildTimeline([makeMessage({ id: 'u2', role: 'user', parts: [textPart('look'), picture, { type: 'notice', kind: 'info', title: 'saved' }], ts: 1 })], false);
+  expect(plain[0]).toMatchObject({ kind: 'user', note: 'saved' });
+  expect(plain[0]).not.toHaveProperty('held');
+});
+
 describe('IDX-941: Bypass lines', () => {
   const risky = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', tone: 'warning', title: 'Ran in Bypass: Publish or deploy', bypassRan: { kinds: ['publish'] }, approval: { command: 'npm publish', level: 'serious', reason: 'Publishes a package' } }] });
   const routine = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: 'Allowed by Bypass', approval: { command: "python3 -c '", level: 'caution', reason: 'Runs a program: python3 -c', ruleId: 'bash.script' } }] });

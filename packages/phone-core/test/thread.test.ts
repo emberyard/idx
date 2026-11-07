@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
-import { foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
+import { continuePieceKey, foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
 
 const msg = (id: string, parts: Message['parts']): Message => ({ id, sessionId: 's', role: 'assistant', parts, ts: 1 } as Message);
 
@@ -80,5 +80,21 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(threadItems([user, reply], toolCardsOf([user, reply]), [], false)[0]).toBe(items[0]);
     expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: PHONE_NATIVE.chat.pictureOnMac('chart.png') }] });
     expect(threadItems([user, reply], toolCardsOf([user, reply]), [], false)[1]).toBe(items[1]);
+  });
+
+  it('IDX-999: a picture that was not sent is marked, and a stop says what was kept', () => {
+    const user = { id: 'u', sessionId: 's', role: 'user', parts: [{ type: 'text', text: 'Look' }, { type: 'image', path: '/tmp/pic.png' }, { type: 'notice', kind: 'info', tone: 'warning', title: 'left out' }], ts: 1 } as Message;
+    const stop = msg('a', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }]);
+    const items = threadItems([user, stop], toolCardsOf([user, stop]), [], false);
+    expect(items[0]).toMatchObject({ kind: 'user', text: 'Look', files: [{ name: 'pic.png', mark: ACP_TURN.pictureMark }], note: 'left out', noteTone: 'warning', held: true });
+    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: `${INTERRUPT.copy.stoppedRow} · ${INTERRUPT.copy.stoppedDetail}`, tone: 'muted', stopped: true }] });
+    const agent = items[1];
+    expect(agent && agent.kind === 'agent' ? continuePieceKey(items, true) : null).toBe(agent && agent.kind === 'agent' ? agent.pieces[0]!.key : null);
+    expect(continuePieceKey(items, false)).toBeNull();
+    expect(continuePieceKey([...items, { key: 'u2', kind: 'user', text: 'next' }], true)).toBeNull();
+    const answered = threadItems([user, msg('b', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }, { type: 'text', text: 'More after the stop.' }])], new Map(), [], false);
+    expect(continuePieceKey(answered, true)).toBeNull();
+    const kept = threadItems([user, msg('c', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }, { type: 'worked', durationMs: 1000, toolCount: 0 }])], new Map(), [], false);
+    expect(continuePieceKey(kept, true)).toBeTruthy();
   });
 });

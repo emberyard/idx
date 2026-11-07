@@ -1,3 +1,4 @@
+import { pickPermissionOption, resolvedChangePath } from '@idx/protocol'
 import type { FileChange, IdxPermissionMode, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from '../types.js'
 import type { AcpHarnessConfig, HarnessModelMethod } from './config.js'
@@ -127,11 +128,13 @@ export function toolOutput(content: AcpToolCallContent[] | undefined): string {
   return out.join('\n')
 }
 
+export { resolvedChangePath } from '@idx/protocol'
+
 export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
   const out: FileChange[] = []
   for (const c of t.content ?? []) {
     if (c.type !== 'diff') continue
-    out.push({ path: c.path.startsWith('/') ? c.path : `${cwd}/${c.path}`, ...lineDelta(c.oldText ?? '', c.newText) })
+    out.push({ path: resolvedChangePath(cwd, c.path), ...lineDelta(c.oldText ?? '', c.newText) })
   }
   return out
 }
@@ -155,13 +158,10 @@ export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kin
 
 /** IDX decision -> the ACP outcome. "Always" is kept by IDX for the chat and answered "once" (the CLI's own allow-always would write its allow list). */
 export function permissionOutcome(cfg: AcpHarnessConfig, options: readonly AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
-  const byKind = (...kinds: AcpPermissionOption['kind'][]): AcpPermissionOption | undefined => {
-    for (const k of kinds) { const o = options.find((x) => x.kind === k); if (o) return o }
-    return undefined
-  }
+  if (answer.decision === 'elicitation') return { outcome: 'cancelled' }
   const keep = cfg.approvals?.keepAlwaysInIdx !== false
-  const chosen = answer.decision === 'deny'
-    ? (cfg.approvals?.deny?.(options) ?? byKind('reject_once', 'reject_always'))
-    : (cfg.approvals?.allow?.(options) ?? (answer.decision === 'always' && !keep ? byKind('allow_always', 'allow_once') : byKind('allow_once')))
+  const custom = answer.decision === 'deny' ? cfg.approvals?.deny?.(options) : cfg.approvals?.allow?.(options)
+  const decision = answer.decision === 'always' && keep ? 'allow' : answer.decision
+  const chosen = custom ?? pickPermissionOption(options, decision)
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }

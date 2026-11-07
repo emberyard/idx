@@ -1574,6 +1574,14 @@ export class SessionService {
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
   private noteStopped(id: string, at?: number): void {
     const ts = at ?? this.deps.now();
+    // The driver may have written the stop, then a quiet line (how long it ran, which files changed). A second row says Stop twice.
+    // Stop looking once the prompt that started this turn is reached, so an older stop does not hide this one.
+    const tail = this.store.listMessages(id, { limit: 8 });
+    for (let i = tail.length - 1; i >= 0; i--) {
+      const m = tail[i]!;
+      if (m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')) return;
+      if (m.role === 'user' && !m.queued) break;
+    }
     const message: Message = { id: `stopped:${randomUUID()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] };
     this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
   }

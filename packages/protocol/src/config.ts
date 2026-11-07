@@ -5461,6 +5461,23 @@ export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
  * Source: docs.x.ai/build + github.com/xai-org/grok-build (read 23 Oct 2026); see docs/adapters/grok.md for what is
  * verified and what is not. A model id is never written here: the model list comes from the running CLI.
  */
+/**
+ * Shared ACP turn timing. Each CLI may set its own `cancelGraceMs` (Grok and Cursor do). A harness that sets none uses this.
+ * `{cli}` in `imagesLeftOut` is the CLI's name from its harness config.
+ */
+export const ACP_TURN = {
+  cancelGraceMs: 5000,
+  imagesLeftOut: '{cli} cannot take pictures, so they stay on the message and were not sent.',
+  /** One picture. `{cli}` is the tool name, `{name}` is the file name. */
+  imagesLeftOutOne: '{cli} cannot take {name}, so it stays on the message and was not sent.',
+  /** One picture stayed on the message because the file could not be read. `{name}` is the file name. */
+  imageUnreadable: 'Could not read {name}, so it stayed on the message and was not sent.',
+  /** Several pictures stayed because they could not be read. `{n}` is how many. */
+  imageUnreadableMany: 'Could not read {n} pictures, so they stayed on the message and were not sent.',
+  /** Short mark on a picture that stayed on the message. The sentence above says why. */
+  pictureMark: 'Not sent',
+} as const
+
 export const GROK_CLI = {
   binaryName: 'grok',
   /** IDX-532: the empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
@@ -5644,6 +5661,8 @@ export const CURSOR_CLI = {
   stopWaitExtraMs: 1000,
   quietHintMs: 30_000,
   quietHint: 'Cursor has not reported a step for a while; it may still be thinking.',
+  /** Stop sends `session/cancel` and ends the turn here if Cursor never answers (the chat goes back to idle). */
+  cancelGraceMs: 5000,
   apiKeyEnv: 'CURSOR_API_KEY',
   installDocsUrl: 'https://cursor.com/docs/cli/installation',
   installHint: 'Install the Cursor CLI from cursor.com/docs/cli/installation, or set its path in Settings.',
@@ -5693,6 +5712,8 @@ export const CURSOR_CLI = {
     /** IDX-515: marks a billed model in an inline list. */
     billedMark: 'billed',
     modeKept: (mode: string): string => `Cursor kept its ${mode} mode; IDX could not switch it.`,
+    /** Cursor asked IDX to draw a picture. IDX does not, and says so. */
+    imageDeclined: 'Cursor asked to make a picture. That was not done.',
     modelUnknown: 'Cursor did not report which model it runs. If it is not Grok or Composer it may bill per token.',
     modeNeedsNewChat: 'Cursor applies Plan and Ask when a chat starts; the running chat keeps its mode.',
     /** IDX-711: Smart Auto is a launch flag; a running chat takes it the next time its process starts. */
@@ -8306,6 +8327,11 @@ export const INTERRUPT = {
     sendQueuedFailed: "Couldn't send the queued messages",
     continue: 'Continue', retry: 'Retry last prompt',
   },
+  /**
+   * A message made only of these parts is bookkeeping (how long it ran, which files changed).
+   * It does not count as a reply, so Continue stays.
+   */
+  quietParts: ['context', 'task', 'worked', 'usage', 'files_changed'] as const,
   /** The plain prompt Continue sends in the same chat. */
   continuePrompt: 'Continue',
   /** The note the claude CLI writes into its transcript when a turn is stopped (user rows). */
