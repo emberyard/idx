@@ -159,7 +159,7 @@ try {
     check(`${cli}: Show all lists every step`, (await card())?.rows === 6);
     if (cli === 'grok') await M.shot(join(OUT, 'grok-real-1440-dark-showall.png'));
     await press('1');
-    await until(`${cli}: answered`, async () => (await pendingOf(s.id)).length === 0, 15000).catch(() => undefined);
+    await until(`${cli}: answered`, async () => (await pendingOf(s.id)).length === 0, 15000);
     await sleep(800);
     const ev = events(cli);
     const answered = cli === 'claude' ? ev.some((e) => e.event === 'asked' && e.behavior === 'allow') : cli === 'grok' ? ev.some((e) => e.event === 'permission_answer' && e.allowed) : (await pendingOf(s.id)).length === 0;
@@ -174,7 +174,7 @@ try {
   await theme('light'); await M.shot(join(OUT, 'grok-terminate-1440-light.png')); await theme('dark');
   check('a terminate is the red card, its step says "deletes"', t?.accent === 'danger' && t?.tags.includes('AWS · deletes') && /a command that deletes on AWS/.test(t?.headline ?? ''), t && { accent: t.accent, tags: t.tags, h: t.headline });
   await press('3');
-  await until('terminate denied', async () => events('grok').some((e) => e.event === 'permission_answer' && e.allowed === false), 15000).catch(() => undefined);
+  await until('terminate denied', async () => events('grok').some((e) => e.event === 'permission_answer' && e.allowed === false), 15000);
   check('key 3 denies it (the fake never ran it)', events('grok').some((e) => e.event === 'permission_answer' && e.allowed === false));
 
   // Gemini: Always allow covers the same kind of command next time, and only that
@@ -182,7 +182,7 @@ try {
   const g1 = await ask('gemini', 'aws ec2 describe-volumes --region us-east-1');
   await open(g1);
   await press('2');
-  await until('gemini always answered', async () => (await pendingOf(g1.id)).length === 0, 15000).catch(() => undefined);
+  await until('gemini always answered', async () => (await pendingOf(g1.id)).length === 0, 15000);
   await sleep(600);
   await host.call('session.send', { id: g1.id, input: { text: '!permission aws ec2 describe-snapshots --region us-east-1' } });
   check('Gemini: after "Always allow aws ec2 describe-*", describe-snapshots asks no second card', await hold('describe-snapshots stays quiet', async () => (await pendingOf(g1.id)).length === 0, 2500));
