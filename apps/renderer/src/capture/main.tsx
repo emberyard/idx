@@ -25,7 +25,7 @@ installCapturePreload();
 initTheme();
 
 const now = Date.now();
-const project = makeProject({ id: 'p1', name: 'IDX', path: '/Users/rahul/idx', kind: 'repo', createdAt: now - 86_400_000, lastOpenedAt: now - 60_000 });
+const project = makeProject({ id: 'p1', name: 'IDX', path: '/tmp/idx-capture/repo', kind: 'repo', createdAt: now - 86_400_000, lastOpenedAt: now - 60_000 });
 const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude' });
 const session = makeSession({
   id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',

@@ -42,16 +42,16 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.getByRole('heading', { name: 'Start a chat in site' })).toBeInTheDocument();
   });
 
-  it('one turn keeps the composer in the centre', () => {
+  it('one turn docks the composer; the header stays above the thread', () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('hello')] })] } } });
-    expect(placement()).toBe('center');
-    expect(screen.getByTestId('chat-below')).toHaveClass('grow');
+    expect(placement()).toBe('dock');
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow-0');
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
   });
 
-  it('one exchange sits with the composer; a longer thread docks it', () => {
+  it('one exchange docks the composer; a longer thread stays docked', () => {
     renderWithIdx(<ChatView />, { state: state('repo', true) });
-    expect(placement()).toBe('center');
+    expect(placement()).toBe('dock');
     cleanup();
     const long = state('repo', true);
     long.messages.s1.push(makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('done')], ts: 2 }));

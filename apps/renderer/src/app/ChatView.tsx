@@ -126,15 +126,9 @@ export function ChatView() {
   // ticket 643: with chat columns only the focused column asks (one question on screen, not one per column).
   const askHere = !!projectId && (focused || !multi);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
-  // A thread of one turn sits with the box. A longer thread docks the box.
-  const short = useIdx((s) => {
-    if (!sessionId || empty) return false;
-    if (s.messagesLoad[sessionId]?.status !== 'ready') return false;
-    const msgs = s.messages[sessionId] ?? EMPTY_MESSAGES;
-    const users = msgs.filter((m) => m.role === 'user').length;
-    return users <= 1 && msgs.length > 0 && msgs.length <= 3 && (s.permissions[sessionId]?.length ?? 0) === 0;
-  });
-  const centred = (home || empty || short) && !draftSending;
+  // Only a chat with nothing in it centres the box. A thread, even one turn, keeps the box on the floor
+  // so the header stays a header and the reply is not floating in the middle of the window.
+  const centred = (home || empty) && !draftSending;
   // A short exchange sits on the composer. A long one keeps the reading column at the top.
   const hug = useIdx((st) => {
     if (!sessionId || centred) return false;
