@@ -460,7 +460,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             {autoLabel(account, details)}
           </p>
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
-          <StatusLine status={status} pending={checking} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
+          <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
           {/* ticket 274: a check that timed out or failed says what to do next, in place. */}
           {!checking && status?.problem ? (
             <span className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground" data-testid="account-problem">
