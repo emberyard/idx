@@ -694,14 +694,28 @@ function ColorScheme() {
     <div role="radiogroup" aria-label="Colour scheme" className="grid grid-cols-3 gap-3">
       {SCHEMES.map((s) => (
         <label key={s.value} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
-          <div data-theme={s.preview ?? undefined} className="flex h-14 overflow-hidden rounded-lg border border-border bg-background">
-            <div className="w-1/3 bg-sidebar" />
-            <div className="flex flex-1 flex-col justify-end gap-1 p-2">
-              <div className="h-2 w-2/3 self-end rounded-sm bg-message" />
-              <div className="h-2 w-1/2 rounded-sm bg-muted-foreground/30" />
-              <div className="h-2 w-6 self-end rounded-full bg-primary" />
+          {s.preview === null ? (
+            <div className="flex h-14 overflow-hidden rounded-lg border border-border">
+              {(['light', 'dark'] as const).map((half) => (
+                <div key={half} data-theme={half} className="flex min-w-0 flex-1 bg-background">
+                  <div className="w-1/3 bg-sidebar" />
+                  <div className="flex flex-1 flex-col justify-end gap-1 p-1.5">
+                    <div className="h-1.5 w-2/3 self-end rounded-sm bg-message" />
+                    <div className="h-1.5 w-5 self-end rounded-full bg-primary" />
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
+          ) : (
+            <div data-theme={s.preview} className="flex h-14 overflow-hidden rounded-lg border border-border bg-background">
+              <div className="w-1/3 bg-sidebar" />
+              <div className="flex flex-1 flex-col justify-end gap-1 p-2">
+                <div className="h-2 w-2/3 self-end rounded-sm bg-message" />
+                <div className="h-2 w-1/2 rounded-sm bg-muted-foreground/30" />
+                <div className="h-2 w-6 self-end rounded-full bg-primary" />
+              </div>
+            </div>
+          )}
           <span className="flex items-center gap-2 text-sm">
             <input type="radio" name="scheme" className="accent-primary" checked={pref === s.value} onChange={() => set(s.value)} aria-label={s.label} />
             <s.icon aria-hidden className="size-icon-sm text-muted-foreground" />{s.label}
