@@ -81,6 +81,7 @@
     "Settings figures, table headers, and hints use the row text size and the muted colour.",
     "Account hints, the sign-in note, and the issue report use the row text size.",
     "A hold-to-allow button that is off stays readable. It does not fade.",
-    "A disabled field stays readable. It does not fade."
+    "A disabled field stays readable. It does not fade.",
+    "A disabled suggestion, usage refresh, and working-rules box stay readable."
   ]
 }
