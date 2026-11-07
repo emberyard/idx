@@ -179,8 +179,8 @@
   box-shadow: inset 0 -2px 0 0 var(--idx-foreground);
 }
 @utility composer-surface {
-  background-color: color-mix(in srgb, var(--idx-card) var(--idx-glass-opacity), transparent);
-  backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
+  /* Solid card. A glass mix on the dark thread reads as a muddy slab. */
+  background-color: var(--idx-card);
   box-shadow: var(--idx-shadow-control-highlight), var(--idx-shadow-composer);
   outline: var(--idx-size-hairline) solid var(--idx-border);
   /* Focus = the hairline firms up to the input border, neutral like Claude's composer (the textarea has no outline of
