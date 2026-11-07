@@ -694,11 +694,12 @@ function SchemeMarks() {
         <span className="size-1.5 rounded-full bg-foreground/20" />
         <span className="size-1.5 rounded-full bg-foreground/20" />
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-3">
-        <div className="h-2 w-2/5 rounded-sm bg-foreground/35" />
-        <div className="h-2 w-3/5 rounded-sm bg-foreground/18" />
-        <div className="mt-auto flex h-5 items-center justify-end rounded-md border border-border px-2">
-          <span className="h-2 w-8 rounded-full bg-primary" />
+      <div className="flex flex-1 flex-col justify-center gap-1.5 px-3 py-2">
+        <div className="h-1.5 w-2/5 rounded-sm bg-foreground/30" />
+        <div className="h-1.5 w-4/5 rounded-sm bg-foreground/15" />
+        <div className="h-1.5 w-1/2 self-end rounded-sm bg-foreground/40" />
+        <div className="mt-1 flex h-4 items-center justify-end rounded-md border border-border px-1.5">
+          <span className="h-1.5 w-6 rounded-full bg-primary" />
         </div>
       </div>
     </div>
