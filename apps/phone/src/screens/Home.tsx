@@ -14,7 +14,7 @@ import { ToolActions } from '../parts/Approve';
 import { NeedsCard } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { useV2 } from '../v2';
-import { CliMark, Section, SnoozedList, ago, when } from '../parts/ui';
+import { CliMark, Section, SnoozedList, ago, statusWord, when } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -33,8 +33,8 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading, lis
   const conn = useConn();
   if (failed !== null) {
     return (
-      <div className="quiet-cta" role="alert" data-testid="lists-failed" title={failed}>
-        <p className="empty empty-lead">{W.mac.listsFailed}</p>
+      <div className="quiet-cta" role="alert" data-testid="lists-failed">
+        <p className="empty empty-lead">{failed}</p>
         <button type="button" className="btn btn-primary" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{W.mac.retry}</button>
       </div>
     );
@@ -148,6 +148,7 @@ export function Home() {
   const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
   const needsRest = inbox.needsYou.length - needs.length;
   const nothingYet = loadedAt === null;
+  const listsFailed = usePhone((s) => s.loadFailed);
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   const wide = useWide();
@@ -165,10 +166,10 @@ export function Home() {
           {inbox.needsYou.length > 1 || inbox.running.length > 1 ? <p className="glance" data-testid="inbox-glance">{W.glance(inbox.needsYou.length, inbox.running.length)}</p> : null}
         </div>
         <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
-        {v2On && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
+        {v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       {state === 'online' ? null : <MacCard />}
-      {nothingYet || (!query && (inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
+      {nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <div className="search" role="search">
           <Icon name="search" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
@@ -195,9 +196,9 @@ export function Home() {
           {inbox.running.length > 0 ? (
             inbox.running.length === 1 ? (
             <ul className="list list-solo" data-testid="running" aria-label={PHONE_V2.copy.running}>
-              {running.map(({ session, project }) => (
+              {running.map(({ session, project }, i) => (
                 <li key={session.id}>
-                  <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                  <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
                     <span className="row-dot dot-working" aria-hidden />
                     <span className="row-main">
                       <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
@@ -216,9 +217,9 @@ export function Home() {
             ) : (
             <Section title={PHONE_V2.copy.running} count={inbox.running.length} tone="quiet">
               <ul className="list" data-testid="running">
-                {running.map(({ session, project }) => (
+                {running.map(({ session, project }, i) => (
                   <li key={session.id}>
-                    <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                    <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
                       <span className="row-dot dot-working" aria-hidden />
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
@@ -314,7 +315,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
   const results = useMemo(() => resultsOf(messages), [messages]);
   const kicker = need
     ? [need.project && !need.project.quick ? need.project.name : null, when(need.item.since, Date.now())].filter(Boolean).join(' · ')
-    : run ? PHONE_V2.copy.running : '';
+    : run ? [run.project && !run.project.quick ? run.project.name : null, statusWord(run.session.status), when(run.session.lastEventAt, Date.now())].filter(Boolean).join(' · ') : '';
   return (
     <aside className="desk-stage" data-testid="desk-stage">
       {focus ? (

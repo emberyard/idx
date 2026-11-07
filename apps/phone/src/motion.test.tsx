@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
@@ -12,7 +11,6 @@ import { Home } from './screens/Home';
 import { NO_SAFETY, usePhone } from './store';
 
 /** IDX-942: loading marks end when the work ends, never spin over a failure, and follow one motion language. */
-const W = PHONE_WEB.copy;
 const css = readFileSync(join(__dirname, 'styles.css'), 'utf8');
 const reset = () => usePhone.setState({ conn: 'online', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, loadFailed: null, fromCache: false, lastOnlineAt: null, waiting: {} });
 afterEach(() => { cleanup(); reset(); });
@@ -24,7 +22,7 @@ describe('no loader left on for ever', () => {
     usePhone.setState({ loadFailed: 'timed out' });
     render(<ConnContext.Provider value={{ call, retryNow: vi.fn() } as unknown as Connection}><Home /></ConnContext.Provider>);
     expect(screen.queryByTestId('skeleton')).toBeNull();
-    expect(screen.getByTestId('lists-failed').textContent).toContain(W.mac.listsFailed);
+    expect(screen.getByTestId('lists-failed').textContent).toContain('timed out');
     await userEvent.click(screen.getByTestId('lists-retry'));
     expect(call).toHaveBeenCalled();
     await waitFor(() => expect(usePhone.getState().loadFailed).toBe('boom'));

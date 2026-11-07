@@ -45,7 +45,8 @@ describe('v2 Inbox', () => {
     expect(screen.getByText(new RegExp(PHONE_V2.copy.done))).toBeTruthy();
     // Round 2: the builder's rule line ("Nothing is approved by accident") is gone from the screen.
     expect(screen.queryByTestId('inbox-safety-rule')).toBeNull();
-    expect(screen.getByTestId('mac-card-online')).toHaveTextContent(PHONE_NATIVE.mac.connected, { exact: false });
+    // A waiting request is the screen. The connected-Mac card stays off until the queue is clear.
+    expect(screen.queryByTestId('mac-card-online')).toBeNull();
   });
   it('never says nothing needs you while loading, and says what it knows offline', async () => {
     useApp.setState({ conn: 'connecting', homeLoaded: false, homeAt: null, sessions: {}, attention: [] });
