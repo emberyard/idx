@@ -63,7 +63,8 @@ export class RecoveryController {
           const pick = action === 'restoreBackup' ? name : this.latestUsable(report)?.name;
           if (!pick) return { ok: false, message: 'There is no backup to restore.' };
           this.tried.add(pick);
-          const r = restoreBackup(this.d.dataDir, pick, now);
+          const cap = report?.appSchema;
+          const r = restoreBackup(this.d.dataDir, pick, now, cap && cap > 0 ? cap : undefined);
           this.d.log('info', `recovery: restored ${pick}; previous file kept at ${r.aside ?? '(none)'}`);
           this.finish();
           return { ok: true, keptAt: r.aside };
@@ -81,13 +82,15 @@ export class RecoveryController {
     const b = listBackups(this.d.dataDir).find((x) => x.name === name);
     if (!b) return { ok: false, message: 'That backup is no longer in the backups folder.' };
     if (!b.usable) return { ok: false, message: 'That backup is not a readable database.' };
+    const cap = this.report?.appSchema;
+    if (cap !== undefined && cap > 0 && b.schema !== null && b.schema > cap) return { ok: false, message: 'That backup is from a newer version of this app.' };
     writeRestoreRequest(this.d.dataDir, name, this.d.now());
     return { ok: true };
   }
 
   private latestUsable(report: RecoveryReport | null): { name: string } | undefined {
     const appSchema = report?.appSchema ?? Number.POSITIVE_INFINITY;
-    return listBackups(this.d.dataDir).find((b) => b.usable && !this.tried.has(b.name) && (b.schema === null || b.schema <= appSchema));
+    return listBackups(this.d.dataDir).find((b) => b.usable && b.reason !== 'before-restore' && !this.tried.has(b.name) && (b.schema === null || b.schema <= appSchema));
   }
 
   /**

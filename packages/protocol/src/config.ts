@@ -1188,6 +1188,8 @@ export const PHONE_REMOTE = {
     tailscaleMissing: 'Tailscale is not installed on this Mac.',
     tailscaleStopped: 'Tailscale is installed but not connected.',
     tailscaleReady: (name: string): string => `Tailscale is connected as ${name}.`,
+    /** Connected, but `tailscale serve` is not forwarding the phone port, so a QR must not use the https name yet. */
+    tailscaleNeedsServe: (name: string): string => `Tailscale knows this Mac as ${name}. Pairing over Tailscale waits until the command below is running.`,
     tailscaleSteps: [
       'Install Tailscale on this Mac and on your iPhone, and sign in to the same account on both.',
       'In the Tailscale admin console, open DNS and turn on HTTPS certificates.',
@@ -1204,6 +1206,7 @@ export const PHONE_REMOTE = {
     pairViaTailscale: 'Show QR code (Tailscale)',
     pairViaLan: 'Show QR code (home Wi-Fi)',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
+    pairPlainHttp: 'This address is not encrypted. Anyone on this Wi-Fi who has the code can open it. Prefer Tailscale once it is serving.',
     pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',
     logFromPhone: 'from phone',
     logAlways: 'always',

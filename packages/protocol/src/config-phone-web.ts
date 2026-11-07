@@ -10,6 +10,8 @@ export const PHONE_WEB = {
   /** The lists last read from the Mac, kept on this phone so an offline open shows them (with their time) instead of nothing. */
   cache: {
     key: 'idx.phone.lastLists',
+    /** Bump when the cached shape changes. An older blob is ignored. */
+    version: 2,
     /** Lists older than this are not shown at all: a week-old Needs you is worse than "unknown". */
     maxAgeMs: 3 * 24 * 60 * 60_000,
     /** Chats kept: the newest by activity (a phone with thousands of chats keeps a sane amount). */

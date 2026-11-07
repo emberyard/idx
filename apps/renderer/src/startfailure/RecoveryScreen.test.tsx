@@ -42,23 +42,27 @@ describe('RecoveryScreen', () => {
     render(<RecoveryScreen report={report('corrupt')} />);
     expect(screen.getByTestId('recovery-title')).toHaveTextContent(DB_RECOVERY.kinds.corrupt.title);
     expect(screen.getByTestId('recovery-reason')).toHaveTextContent(DB_RECOVERY.kinds.corrupt.reason);
-    expect(screen.getByTestId('recovery-backup')).toHaveTextContent(/Latest backup/);
+    expect(screen.getByTestId('recovery-choose')).toHaveTextContent(/database version 24/);
+    expect(screen.getByTestId('recovery-promise')).toHaveTextContent(/Messages are never deleted/);
     expect(screen.getByText(/Your data folder: \/scratch\/IDX/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('Restore latest backup asks main for exactly that', async () => {
     render(<RecoveryScreen report={report('corrupt')} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Restore latest backup' }));
-    expect(pm().recovery.run).toHaveBeenCalledWith('restoreLatest', undefined);
+    await userEvent.click(screen.getByRole('button', { name: 'Restore this one' }));
+    expect(pm().recovery.run).toHaveBeenCalledWith('restoreBackup', backup(2).name);
   });
 
   it('Choose a backup lists them; only a readable one can be picked', async () => {
     render(<RecoveryScreen report={report('corrupt', [backup(3), backup(2), backup(1, { usable: false })])} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Choose a backup…' }));
-    expect(screen.getAllByTestId('recovery-pick')).toHaveLength(2);
+    expect(screen.getByTestId('recovery-choose')).toBeInTheDocument();
+    expect(screen.getAllByText(/database version 24/).length).toBeGreaterThan(0);
     expect(screen.getByText('Not readable')).toBeInTheDocument();
-    await userEvent.click(screen.getAllByTestId('recovery-pick')[1]!);
+    const picks = screen.getAllByRole('button', { name: /database version 24/ });
+    await userEvent.click(picks[1]!);
+    expect(screen.getAllByTestId('recovery-pick')).toHaveLength(1);
+    await userEvent.click(screen.getByTestId('recovery-pick'));
     expect(pm().recovery.run).toHaveBeenCalledWith('restoreBackup', backup(2).name);
   });
 
