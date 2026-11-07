@@ -42,22 +42,20 @@ export function BypassHeldList() {
   };
   return (
     <div data-bypass-held-list className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">{C.sectionHelp}</p>
+      <p title={C.sectionHelp} className="truncate text-xs text-muted-foreground">{C.sectionHelp}</p>
       <Card>
         {BYPASS_HELD.rowOrder.map((k) => {
           const row = BYPASS_HELD.categories[k];
           const value: Choice = held.includes(k) ? 'hold' : 'notify';
           return (
-            <div key={k} data-held-category={k} data-held-choice={value} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-4 py-2.5 last:border-b-0">
-              <div className="min-w-row-label-min flex-1">
-                <p className="text-sm font-medium text-foreground">{row.label}</p>
-                <p className="text-xs text-muted-foreground">{row.examples}</p>
-              </div>
-              <div className="flex items-center gap-2">
+            <div key={k} data-held-category={k} data-held-choice={value} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0">
+              <p className="text-sm font-medium text-foreground">{row.label}</p>
+              <div className="flex items-center gap-2 justify-self-end">
                 {isDefault(k) ? null : <Button size="xs" variant="ghost-muted" data-action="reset-held-row" onClick={() => choose(k, BYPASS_HELD.defaultHeld.includes(k) ? 'hold' : 'notify')}>{C.resetRow}</Button>}
                 <Segmented<Choice> label={C.choiceLabel(row.label)} value={value} onValueChange={(c) => choose(k, c)}
                   options={[{ value: 'notify', label: C.notifyChoice }, { value: 'hold', label: C.holdChoice }]} />
               </div>
+              <p title={row.examples} className="col-span-2 truncate text-xs text-muted-foreground">{row.examples}</p>
             </div>
           );
         })}
@@ -81,7 +79,7 @@ export function BypassHeldList() {
           <EmailRow label={C.emailKeyFileLabel} help={C.emailKeyFileHelp} placeholder="~/.config/keys.env" type="text" stored={settings.data?.bypassNoticeKeyFile ?? ''} onSave={(v) => save({ bypassNoticeKeyFile: v })} testId="bypass-key-file" />
         </Advanced>
       </Card>
-      <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{C.allowedTitle}: </span>{BYPASS_HELD.allowedExamples}</p>
+      <p title={`${C.allowedTitle}: ${BYPASS_HELD.allowedExamples}`} className="truncate text-xs text-muted-foreground"><span className="font-medium text-foreground">{C.allowedTitle}: </span>{BYPASS_HELD.allowedExamples}</p>
       {rows.length > 0 || held.length > 0 ? (
         <>
           <div className="flex items-center gap-2">
@@ -92,7 +90,7 @@ export function BypassHeldList() {
                   <Button size="xs" variant="ghost-muted" onClick={() => setConfirm(false)}>Cancel</Button></span>
               : <Button size="xs" variant="ghost-muted" onClick={() => setConfirm(true)}>{C.reset}</Button>) : null}
           </div>
-          {rows.length === 0 ? <p data-bypass-learned-empty className="text-xs text-muted-foreground">{C.learnedEmpty}</p> : (
+          {rows.length === 0 ? <p data-bypass-learned-empty className="rounded-xl border border-border bg-card px-4 py-2 text-xs text-muted-foreground">{C.learnedEmpty}</p> : (
             <ul className="rounded-xl border border-border bg-card">
               {rows.map(({ projectId, key }) => (
                 <li key={`${projectId}|${key}`} data-bypass-learned={key} className="flex items-center gap-2 border-b border-border px-4 py-2 last:border-b-0">
@@ -105,7 +103,7 @@ export function BypassHeldList() {
           )}
         </>
       ) : null}
-      <p className="text-xs text-muted-foreground">{C.terminalNote} {C.agyNote}</p>
+      <p title={`${C.terminalNote} ${C.agyNote}`} className="truncate text-xs text-muted-foreground">{C.terminalNote} {C.agyNote}</p>
     </div>
   );
 }

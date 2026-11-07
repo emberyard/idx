@@ -1,3 +1,4 @@
+import { CLI_PATH } from '#config';
 import type { ReactNode } from 'react';
 import { Button, Input } from '../ui';
 import { Row } from './parts';
@@ -37,7 +38,7 @@ export function CliPathField({
           <Button size="sm" variant="outline" disabled={detecting} onClick={onDetect}>{detecting ? 'Detecting…' : 'Detect'}</Button>
         </div>
         <p role="status" data-testid={statusTestId} data-found={found === undefined ? undefined : String(found)}
-          className={warn ? 'w-full text-left text-xs text-warning-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
+          className={warn && status !== CLI_PATH.missingHere ? 'w-full text-left text-xs text-warning-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
           {status}
         </p>
         {extra}

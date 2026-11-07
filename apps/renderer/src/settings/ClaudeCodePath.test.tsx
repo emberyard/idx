@@ -76,7 +76,7 @@ describe('Settings ▸ Claude Code ▸ shell environment (Dock launch fix)', () 
     expect(box).toHaveTextContent('/bin/zsh timed out (timed out after 10000 ms); using the usual install folders');
     const checks = () => client.calls.filter((c) => c.method === 'claude.check').length;
     const before = checks();
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh login shell' }));
     await waitFor(() => expect(screen.getByTestId('shell-env-status')).toHaveAttribute('data-source', 'login-shell'));
     expect(refreshed).toBe(1);
     // ticket 82: the PATH sits behind a disclosure, one entry per line (ticket 251: the one fold primitive, closed until opened).

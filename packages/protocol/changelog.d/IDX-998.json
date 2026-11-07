@@ -12,6 +12,7 @@
     "A plan, an open question, a terminal chip, and a status hint say Needs you.",
     "Settings has eight sections. Chats is under General, Shortcuts under Appearance, and Labs and Diagnostics under About.",
     "A long settings explanation folds on a word. The usage footer stays empty until a number exists. Shortcuts in the sidebar is an icon.",
-    "A settings row is one line. General keeps new chats, notifications, and links on the first screen. Chats is a link, not a stretched tab. Appearance fits on one screen. A missing CLI says Not installed, once per row."
+    "A settings row is one line. General keeps new chats, notifications, and links on the first screen. Chats is a link, not a stretched tab. Appearance fits on one screen. A missing CLI says Not installed, once per row.",
+    "A settings explanation sits under the control, the full width of the row. A CLI that is simply not installed is quiet text. Colour scheme is one preview plus System, Light, and Dark."
   ]
 }

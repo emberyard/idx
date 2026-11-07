@@ -7,12 +7,12 @@ import { useFoldWanted } from './reveal';
 /** true when the page is narrower than `LAYOUT.settingsSplitMinWidth` — rows stack (one column). */
 export const StackContext = createContext(false);
 
-/** Two columns (label · control) on a roomy page; one column (control under its label) on a narrow one. */
+/** The reason sits on its own line, the full width of the row, so a wide control never cuts the sentence. */
 function Description({ text }: { text: ReactNode }) {
   if (typeof text !== 'string') {
-    return <p className="max-w-(--idx-size-prose-measure) text-xs text-muted-foreground has-[.sr-only]:sr-only">{text}</p>;
+    return <p className="text-xs text-muted-foreground has-[.sr-only]:sr-only">{text}</p>;
   }
-  return <p title={text} className="max-w-(--idx-size-prose-measure) truncate text-xs text-muted-foreground">{text}</p>;
+  return <p title={text} className="truncate text-xs text-muted-foreground">{text}</p>;
 }
 
 export function Row({ label, description, compact = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; children: ReactNode }) {
@@ -20,14 +20,11 @@ export function Row({ label, description, compact = false, children }: { label: 
   return (
     // ticket 935: `data-setting-label` is what Settings search and ⌘K find the row by (settingsIndex.ts).
     <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row data-setting-label={label}
-      className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'py-2',
-        stack ? 'flex-col items-start gap-2' : 'flex-wrap items-center gap-y-2')}>
-      {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
-      <div className={cn(stack ? 'w-full min-w-0' : 'min-w-row-label-min flex-1')}>
-        <p className="text-sm font-medium">{label}</p>
-        {description ? <Description text={description} /> : null}
-      </div>
-      {children}
+      className={cn('grid items-start gap-x-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'py-2',
+        stack ? 'grid-cols-1 justify-items-start gap-y-2' : 'grid-cols-[minmax(0,1fr)_auto]')}>
+      <p className={cn('text-sm font-medium', !stack && !compact && 'pt-1')}>{label}</p>
+      <div className={cn('min-w-0', stack ? 'w-full' : 'justify-self-end')}>{children}</div>
+      {description ? <div className={cn('min-w-0', stack ? '' : 'col-span-2')}><Description text={description} /></div> : null}
     </div>
   );
 }

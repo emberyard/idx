@@ -685,43 +685,56 @@ function CliMarkStyle() {
   );
 }
 
+/** Miniature transcript so a scheme reads as a window in both themes. Marks use the foreground, not a tint that disappears on dark. */
+function SchemeMarks() {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex h-5 items-center gap-1 border-b border-border px-2">
+        <span className="size-1.5 rounded-full bg-foreground/35" />
+        <span className="size-1.5 rounded-full bg-foreground/20" />
+        <span className="size-1.5 rounded-full bg-foreground/20" />
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-3">
+        <div className="h-2 w-2/5 rounded-sm bg-foreground/35" />
+        <div className="h-2 w-3/5 rounded-sm bg-foreground/18" />
+        <div className="mt-auto flex h-5 items-center justify-end rounded-md border border-border px-2">
+          <span className="h-2 w-8 rounded-full bg-primary" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ColorScheme() {
   const pref = useTheme((t) => t.preference);
   const set = useTheme((t) => t.setPreference);
   return (
     <section aria-label="Colour scheme" className="flex flex-col gap-2">
     <h2 className="section-title">Colour scheme</h2>
-    <div role="radiogroup" aria-label="Colour scheme" className="grid grid-cols-3 gap-3">
-      {SCHEMES.map((s) => (
-        <label key={s.value} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
-          {s.preview === null ? (
-            <div className="flex h-14 overflow-hidden rounded-lg border border-border">
-              {(['light', 'dark'] as const).map((half) => (
-                <div key={half} data-theme={half} className="flex min-w-0 flex-1 bg-background">
-                  <div className="w-1/3 bg-sidebar" />
-                  <div className="flex flex-1 flex-col justify-end gap-1 p-1.5">
-                    <div className="h-1.5 w-2/3 self-end rounded-sm bg-message" />
-                    <div className="h-1.5 w-5 self-end rounded-full bg-primary" />
-                  </div>
-                </div>
-              ))}
+    <div role="radiogroup" aria-label="Colour scheme" className="flex flex-col gap-3">
+      {pref === 'system' ? (
+        <div className="flex h-24 overflow-hidden rounded-xl border border-border" data-scheme-preview="system">
+          {(['light', 'dark'] as const).map((half) => (
+            <div key={half} data-theme={half} className="flex min-w-0 flex-1 bg-card">
+              <div className="w-14 bg-sidebar" />
+              <SchemeMarks />
             </div>
-          ) : (
-            <div data-theme={s.preview} className="flex h-14 overflow-hidden rounded-lg border border-border bg-background">
-              <div className="w-1/3 bg-sidebar" />
-              <div className="flex flex-1 flex-col justify-end gap-1 p-2">
-                <div className="h-2 w-2/3 self-end rounded-sm bg-message" />
-                <div className="h-2 w-1/2 rounded-sm bg-muted-foreground/30" />
-                <div className="h-2 w-6 self-end rounded-full bg-primary" />
-              </div>
-            </div>
-          )}
-          <span className="flex items-center gap-2 text-sm">
+          ))}
+        </div>
+      ) : (
+        <div data-scheme-preview={pref} data-theme={pref} className="flex h-24 overflow-hidden rounded-xl border border-border bg-card">
+          <div className="w-16 bg-sidebar" />
+          <SchemeMarks />
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-2">
+        {SCHEMES.map((s) => (
+          <label key={s.value} className={cn('flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm', pref === s.value ? 'border-ring text-foreground' : 'border-border text-muted-foreground')}>
             <input type="radio" name="scheme" className="accent-primary" checked={pref === s.value} onChange={() => set(s.value)} aria-label={s.label} />
-            <s.icon aria-hidden className="size-icon-sm text-muted-foreground" />{s.label}
-          </span>
-        </label>
-      ))}
+            <s.icon aria-hidden className="size-icon-sm" />{s.label}
+          </label>
+        ))}
+      </div>
     </div>
     </section>
   );

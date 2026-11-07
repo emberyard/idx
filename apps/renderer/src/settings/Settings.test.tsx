@@ -52,7 +52,7 @@ describe('Settings', () => {
     expect(screen.getByRole('group', { name: 'Stop the running turn' })).toHaveTextContent('⌘.');
     expect(screen.getByRole('group', { name: 'Send queued messages now, or ask to stop the running turn (↵ stops, Esc keeps going)' })).toHaveTextContent('Esc');
     // Compact rows (one line each, ~36px) instead of the 78px settings card rows.
-    const row = screen.getByRole('group', { name: 'Stop the running turn' }).parentElement!;
+    const row = screen.getByRole('group', { name: 'Stop the running turn' }).closest('[data-settings-row]')!;
     expect(row).toHaveClass('min-h-row-slim');
     expect(row).not.toHaveClass('min-h-session-card');
   });
