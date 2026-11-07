@@ -10,9 +10,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from annotate_diff import diff_regions, images_identical  # noqa: E402
-from annotate_render import captions_for, place_name, render_composite  # noqa: E402
+from annotate_render import captions_for, describe_change, load_font, place_name, render_composite  # noqa: E402
 from annotate_set import gallery_html, slider_html  # noqa: E402
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 
 
 def blank(w=400, h=300, color=(240, 240, 240)):
@@ -88,6 +88,15 @@ class DiffRegionsTest(unittest.TestCase):
         ]
         self.assertEqual(captions_for(boxes, None, 1440, 900), ["Upper 1", "Upper 2"])
 
+    def test_sentence_names_new_words(self):
+        before = Image.new("RGB", (640, 160), (18, 18, 20))
+        after = before.copy()
+        draw = ImageDraw.Draw(after)
+        draw.text((24, 48), "Open a folder", fill=(244, 241, 234), font=load_font(42))
+        sentence = describe_change(np.array(before), np.array(after), {"x": 10, "y": 20, "w": 500, "h": 120})
+        self.assertTrue(sentence.startswith("Now reads"), sentence)
+        self.assertIn("folder", sentence.lower())
+
     def test_extra_strip_is_not_the_whole_frame(self):
         a = blank(200, 150)
         b = blank(280, 150)
@@ -127,6 +136,9 @@ class DiffRegionsTest(unittest.TestCase):
         self.assertIn(">1</kbd>", page)
         slider = slider_html({"title": "Header", "scene": "header"}, "a.png", "b.png", [{"x": 10, "y": 20, "w": 30, "h": 40, "caption": "Footer"}])
         self.assertIn('data-x="10"', slider)
+        self.assertIn('data-y="20"', slider)
+        self.assertIn("Half and half", slider)
+        self.assertIn('id="spot"', slider)
         self.assertIn("Footer", slider)
 
     def test_narrow_pair_still_writes(self):

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -108,6 +110,117 @@ def load_regions_file(path: Path | None) -> tuple[list[dict] | None, list[str] |
             )
         return boxes, None
     raise SystemExit(f"regions file must be a list or {{'auto': [...]}}: {path}")
+
+
+def _crop_arr(image: np.ndarray, region: dict, pad: int = 4) -> np.ndarray:
+    height, width = image.shape[:2]
+    x0 = max(0, int(region["x"]) - pad)
+    y0 = max(0, int(region["y"]) - pad)
+    x1 = min(width, int(region["x"] + region["w"]) + pad)
+    y1 = min(height, int(region["y"] + region["h"]) + pad)
+    if x1 <= x0 or y1 <= y0:
+        return image[0:0, 0:0]
+    return image[y0:y1, x0:x1]
+
+
+def _ocr_text(arr: np.ndarray) -> str:
+    """Read the words in a crop. A missing reader returns empty, never a guess."""
+    if arr.size == 0 or arr.shape[0] < 14 or arr.shape[1] < 24:
+        return ""
+    im = Image.fromarray(arr)
+    if im.width > 900:
+        im = im.resize((900, max(1, int(im.height * 900 / im.width))), Image.Resampling.LANCZOS)
+    # The reader on this machine cannot open files under the system temp dir.
+    cache = Path(__file__).resolve().parent / ".ocr-tmp"
+    cache.mkdir(exist_ok=True)
+    path = ""
+    try:
+        handle = tempfile.NamedTemporaryFile(suffix=".png", delete=False, dir=cache)
+        path = handle.name
+        handle.close()
+        im.save(path)
+        proc = subprocess.run(
+            ["tesseract", path, "stdout", "--psm", "6"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    finally:
+        if path:
+            Path(path).unlink(missing_ok=True)
+    if proc.returncode != 0:
+        return ""
+    return proc.stdout.decode("utf-8", errors="replace")
+
+
+def _clean_lines(text: str) -> list[str]:
+    lines = []
+    for raw in text.splitlines():
+        line = " ".join(re.sub(r"[^A-Za-z0-9' .,:-]", "", raw).split())
+        if len(line) >= 3 and re.search(r"[A-Za-z]", line):
+            lines.append(line)
+    return lines
+
+
+def _short(line: str, limit: int = 88) -> str:
+    line = line.strip()
+    sentence = re.match(r"^(.{12,}?[.?!])(?:\s|$)", line)
+    if sentence:
+        line = sentence.group(1)
+    line = line.rstrip(".,:;-")
+    if len(line) <= limit:
+        return line
+    cut = line[:limit].rsplit(" ", 1)[0]
+    return (cut or line[:limit]).rstrip(".,:;-")
+
+
+def _usable(lines: list[str]) -> list[str]:
+    """Drop a one-word misread. A sentence needs three words."""
+    kept = []
+    for line in lines:
+        words = line.split()
+        if words and len(words[0]) == 1:
+            words = words[1:]
+            line = " ".join(words)
+        if len(words) >= 3:
+            kept.append(line)
+    return kept or lines
+
+
+def describe_change(before: np.ndarray, after: np.ndarray, region: dict) -> str:
+    """One sentence about the crop. Words win over a place name."""
+    width = before.shape[1]
+    height = before.shape[0]
+    place = place_name(region, width, height)
+    before_crop = _crop_arr(before, region)
+    after_crop = _crop_arr(after, region)
+    if before_crop.size == 0 or after_crop.size == 0:
+        return f"{place} redrew"
+    shared_h = min(before_crop.shape[0], after_crop.shape[0])
+    shared_w = min(before_crop.shape[1], after_crop.shape[1])
+    before_crop = before_crop[:shared_h, :shared_w]
+    after_crop = after_crop[:shared_h, :shared_w]
+    old_lines = _clean_lines(_ocr_text(before_crop))
+    new_lines = _clean_lines(_ocr_text(after_crop))
+    old_key = {line.lower() for line in old_lines}
+    new_key = {line.lower() for line in new_lines}
+    fresh = _usable([line for line in new_lines if line.lower() not in old_key])
+    gone = _usable([line for line in old_lines if line.lower() not in new_key])
+    if fresh:
+        return f"Now reads {_short(fresh[0])}"
+    if gone:
+        return f"No longer says {_short(gone[0])}"
+    before_mean = float(before_crop.mean())
+    after_mean = float(after_crop.mean())
+    before_spread = float(before_crop.std())
+    after_spread = float(after_crop.std())
+    if after_mean > before_mean + 28 and after_spread > before_spread + 6:
+        return f"{place} gained a lighter block"
+    if before_mean > after_mean + 28 and before_spread > after_spread + 6:
+        return f"{place} went dark"
+    return f"{place} redrew"
 
 
 def place_name(region: dict, width: int, height: int) -> str:
@@ -228,6 +341,12 @@ def render_composite(
         regions = []
     else:
         regions = diff_regions(before, after)
+    for index, region in enumerate(regions):
+        if region.get("caption"):
+            continue
+        if auto_caps and index < len(auto_caps):
+            continue
+        region["caption"] = describe_change(before, after, region)
     caps = captions_for(regions, auto_caps, a.shape[1], a.shape[0])
     omitted = int(getattr(regions, "omitted", 0) or 0)
 
@@ -265,8 +384,8 @@ def render_composite(
     def _row_h(reg: dict) -> int:
         # A very wide bar cannot sit beside its pair without cutting the words.
         if reg["w"] > max(reg["h"], 1) * 8:
-            return 168
-        return 124
+            return 220
+        return 148
 
     legend_h = 56 if same or not regions else 28 + sum(_row_h(r) for r in regions) + (22 if omitted else 0)
     body_w = im_a.width * 2 + GAP + PAD * 2
@@ -320,25 +439,25 @@ def render_composite(
             num = str(i)
             tw = draw.textlength(num, font=font_badge)
             draw.text((PAD + (22 - tw) / 2, yy + 6), num, fill=INK, font=font_badge)
-            draw.text((PAD + 30, yy + 6), cap[:42], fill=fg, font=font_s)
-            draw.text((PAD + 30, yy + 26), f"{reg['w']}×{reg['h']}", fill=muted, font=font_b)
+            draw.text((PAD + 30, yy + 6), cap[:120], fill=fg, font=font_s)
             wide = reg["w"] > max(reg["h"], 1) * 8
-            avail = max(240, body_w - PAD - 220)
+            avail = max(240, body_w - PAD * 2)
+            crop_top = yy + 32
             if wide:
-                draw.text((PAD + 200, yy), "was", fill=muted, font=font_b)
-                _paste_crop(sheet, src_a, reg, PAD + 200, yy + 16, avail, 56, "left")
-                draw.text((PAD + 200, yy + 76), "now", fill=muted, font=font_b)
-                _paste_crop(sheet, src_b, reg, PAD + 200, yy + 92, avail, 56, "left")
+                draw.text((PAD, crop_top), "was", fill=muted, font=font_b)
+                _paste_crop(sheet, src_a, reg, PAD + 36, crop_top, avail - 36, 72, "left")
+                draw.text((PAD, crop_top + 80), "now", fill=muted, font=font_b)
+                _paste_crop(sheet, src_b, reg, PAD + 36, crop_top + 80, avail - 36, 72, "left")
             else:
-                half = max(160, (avail - 16) // 2)
-                draw.text((PAD + 200, yy), "was", fill=muted, font=font_b)
-                used = _paste_crop(sheet, src_a, reg, PAD + 200, yy + 18, half, 84, "left")
-                nx = PAD + 200 + max(used, 80) + 28
-                draw.text((nx, yy), "now", fill=muted, font=font_b)
-                _paste_crop(sheet, src_b, reg, nx, yy + 18, half, 84, "left")
+                half = max(160, (avail - 80) // 2)
+                draw.text((PAD, crop_top), "was", fill=muted, font=font_b)
+                used = _paste_crop(sheet, src_a, reg, PAD + 36, crop_top, half, 96, "left")
+                nx = PAD + 36 + max(used, 80) + 28
+                draw.text((nx, crop_top), "now", fill=muted, font=font_b)
+                _paste_crop(sheet, src_b, reg, nx + 36, crop_top, half, 96, "left")
             yy += _row_h(reg)
         if omitted:
-            draw.text((PAD, yy), f"{omitted} smaller changes omitted", fill=muted, font=font_s)
+            draw.text((PAD, yy), f"{omitted} smaller changes not shown", fill=muted, font=font_s)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.convert("RGB").save(out_path, "PNG", optimize=True)

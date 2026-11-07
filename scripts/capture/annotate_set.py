@@ -64,11 +64,7 @@ def discover_baseline(root: Path) -> list[dict]:
                     continue
                 before = base / after.name
                 if not before.exists():
-                    # scene-theme-width without a before- prefix
-                    info = parse_name(after)
-                    alt = base / after.name
-                    if not alt.exists():
-                        continue
+                    continue
                 info = parse_name(after)
                 pairs.append(
                     {
@@ -125,6 +121,8 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
   .wrap {{ display:grid; grid-template-columns: 240px 1fr; gap:8px; align-items:start; padding:12px 16px 24px; }}
   .stage {{ position:relative; max-width:min(1440px, 100%); margin:16px auto; }}
   .stage img {{ width:100%; display:block; user-select:none; }}
+  .spot {{ position:absolute; z-index:3; pointer-events:none; border:2px solid var(--gold); border-radius:8px; box-shadow:0 0 0 4000px rgba(8,8,10,.58); }}
+  html[data-theme="light"] .spot {{ box-shadow:0 0 0 4000px rgba(20,16,10,.28); }}
   .top {{ position:absolute; inset:0 auto 0 0; overflow:hidden; width:50%; border-right:2px solid var(--gold); }}
   .tag {{ position:absolute; top:8px; font-size:12px; letter-spacing:.04em; text-transform:uppercase; background:var(--gold); color:#1a1406; padding:2px 6px; border-radius:4px; }}
   .tag.was {{ left:8px; }}
@@ -139,14 +137,15 @@ def slider_html(item: dict, rel_before: str, rel_after: str, boxes: list | None 
 <body>
 <header>
   <div><strong>{title}</strong> <span style="color:var(--muted)">{scene}</span></div>
-  <div><span id="pct">50% was</span> · arrows move the split · <button id="th" type="button">Light</button></div>
+  <div><span id="pct">Half and half</span> · arrows move the split · <button id="th" type="button">Light</button></div>
 </header>
 <div class="wrap">
-<ol class="caps">{"".join(f'<li data-x="{int(b.get("x") or 0)}" data-w="{int(b.get("w") or 0)}">{html.escape(str(b.get("caption") or ""))}</li>' for b in (boxes or [])) or "<li>No visual change</li>"}</ol>
+<ol class="caps">{"".join(f'<li data-x="{int(b.get("x") or 0)}" data-y="{int(b.get("y") or 0)}" data-w="{int(b.get("w") or 0)}" data-h="{int(b.get("h") or 0)}">{html.escape(str(b.get("caption") or ""))}</li>' for b in (boxes or [])) or "<li>No visual change</li>"}</ol>
 <div>
 <div class="stage" id="stage">
   <img src="{html.escape(rel_after)}" alt="Now">
   <div class="top" id="top"><img src="{html.escape(rel_before)}" alt="Was"></div>
+  <div id="spot" class="spot" hidden></div>
 </div>
 <input id="r" type="range" min="0" max="1000" value="500" aria-label="Reveal was or now">
 </div>
@@ -162,12 +161,25 @@ function set(v) {{
   top.querySelector('img').style.width = wide;
   stage.querySelector(':scope > img').style.width = wide;
   const label = document.getElementById('pct');
-  label.textContent = (pct < 50 ? Math.round(100 - pct) + '% now' : Math.round(pct) + '% was');
+  if (Math.abs(pct - 50) < 0.6) label.textContent = 'Half and half';
+  else if (pct < 50) label.textContent = Math.round(100 - pct) + '% now';
+  else label.textContent = Math.round(pct) + '% was';
 }}
+const spot = document.getElementById('spot');
 document.querySelectorAll('.caps li[data-x]').forEach((li) => {{
   li.addEventListener('click', () => {{
+    document.querySelectorAll('.caps li.on').forEach((n) => n.classList.remove('on'));
+    li.classList.add('on');
     const img = stage.querySelector(':scope > img');
     const full = img.naturalWidth || img.width || 1;
+    const tall = img.naturalHeight || img.height || 1;
+    const sx = stage.clientWidth / full;
+    const sy = stage.clientHeight / tall;
+    spot.hidden = false;
+    spot.style.left = (+li.dataset.x * sx) + 'px';
+    spot.style.top = (+li.dataset.y * sy) + 'px';
+    spot.style.width = Math.max(12, +li.dataset.w * sx) + 'px';
+    spot.style.height = Math.max(12, +li.dataset.h * sy) + 'px';
     const cx = (+li.dataset.x + +li.dataset.w / 2) / full;
     r.value = String(Math.round(Math.min(1, Math.max(0, cx)) * 1000));
     set(+r.value);
@@ -225,8 +237,9 @@ def contact_sheet(items: list[dict], out: Path, thumb: int = 360) -> None:
             if i >= len(thumbs):
                 break
             sheet.paste(thumbs[i], (x, y))
-            cap = f"{items[i].get('scene','')} · {items[i].get('regions',0)}"
-            draw.text((x, y + thumbs[i].height + 4), cap[:40], fill=(244, 241, 234), font=font)
+            caps = items[i].get("captions") or []
+            cap = str(caps[0]) if caps else f"{items[i].get('scene','')} · {items[i].get('regions',0)}"
+            draw.text((x, y + thumbs[i].height + 4), cap[:48], fill=(244, 241, 234), font=font)
             x += thumb + pad
         y += row_h[r] + label + pad
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -252,6 +265,9 @@ def gallery_html(items: list[dict]) -> str:
         caps = it.get("captions") or []
         if caps:
             first = str(caps[0])
+        scene_name = str(it.get("title") or it.get("scene") or "")
+        lead = first or scene_name
+        secondary = scene_name if first and first != scene_name else ""
         tags = " ".join(
             str(it.get(k) or "")
             for k in ("lane", "scene", "theme", "width", "title")
@@ -259,8 +275,8 @@ def gallery_html(items: list[dict]) -> str:
         rows.append(
             f"""<button type="button" class="row" data-i="{i}" data-tags="{html.escape(tags)}" data-src="{html.escape(it['composite_rel'])}" data-slider="{html.escape(it['slider'])}">
   <span class="count">{html.escape(count)}</span>
-  <span class="name">{html.escape(str(it.get('title') or it.get('scene') or ''))}</span>
-  <span class="where">{html.escape(first)}</span>
+  <span class="name">{html.escape(lead)}</span>
+  <span class="where">{html.escape(secondary)}</span>
   <span class="meta">{html.escape(str(it.get('theme') or ''))} · {html.escape(str(it.get('width') or ''))}</span>
 </button>"""
         )

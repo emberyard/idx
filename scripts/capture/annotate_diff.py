@@ -230,34 +230,6 @@ def _merge_boxes(boxes: list[tuple[int, int, int, int]], gap: int) -> list[tuple
     return [tuple(int(v) for v in r) for r in rects]
 
 
-def _cap(boxes: list[tuple[int, int, int, int]], cap: int) -> list[tuple[int, int, int, int]]:
-    """Keep the largest boxes. Fold the rest into the nearest survivor."""
-    if len(boxes) <= cap:
-        return boxes
-    ranked = sorted(boxes, key=lambda b: b[2] * b[3], reverse=True)
-    keep = ranked[:cap]
-    rest = ranked[cap:]
-
-    def center(b):
-        return b[0] + b[2] / 2, b[1] + b[3] / 2
-
-    keep_m = [list(b) for b in keep]
-    for b in rest:
-        cx, cy = center(b)
-        best = min(
-            range(len(keep_m)),
-            key=lambda i: (keep_m[i][0] + keep_m[i][2] / 2 - cx) ** 2
-            + (keep_m[i][1] + keep_m[i][3] / 2 - cy) ** 2,
-        )
-        k = keep_m[best]
-        nx = min(k[0], b[0])
-        ny = min(k[1], b[1])
-        nx2 = max(k[0] + k[2], b[0] + b[2])
-        ny2 = max(k[1] + k[3], b[1] + b[3])
-        keep_m[best] = [nx, ny, nx2 - nx, ny2 - ny]
-    return [tuple(int(v) for v in b) for b in keep_m]
-
-
 class RegionList(list):
     """A list of boxes plus how many smaller blobs were dropped to stay under the cap."""
 
