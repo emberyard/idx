@@ -176,7 +176,11 @@ try {
   step('device mode');
   const tabId = (await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs`))[0].id;
   await M.eval(`window.idx.browser.command(${JSON.stringify(tabId)}, { type: 'device', device: { id: 'iphone', width: 390, height: 844, dpr: 3, mobile: true, touch: true, rotated: false } })`);
-  await sleep(2500);
+  await until('device frame', async () => {
+    const frame = await pageBounds();
+    const box = await hostBox();
+    return frame && frame.width > 0 && frame.width < box.right - box.left ? true : null;
+  }, 8000).catch(() => null);
   const dev = await pageBounds();
   const hb2 = await hostBox();
   const more2 = await lastMenuButton();

@@ -191,7 +191,10 @@ try {
 
   // Hand every terminal chat back (the host closes its PTY) so no fake TUI outlives the run.
   for (const x of await host.call('session.list', {})) if (x.handoff) await host.call('session.returnToChat', { sessionId: x.id }).catch(() => undefined);
-  await sleep(1500);
+  await until('handed-back tuis exited', () => {
+    try { return execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).includes(BIN) ? null : true; }
+    catch { return true; }
+  }, 4000).catch(() => null);
   // A fake TUI whose PTY was handed back may still be draining: end it by its exact PID (logged at its start; only if it is still this run's fake).
   for (const l of readFileSync(LOG, 'utf8').split('\n').filter(Boolean)) {
     const pid = JSON.parse(l).pid;
