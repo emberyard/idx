@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, settled as appSettled, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, settled as appSettled, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
@@ -249,8 +249,14 @@ try {
     await arm(R, `document.querySelectorAll('main [data-bubble], main [data-answer]').length > 0`);
     await R.eval(`window.dispatchEvent(new MouseEvent('click')); window.__idxTest.actions.selectSession(${JSON.stringify(pid)}, ${JSON.stringify(sid)})`);
     record('real data', `open chat (${count} msgs)`, await read(R, 'big chat open', 60000));
-    await sleep(1500);
-    for (let i = 0; i < 3; i++) { await timeSend(R, 'real data', `send in big chat #${i + 1}`, `big-${i}`); await sleep(1500); }
+    const bubbles = () => R.eval(`document.querySelectorAll('main [data-bubble], main [data-answer]').length`);
+    let mounted = await bubbles();
+    await hold('big chat stopped mounting', async () => (await bubbles()) === mounted, 1500);
+    for (let i = 0; i < 3; i++) {
+      await timeSend(R, 'real data', `send in big chat #${i + 1}`, `big-${i}`);
+      mounted = await bubbles();
+      await hold('chat calm before the next timed send', async () => (await bubbles()) === mounted, 1500);
+    }
     await arm(R, draftView);
     await key(R, 't', 'KeyT', 84, META);
     record('real data', 'New chat (⌘T)', await read(R, 'real ⌘T'));

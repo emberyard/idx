@@ -279,7 +279,10 @@ try {
   // IDX-948 (#782): a Stop from a tool or the phone takes Grok's own queue back too. Nothing runs after it; the messages go back to the box.
   await host.call('session.interrupt', { id: s.id });
   await until('4b stopped → idle', async () => (await statusOf()) === 'idle', 10000);
-  await sleep(2500); // Grok starts each queued prompt a few ms after the Stop and IDX cancels it at once (the fake logs that start; the chat never shows it)
+  await hold('nothing from the queue shows after Stop', async () => {
+    const m = (await host.call('session.messages', { id: s.id })).messages;
+    return (await statusOf()) === 'idle' && !m.some((x) => x.queued || x.id === q2.messageId || x.id === q3.messageId);
+  }, 2500);
   const m2 = (await host.call('session.messages', { id: s.id })).messages;
   const ranAfterStop = events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text);
   check('4b: Stop hands the two queued messages back: none left queued or in the chat, no turn of theirs shows in the chat, the chat is idle', !m2.some((m) => m.queued || m.id === q2.messageId || m.id === q3.messageId) && m2.filter((m) => m.role === 'user').at(-1)?.parts[0]?.text === '!slow queue head' && (await statusOf()) === 'idle', { ranAfterStop, users: m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text) });
@@ -351,7 +354,8 @@ try {
     const box = await until('box filled', async () => { const v = await M.eval(`document.querySelector('textarea[aria-label="Message"]')?.value ?? ''`); return v.includes('give me back') ? v : null; }, 8000).catch(() => '');
     check('4c: Stop with a message queued hands it back into the message box', /give me back/.test(box), box);
     if (!/give me back/.test(box)) log('4c evidence', JSON.stringify(events().slice(-8).map((e) => [e.t % 100000, e.event, e.text ?? e.held])));
-    await sleep(9500);
+    const stopsAtGuard = await stops();
+    await hold('idle past the stop guard', async () => (await statusOf()) === 'idle' && (await stops()) === stopsAtGuard, 9500);
     const after = (await msgs()).filter((m) => m.role === 'user' && !m.queued).map((m) => m.parts[0]?.text);
     check('4c: nothing ran after the Stop and the chat stayed idle past the Stop guard (no phantom "Stopped by you")', (await statusOf()) === 'idle' && after.at(-1) === '!slow 4c second head' && (await stops()) === stopsBefore + 2, { status: await statusOf(), last: after.at(-1), stops: await stops() });
     await M.eval(`(() => { const b = document.querySelector('textarea[aria-label="Message"]'); if (!b) return; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(b, ''); b.dispatchEvent(new Event('input', { bubbles: true })); })()`);

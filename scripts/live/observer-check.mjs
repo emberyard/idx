@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 // IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
 // The Simpler layout has its own check (simpler-check.mjs).
@@ -76,7 +76,7 @@ try {
   await showRows();
 
   // ---------- 1. before the limit ----------
-  await sleep(10000);
+  check('1 the Stuck mark stays absent through the first 10 s', await hold('no mark yet', async () => { const s = await state(); return s.marks.length === 0 && s.list.length === 0; }, 10000));
   let st = await state();
   check('1 before the limit: no Watch list, no Needs you row and no mark', st.watch === false && st.list.length === 0 && st.marks.length === 0, st);
   await until('calm done', async () => (await hostStatus(calm)) !== 'working', 20000);
@@ -106,7 +106,7 @@ try {
 
   // ---------- 5. the switch ----------
   await reloadWith({ observerOff: ['stuck'] });
-  await sleep(3000);
+  check('5 the mark stays gone after the switch', await hold('stuck stays off', async () => { const s = await state(); return s.marks.length === 0 && s.list.length === 0; }, 3000));
   st = await state();
   check('5 with Stuck switched off, no mark', st.list.length === 0 && st.marks.length === 0 && st.watch === false, st);
   await reloadWith({ observerOff: [] });
