@@ -97,7 +97,7 @@ function DayBars({ days }: { days: ActivityResult['days'] }) {
   const max = Math.max(1, ...list.map(([, v]) => v.reduce((n, x) => n + (x.out ?? 0), 0)));
   if (list.length < 2) return null;
   return (
-    <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-days aria-label={C.daysTitle}>
+    <section className="flex flex-col gap-2 border-b border-border pb-3" data-activity-days aria-label={C.daysTitle}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-sm font-medium">{C.daysTitle}</h3>
         <span className="flex-1" />
