@@ -73,6 +73,7 @@
     "A tool row and the command on an approval use the body colour.",
     "Chat titles, task names, and status lines use the body colour, not ninety percent of it.",
     "Context is the ring beside Send. The toolbar does not also show a meter.",
-    "A full context no longer adds a second percent chip in the header. The chat menu still opens the breakdown."
+    "A full context no longer adds a second percent chip in the header. The chat menu still opens the breakdown.",
+    "New chat and an empty chat use a medium title. The composer is the loudest thing on the page."
   ]
 }
