@@ -214,7 +214,7 @@ export function ChatScreen({ id }: { id: string }) {
   const word = session ? statusWord(session.status) : null;
 
   return (
-    <main className={`screen screen-chat${messages.length <= 2 && streaming.length === 0 ? ' chat-short' : ''}`}>
+    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}>
       <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')} />
       {picking ? (
         <div className="sheet-back" role="presentation" onClick={() => setPicking(false)}>
