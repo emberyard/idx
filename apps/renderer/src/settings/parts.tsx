@@ -46,10 +46,12 @@ export function Advanced({ id, label, hint, children }: { id: string; label?: st
   return (
     <div data-advanced={id} className="border-t border-border first:border-t-0">
       <button type="button" aria-expanded={open} data-advanced-toggle={id} onClick={() => setOpen(!open)}
-        className="flex min-h-row-slim w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-muted-foreground transition-quick hover:text-foreground">
-        <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />
-        <span className="flex-1">{label ?? SIMPLER.copy.advanced}</span>
-        <span className="min-w-0 truncate text-xs font-normal" title={hint ?? SIMPLER.copy.advancedHint}>{hint ?? SIMPLER.copy.advancedHint}</span>
+        className="flex min-h-row-slim w-full items-start gap-2 px-4 py-2 text-left text-sm font-medium text-muted-foreground transition-quick hover:text-foreground">
+        <ChevronRight aria-hidden className={cn('mt-0.5 size-icon-sm transition-quick', open && 'rotate-90')} />
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span>{label ?? SIMPLER.copy.advanced}</span>
+          <span className="text-xs font-normal leading-snug">{hint ?? SIMPLER.copy.advancedHint}</span>
+        </span>
       </button>
       {open ? <div data-advanced-rows={id} className="border-t border-border">{children}</div> : null}
     </div>
