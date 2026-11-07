@@ -241,7 +241,7 @@ export function ActivityPanel() {
         <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('csv')}><Download aria-hidden className="size-icon-sm" />{C.exportCsv}</Button>
         <Button size="xs" variant="outline" disabled={busy || !res || res.rows.length === 0} onClick={() => exportAs('json')}>{C.exportJson}</Button>
       </div>
-      {nothingEver ? null : <p className="text-xs text-muted-foreground">{C.lead}</p>}
+      {nothingEver || (t && t.turns > 0) ? null : <p className="text-xs text-muted-foreground">{C.lead}</p>}
 
       {nothingEver ? null : <div className="flex flex-wrap items-center gap-2">
         <Segmented label={C.viewsLabel} value={filters.view} onValueChange={(v) => set({ view: v })} options={A.views.map((v) => ({ value: v.id, label: v.label }))} />
@@ -309,10 +309,10 @@ export function ActivityPanel() {
       ) : (
         <div className={cn('flex flex-col gap-3', data.status === 'loading' && 'opacity-70')} data-activity-body aria-busy={data.status === 'loading'}>
           <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(13rem, 1fr))' }}>
-            <Tile id="out" label={C.tileOut} value={tokenText(t!.out)} sub={changeText(t!.out, res.previous?.out ?? null, hasPrev)} />
-            <Tile id="in" label={C.tileIn} value={tokenText(t!.inTotal)} sub={C.tileInSub} />
-            <Tile id="cost" label={C.tileCost} value={costText(t!)}
-              sub={t!.turns === 0 ? undefined : t!.costCliUsd === null ? C.costNoneAny : t!.unpricedTurns > 0 ? C.costNote(t!.unpricedTurns) : undefined} />
+            <Tile id="out" label={C.tileOut} value={tokenText(t!.out)} sub={changeText(t!.out, res.previous?.out ?? null, hasPrev) === C.noPrevious ? undefined : changeText(t!.out, res.previous?.out ?? null, hasPrev)} />
+            <Tile id="in" label={C.tileIn} value={tokenText(t!.inTotal)} />
+            <Tile id="cost" label={C.tileCost} value={t!.costCliUsd === null ? '—' : costText(t!)}
+              sub={t!.unpricedTurns > 0 ? C.costNote(t!.unpricedTurns) : undefined} />
             <Tile id="turns" label={C.tileTurns} value={nf(t!.turns)} sub={hasPrev ? changeText(t!.turns, res.previous?.turns ?? null, hasPrev) : undefined} />
             <Tile id="chats" label={C.tileChats} value={nf(t!.chats)} sub={t!.errorChats > 0 ? C.chatsWithErrors(t!.errorChats) : filters.view === 'chat' ? undefined : C.seeChats} onClick={filters.view === 'chat' ? undefined : () => goChats()} />
             <Tile id="time" label={C.tileTime} value={timeText(t!)}  />
@@ -336,9 +336,9 @@ export function ActivityPanel() {
                         const on = drill?.row.key === r.key;
                         return (
                           <tr key={r.key} data-activity-row={r.key} className={cn('group hover:bg-hover', on && 'bg-hover')}>
-                            <td className={cn('sticky left-0 max-w-80 truncate bg-background px-3 py-2 group-hover:bg-hover', on && 'bg-hover')}>
+                            <td className={cn('sticky left-0 max-w-80 bg-background px-3 py-2 align-top group-hover:bg-hover', on && 'bg-hover')}>
                               <button type="button" aria-expanded={on} title={name} onClick={() => openBehind(r)}
-                                className="max-w-full truncate rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
+                                className="whitespace-normal break-words rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
                             </td>
                             <td className={num('x')}>{nf(r.turns)}</td>
                             <td className={num(tokenText(r.out))}>{tokenText(r.out)}</td>

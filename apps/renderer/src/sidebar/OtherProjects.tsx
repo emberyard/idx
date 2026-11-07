@@ -56,7 +56,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<SectionLabel label={label} count={SIDEBAR_NAV.copy.sectionCount(ordered.length)} />}
+        label={<SectionLabel label={label} count={ordered.length === 0 ? undefined : SIDEBAR_NAV.copy.sectionCount(ordered.length)} />}
         headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
         actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
         {pinned.length > 0 ? (

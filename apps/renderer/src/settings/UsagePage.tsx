@@ -174,14 +174,23 @@ export function UsagePage() {
   const rows = eaters.data ? topEaters(eaters.data, all) : [];
   const labelOf = (id: string): string => profiles.find((p) => p.id === id)?.label ?? '';
   const planCount = accounts.filter((a) => a.planWindows).length;
+  const unread = profiles.filter((p) => {
+    const caps = capabilitiesOf(p);
+    if (caps.usageStyle !== 'plan-windows') return false;
+    const a = accounts.find((x) => x.id === p.id);
+    const check = usage[p.id]?.check;
+    const failed = !!(check && !check.ok);
+    return !(a && a.windows.length > 0) && !failed;
+  });
 
   return (
     <div className="flex flex-col gap-5" data-usage-page>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p>
+        {accounts.some((a) => a.windows.length > 0) ? <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p> : <span className="min-w-0 flex-1" />}
         <ReaderSwitches />
         {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
       </div>
+      {unread.length > 0 ? <p className="text-sm text-muted-foreground" data-usage-unread>{unread.map((p) => p.label).join(', ')} · {C.neverRead}</p> : null}
       {profiles.length === 0 ? <EmptyState icon={Gauge} title={C.nothing} /> : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, var(--usage-card-min, 22rem)), 1fr))' }} data-usage-cards>
           {profiles.map((p) => {
@@ -192,6 +201,7 @@ export function UsagePage() {
             const failedWhy = check && !check.ok ? (check.failure?.message ?? USAGE_SAMPLES.copy.failure['failed']!) : undefined;
             const hasFigures = !!(a && a.windows.length > 0);
             const stampAt = check?.at ?? u?.updatedAt;
+            if (caps.usageStyle === 'plan-windows' && !hasFigures && !failedWhy) return null;
             if (caps.usageStyle === 'plan-windows') {
               return (
                 <section key={p.id} data-usage-card={p.id} data-kind="plan" className={hasFigures || failedWhy ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-xl border border-border px-3 py-2'}>
@@ -238,7 +248,7 @@ export function UsagePage() {
           <h2 className="section-title flex-1">{C.eatTitle}</h2>
           <Segmented label={C.eatTitle} value={range} onValueChange={(v) => { setRange(v); setAll(false); }} options={USAGE_PAGE.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         </div>
-        <p className="text-xs text-muted-foreground">{C.eatLead}</p>
+        {rows.length === 0 ? <p className="text-xs text-muted-foreground">{C.eatLead}</p> : null}
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <EmptyState icon={Gauge} tone="error" title={eaters.error ?? C.loading} /> : rows.length === 0 ? <EmptyState icon={Gauge} title={C.eatEmpty} /> : (
             <div className="max-w-full overflow-x-auto rounded-xl border border-border">
               <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:whitespace-normal [&_th]:break-words [&_th]:align-bottom">
@@ -255,13 +265,13 @@ export function UsagePage() {
                     const title = session?.title ?? C.deletedChat;
                     return (
                     <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group hover:bg-hover">
-                      <td className="sticky left-0 max-w-72 truncate bg-background px-3 py-2 group-hover:bg-hover" title={title}>
-                        {session ? <button type="button" className="max-w-full truncate text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
+                      <td className="sticky left-0 bg-background px-3 py-2 align-top group-hover:bg-hover">
+                        {session ? <button type="button" className="whitespace-normal break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
                       </td>
-                      <td className="px-3 py-2 text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.sharePercent === null ? C.notReported : `${r.sharePercent.toFixed(1)}%`}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.tokens === null ? C.notReported : formatTokens(r.tokens)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{agentMs.has(r.sessionId) ? formatDuration(agentMs.get(r.sessionId)!) : C.notReported}</td>
+                      <td className="px-3 py-2 align-top text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.sharePercent === null ? <span className="text-muted-foreground" title={C.notReported}>—</span> : `${r.sharePercent.toFixed(1)}%`}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.tokens === null ? <span className="text-muted-foreground" title={C.notReported}>—</span> : formatTokens(r.tokens)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{agentMs.has(r.sessionId) ? formatDuration(agentMs.get(r.sessionId)!) : <span className="text-muted-foreground" title={C.notReported}>—</span>}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.costUsd === null ? <span className="text-muted-foreground">{C.plan}</span> : formatUsd(r.costUsd)}</td>
                     </tr>
                     );

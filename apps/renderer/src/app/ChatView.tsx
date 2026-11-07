@@ -131,6 +131,12 @@ export function ChatView() {
   const askHere = !!projectId && (focused || !multi);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   const centred = (home || empty) && !draftSending;
+  // A short exchange sits on the composer. A long one keeps the reading column at the top.
+  const hug = useIdx((st) => {
+    if (!sessionId || centred) return false;
+    const n = st.messages[sessionId]?.length ?? 0;
+    return n > 0 && n <= 6;
+  });
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -205,7 +211,7 @@ export function ChatView() {
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller onScroll={topFade.onScroll}
           data-fade={!home && !centred && (topFade.fade === 'start' || topFade.fade === 'both') ? 'start' : undefined}
-          className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-initial pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>
+          className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-initial pt-8' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
