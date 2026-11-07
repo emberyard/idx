@@ -13,7 +13,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeBadge, ago, statusWord, useCliName } from '../parts/ui';
+import { BypassSheet, Header, ModeBadge, ago, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -224,7 +224,7 @@ export function ChatScreen({ id }: { id: string }) {
       {wide && rail.length > 0 ? (
         <ul className="desk-chats" data-testid="chat-rail">
           {rail.map((s) => (
-            <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}>{s.title || GLOSSARY.newChat}</a></li>
+            <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><span className="row-meta">{when(s.lastEventAt)}</span></a></li>
           ))}
         </ul>
       ) : null}
