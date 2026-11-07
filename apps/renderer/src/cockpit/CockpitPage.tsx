@@ -134,6 +134,7 @@ export function CockpitPage() {
       ) : list.length === 0 ? (
         <div className={`flex flex-col items-start px-5 pt-8 ${column}`}>
           <h2 className="text-sm font-medium">{active === 'needs' ? COCKPIT.caughtUp : active === 'all' ? COCKPIT.caughtUp : COCKPIT.empty[active]}</h2>
+          {active === 'needs' && (counts.working > 0 || counts.quiet > 0) ? <p className="mt-1 text-sm text-muted-foreground">{COCKPIT.caughtUpMore}</p> : null}
           {nextJump ? (
             <button type="button" className="mt-4 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setScope(nextJump.to); setCursor(0); }}>
               {nextJump.label}
@@ -147,19 +148,20 @@ export function CockpitPage() {
               const on = r.id === row?.id;
               const ask = statusLine(r, activity[r.id]);
               const showAsk = !isGenericStatus(r, ask);
-              const meta = [r.project, r.cli].filter(Boolean).join(' · ');
+              const meta = [r.project, r.branch, r.cli].filter(Boolean).join(' · ');
               const mixed = list.some((item) => item.lane !== list[0]?.lane);
               const group = mixed && (i === 0 || list[i - 1]?.lane !== r.lane);
               const closed = on || !showAsk ? '' : r.error ? `Error — ${ask}` : ask;
               return (
                 <div key={r.id} role="listitem">
                   {group ? <p className={`px-3 pb-1 text-xs font-medium text-foreground ${i === 0 ? 'pt-2' : 'pt-5'}`}>{COCKPIT.scopes[r.lane]}</p> : null}
-                  <div className={`border-l-2 ${on ? 'border-foreground' : 'border-transparent'} ${i < list.length - 1 || on ? 'border-b border-border' : ''}`}>
+                  <div className={`border-b border-l-2 border-border ${on ? 'border-l-foreground' : 'border-l-transparent'}`}>
                   <RowButton row={r} on={on} index={i} total={list.length} snippet={closed} onPick={() => setCursor(i)} />
                   {on ? (
                     <div className="flex flex-col items-start gap-2 pb-3 pl-7 pr-5">
+                      {r.error ? <p className="text-xs font-medium text-status-error">Error</p> : null}
                       {showAsk ? <p className="max-w-prose text-base leading-7">{ask}</p> : null}
-                      {changedLine(r) && r.lane === 'needs' ? <p className="text-xs text-muted-foreground">{changedLine(r)}</p> : null}
+                      {changedLine(r) && r.lane !== 'working' ? <p className="text-xs text-muted-foreground">{changedLine(r)}</p> : null}
                       <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(r.projectId, r.id)}>{COCKPIT.open}</button>
                       {meta ? <p className="text-xs text-muted-foreground">{meta}</p> : null}
                       {copied ? <span aria-live="polite" className="text-xs text-muted-foreground">{copied === 'ok' ? COCKPIT.handoffDone : COCKPIT.handoffFail}</span> : null}

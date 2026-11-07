@@ -78,6 +78,16 @@ describe('board', () => {
       sessions: [session({ status: 'done', title: 'Rename the copy', labels: { did: { files: 1, add: 4, del: 4 } } })],
     })[0]!;
     expect(summaryText(one)).toBe('1 file changed (+4 −4).');
+    const said = boardRows({
+      now: 10_000, waiting: new Set(), projectName: () => 'IDX',
+      sessions: [session({ status: 'done', title: 'Rename the copy', preview: 'Settled yesterday.', labels: { did: { files: 1, add: 4, del: 4 } } })],
+    })[0]!;
+    expect(summaryText(said)).toBe('Settled yesterday.');
+    const running = boardRows({
+      now: 10_000, waiting: new Set(), projectName: () => 'IDX',
+      sessions: [session({ status: 'working', title: 'Typecheck', preview: 'Running the project checks.', kind: 'cursor' })],
+    })[0]!;
+    expect(summaryText(running)).toBe('Running the project checks.');
     expect(handoffText(one)).toContain('1 file');
     expect(handoffText(one)).not.toContain('1 files');
   });
