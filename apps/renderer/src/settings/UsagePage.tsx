@@ -185,63 +185,7 @@ export function UsagePage() {
   });
 
   return (
-    <div className="flex flex-col gap-5" data-usage-page>
-      <div className="flex flex-wrap items-center gap-2">
-        {accounts.some((a) => a.windows.length > 0) ? <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p> : <span className="min-w-0 flex-1" />}
-        <ReaderSwitches />
-        {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
-      </div>
-      {unread.length > 0 ? <p className="text-sm text-muted-foreground" data-usage-unread>{unread.map((p) => p.label).join(', ')} · {C.neverRead}</p> : null}
-      {profiles.length === 0 ? <p className="text-sm text-muted-foreground">{C.nothing}</p> : (
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, var(--usage-card-min, 22rem)), 1fr))' }} data-usage-cards>
-          {profiles.map((p) => {
-            const a = accounts.find((x) => x.id === p.id);
-            const caps = capabilitiesOf(p);
-            const u = usage[p.id];
-            const check = u?.check;
-            const failedWhy = check && !check.ok ? (check.failure?.message ?? USAGE_SAMPLES.copy.failure['failed']!) : undefined;
-            const hasFigures = !!(a && a.windows.length > 0);
-            const stampAt = check?.at ?? u?.updatedAt;
-            if (caps.usageStyle === 'plan-windows' && !hasFigures && !failedWhy) return null;
-            if (caps.usageStyle === 'plan-windows') {
-              return (
-                <section key={p.id} data-usage-card={p.id} data-kind="plan" className={hasFigures || failedWhy ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-xl border border-border px-3 py-2'}>
-                  <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={hasFigures || failedWhy ? () => void recheck(p.id) : undefined} />
-                  {hasFigures ? (
-                    <ul className="flex flex-col gap-3">
-                      {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
-                      {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
-                    </ul>
-                  ) : failedWhy ? <p className="text-sm text-error-foreground" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
-                  {hasFigures && failedWhy ? <p className="text-xs text-error-foreground" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
-                  {stampAt !== undefined || hasFigures ? (
-                    <p className="text-xs text-muted-foreground" data-testid="usage-checked">
-                      {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}
-                    </p>
-                  ) : null}
-                </section>
-              );
-            }
-            const spend = spendOf(daily.data ?? [], p.id, now, usePrefs.getState().usageCredit[p.id]?.since);
-            const metered = caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token';
-            return (
-              <section key={p.id} data-usage-card={p.id} data-kind={metered ? 'api' : 'other'} className={metered ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1'}>
-                <Header a={a} p={p} kind={a?.cli ?? ''} busy={false} />
-                {metered ? (
-                  <>
-                    <dl className="grid grid-cols-2 gap-3 text-sm">
-                      <div><dt className="text-xs text-muted-foreground">{C.spentToday}</dt><dd className="tabular-nums"><b>{money(spend.today)}</b> {spend.today !== null ? <Tag /> : null}</dd></div>
-                      <div><dt className="text-xs text-muted-foreground">{C.spentMonth}</dt><dd className="tabular-nums"><b>{money(spend.month)}</b> {spend.month !== null ? <Tag /> : null}</dd></div>
-                    </dl>
-                    <Credit p={p} daily={spend} now={now} />
-                  </>
-                ) : <AbsentNote cli={a?.cli ?? cliNameOf(p)} style={caps.usageStyle} />}
-              </section>
-            );
-          })}
-        </div>
-      )}
-
+    <div className="flex flex-col gap-8" data-usage-page>
       <ActivityPanel />
 
       <section className="flex flex-col gap-3" data-usage-eaters>
@@ -282,6 +226,72 @@ export function UsagePage() {
           )}
         {(eaters.data?.rows.length ?? 0) > USAGE_PAGE.eatersTop ? <div><Button size="xs" variant="ghost" onClick={() => setAll(!all)}>{all ? C.showFewer : C.showAll(eaters.data!.rows.length)}</Button></div> : null}
         {(eaters.data?.unassigned ?? []).map((u) => <p key={u.accountId} className="text-xs text-muted-foreground" data-testid="usage-unassigned">{labelOf(u.accountId)}: {C.unassigned(Math.round(u.percent))}</p>)}
+      </section>
+
+      <section className="flex flex-col gap-3" data-usage-plans aria-label={C.lead}>
+        {accounts.some((a) => a.windows.length > 0) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="section-title flex-1">Plans</h2>
+            {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
+          </div>
+        ) : null}
+        {accounts.some((a) => a.windows.length > 0) ? <p className="text-sm text-muted-foreground">{C.lead}</p> : null}
+        {unread.length > 0 ? (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground" data-usage-unread>
+            <span>{unread.map((p) => p.label).join(', ')} · {C.neverRead}</span>
+            {planCount > 0 && !accounts.some((a) => a.windows.length > 0) ? <Button size="xs" variant="ghost" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
+          </p>
+        ) : null}
+        {profiles.length === 0 ? <p className="text-sm text-muted-foreground">{C.nothing}</p> : (
+          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, var(--usage-card-min, 22rem)), 1fr))' }} data-usage-cards>
+            {profiles.map((p) => {
+              const a = accounts.find((x) => x.id === p.id);
+              const caps = capabilitiesOf(p);
+              const u = usage[p.id];
+              const check = u?.check;
+              const failedWhy = check && !check.ok ? (check.failure?.message ?? USAGE_SAMPLES.copy.failure['failed']!) : undefined;
+              const hasFigures = !!(a && a.windows.length > 0);
+              const stampAt = check?.at ?? u?.updatedAt;
+              if (caps.usageStyle === 'plan-windows' && !hasFigures && !failedWhy) return null;
+              if (caps.usageStyle === 'plan-windows') {
+                return (
+                  <section key={p.id} data-usage-card={p.id} data-kind="plan" className={hasFigures || failedWhy ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-xl border border-border px-3 py-2'}>
+                    <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={hasFigures || failedWhy ? () => void recheck(p.id) : undefined} />
+                    {hasFigures ? (
+                      <ul className="flex flex-col gap-3">
+                        {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
+                        {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
+                      </ul>
+                    ) : failedWhy ? <p className="text-sm text-error-foreground" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
+                    {hasFigures && failedWhy ? <p className="text-xs text-error-foreground" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
+                    {stampAt !== undefined || hasFigures ? (
+                      <p className="text-xs text-muted-foreground" data-testid="usage-checked">
+                        {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}
+                      </p>
+                    ) : null}
+                  </section>
+                );
+              }
+              const spend = spendOf(daily.data ?? [], p.id, now, usePrefs.getState().usageCredit[p.id]?.since);
+              const metered = caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token';
+              return (
+                <section key={p.id} data-usage-card={p.id} data-kind={metered ? 'api' : 'other'} className={metered ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1'}>
+                  <Header a={a} p={p} kind={a?.cli ?? ''} busy={false} />
+                  {metered ? (
+                    <>
+                      <dl className="grid grid-cols-2 gap-3 text-sm">
+                        <div><dt className="text-xs text-muted-foreground">{C.spentToday}</dt><dd className="tabular-nums"><b>{money(spend.today)}</b> {spend.today !== null ? <Tag /> : null}</dd></div>
+                        <div><dt className="text-xs text-muted-foreground">{C.spentMonth}</dt><dd className="tabular-nums"><b>{money(spend.month)}</b> {spend.month !== null ? <Tag /> : null}</dd></div>
+                      </dl>
+                      <Credit p={p} daily={spend} now={now} />
+                    </>
+                  ) : <AbsentNote cli={a?.cli ?? cliNameOf(p)} style={caps.usageStyle} />}
+                </section>
+              );
+            })}
+          </div>
+        )}
+        <ReaderSwitches />
       </section>
     </div>
   );

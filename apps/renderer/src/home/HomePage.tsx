@@ -175,7 +175,7 @@ function EmptyNext() {
   const actions = useActions();
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
   return (
-    <div className="flex min-h-0 flex-1 justify-center px-8 pt-12">
+    <div className="flex min-h-0 flex-1 items-center justify-center px-8">
       <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex w-full max-w-md flex-col items-start gap-3 text-left">
         <p className="text-sm text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
         <div>
@@ -191,7 +191,7 @@ function EmptyNext() {
 /** ticket 879: projects are open but nothing is ready, working, recent, unsaved or ticketed. One line; the sidebar already lists the projects. */
 function Quiet() {
   return (
-    <div className="flex min-h-0 flex-1 justify-center px-8 pt-12">
+    <div className="flex min-h-0 flex-1 items-center justify-center px-8">
       <p data-testid="home-quiet" className="w-full max-w-md text-left text-sm text-muted-foreground">{C.quiet}</p>
     </div>
   );

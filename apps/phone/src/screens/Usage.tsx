@@ -54,7 +54,7 @@ export function UsageScreen() {
                 <span className="row-title">{r.profile.label}</span>
                 {r.kind === 'meters' ? <Meters row={r} /> : (
                   <>
-                    <b data-testid="usage-unknown">{U.unknown}</b>
+                    <span className="row-sub" data-testid="usage-unknown">{U.unknown}</span>
                     <small className="notice">{r.profile.provider === 'claude' ? U.noneYet : U.unknownNote}</small>
                   </>
                 )}

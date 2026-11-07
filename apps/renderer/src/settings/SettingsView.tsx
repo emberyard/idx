@@ -379,29 +379,29 @@ function General() {
       </Row>
       {/* ticket 541 */}
       <RunShellSettings />
-      <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
+      <Row label={CHAT_WIDTH.copy.section} description="How much of the window a chat uses. A project can override it from the chat header.">
         <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
         {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
       </Row>
-      <Row label={DETAIL_LEVEL.copy.section} description={DETAIL_LEVEL.copy.settingsHint}>
+      <Row label={DETAIL_LEVEL.copy.section} description="How much of the work a chat shows. A chat can override it from its menu.">
         <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
           items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
       </Row>
       {/* ticket 926: a reply from background work is shown open, as normal text. */}
-      <Row label={BACKGROUND_REPLY.setting.label} description={BACKGROUND_REPLY.setting.description}>
+      <Row label={BACKGROUND_REPLY.setting.label} description="Show a finished background reply in full. Off: it starts as one line.">
         <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
       </Row>
       {/* ticket 940: an answer shows in full; only a very large one folds. */}
-      <Row label={LONG_REPLY.setting.label} description={LONG_REPLY.setting.description}>
+      <Row label={LONG_REPLY.setting.label} description="An answer stays open. Only a very long one folds.">
         <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
       </Row>
       {/* ticket 217 */}
-      <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
+      <Row label="Chat columns" description="On a wide window, two or three chats sit side by side.">
         <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
       </Row>
       {/* ticket 383: the one layout choice: tabs at the top, or the sidebar alone. */}
-      <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
+      <Row label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs. Off: only the sidebar lists them.">
         <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
       </Row>
       {/* ticket 221 */}
@@ -566,27 +566,27 @@ function SimplerAppearance() {
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
-          <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
+          <Row label={CHAT_WIDTH.copy.section} description="How much of the window a chat uses. A project can override it from the chat header.">
             <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
               items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
             {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
           </Row>
-          <Row label={DETAIL_LEVEL.copy.section} description={DETAIL_LEVEL.copy.settingsHint}>
+          <Row label={DETAIL_LEVEL.copy.section} description="How much of the work a chat shows. A chat can override it from its menu.">
             <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
               items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
           </Row>
           {/* ticket 926: a reply from background work is shown open, as normal text. */}
-          <Row label={BACKGROUND_REPLY.setting.label} description={BACKGROUND_REPLY.setting.description}>
+          <Row label={BACKGROUND_REPLY.setting.label} description="Show a finished background reply in full. Off: it starts as one line.">
             <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
           </Row>
           {/* ticket 940: an answer shows in full; only a very large one folds. */}
-          <Row label={LONG_REPLY.setting.label} description={LONG_REPLY.setting.description}>
+          <Row label={LONG_REPLY.setting.label} description="An answer stays open. Only a very long one folds.">
             <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
           </Row>
-          <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
+          <Row label="Chat columns" description="On a wide window, two or three chats sit side by side.">
             <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
           </Row>
-          <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
+          <Row label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs. Off: only the sidebar lists them.">
             <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
           </Row>
         </Card>
@@ -640,7 +640,7 @@ function DisplaySize() {
     <section aria-label={DISPLAY.copy.section} className="flex flex-col gap-2">
       <h2 className="section-title">{DISPLAY.copy.section}</h2>
       <Card>
-        <Row label={DISPLAY.copy.rowLabel} description={DISPLAY.copy.hint}>
+        <Row label={DISPLAY.copy.rowLabel} description="Auto follows the window width. Bigger on a wide window.">
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             <div className="flex items-center gap-2">
               <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />

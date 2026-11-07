@@ -255,8 +255,12 @@ export function ActivityPanel() {
 
       {nothingEver ? null : <div className="flex flex-wrap items-center gap-2">
         <Segmented label={C.viewsLabel} value={filters.view} onValueChange={(v) => set({ view: v })} options={A.views.map((v) => ({ value: v.id, label: v.label }))} />
-        {rangeEditable ? <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">{C.rangeLabel}</span> : null}
-        {rangeEditable ? <Segmented label={C.rangeLabel} value={filters.range} onValueChange={(v) => set({ range: v })} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} /> : null}
+        {rangeEditable ? (
+          <span className="ml-auto flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">{C.rangeLabel}</span>
+            <Segmented label={C.rangeLabel} value={filters.range} onValueChange={(v) => set({ range: v })} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
+          </span>
+        ) : null}
         {rangeEditable && custom ? (
           <span className="flex flex-wrap items-center gap-2 text-sm" data-activity-custom>
             <label className="flex items-center gap-1 text-xs text-muted-foreground">{C.from}<input type="date" value={filters.from} max={dayString(now)} onChange={(e) => set({ from: e.target.value })} className={SELECT} aria-label={C.from} /></label>
@@ -341,7 +345,7 @@ export function ActivityPanel() {
             </div>
           ) : (
             <>
-              {group === 'chat' ? <ChatRows rows={shown} onOpen={open} now={now} /> : (
+              {group === 'chat' ? <ChatRows rows={shown} onOpen={open} now={now} /> : group === 'day' && shown.length < 2 ? null : (
                 <div className="overflow-x-auto border-b border-border" data-activity-table={group}>
                   <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
                     <thead><tr className="text-left text-xs text-muted-foreground">{columnsFor(group).map((c) => <SortHead key={c.key} col={c} sort={sort} onSort={onSort} />)}</tr></thead>
