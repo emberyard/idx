@@ -29,6 +29,14 @@ function sceneOf(name: string) {
   };
   if (name === 'quiet') return { ...base, sessions: {}, attention: [] };
   if (name === 'projects') return { ...base, projects: [], sessions: {}, attention: [] };
+  if (name === 'folder') return {
+    ...base,
+    sessions: {
+      ship: session('ship', 'Ship the phone inbox', 'idle'),
+      run: session('run', 'Empty states', 'idle', { lastEventAt: NOW - 3_600_000 }),
+    },
+    attention: [],
+  };
   if (name === 'error') return { ...base, sessions: {}, attention: [], loadedAt: null, loadFailed: 'The Mac did not answer.' };
   if (name === 'queued') return { ...base, conn: 'offline' as const, sessions: { ship: session('ship', 'Ship the phone inbox', 'idle') }, attention: [] };
   if (name === 'running') {
@@ -101,7 +109,7 @@ export function bootPreview(): boolean {
   useV2.setState({ on: true, checked: true, theme: choice, host: { version: '0.1.78', protocol: 12 }, usage: null, usageAt: null, models: {} });
   if (name === 'queued') window.localStorage.setItem('idx.phone.outbox', JSON.stringify({ ship: ['Ship the inbox once the Mac is back.'] }));
   usePhone.setState(sceneOf(name) as unknown as Partial<ReturnType<typeof usePhone.getState>>);
-  const hash = name === 'settings' ? '#/settings' : name === 'projects' ? '#/projects' : name === 'chat' || name === 'tools' || name === 'queued' ? '#/c/ship' : name === 'bypass' ? '#/new-chat' : name === 'alerts' ? '#/alerts' : '#/';
+  const hash = name === 'settings' ? '#/settings' : name === 'projects' || name === 'folder' ? '#/projects' : name === 'chat' || name === 'tools' || name === 'queued' ? '#/c/ship' : name === 'bypass' ? '#/new-chat' : name === 'alerts' ? '#/alerts' : '#/';
   if (window.location.hash !== hash) window.location.hash = hash;
   return true;
 }

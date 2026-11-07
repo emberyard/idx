@@ -4,9 +4,10 @@ import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { hrefOf, loadCatchUp, loadHome, loadWaiting, useConn } from '../app';
+import { hrefOf, loadCatchUp, loadChat, loadHome, loadWaiting, useConn } from '../app';
 import { stageDraft } from '../share';
 import { usePhone } from '../store';
+import { MessageView, resultsOf } from '../parts/Message';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
 import { NeedsCard } from '../parts/NeedsCard';
@@ -285,33 +286,41 @@ export function useWide(): boolean {
   return wide;
 }
 
-/** Wide window: the list stays a phone column. The rest of the window is the thing you are reading, with no second set of buttons. */
+/** Wide window: the list is a phone column. The rest of the window is that chat's thread, not a second copy of the card. */
 function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
+  const conn = useConn();
   const need = inbox.needsYou[0];
   const run = inbox.running[0];
+  const focus = need?.session ?? run?.session;
+  const chat = usePhone((s) => (focus ? s.chats[focus.id] : undefined));
+  useEffect(() => {
+    if (!focus) return undefined;
+    if (usePhone.getState().chats[focus.id]?.loaded) return undefined;
+    void loadChat(conn, focus.id).catch(() => undefined);
+    return undefined;
+  }, [conn, focus]);
   const waiting = usePhone((s) => (need ? s.waiting[need.session.id] : undefined));
-  const ask = waiting?.title ?? waiting?.displayName ?? waiting?.tool ?? need?.item.summary;
   const command = waiting && !waiting.isQuestion ? waiting.description : undefined;
+  const ask = waiting?.title ?? waiting?.displayName ?? waiting?.tool;
   const reason = waiting?.risk?.reason && waiting.risk.reason !== ask ? waiting.risk.reason : null;
-  if (!need && !run) return <aside className="desk-stage" data-testid="desk-stage" />;
+  const messages = chat?.messages ?? [];
+  const results = useMemo(() => resultsOf(messages), [messages]);
+  const kicker = need
+    ? [need.project && !need.project.quick ? need.project.name : null, when(need.item.since, Date.now())].filter(Boolean).join(' · ')
+    : run ? PHONE_V2.copy.running : '';
   return (
     <aside className="desk-stage" data-testid="desk-stage">
-      <div className="desk-read">
-        {need ? (
-          <>
-            <p className="desk-kicker">{[need.project && !need.project.quick ? need.project.name : null, when(need.item.since, Date.now())].filter(Boolean).join(' · ')}</p>
-            {ask ? <h2 dir="auto">{ask}</h2> : null}
-            {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
-            {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
-          </>
-        ) : run ? (
-          <>
-            <p className="desk-kicker">{PHONE_V2.copy.running}</p>
-            <h2 dir="auto">{run.session.title || GLOSSARY.newChat}</h2>
-            {run.session.preview ? <p className="desk-note" dir="auto">{run.session.preview}</p> : null}
-          </>
-        ) : null}
-      </div>
+      {focus ? (
+        <div className="desk-read">
+          {kicker ? <p className="desk-kicker">{kicker}</p> : null}
+          <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2>
+          {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
+          {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
+          <div className="desk-thread" data-testid="desk-thread">
+            {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+          </div>
+        </div>
+      ) : null}
     </aside>
   );
 }

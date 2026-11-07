@@ -86,7 +86,17 @@ export function ProjectsScreen() {
       </div>
       {wide ? (
         <aside className="desk-stage" data-testid="desk-stage">
-          {all[0] ? <div className="desk-read"><p className="desk-kicker">{W.tabs.projects}</p><h2 dir="auto">{all[0].project.name}</h2></div> : null}
+          {all[0] ? (
+            <div className="desk-read">
+              <p className="desk-kicker">{W.projectFacts.chats(chatsOf({ sessions }, all[0].project.id).length)}</p>
+              <h2 dir="auto">{all[0].project.name}</h2>
+              <ul className="desk-chats">
+                {chatsOf({ sessions }, all[0].project.id).slice(0, 8).map((c) => (
+                  <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}>{c.title || GLOSSARY.newChat}</a></li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </aside>
       ) : null}
     </main>
