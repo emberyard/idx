@@ -20,6 +20,7 @@ describe('Settings', () => {
   it('navigates sections and goes back', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'settings' } });
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
     await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     expect(screen.getByRole('heading', { name: 'Shortcuts' })).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();
@@ -31,6 +32,7 @@ describe('Settings', () => {
     const { EMPTY_LEARN } = await import('../keys/hintEngine');
     useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
     await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     const list = screen.getByTestId('muted-hints');
     expect(list).toHaveTextContent('Toggle sidebar');
@@ -42,6 +44,7 @@ describe('Settings', () => {
   it('Shortcuts lists every row of the shared table, grouped: app, composer, permission cards, ⌘K', async () => {
     const { SHORTCUTS } = await import('#config');
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
     await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
@@ -49,7 +52,7 @@ describe('Settings', () => {
     expect(screen.getByRole('group', { name: 'Stop the running turn' })).toHaveTextContent('⌘.');
     expect(screen.getByRole('group', { name: 'Send queued messages now, or ask to stop the running turn (↵ stops, Esc keeps going)' })).toHaveTextContent('Esc');
     // Compact rows (one line each, ~36px) instead of the 78px settings card rows.
-    const row = screen.getByRole('group', { name: 'Stop the running turn' }).parentElement!;
+    const row = screen.getByRole('group', { name: 'Stop the running turn' }).closest('[data-settings-row]')!;
     expect(row).toHaveClass('min-h-row-slim');
     expect(row).not.toHaveClass('min-h-session-card');
   });
@@ -59,7 +62,7 @@ describe('Settings', () => {
     const tabs = screen.getByRole('tablist', { name: 'Open new chats as' });
     expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Chat', 'Terminal', 'Same as last time']);
     expect(within(tabs).getByRole('tab', { name: 'Same as last time' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText(/opens a new chat the way you used that project last, Chat or Terminal/)).toBeInTheDocument();
+    expect(screen.getByText(/Same as last time follows how you last used that project/)).toBeInTheDocument();
     await user.click(within(tabs).getByRole('tab', { name: 'Terminal' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'terminal', chatSurfaceChosen: true });
     usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
@@ -67,6 +70,7 @@ describe('Settings', () => {
   it('Open files in lists the installed editors plus System default; the first installed is the default (audit D4)', async () => {
     vi.mocked(pm().listEditors).mockResolvedValue(['vscode', 'zed', 'xcode']);
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
     await user.click(await screen.findByRole('button', { name: 'Open files in: VS Code' }));
     expect(screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent)).toEqual(['VS Code', 'Zed', 'Xcode', 'System default']);
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Zed/ }));

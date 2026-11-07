@@ -12,14 +12,17 @@ const rawEnv = (id: string): Record<string, unknown> =>
   JSON.parse((env.deps.db.prepare('SELECT env FROM profiles WHERE id = ?').get(id) as { env: string }).env) as Record<string, unknown>;
 
 describe('ProfileService', () => {
-  it('seeds exactly personal (Claude), gemini, antigravity (IDX-275), grok (IDX-458) and cursor (IDX-459), all with an empty env and no model', () => {
+  it('seeds every built-in tool, all with an empty env and no model', () => {
     env = makeTestEnv();
     const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
     expect(profiles.list()).toEqual([
       { id: 'antigravity', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'cursor', label: 'Cursor', provider: 'cursor', env: {}, kind: 'cursor-default', config: {}, metered: false, consentedProjects: [] },
+      { id: 'dsh', label: 'DeepSeek Harness', provider: 'dsh', env: {}, kind: 'dsh-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'gemini', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'grok', label: 'Grok', provider: 'grok', env: {}, kind: 'grok-default', config: {}, metered: false, consentedProjects: [] },
+      { id: 'kimi', label: 'Kimi', provider: 'kimi', env: {}, kind: 'kimi-default', config: {}, metered: false, consentedProjects: [] },
+      { id: 'opencode', label: 'OpenCode', provider: 'opencode', env: {}, kind: 'opencode-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'personal', label: 'Personal', provider: 'claude', env: {}, kind: 'claude-default', config: {}, metered: false, consentedProjects: [] },
     ]);
   });

@@ -841,7 +841,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings, General, Files open in: choose whether a click on a file opens it in Details (the default) or in the Files tab.',
       'Settings now has a Shared instructions page. Claude Code reads your CLAUDE.md; Gemini CLI and Cursor did not. For your own instructions (all projects) and for each project, the page shows whether each CLI is in sync, out of date or not set up, and one button per CLI previews the exact lines and sets it up. Your CLAUDE.md is only read and never changed, nothing is copied, nothing is written until you press Apply, and every change is listed under Files changed with Undo. Grok already reads CLAUDE.md on its own, and Antigravity uses the Gemini file.',
       'One way to do each finished thing',
-      'The simpler layout is the only layout. Put away is the only way to set a chat aside.',
       'Usage shows on the bar and the Usage page. It refreshes when a chat sends or replies, and when you press Re-check.',
       'Finished features no longer have an Off switch. Spend alerts stay.',
     ],

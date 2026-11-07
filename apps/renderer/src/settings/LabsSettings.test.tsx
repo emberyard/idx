@@ -55,7 +55,7 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     const client = labsHost([]);
     stop = startLabsFeed(client);
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
-    expect(screen.getByRole('button', { name: LABS.section })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('tab', { name: LABS.section })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByText(LABS.copy.empty)).toBeInTheDocument();
     expect(screen.getByText(LABS.copy.intro)).toBeInTheDocument();
   });

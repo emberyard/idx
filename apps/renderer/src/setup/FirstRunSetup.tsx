@@ -25,8 +25,11 @@ export function useFirstRunPending(): boolean {
 
 async function readChecks(call: ReturnType<typeof useClient>['call']): Promise<FirstRunChecks> {
   const ask = <T,>(p: Promise<T>): Promise<T | null> => p.then((v) => v, () => null);
-  const [claude, gemini, grok, cursor] = await Promise.all([ask(call('claude.check', {})), ask(call('gemini.check', {})), ask(call('grok.check', {})), ask(call('cursor.check', {}))]);
-  return { claude, gemini, grok, cursor };
+  const [claude, gemini, grok, cursor, kimi, opencode, dsh] = await Promise.all([
+    ask(call('claude.check', {})), ask(call('gemini.check', {})), ask(call('grok.check', {})), ask(call('cursor.check', {})),
+    ask(call('kimi.check', { ignoreSetting: true })), ask(call('opencode.check', { ignoreSetting: true })), ask(call('dsh.check', { ignoreSetting: true })),
+  ]);
+  return { claude, gemini, grok, cursor, kimi, opencode, dsh };
 }
 
 /** A missing CLI's install command: shown with Copy, never run (the card installs nothing). */

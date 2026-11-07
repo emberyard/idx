@@ -48,7 +48,7 @@ export function ApprovalRows() {
 }
 
 const OUTCOME: Record<ApprovalEntry['outcome'], string> = {
-  asked: 'Asked you', held: 'Waiting for you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'allowed-bypass': 'Allowed by Bypass', 'you-allowed': 'You allowed', 'you-denied': 'You denied', 'away-chose': AWAY_ANSWER.copy.diagnostics,
+  asked: 'Asked you', held: 'Needs you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'allowed-bypass': 'Allowed by Bypass', 'you-allowed': 'You allowed', 'you-denied': 'You denied', 'away-chose': AWAY_ANSWER.copy.diagnostics,
 };
 
 /** Settings ▸ Diagnostics ▸ Approvals: what the judge decided and why, with a one-click override per kind. */

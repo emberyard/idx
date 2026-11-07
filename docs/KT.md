@@ -35,7 +35,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - General (`general`)
 - Trust & permissions (`permissions`)
 - Appearance (`appearance`)
-- Accounts (`profiles`)
+- Accounts & CLIs (`profiles`)
 - Connections (`connections`)
 - Phone (`phone`)
 - Working rules (`rules`)
@@ -53,16 +53,12 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ### Settings, shorter list
 
 - General (`general`)
-- Chats (`chats`)
 - Appearance (`appearance`)
-- Shortcuts (`shortcuts`)
 - Accounts & CLIs (`profiles`)
 - Phone (`phone`)
 - Rules & memory (`rules`)
 - Trust (`permissions`)
 - Data (`data`)
-- Labs (`labs`)
-- Diagnostics (`diagnostics`)
 - About (`about`)
 
 ### Keys the guide names

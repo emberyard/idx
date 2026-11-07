@@ -149,7 +149,6 @@ export function PhoneSettings() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="phone-settings">
-      <p className="text-sm text-muted-foreground">{C.intro}</p>
       <Card>
         <Row label={C.enable} description={s.enabled ? `${C.enableHelp} ${listeningLine}` : C.enableHelp}>
           <Switch aria-label={C.enable} checked={s.enabled} disabled={busy} onChange={(e) => void configure({ enabled: e.target.checked })} />
@@ -158,6 +157,25 @@ export function PhoneSettings() {
           <Row label={C.lan} description={C.lanHelp}>
             <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
           </Row>
+        ) : null}
+        {!s.enabled && s.devices.length === 0 ? (
+          <>
+            <Row label={C.pairTitle} description={C.pairWhenOff}>
+              <Button size="sm" data-testid="phone-pair-off" disabled={busy} onClick={() => void (async () => {
+                setBusy(true);
+                try {
+                  const next = await client.call('phone.configure', { enabled: true });
+                  setStatus(next);
+                  const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
+                  if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
+                } catch (e) {
+                  toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
+                }
+                setBusy(false);
+              })()}>{C.pairButton}</Button>
+            </Row>
+            <Row label={C.devicesTitle} description={C.noDevices}><span /></Row>
+          </>
         ) : null}
       </Card>
 
@@ -186,7 +204,7 @@ export function PhoneSettings() {
       {s.enabled ? (
         <Card>
           <Row label={C.tailscaleTitle} description={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
-            {!s.tailscale.installed ? <Button size="sm" variant="outline" onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>{PHONE_REMOTE.tailscale.downloadUrl.replace(/^https:\/\//, '')}</Button> : <span />}
+            {!s.tailscale.installed ? <Button size="sm" variant="outline" title={PHONE_REMOTE.tailscale.downloadUrl} onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button> : <span />}
           </Row>
           {s.tailscale.serving ? null : (
             <div className="flex flex-col gap-2 px-4 py-3 text-sm">
@@ -242,7 +260,7 @@ export function PhoneSettings() {
           <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />
           </div>
         ))}
-      </Card>
+      </Card> : null}
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
         <div className="flex justify-end gap-2 p-4">

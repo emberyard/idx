@@ -655,11 +655,11 @@ export function registerCoreHandlers(
     if (has('grokPath')) s.grokCli.invalidate();
     if (has('cursorPath')) s.cursorCli?.invalidate();
     if (has('kimiPath')) s.kimiCli?.invalidate();
-    if (has('kimiEnabled')) s.profiles.syncKimi(s.settings.get().kimiEnabled === true); // IDX-969: Kimi is listed only while its switch is on
+    if (has('kimiEnabled')) s.profiles.syncKimi(true);
     if (has('opencodePath')) s.opencodeCli?.invalidate();
-    if (has('opencodeEnabled')) s.profiles.syncOpenCode(s.settings.get().opencodeEnabled === true); // IDX-970: OpenCode is listed only while its switch is on
+    if (has('opencodeEnabled')) s.profiles.syncOpenCode(true);
     if (has('dshPath')) s.dshCli?.invalidate();
-    if (has('dshEnabled') && s.settings.get().dshEnabled === true) s.profiles.ensureDshDefault();
+    if (has('dshEnabled')) s.profiles.ensureDshDefault();
     if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
   };
   server.handle('settings.set', (p) => {

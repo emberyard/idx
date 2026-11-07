@@ -111,7 +111,7 @@ export const EMAIL = {
     noReason: 'The agent gave no reason for this step.',
     undoVerdict: { yes: 'Can be undone', partly: 'Partly undoable', no: 'Cannot be undone', unknown: 'No undo known' } as Readonly<Record<UndoVerdict, string>>,
     statusNow: {
-      working: 'Still working', needs_you: 'Waiting for you', done: 'Finished', error: 'Stopped with an error', idle: 'Nothing running', gone: 'Chat closed',
+      working: 'Still working', needs_you: 'Needs you', done: 'Finished', error: 'Stopped with an error', idle: 'Nothing running', gone: 'Chat closed',
     } as Readonly<Record<string, string>>,
     /** Settings ▸ Trust & permissions ▸ Bypass ▸ email (folded part). */
     settings: {
@@ -138,7 +138,7 @@ export const EMAIL = {
     toInspect: 'To see what it does (this only reads):',
     ifNotMeant: 'If you did not mean this, act now: it cannot be undone.',
     statusSentence: (cli: string, status: string, at: string): string => ({
-      working: `${cli} is still working (${at}).`, needs_you: `${cli} is waiting for you (${at}).`, done: `${cli} has finished (${at}).`,
+      working: `${cli} is still working (${at}).`, needs_you: `${cli} needs you (${at}).`, done: `${cli} has finished (${at}).`,
       error: `${cli} stopped with an error (${at}).`, idle: `${cli} is idle (${at}).`, gone: 'The chat is closed.',
     } as Record<string, string>)[status] ?? '',
   },

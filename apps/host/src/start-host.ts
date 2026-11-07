@@ -388,8 +388,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
-  profiles.syncKimi(settings.get().kimiEnabled === true); // IDX-969: Kimi Code is listed only while its Settings switch is on
-  profiles.syncOpenCode(settings.get().opencodeEnabled === true); // IDX-970: OpenCode is listed only while its Settings switch is on
+  profiles.syncKimi(true);
+  profiles.syncOpenCode(true);
   // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).
   const snoozeStore = new SessionStore(db);
   const snooze = new SnoozeService({
@@ -442,9 +442,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
   const kimiCli = options.kimiCli ?? new KimiCliService({ setting: () => settings.get().kimiPath, log });
   const opencodeCli = options.opencodeCli ?? new OpenCodeCliService({ setting: () => settings.get().opencodePath, log });
-  const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => settings.get().dshEnabled === true, log });
-  profiles.dshEnabled = () => settings.get().dshEnabled === true;
-  if (settings.get().dshEnabled === true) profiles.ensureDshDefault();
+  const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => true, log });
+  profiles.dshEnabled = () => true;
+  profiles.ensureDshDefault();
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
@@ -944,7 +944,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
   // IDX-459: Cursor chats over `cursor-agent acp`. Real CLIs only: the fake-driver/test host registers none unless a test passes one.
-  // IDX-969: Kimi Code chats over `kimi acp` on the shared ACP harness base (offered only while Settings > Kimi Code is on).
+  // IDX-969 / IDX-998: Kimi chats over `kimi acp` on the shared ACP harness base. The account is always listed.
   if (options.claudePreflight && drivers.kimi === undefined) {
     drivers.kimi = (sessionId) => createKimiDriver(sessionId, { kimiPath: () => kimiCli.path(), cliVersion: () => kimiCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }

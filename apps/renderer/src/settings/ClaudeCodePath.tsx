@@ -90,8 +90,8 @@ export function ClaudeCodePath() {
       statusTestId="claude-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
       status={check.status === 'loading' && !c ? 'Checking…' : c ? claudeStatusLine(c) : check.error ?? ''}
       extra={<>
-        <Button size="sm" variant="outline" disabled={refreshing} title="Re-read PATH and other settings from your login shell"
-          onClick={() => void refresh()}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button>
+        <Button size="sm" variant="ghost-muted" disabled={refreshing} title="Re-read PATH and other settings from your login shell"
+          onClick={() => void refresh()}>{refreshing ? 'Refreshing…' : 'Refresh login shell'}</Button>
         {shell && (
           // ticket 82: the PATH (often 1000+ characters) is one click away, one entry per line in a capped scroll well,
           // instead of a wall of wrapped text that pushed the row's label to the middle of the page.

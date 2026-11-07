@@ -108,7 +108,7 @@ describe('IDX-634 files and links in chat open in one predictable place', () => 
     const { user } = renderChat(['```sh', 'curl https://example.com/a.json', 'cat /tmp/nope/missing.txt', '```'].join('\n'));
     await waitFor(() => expect(document.querySelectorAll('a[data-code-link]')).toHaveLength(1));
     await user.click(document.querySelector<HTMLAnchorElement>('a[data-code-link]')!);
-    expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'https://example.com/a.json');
+    expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/a.json');
   });
 
   it('paths are checked in one batched call per render, and never block the text', async () => {

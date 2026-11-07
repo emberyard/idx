@@ -3,8 +3,7 @@ import { useState } from 'react';
 import type { CursorCheck } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Switch, toast } from '../ui';
-import { Row } from './parts';
+import { toast } from '../ui';
 import { CliPathField } from './CliPathField';
 
 const SOURCE: Record<NonNullable<CursorCheck['source']>, string> = {
@@ -17,21 +16,17 @@ export function opencodeStatusLine(c: CursorCheck): string {
   return `OpenCode ${c.version ?? ''} at ${c.path ?? ''} (from ${c.source ? SOURCE[c.source] : 'auto-detect'})`;
 }
 
-/**
- * Settings > CLIs > OpenCode. The switch is off until the user turns it on; only then is OpenCode offered in the CLI picker. The path
- * row appears with it. The check runs `opencode --version`; it never logs in.
- */
+/** Settings > CLIs > OpenCode. The path is always shown. The check runs `opencode --version`; it never logs in. */
 export function OpenCodeSettingsRows() {
   const client = useClient();
   const settings = useAsync(() => client.call('settings.get', {}), []);
-  const on = settings.data?.opencodeEnabled === true;
   const [nonce, setNonce] = useState(0);
-  const check = useAsync(() => (on ? client.call('opencode.check', {}) : Promise.resolve(null)), [nonce, on]);
+  const check = useAsync(() => client.call('opencode.check', {}), [nonce]);
   const [draft, setDraft] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
   const saved = settings.data?.opencodePath ?? '';
   const value = draft ?? saved;
-  const set = (patch: { opencodeEnabled?: boolean; opencodePath?: string }) => client.call('settings.set', patch).then(settings.retry, (e: unknown) => {
+  const set = (patch: { opencodePath?: string }) => client.call('settings.set', patch).then(settings.retry, (e: unknown) => {
     toast({ title: "Setting wasn't saved", description: errorMessage(e), tone: 'error' });
   });
   const save = async (path: string) => {
@@ -54,18 +49,11 @@ export function OpenCodeSettingsRows() {
   };
   const c = check.data;
   return (
-    <>
-      <Row label={OPENCODE_CLI.settings.switchLabel} description={OPENCODE_CLI.settings.switchHint}>
-        <Switch aria-label={OPENCODE_CLI.settings.switchLabel} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => { void set({ opencodeEnabled: e.target.checked }); }} />
-      </Row>
-      {on ? (
-        <CliPathField label={OPENCODE_CLI.settings.pathLabel} description={OPENCODE_CLI.settings.pathHint(OPENCODE_CLI.binaryNames[0]!)}
-          inputLabel={OPENCODE_CLI.settings.pathLabel} placeholder="Automatic" maxLength={OPENCODE_CLI.pathMaxLength} value={value}
-          disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
-          onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
-          statusTestId="opencode-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
-          status={check.status === 'loading' && !c ? 'Checking…' : c ? opencodeStatusLine(c) : check.error ?? ''} />
-      ) : null}
-    </>
+    <CliPathField label={OPENCODE_CLI.settings.pathLabel} description={OPENCODE_CLI.settings.pathHint(OPENCODE_CLI.binaryNames[0]!)}
+      inputLabel={OPENCODE_CLI.settings.pathLabel} placeholder="Automatic" maxLength={OPENCODE_CLI.pathMaxLength} value={value}
+      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
+      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
+      statusTestId="opencode-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
+      status={check.status === 'loading' && !c ? 'Checking…' : c ? opencodeStatusLine(c) : check.error ?? ''} />
   );
 }

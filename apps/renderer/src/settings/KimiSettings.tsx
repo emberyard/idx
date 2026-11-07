@@ -3,8 +3,7 @@ import { useState } from 'react';
 import type { CursorCheck } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Switch, toast } from '../ui';
-import { Row } from './parts';
+import { toast } from '../ui';
 import { CliPathField } from './CliPathField';
 
 const SOURCE: Record<NonNullable<CursorCheck['source']>, string> = {
@@ -19,20 +18,19 @@ export function kimiStatusLine(c: CursorCheck): string {
 }
 
 /**
- * Settings > CLIs > Kimi Code. The switch is off until the user turns it on; only then is Kimi offered in the CLI picker. The path
- * row appears with it. The check runs `kimi --version` and looks for a saved sign-in (presence only); it never logs in.
+ * Settings > CLIs > Kimi. The path is always shown, the same as Claude. The check runs `kimi --version` and looks for a saved sign-in
+ * (presence only); it never logs in.
  */
 export function KimiSettingsRows() {
   const client = useClient();
   const settings = useAsync(() => client.call('settings.get', {}), []);
-  const on = settings.data?.kimiEnabled === true;
   const [nonce, setNonce] = useState(0);
-  const check = useAsync(() => (on ? client.call('kimi.check', {}) : Promise.resolve(null)), [nonce, on]);
+  const check = useAsync(() => client.call('kimi.check', {}), [nonce]);
   const [draft, setDraft] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
   const saved = settings.data?.kimiPath ?? '';
   const value = draft ?? saved;
-  const set = (patch: { kimiEnabled?: boolean; kimiPath?: string }) => client.call('settings.set', patch).then(settings.retry, (e: unknown) => {
+  const set = (patch: { kimiPath?: string }) => client.call('settings.set', patch).then(settings.retry, (e: unknown) => {
     toast({ title: "Setting wasn't saved", description: errorMessage(e), tone: 'error' });
   });
   const save = async (path: string) => {
@@ -55,18 +53,11 @@ export function KimiSettingsRows() {
   };
   const c = check.data;
   return (
-    <>
-      <Row label={KIMI_CLI.settings.switchLabel} description={KIMI_CLI.settings.switchHint}>
-        <Switch aria-label={KIMI_CLI.settings.switchLabel} checked={on} disabled={settings.status !== 'ready'} onChange={(e) => { void set({ kimiEnabled: e.target.checked }); }} />
-      </Row>
-      {on ? (
-        <CliPathField label={KIMI_CLI.settings.pathLabel} description={KIMI_CLI.settings.pathHint(KIMI_CLI.binaryNames[0]!)}
-          inputLabel={KIMI_CLI.settings.pathLabel} placeholder="Automatic" maxLength={KIMI_CLI.pathMaxLength} value={value}
-          disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
-          onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
-          statusTestId="kimi-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
-          status={check.status === 'loading' && !c ? 'Checking…' : c ? kimiStatusLine(c) : check.error ?? ''} />
-      ) : null}
-    </>
+    <CliPathField label={KIMI_CLI.settings.pathLabel} description={KIMI_CLI.settings.pathHint(KIMI_CLI.binaryNames[0]!)}
+      inputLabel={KIMI_CLI.settings.pathLabel} placeholder="Automatic" maxLength={KIMI_CLI.pathMaxLength} value={value}
+      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
+      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
+      statusTestId="kimi-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
+      status={check.status === 'loading' && !c ? 'Checking…' : c ? kimiStatusLine(c) : check.error ?? ''} />
   );
 }

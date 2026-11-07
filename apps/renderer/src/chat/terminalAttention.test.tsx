@@ -24,7 +24,7 @@ describe('ticket 416 terminal attention', () => {
     const up = registry({ atBottom: false, newOutput: true });
     const r = renderWithIdx(<TerminalRegistryProvider registry={up.reg}><WaitingChip terminalId="t1" kind="waiting" /></TerminalRegistryProvider>);
     const chip = screen.getByTestId('terminal-waiting-chip');
-    expect(chip).toHaveTextContent('Claude is waiting for you');
+    expect(chip).toHaveTextContent('Needs you');
     expect(chip.querySelector('[data-glyph=approval]')).not.toBeNull();
     await r.user.click(chip);
     expect(up.calls).toEqual(['bottom', 'focus']);

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { CLI_PATH } from '#config';
+import { type ReactNode, useState } from 'react';
 import { Button, Input } from '../ui';
 import { Row } from './parts';
 
@@ -26,18 +27,24 @@ export function CliPathField({
   status: string;
   extra?: ReactNode;
 }) {
+  const [editing, setEditing] = useState(false);
+  const quiet = !editing && !value && found === false && status === CLI_PATH.missingHere;
   return (
-    <Row label={label} description={description}>
+    <Row label={label} description={<span className="sr-only">{description}</span>}>
       <div className="flex w-full max-w-settings-field flex-col items-start gap-1" data-cli-path={statusTestId}>
         <div className="flex w-full items-center gap-2">
-          <Input aria-label={inputLabel} placeholder={placeholder} spellCheck={false} maxLength={maxLength}
-            className="min-w-0 flex-1 font-mono text-xs" disabled={disabled} value={value}
-            onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          {quiet ? (
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Set a path</Button>
+          ) : (
+            <Input aria-label={inputLabel} placeholder={placeholder} spellCheck={false} maxLength={maxLength}
+              className="min-w-0 flex-1 font-mono text-xs" disabled={disabled} value={value}
+              onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          )}
           <Button size="sm" variant="outline" disabled={detecting} onClick={onDetect}>{detecting ? 'Detecting…' : 'Detect'}</Button>
         </div>
         <p role="status" data-testid={statusTestId} data-found={found === undefined ? undefined : String(found)}
-          className={warn ? 'w-full text-left text-xs text-warning-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
+          className={warn && status !== CLI_PATH.missingHere ? 'w-full text-left text-xs text-warning-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
           {status}
         </p>
         {extra}

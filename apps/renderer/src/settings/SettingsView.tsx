@@ -341,10 +341,8 @@ function Permissions() {
 /** ticket 471 (D4): the CLI a new chat opens on: the one last used (default), or always one CLI. A project can pin its own from its menu. */
 function NewChatCli() {
   const prefs = usePrefs();
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), []);
-  // Kimi Code, OpenCode and DeepSeek Harness are offered only while their Settings switch is on.
-  const offered = NEW_CHAT_CLI.ids.filter((id) => (id === 'kimi' ? settings.data?.kimiEnabled === true : id === 'opencode' ? settings.data?.opencodeEnabled === true : id === 'dsh' ? settings.data?.dshEnabled === true : true) || id === prefs.newChatCli);
+  // One catalogue: every tool the app can run, including Kimi, OpenCode and DeepSeek Harness. The account switch still decides whether a chat can start.
+  const offered = NEW_CHAT_CLI.ids;
   const label = (id: typeof NEW_CHAT_CLI.ids[number]) => (id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id]);
   return (
     <Row label={NEW_CHAT_CLI.label} description={NEW_CHAT_CLI.hint}>
@@ -478,13 +476,13 @@ function SimplerGeneral() {
           items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
       </Row>
       <NotifyRows />
-      <KeepAwakeRow />
-      <DefaultEditor />
       <LinkSettings />
-      <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
-        <Switch aria-label={SHORTCUT_LEARNING.copy.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
-      </Row>
       <Advanced id="general">
+        <KeepAwakeRow />
+        <DefaultEditor />
+        <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
+          <Switch aria-label={SHORTCUT_LEARNING.copy.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
+        </Row>
         <Row label="Claude terminals after a restart" description="Resume each chat when its terminal is first shown, or offer Resume.">
           <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
             items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
@@ -599,7 +597,7 @@ function SimplerAppearance() {
 /** ticket 737 (Simpler layout) Settings ▸ Accounts & CLIs: where each CLI is found (from General), then the accounts. Connections is the next tab. */
 function SimplerAccounts() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <section aria-label="CLIs" className="flex flex-col gap-2">
         <h2 className="section-title">CLIs</h2>
         <Card>
@@ -610,8 +608,8 @@ function SimplerAccounts() {
           <GrokStartRows />
           <KimiSettingsRows />
           <OpenCodeSettingsRows />
-      <DshSettings />
-            </Card>
+          <DshSettings />
+        </Card>
       </section>
       <Accounts />
     </div>
@@ -654,6 +652,7 @@ function DisplaySize() {
             ) : null}
           </div>
         </Row>
+        <ColorScheme />
       </Card>
     </section>
   );
@@ -684,6 +683,7 @@ function CliMarkStyle() {
   );
 }
 
+/** The window is the preview. A drawn face was a sketch of a window the person is already looking at. */
 function ColorScheme() {
   const pref = useTheme((t) => t.preference);
   const set = useTheme((t) => t.setPreference);
@@ -748,6 +748,18 @@ function GroupTabs({ section }: { section: keyof typeof BODY }) {
   if (section === 'notices' || section === 'time' || group.holds.length < 2) return null;
   const tabs = groupTabs(group).filter((t) => t.id !== 'usage' || usageOn);
   const current = section;
+  // One companion is a link, not a segmented control stretched across the page.
+  if (tabs.length === 1) {
+    const only = tabs[0]!;
+    const target = only.id === current ? group.id : only.id;
+    const label = only.id === current ? group.label : only.label;
+    return (
+      <button type="button" className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-2 text-left text-sm text-foreground hover:bg-hover" onClick={() => actions.openSettings(target)}>
+        <span>{label}</span>
+        <ChevronRight className="size-icon-sm text-muted-foreground" aria-hidden />
+      </button>
+    );
+  }
   return <Tabs label={group.label} value={current} onValueChange={(v) => actions.openSettings(v as keyof typeof BODY)} items={tabs.map((t) => ({ value: t.id, label: t.label }))} />;
 }
 

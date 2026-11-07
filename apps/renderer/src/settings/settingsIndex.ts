@@ -5,7 +5,7 @@ import { matchScore } from '../palette/palette';
 import type { SettingsSection } from '../store/store';
 import type { Prefs } from '../theme/prefs';
 import type { ThemePreference } from '../theme/theme';
-import { SECTIONS, SIMPLER_SECTIONS, simplerGroupOf } from './SettingsNav';
+import { SECTIONS, SIMPLER_SECTIONS, sectionLabel, simplerGroupOf } from './SettingsNav';
 
 /**
  * ticket 935: every Settings page and every setting, findable by name and by plain other names, from ⌘K and from the search box in
@@ -47,6 +47,12 @@ const THEME_LABELS: Record<string, string> = { system: 'System', light: 'Light',
 /** The pages: a sidebar section, and a tab of a section that holds more than one page. */
 function pageEntries(): SettingEntry[] {
   const out: SettingEntry[] = SIMPLER_SECTIONS.map((g) => ({ id: `page:${g.id}`, page: g.id, title: g.label, isPage: true }));
+  for (const g of SIMPLER_SECTIONS) {
+    for (const id of g.holds) {
+      if (out.some((e) => e.page === id)) continue;
+      out.push({ id: `page:${id}`, page: id, title: sectionLabel(id), isPage: true });
+    }
+  }
   for (const s of SECTIONS) {
     if (out.some((e) => e.page === s.id) || s.id === 'archive') continue;
     out.push({ id: `page:${s.id}`, page: s.id, title: s.label, isPage: true });
@@ -77,7 +83,7 @@ const product = PRODUCT_NAME;
 /** The rows of each page, top to bottom (the order a result list shows them in when they match equally). */
 const ROWS: SettingEntry[] = [
   // General
-  { id: 'new-chat-cli', page: 'general', title: NEW_CHAT_CLI.label, words: 'default cli agent claude gemini grok cursor antigravity',
+  { id: 'new-chat-cli', page: 'general', title: NEW_CHAT_CLI.label, words: 'default cli agent claude gemini grok cursor antigravity kimi opencode deepseek',
     value: (c) => (c.prefs.newChatCli === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[c.prefs.newChatCli as keyof typeof AGENT_CHOICE_LABEL] ?? null) },
   { id: 'open-mode', page: 'general', title: OPEN_MODE.copy.section, words: 'chat or terminal surface tui', value: (c) => OPEN_MODE.labels[c.prefs.chatSurface] },
   { id: 'notify-needs', page: 'general', title: 'Notify when a chat needs me', words: 'notifications alerts approval banner', value: host('notifyAttention', true, onOff) },
@@ -134,9 +140,7 @@ const ROWS: SettingEntry[] = [
   { id: 'end-of-turn-steps', page: 'chats', fold: ADV_CHATS, title: 'Or with at least this many steps', words: 'end of turn summary' },
   { id: 'stuck-jobs', page: 'chats', fold: ADV_CHATS, title: 'Flag silent background jobs after (minutes)', words: 'background jobs hung' },
   { id: 'observer-stuck', page: 'chats', fold: ADV_CHATS, title: 'Stuck: Working, but silent', words: 'supervisor watchdog hung' },
-  { id: 'observer-stuck-min', page: 'chats', fold: ADV_CHATS, title: 'Stuck: minutes', words: 'supervisor watchdog' },
   { id: 'observer-failing', page: 'chats', fold: ADV_CHATS, title: 'Failing: Same failures again and again', words: 'supervisor loop' },
-  { id: 'observer-failing-n', page: 'chats', fold: ADV_CHATS, title: 'Failing: failed steps in a row', words: 'supervisor' },
   { id: 'sidebar-no-project', page: 'chats', fold: ADV_CHATS, title: 'Sidebar: No project', row: 'No project', words: 'sandbox section loose chats' },
   { id: 'sidebar-open-projects', page: 'chats', fold: ADV_CHATS, title: 'Sidebar: Open projects', row: 'Open projects', words: 'section' },
   { id: 'sidebar-archive', page: 'chats', fold: ADV_CHATS, title: 'Sidebar: Archive', row: 'Archive', words: 'section' },
@@ -146,7 +150,7 @@ const ROWS: SettingEntry[] = [
   // One row since the per-window choice became a note under it (a window sized with ⌘+ / ⌘- says so there); the value says that too.
   { id: 'display-size', page: 'appearance', title: DISPLAY.copy.section, block: DISPLAY.copy.section, row: DISPLAY.copy.rowLabel, words: 'zoom scale text size font size bigger smaller larger ui size density 4k this window',
     value: (c) => { const own = c.prefs.displaySizeByWindow[c.windowId] as DisplaySizeId | undefined; return own && own !== 'auto' ? `${DISPLAY.labels[own]} (${DISPLAY.copy.thisWindow.toLowerCase()})` : DISPLAY.labels[c.prefs.displaySize]; } },
-  { id: 'color-scheme', page: 'appearance', title: 'Color scheme', block: 'Color scheme', words: 'theme dark mode light mode colour scheme appearance night', value: (c) => THEME_LABELS[c.theme] ?? null },
+  { id: 'color-scheme', page: 'appearance', title: 'Colour scheme', block: 'Colour scheme', words: 'theme dark mode light mode colour scheme color scheme appearance night', value: (c) => THEME_LABELS[c.theme] ?? null },
   { id: 'chat-width', page: 'appearance', title: CHAT_WIDTH.copy.section, words: 'reading width narrow wide column', value: (c) => CHAT_WIDTH.labels[c.prefs.chatWidth] },
   { id: 'detail-level', page: 'appearance', title: DETAIL_LEVEL.copy.section, words: 'verbosity steps tool calls summary everything', value: (c) => DETAIL_LEVEL.labels[c.prefs.detailLevel] },
   { id: 'background-replies', page: 'appearance', title: 'Open replies from background work', words: 'background agents', value: (c) => onOff(c.prefs.openBackgroundReplies) },
@@ -158,13 +162,12 @@ const ROWS: SettingEntry[] = [
   { id: 'cli-claude', page: 'profiles', title: 'Claude Code', words: 'cli path binary install' },
   { id: 'cli-gemini', page: 'profiles', title: 'Gemini CLI', words: 'cli path binary google' },
   { id: 'cli-grok', page: 'profiles', title: 'Grok', words: 'cli path binary xai' },
-  { id: 'cli-opencode', page: 'profiles', title: 'OpenCode', words: 'cli path binary free models provider switch' },
+  { id: 'cli-opencode', page: 'profiles', title: 'OpenCode', words: 'cli path binary free models provider opencode' },
   { id: 'grok-claude-setup', page: 'profiles', title: 'Use my Claude Code setup in Grok chats', words: 'grok mcp' },
-  { id: 'cli-dsh', page: 'profiles', title: 'DeepSeek Harness (Preview)', words: 'deepseek dsh preview switch key' },
-  { id: 'cli-dsh-path', page: 'profiles', title: 'DeepSeek Harness path', words: 'deepseek dsh binary cli path' },
+  { id: 'cli-dsh-path', page: 'profiles', title: 'DeepSeek Harness', words: 'deepseek dsh binary cli path preview key harness' },
   { id: 'grok-model', page: 'profiles', title: 'Grok model for new chats', words: 'grok' },
-  { id: 'grok-effort', page: 'profiles', title: 'Grok effort for new chats', words: 'grok reasoning' },
-  { id: 'cli-kimi', page: 'profiles', title: 'Kimi Code', words: 'kimi moonshot cli switch offer picker' },
+  { id: 'grok-effort', page: 'profiles', title: 'Grok effort for new chats', words: 'grok reasoning', sometimes: true },
+  { id: 'cli-kimi', page: 'profiles', title: 'Kimi', words: 'kimi moonshot cli path' },
   { id: 'grok-context', page: 'profiles', title: 'Context window', words: 'grok tokens' },
   // Connections
   { id: 'jira', page: 'connections', title: 'Jira', block: 'Jira', words: 'atlassian tickets site token' },
