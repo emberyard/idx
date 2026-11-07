@@ -9,6 +9,7 @@ test('a check rejects a string result and a missing result', () => {
   const { check, list } = results();
   assert.throws(() => check('seen', 'the row was there'), /real result/);
   assert.throws(() => check('seen'), /real result/);
+  assert.throws(() => check('seen', Promise.resolve(false)), /real result/);
   assert.equal(list.length, 0);
   check('ready', false);
   assert.deepEqual(list.map((r) => r.ok), [false]);

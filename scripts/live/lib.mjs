@@ -48,8 +48,8 @@ export function stallWatch(ms, cleanup = async () => {}) {
 export function results() {
   const list = [];
   const check = function (name, ok, detail) {
-    if (typeof name !== 'string' || arguments.length < 2 || typeof ok === 'string') {
-      throw new Error(`check() needs a name and a real result (a string always passes): ${JSON.stringify(name)}`);
+    if (typeof name !== 'string' || arguments.length < 2 || typeof ok === 'string' || (ok && typeof ok.then === 'function')) {
+      throw new Error(`check() needs a name and a real result (a string or a promise always passes): ${JSON.stringify(name)}`);
     }
     list.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) });
     touch(`check: ${name}`);
