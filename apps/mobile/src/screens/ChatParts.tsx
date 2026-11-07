@@ -148,6 +148,23 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const frame = useWindowDimensions().width - SPACE.lg * 2;
   const widths = columnWidths(head, rows);
   const wide = widths.reduce((a, b) => a + b, 0) > frame;
+  // A wide grid hides the last column until a sideways scroll. On a phone each row becomes a record: the header is the label, the cell is the value, and nothing is cut off.
+  if (wide) {
+    return (
+      <View style={{ gap: SPACE.sm }} testID="md-table">
+        {rows.map((row, r) => (
+          <View key={r} style={[st.record, { backgroundColor: c.card, borderColor: c.separator }]}>
+            {widths.map((_, i) => (
+              <View key={i} style={st.recordRow}>
+                <T style={[TYPE.footnote, st.recordLabel, { color: c['muted-foreground'] }]}>{head[i]?.map((part) => ('s' in part ? part.s : part.href)).join('') ?? ''}</T>
+                <View style={s.grow}><Inlines items={row[i] ?? []} color={c.foreground} /></View>
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  }
   const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
     <View key={key} style={[st.tr, { borderBottomColor: c.separator, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.muted : 'transparent' }]}>
       {widths.map((w, i) => (
@@ -165,7 +182,6 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
           {rows.map((row, r) => line(row, false, `r${r}`, r === rows.length - 1))}
         </View>
       </ScrollView>
-      {wide ? <T style={[TYPE.caption, { color: c['muted-foreground'], paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm }]}>{C.scrollHint}</T> : null}
     </View>
   );
 }
@@ -209,6 +225,9 @@ const st = StyleSheet.create({
   table: { borderRadius: RADIUS.control, overflow: 'hidden' },
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },
   td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, flexShrink: 0 },
+  record: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, gap: SPACE.xs },
+  recordRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
+  recordLabel: { width: 88 },
   link: { textDecorationLine: 'underline' },
   sheetHead: { flexDirection: 'row', alignItems: 'center' },
   sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
