@@ -8093,7 +8093,7 @@ export const BACKGROUND_REPLY = {
   title: (name: string, failed: boolean): string => `${failed ? 'Failed' : 'Finished'}: ${name}`,
   setting: {
     label: 'Open replies from background work',
-    description: 'When a background task or helper finishes with a reply for you, show it in full as normal text. Off: it starts folded to one line; click to read it.',
+    description: 'On: a finished background reply shows in full. Off: it starts as one line.',
   },
 } as const;
 
@@ -11492,7 +11492,7 @@ export const LONG_REPLY = {
   less: 'Show less',
   setting: {
     label: 'Show long answers in full',
-    description: `Answers and replies from background work show all their text, tables and code. Only one over ${LONG_REPLY_HUGE} lines folds, and the fold names what it holds. Off: an answer over ${LONG_REPLY_COMPACT} lines folds after its first block.`,
+    description: `On: an answer shows in full unless it is over ${LONG_REPLY_HUGE} lines. Off: one over ${LONG_REPLY_COMPACT} lines folds after its first block.`,
   },
 } as const;
 
