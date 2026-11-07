@@ -108,8 +108,8 @@ export interface GuideSettingsPage { id: string; label: string }
  * One-page handover. `oldNav` is the full Settings list; `simplerNav` is the shorter one.
  * Both are passed in by the test from the renderer nav, so a renamed page fails the test.
  */
-export function renderKnowledgeTransfer(oldNav: readonly GuideSettingsPage[], simplerNav: readonly GuideSettingsPage[]): string {
-  const pageIds = new Set<string>([...oldNav.map((p) => p.id), ...simplerNav.map((p) => p.id)]);
+export function renderKnowledgeTransfer(oldNav: readonly GuideSettingsPage[], simplerNav: readonly GuideSettingsPage[], alsoPages: readonly string[] = []): string {
+  const pageIds = new Set<string>([...oldNav.map((p) => p.id), ...simplerNav.map((p) => p.id), ...alsoPages]);
   for (const topic of GUIDE.topics) {
     if (!pageIds.has(topic.settings)) throw new Error(`guide topic ${topic.id} links to unknown settings page ${topic.settings}`);
     for (const id of topic.shortcuts) if (!SHORTCUTS.some((s) => s.id === id)) throw new Error(`guide topic ${topic.id} names unknown shortcut ${id}`);

@@ -166,7 +166,7 @@ const ROWS: SettingEntry[] = [
   { id: 'grok-claude-setup', page: 'profiles', title: 'Use my Claude Code setup in Grok chats', words: 'grok mcp' },
   { id: 'cli-dsh-path', page: 'profiles', title: 'DeepSeek Harness', words: 'deepseek dsh binary cli path preview key harness' },
   { id: 'grok-model', page: 'profiles', title: 'Grok model for new chats', words: 'grok' },
-  { id: 'grok-effort', page: 'profiles', title: 'Grok effort for new chats', words: 'grok reasoning' },
+  { id: 'grok-effort', page: 'profiles', title: 'Grok effort for new chats', words: 'grok reasoning', sometimes: true },
   { id: 'cli-kimi', page: 'profiles', title: 'Kimi', words: 'kimi moonshot cli path' },
   { id: 'grok-context', page: 'profiles', title: 'Context window', words: 'grok tokens' },
   // Connections

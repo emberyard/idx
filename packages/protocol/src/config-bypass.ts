@@ -151,7 +151,7 @@ export const BYPASS_HELD = {
     learnedReason: 'You told Bypass to stop asking for this in this project',
     /** Settings ▸ Trust & permissions ▸ Bypass. */
     section: 'Bypass',
-    sectionHelp: 'Bypass never stops to ask. When a chat does one of these, it runs and IDX tells you: a line in the chat, a phone alert and an email if you set one up. Pick Hold and ask for a kind you want to approve first.',
+    sectionHelp: 'These run, and IDX tells you: a line in the chat, a phone alert, and an email if you set one up. Hold and ask waits first.',
     notifyChoice: 'Tell me',
     holdChoice: 'Hold and ask',
     choiceLabel: (label: string) => `In Bypass: ${label}`,

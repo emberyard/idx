@@ -346,7 +346,7 @@ function NewChatCli() {
   const offered = NEW_CHAT_CLI.ids;
   const label = (id: typeof NEW_CHAT_CLI.ids[number]) => (id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id]);
   return (
-    <Row label={NEW_CHAT_CLI.label} description={<span className="sr-only">{NEW_CHAT_CLI.hint}</span>}>
+    <Row label={NEW_CHAT_CLI.label} description={NEW_CHAT_CLI.hint}>
       <DropdownMenu label={NEW_CHAT_CLI.label} align="end"
         entries={offered.map((id) => ({ kind: 'item', id, label: label(id), checked: id === prefs.newChatCli, onSelect: () => prefs.update({ newChatCli: id }) }))}
         trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${NEW_CHAT_CLI.label}: ${label(prefs.newChatCli)}`}>{label(prefs.newChatCli)}<ChevronDown /></Button>} />
@@ -360,7 +360,7 @@ function General() {
     <Card>
       <NewChatCli />
       {/* ticket 115: a project can override this from its chat menu; ⌥⌘T always opens a terminal. */}
-      <Row label={OPEN_MODE.copy.section} description={<span className="sr-only">{OPEN_MODE.copy.settingsHint}</span>}>
+      <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
           items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
       </Row>
@@ -472,7 +472,7 @@ function SimplerGeneral() {
   return (
     <Card>
       <NewChatCli />
-      <Row label={OPEN_MODE.copy.section} description={<span className="sr-only">{OPEN_MODE.copy.settingsHint}</span>}>
+      <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
           items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
       </Row>
@@ -563,6 +563,7 @@ function SimplerAppearance() {
     <div className="flex flex-col gap-4">
       <DisplaySize />
       <ColorScheme />
+      <CliMarkStyle />
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
@@ -591,7 +592,6 @@ function SimplerAppearance() {
           </Row>
         </Card>
       </section>
-      <CliMarkStyle />
     </div>
   );
 }
@@ -599,7 +599,7 @@ function SimplerAppearance() {
 /** ticket 737 (Simpler layout) Settings ▸ Accounts & CLIs: where each CLI is found (from General), then the accounts. Connections is the next tab. */
 function SimplerAccounts() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <section aria-label="CLIs" className="flex flex-col gap-2">
         <h2 className="section-title">CLIs</h2>
         <p className="text-xs text-muted-foreground">Detect looks on your PATH. Type a path when one is not installed.</p>
@@ -685,22 +685,12 @@ function CliMarkStyle() {
   );
 }
 
-/** A scheme face uses that theme's own surfaces. System is light beside dark, inside the control you click. */
+/** The face is the theme's own type and accent. A drawn window was a sketch; Aa is the text you will actually read. */
 function SchemeFace({ theme }: { theme: 'light' | 'dark' }) {
   return (
-    <div data-theme={theme} className="flex h-16 min-w-0 flex-1 bg-background">
-      <div className="flex w-7 shrink-0 flex-col justify-center gap-1 bg-sidebar px-1">
-        <span className="h-1 w-full rounded-sm bg-sidebar-foreground/50" />
-        <span className="h-1 w-4/5 rounded-sm bg-sidebar-foreground/30" />
-        <span className="h-1 w-3/5 rounded-sm bg-sidebar-foreground/30" />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-end gap-1 p-1.5">
-        <div className="h-1 w-1/2 rounded-sm bg-foreground/30" />
-        <div className="ml-auto h-1.5 w-2/5 rounded-sm bg-foreground/50" />
-        <div className="mt-0.5 flex h-3 items-center justify-end rounded-sm border border-border px-1">
-          <span className="h-1 w-3 rounded-full bg-primary" />
-        </div>
-      </div>
+    <div data-theme={theme} className="flex h-16 min-w-0 flex-1 items-end justify-between bg-background px-3 pb-2">
+      <span className="text-2xl font-medium leading-none tracking-tight text-foreground">Aa</span>
+      <span className="mb-1 h-2 w-6 rounded-full bg-primary" />
     </div>
   );
 }

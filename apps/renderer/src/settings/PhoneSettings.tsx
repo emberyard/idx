@@ -158,6 +158,25 @@ export function PhoneSettings() {
             <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
           </Row>
         ) : null}
+        {!s.enabled && s.devices.length === 0 ? (
+          <>
+            <Row label={C.pairTitle} description={C.pairWhenOff}>
+              <Button size="sm" data-testid="phone-pair-off" disabled={busy} onClick={() => void (async () => {
+                setBusy(true);
+                try {
+                  const next = await client.call('phone.configure', { enabled: true });
+                  setStatus(next);
+                  const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
+                  if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
+                } catch (e) {
+                  toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
+                }
+                setBusy(false);
+              })()}>{C.pairButton}</Button>
+            </Row>
+            <Row label={C.devicesTitle} description={C.noDevices}><span /></Row>
+          </>
+        ) : null}
       </Card>
 
       {s.enabled ? (
@@ -176,25 +195,6 @@ export function PhoneSettings() {
               </div>
             </div>
           )}
-        </Card>
-      ) : null}
-
-      {!s.enabled && s.devices.length === 0 ? (
-        <Card>
-          <Row label={C.pairTitle} description={C.pairWhenOff}>
-            <Button size="sm" data-testid="phone-pair-off" disabled={busy} onClick={() => void (async () => {
-              setBusy(true);
-              try {
-                const next = await client.call('phone.configure', { enabled: true });
-                setStatus(next);
-                const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
-                if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
-              } catch (e) {
-                toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
-              }
-              setBusy(false);
-            })()}>{C.pairButton}</Button>
-          </Row>
         </Card>
       ) : null}
 
@@ -220,7 +220,7 @@ export function PhoneSettings() {
         </Card>
       ) : null}
 
-      <Card>
+      {s.enabled || s.devices.length > 0 ? <Card>
         <Row label={C.devicesTitle} description={s.devices.length === 0 ? C.noDevices : undefined}><span /></Row>
         {s.devices.length > 0 ? <p className="px-4 pb-2 text-xs text-muted-foreground">{AL.help}</p> : null}
         {s.devices.map((d) => (
@@ -241,7 +241,7 @@ export function PhoneSettings() {
           <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />
           </div>
         ))}
-      </Card>
+      </Card> : null}
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
         <div className="flex justify-end gap-2 p-4">

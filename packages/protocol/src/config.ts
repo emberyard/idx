@@ -10963,7 +10963,7 @@ export const OPEN_MODE = {
   labels: { chat: 'Chat', terminal: 'Terminal', last: 'Same as last time' } as Readonly<Record<OpenModeId, string>>,
   copy: {
     section: 'Open new chats as',
-    settingsHint: 'Same as last time (the default) opens a new chat the way you used that project last, Chat or Terminal (Chat if none yet). Chat or Terminal always use that one. A project can choose its own from the chat menu. Switch any chat with Chat | Terminal in its header; a chat that is open is never switched, and after a restart each one comes back the way you left it.',
+    settingsHint: 'Same as last time follows how you last used that project. Chat or Terminal always use that one.',
     menuSection: 'New chats here',
     always: { chat: 'Always Chat', terminal: 'Always Terminal', last: 'Same as last time' } as Readonly<Record<OpenModeId, string>>,
     followSettings: 'Follow Settings',
@@ -12784,7 +12784,7 @@ export function fallbackShellFor(platform: string): string {
 export const FIRST_RUN = {
   labId: 'setup.first-run',
   /** The CLIs it lists, in order (Antigravity is read from the Gemini check). */
-  clis: ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly CliId[],
+  clis: ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly AgentChoice[],
   /**
    * IDX-925: the install command shown (with Copy, never run) under a CLI that is not installed. Only commands read from the vendor's own
    * page: Claude code.claude.com/docs/en/setup and Gemini github.com/google-gemini/gemini-cli (both read 4 Nov 2026); Grok and Cursor reuse
@@ -12798,7 +12798,7 @@ export const FIRST_RUN = {
     kimi: KIMI_CLI.installCommand,
     opencode: OPENCODE_CLI.installCommand,
     dsh: DSH_CLI.installCommand,
-  } as Readonly<Partial<Record<CliId, string>>>,
+  } as Readonly<Partial<Record<AgentChoice, string>>>,
   copy: {
     title: `Welcome to ${PRODUCT_NAME}`,
     intro: 'A quick look at what is on this Mac. Nothing here signs in, installs or sends anything: install commands are only shown for you to copy. You can skip it.',

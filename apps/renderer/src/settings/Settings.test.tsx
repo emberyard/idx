@@ -62,7 +62,7 @@ describe('Settings', () => {
     const tabs = screen.getByRole('tablist', { name: 'Open new chats as' });
     expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Chat', 'Terminal', 'Same as last time']);
     expect(within(tabs).getByRole('tab', { name: 'Same as last time' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText(/opens a new chat the way you used that project last, Chat or Terminal/)).toBeInTheDocument();
+    expect(screen.getByText(/Same as last time follows how you last used that project/)).toBeInTheDocument();
     await user.click(within(tabs).getByRole('tab', { name: 'Terminal' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'terminal', chatSurfaceChosen: true });
     usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
