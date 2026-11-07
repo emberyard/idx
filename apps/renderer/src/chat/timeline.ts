@@ -728,15 +728,31 @@ export function chatTasks(messages: readonly Message[]): TaskPart[] {
   return out;
 }
 
+type ContextPart = Extract<Part, { type: 'context' }>;
+const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; ctx: ContextPart | null }>();
+const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
+const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some(usableContext);
+
 /** ticket 62: the newest context-window reading, if any. */
-export function latestContext(messages: readonly Message[]): Extract<Part, { type: 'context' }> | null {
+export function latestContext(messages: readonly Message[]): ContextPart | null {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const hit = head ? contextHit.get(head) : undefined;
+  // A streamed token replaces the last message. A context reading arrives on its own row.
+  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasContext(hit.last) && !hasContext(last)))) {
+    if (hit.last !== last) contextHit.set(head, { len, prev, last, ctx: hit.ctx });
+    return hit.ctx;
+  }
+  let ctx: ContextPart | null = null;
   for (let i = messages.length - 1; i >= 0; i--) {
     // ticket 80: a reading without usable numbers is skipped (the meter shows the previous one).
-    const c = messages[i]!.parts.find((p): p is Extract<Part, { type: 'context' }> =>
-      p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage));
-    if (c) return c;
+    const c = messages[i]?.parts.find(usableContext);
+    if (c) { ctx = c; break; }
   }
-  return null;
+  if (head && last) contextHit.set(head, { len, prev, last, ctx });
+  return ctx;
 }
 
 /** ticket 62: the newest usage-limit state; the banner shows while it is a warning or a block that has not reset. */

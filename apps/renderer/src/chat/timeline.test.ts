@@ -114,6 +114,14 @@ it('ticket 80: the context meter skips a reading without usable numbers and show
     makeMessage({ id: 'c2', role: 'system', parts: [bad], ts: 2 }),
   ];
   expect(latestContext(messages)).toEqual(good);
+  const base = [
+    makeMessage({ id: 'c1', role: 'system', parts: [good], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('done')], ts: 2 }),
+  ];
+  const first = latestContext(base);
+  (good as { usedTokens: number }).usedTokens = Number.NaN;
+  const tail = makeMessage({ id: 'stream', role: 'assistant', parts: [textPart('still')], ts: 3 });
+  expect(latestContext([...base.slice(0, -1), tail])).toBe(first);
 });
 
 it("ticket 380: files Claude sent come under the turn's last text, not above it; with no text they stay under the work row", () => {
