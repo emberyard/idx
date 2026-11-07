@@ -50,6 +50,8 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
     totals.unpriced > 0 && cost !== undefined ? CHAT_TOTALS.partial(totals.unpriced) : undefined,
   ].filter((x): x is string => x !== undefined);
   if (windows.length === 0 && context === undefined && gap === undefined && cost === undefined && totals.unpriced === 0) return null;
+  const visible = windows.length > 0 || context !== undefined || cost !== undefined || totals.unpriced > 0;
+  if (!visible) return <span data-testid="chat-header-context-gap" className="sr-only">{gap}</span>;
   const bits = [
     ...windows.map((w) => CHAT_HEADER_METER.segment(w.short, w.percent ?? 100)),
     ...(context !== undefined ? [CHAT_HEADER_METER.segment(CHAT_HEADER_METER.context, context)] : []),
