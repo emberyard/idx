@@ -19,6 +19,7 @@ function homeScreen(): Plugin {
         fileName: 'manifest.webmanifest',
         source: JSON.stringify({
           name: PRODUCT_NAME, short_name: PRODUCT_NAME, start_url: '/', scope: '/', display: 'standalone',
+          share_target: { action: '/', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
           icons: [{ src: '/icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
         }),
       });

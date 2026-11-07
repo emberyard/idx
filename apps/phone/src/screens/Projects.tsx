@@ -7,7 +7,7 @@ import { chatsOf, unreadIds, usePhone } from '../store';
 import { MacCard } from '../parts/MacCard';
 import { Icon } from '../parts/icons';
 import { when } from '../parts/ui';
-import { Skeleton, useListsKnown } from './Home';
+import { Skeleton, useListsKnown, useWide } from './Home';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -42,14 +42,17 @@ export function ProjectsScreen() {
   const quick = projects.filter((p) => p.quick && !p.archived).map((p) => ({ p, chats: chatsOf({ sessions }, p.id) })).filter((x) => x.chats.length > 0);
   const all = [...rows.pinned, ...rows.rest];
   const freshOf = (id: string) => chatsOf({ sessions }, id).filter((c) => unread.has(c.id)).length;
+  const noProjects = loadedAt !== null && known && all.length === 0 && quick.length === 0;
+  const wide = useWide();
 
   return (
-    <main className="screen screen-root">
+    <main className={`screen screen-root${wide ? ' is-desk' : ''}`}>
+      <div className="desk-col">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
-        <button type="button" className="icon-btn" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>
+        {noProjects ? null : <button type="button" className="icon-btn icon-btn-ink" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>}
       </header>
-      <MacCard />
+      {state === 'online' ? null : <MacCard />}
       {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
         <section className="section">
           {all.length === 0 && quick.length === 0 ? (known ? (
@@ -85,6 +88,22 @@ export function ProjectsScreen() {
           )}
         </section>
       )}
+      </div>
+      {wide ? (
+        <aside className="desk-stage" data-testid="desk-stage">
+          {all[0] ? (
+            <div className="desk-read">
+              <p className="desk-kicker">{W.projectFacts.chats(chatsOf({ sessions }, all[0].project.id).length)}</p>
+              <h2 dir="auto">{all[0].project.name}</h2>
+              <ul className="desk-chats">
+                {chatsOf({ sessions }, all[0].project.id).slice(0, 8).map((c) => (
+                  <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}>{c.title || GLOSSARY.newChat}</a></li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </aside>
+      ) : null}
     </main>
   );
 }

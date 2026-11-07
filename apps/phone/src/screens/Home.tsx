@@ -4,8 +4,10 @@ import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { hrefOf, loadCatchUp, loadHome, loadWaiting, useConn } from '../app';
+import { hrefOf, loadCatchUp, loadChat, loadHome, loadWaiting, useConn } from '../app';
+import { stageDraft } from '../share';
 import { usePhone } from '../store';
+import { MessageView, resultsOf } from '../parts/Message';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
 import { NeedsCard } from '../parts/NeedsCard';
@@ -30,15 +32,20 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading, lis
   const conn = useConn();
   if (failed !== null) {
     return (
-      <p className="empty empty-pad" role="alert" data-testid="lists-failed" title={failed}>
-        {W.mac.listsFailed}{' '}
-        <button type="button" className="btn btn-small btn-quiet" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{W.mac.retry}</button>
-      </p>
+      <div className="quiet-cta" role="alert" data-testid="lists-failed" title={failed}>
+        <p className="empty empty-lead">{W.mac.listsFailed}</p>
+        <button type="button" className="btn btn-primary" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{W.mac.retry}</button>
+      </div>
     );
   }
   return (
     <div className="skeleton" role="status" aria-label={label} data-testid="skeleton">
-      {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton-row"><i /><i /></div>)}
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className={i === 0 ? 'skeleton-row skeleton-card' : 'skeleton-row skeleton-line'}>
+          <i className={i === 0 ? 'sk-ask' : 'sk-title'} />
+          <i className="sk-sub" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -60,7 +67,14 @@ function SearchResults({ query, now }: { query: string; now: number }) {
     const more = Object.values(sessions).filter((c) => !seen.has(c.id) && !c.archived && c.kind !== 'shell' && (c.preview ?? '').toLowerCase().includes(q)).sort((a, b) => b.lastEventAt - a.lastEventAt);
     return { chats: [...local.chats, ...more], projects: local.projects };
   }, [query, projects, sessions, attention, now]);
-  if (hit.chats.length === 0 && hit.projects.length === 0) return <div className="empty-block" data-testid="search-none"><p>{W.search.none}</p></div>;
+  if (hit.chats.length === 0 && hit.projects.length === 0) {
+    return (
+      <div className="empty-block">
+        <p className="empty" data-testid="search-none">{W.search.none}</p>
+        <button type="button" className="btn btn-primary" data-testid="search-new" onClick={() => { stageDraft(query); window.location.hash = '#/new-chat'; }}>{W.newChat}</button>
+      </div>
+    );
+  }
   return (
     <>
       {hit.chats.length > 0 ? (
@@ -127,35 +141,73 @@ export function Home() {
   const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);
+  const [allNeeds, setAllNeeds] = useState(false);
   const [query, setQuery] = useState('');
   const running = allRunning ? inbox.running : inbox.running.slice(0, PHONE_WEB.runningMax);
+  const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
+  const needsRest = inbox.needsYou.length - needs.length;
   const nothingYet = loadedAt === null;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
+  const wide = useWide();
   return (
-    <main className="screen screen-root">
+    <main className={`screen screen-root${wide ? ' is-desk' : ''}`}>
+      <div className="desk-col">
       <header className="large-bar">
-        <h1>{W.title}</h1>
+        <div className="large-titles">
+          <h1>{W.title}</h1>
+          {inbox.needsYou.length > 1 || inbox.running.length > 1 ? <p className="glance" data-testid="inbox-glance">{W.glance(inbox.needsYou.length, inbox.running.length)}</p> : null}
+        </div>
         <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
-        {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
+        {v2On && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
-      <MacCard />
-      {nothingYet ? null : (
+      {state === 'online' ? null : <MacCard />}
+      {nothingYet || (!query && (inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <div className="search" role="search">
+          <Icon name="search" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
         </div>
       )}
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
-          {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
+          {inbox.needsYou.length > 0 ? (
+            needs.length === 1 && needsRest === 0 ? (
+              <div className="cards cards-solo" data-testid="needs-you" aria-label={A.needsYou}>{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
+            ) : (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
-              {inbox.needsYou.length === 0
-                ? <p className="empty" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
-                : <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>}
+              <div className="cards" data-testid="needs-you">{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}
+                {needsRest > 0 ? <button type="button" className="btn btn-quiet btn-wide" data-testid="needs-more" onClick={() => setAllNeeds(true)}>{W.showMoreWaiting(needsRest)}</button> : null}</div>
             </Section>
+            )
+          ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
+            <div className="quiet-cta">
+              <p className="empty empty-lead" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+              {known && v2On ? <a className="btn btn-primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="empty-new-chat">{W.newChat}</a> : null}
+            </div>
           ) : null}
 
           {inbox.running.length > 0 ? (
+            inbox.running.length === 1 ? (
+            <ul className="list list-solo" data-testid="running" aria-label={PHONE_V2.copy.running}>
+              {running.map(({ session, project }) => (
+                <li key={session.id}>
+                  <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                    <span className="row-dot dot-working" aria-hidden />
+                    <span className="row-main">
+                      <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
+                      {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
+                      <span className="row-meta">
+                        <CliMark session={session} />
+                        {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
+                        <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
+                      </span>
+                    </span>
+                    <Icon name="chevron" className="chev" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+            ) : (
             <Section title={PHONE_V2.copy.running} count={inbox.running.length} tone="quiet">
               <ul className="list" data-testid="running">
                 {running.map(({ session, project }) => (
@@ -164,6 +216,7 @@ export function Home() {
                       <span className="row-dot dot-working" aria-hidden />
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
+                        {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
                         <span className="row-meta">
                           <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
@@ -177,11 +230,12 @@ export function Home() {
               </ul>
               {inbox.running.length > running.length ? <button type="button" className="btn btn-quiet btn-wide" onClick={() => setAllRunning(true)}>{W.seeAll(inbox.running.length)}</button> : null}
             </Section>
+            )
           ) : null}
 
-          {inbox.done.length > 0 || known ? (
+          {inbox.done.length > 0 || inbox.putAway.length > 0 ? (
             <Section title={W.doneToday} tone="quiet">
-              {inbox.done.length === 0 ? <p className="empty">{W.doneEmpty}</p> : (
+              {inbox.done.length === 0 ? null : (
                 <ul className="list" data-testid="done">
                   {inbox.done.map(({ session, project, unread, failed }) => {
                     const r = results.get(session.id);
@@ -213,6 +267,60 @@ export function Home() {
           ) : null}
         </>
       )}
+      </div>
+      {wide ? <DeskStage inbox={inbox} /> : null}
     </main>
+  );
+}
+
+export function useWide(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
+    const mq = matchMedia('(min-width: 1100px)');
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+/** Wide window: the list is a phone column. The rest of the window is that chat's thread, not a second copy of the card. */
+function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
+  const conn = useConn();
+  const need = inbox.needsYou[0];
+  const run = inbox.running[0];
+  const focus = need?.session ?? run?.session;
+  const chat = usePhone((s) => (focus ? s.chats[focus.id] : undefined));
+  useEffect(() => {
+    if (!focus) return undefined;
+    if (usePhone.getState().chats[focus.id]?.loaded) return undefined;
+    void loadChat(conn, focus.id).catch(() => undefined);
+    return undefined;
+  }, [conn, focus]);
+  const waiting = usePhone((s) => (need ? s.waiting[need.session.id] : undefined));
+  const command = waiting && !waiting.isQuestion ? waiting.description : undefined;
+  const ask = waiting?.title ?? waiting?.displayName ?? waiting?.tool;
+  const reason = waiting?.risk?.reason && waiting.risk.reason !== ask ? waiting.risk.reason : null;
+  const messages = chat?.messages ?? [];
+  const results = useMemo(() => resultsOf(messages), [messages]);
+  const kicker = need
+    ? [need.project && !need.project.quick ? need.project.name : null, when(need.item.since, Date.now())].filter(Boolean).join(' · ')
+    : run ? PHONE_V2.copy.running : '';
+  return (
+    <aside className="desk-stage" data-testid="desk-stage">
+      {focus ? (
+        <div className="desk-read">
+          {kicker ? <p className="desk-kicker">{kicker}</p> : null}
+          <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2>
+          {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
+          {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
+          <div className="desk-thread" data-testid="desk-thread">
+            {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+          </div>
+        </div>
+      ) : null}
+    </aside>
   );
 }

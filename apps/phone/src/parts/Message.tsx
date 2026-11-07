@@ -68,6 +68,37 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
   }
 }
 
+/**
+ * Consecutive tool steps fold into one quiet row (Claude and Codex do this; the answer stays open).
+ * A failed step keeps the group open so the error is not hidden.
+ */
+function agentBody(parts: readonly Part[], results: Map<string, StepResult>): ReactNode[] {
+  const out: ReactNode[] = [];
+  let tools: Array<{ part: Part; key: number }> = [];
+  const flush = () => {
+    if (tools.length === 0) return;
+    const failed = tools.some((t) => t.part.type === 'tool_use' && results.get(t.part.id)?.isError);
+    const n = tools.length;
+    const first = tools[0]!.part;
+    const label = n === 1 && first.type === 'tool_use' ? stepTitle(first.name, first.input) : PHONE_WEB.copy.work(n);
+    out.push(
+      <details key={`work-${tools[0]!.key}`} className="work" open={failed} data-testid="work-fold">
+        <summary>{label}</summary>
+        {tools.map((t) => partView(t.part, results, t.key))}
+      </details>,
+    );
+    tools = [];
+  };
+  parts.forEach((p, i) => {
+    if (p.type === 'tool_use' || p.type === 'task') { tools.push({ part: p, key: i }); return; }
+    flush();
+    const node = partView(p, results, i);
+    if (node) out.push(node);
+  });
+  flush();
+  return out;
+}
+
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
 export const MessageView = memo(function MessageView({ m, results }: { m: Msg; results: Map<string, StepResult> }) {
   if (m.role === 'tool') return null;
@@ -81,7 +112,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
       </div>
     );
   }
-  const body = m.parts.map((p, i) => partView(p, results, i)).filter(Boolean);
+  const body = agentBody(m.parts, results);
   if (body.length === 0) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (

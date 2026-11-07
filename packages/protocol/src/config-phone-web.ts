@@ -15,6 +15,10 @@ export const PHONE_WEB = {
     /** Chats kept: the newest by activity (a phone with thousands of chats keeps a sane amount). */
     maxSessions: 200,
   },
+  /** Messages waiting to send, one list per chat, so a reload does not lose them. */
+  outbox: { key: 'idx.phone.outbox' },
+  /** Text handed in from the system share sheet, read once by New chat. */
+  share: { key: 'idx.phone.shareDraft', maxChars: 8_000 },
   /** Rows a Home section lists before "See all" (Needs you always lists everything). */
   runningMax: 6,
   /** Skeleton rows while the first lists load. */
@@ -75,7 +79,7 @@ export const PHONE_WEB = {
     newChat: 'New chat',
     seeAll: (n: number): string => `See all ${n}`,
     /** A running chat's live line: how long since the last step, then what it last did. */
-    runningFor: (ago: string | null): string => (ago ? `active ${ago} ago` : 'active now'),
+    runningFor: (ago: string | null): string => (ago ? `Working · ${ago}` : 'Working'),
     doneToday: 'Done today',
     doneEmpty: 'Nothing finished today.',
     failed: 'Stopped with an error',
@@ -97,7 +101,25 @@ export const PHONE_WEB = {
     composer: {
       send: 'Send',
       stop: 'Stop',
-      offline: 'Your Mac is not reachable. Sending waits until it is back.',
+      offline: 'Your Mac is not reachable. A message you send waits here until it is back.',
+      queued: (n: number): string => (n === 1 ? '1 message will send when your Mac is back.' : `${n} messages will send when your Mac is back.`),
+      dictate: 'Dictate',
+      dictateStop: 'Stop dictating',
+      queueFull: 'This chat is already holding as many waiting messages as it can.',
+    },
+    /** One quiet line under Inbox: what is moving, said only when there is something to say. */
+    /** Folded tool steps in a chat. The answer stays outside the fold. */
+    work: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
+    /** The rest of the queue after the one request in your thumb. */
+    showMoreWaiting: (n: number): string => (n === 1 ? '1 more waiting' : `${n} more waiting`),
+    jumpLatest: 'Latest',
+    howItRuns: 'How it runs',
+    glance: (needs: number, running: number): string => {
+      const parts = [
+        needs > 0 ? `${needs} need${needs === 1 ? 's' : ''} you` : '',
+        running > 0 ? `${running} running` : '',
+      ].filter(Boolean);
+      return parts.join(' · ');
     },
     output: {
       showAll: (n: number): string => `Show all ${n} lines`,

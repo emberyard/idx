@@ -44,14 +44,15 @@ export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
           : kind === 'low' || kind === 'medium' ? <RiskPill risk={kind} />
             : kind === 'question' || kind === 'plan' ? <span className="pill pill-quiet">{PHONE_V2.copy.risk[kind]}</span> : null}
       </div>
-      <a className="needs-title" dir="auto" href={hrefOf({ name: 'chat', id: row.session.id })}><span>{row.session.title || GLOSSARY.newChat}</span></a>
-      <p className={`needs-ask${tone === 'danger' ? ' word-danger' : ''}`} dir="auto"><i className={`row-dot dot-${tone}`} aria-hidden />{ask}</p>
+      <p className={`needs-ask needs-ask-lead${tone === 'danger' ? ' word-danger' : ''}`} dir="auto">{ask}</p>
+      <a className="needs-title needs-title-quiet" dir="auto" href={hrefOf({ name: 'chat', id: row.session.id })}><span>{row.session.title || GLOSSARY.newChat}</span></a>
       {command ? <pre className="cmd-text cmd-compact"><code>{command}</code></pre> : null}
+      {p?.risk?.reason && p.risk.reason !== ask ? <p className="notice">{p.risk.reason}</p> : null}
       {p && swipeApprovable(p) ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} />
         : p && kind === 'high' && !p.isQuestion && !p.elicitation ? (
           <>
+            {p.risk?.reason && p.risk.reason !== ask ? null : <p className="notice word-danger">{N.seriousHint}</p>}
             <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} onReview={open} />
-            <p className="notice word-danger">{N.seriousHint}</p>
           </>
         ) : (
           <div className="actions actions-row">
