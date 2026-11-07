@@ -20,8 +20,8 @@ function Facts({ row, fresh }: { row: ProjectRow; fresh: number }) {
       {row.needs > 0 ? <span className="word word-needs">{F.needs(row.needs)}</span> : null}
       {row.running > 0 ? <span>{F.running(row.running)}</span> : null}
       {fresh > 0 ? <span className="word word-new" data-testid="project-unread">{A.unreadCount(fresh)}</span> : null}
-      <span>{F.chats(row.chats)}</span>
-      <span>{when(row.lastAt)}</span>
+      {row.chats > 0 ? <span>{F.chats(row.chats)}</span> : null}
+      {row.chats > 0 ? <span>{when(row.lastAt)}</span> : null}
     </span>
   );
 }
@@ -52,7 +52,7 @@ export function ProjectsScreen() {
       <MacCard />
       {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
         <section className="section">
-          {all.length === 0 && quick.length === 0 ? (known ? <p className="empty" data-testid="no-projects">{W.projectsEmpty}</p> : null) : (
+          {all.length === 0 && quick.length === 0 ? (known ? <div className="inbox-calm"><p className="empty quiet-line" data-testid="no-projects">{W.projectsEmpty}</p></div> : null) : (
             <ul className="list" data-testid="projects">
               {all.map((r) => (
                 <li key={r.project.id}>

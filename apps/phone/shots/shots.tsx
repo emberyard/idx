@@ -13,7 +13,7 @@ const route = q.get('route') ?? (S === 'empty' || S === 'one' || S === 'offline'
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 
 const now = Date.now();
-const projects = [
+let projects = [
   { id: 'p', name: 'idx', path: '/work/idx', kind: 'folder', createdAt: 1, lastOpenedAt: now, pinned: true, archived: false, quick: false },
 ];
 const sess = (id: string, o: Record<string, unknown>) => ({
@@ -24,7 +24,8 @@ let sessions = [sess('s2', { title: 'Allow the resize script', lastEventAt: now 
 let attention: Record<string, unknown>[] = [
   { sessionId: 's2', projectId: 'p', kind: 'permission', since: now - 120_000, summary: 'Run the resize' },
 ];
-if (S === 'empty' || S === 'offline') { sessions = []; attention = []; }
+if (S === 'bare') { sessions = []; attention = []; }
+if (S === 'empty' || S === 'offline') { sessions = []; attention = []; projects = []; }
 if (S === 'one') { sessions = [sess('s2', { title: 'Crop the hero' })]; attention = []; }
 if (S === 'queued') {
   sessions = [sess('s2', { title: 'Crop the hero', status: 'working', lastEventAt: now - 20_000 })];

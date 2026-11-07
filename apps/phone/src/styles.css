@@ -43,7 +43,7 @@ a { color: inherit; text-decoration: none; }
 .screen-host { display: contents; }
 .screen { min-height: var(--full); padding-bottom: calc(var(--gap) * 2 + env(safe-area-inset-bottom)); max-width: var(--column); margin: 0 auto; }
 .screen-root { display: flex; flex-direction: column; min-height: calc(var(--idx-size-phone-screen) / var(--text-zoom, 1)); padding-bottom: calc(var(--tabbar-full) + var(--gap) * 2); }
-.inbox-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.inbox-body, .screen-root > .section:has(.inbox-calm) { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .inbox-calm { flex: 1; display: flex; align-items: center; justify-content: center; padding: calc(var(--s) * 8) var(--pad-x-right) calc(var(--s) * 8) var(--pad-x-left); text-align: center; }
 .inbox-calm .quiet-line { margin: 0; max-width: 16rem; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); color: var(--idx-foreground); }
 .screen-form { padding-bottom: calc(var(--idx-ios-button) + var(--gap) * 3 + env(safe-area-inset-bottom)); }
