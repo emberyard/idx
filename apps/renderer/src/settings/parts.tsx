@@ -30,7 +30,7 @@ export function Row({ label, description, compact = false, children }: { label: 
     // ticket 935: `data-setting-label` is what Settings search and ⌘K find the row by (settingsIndex.ts).
     <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row data-setting-label={label}
       className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-session-card py-3',
-        stack ? 'flex-col items-start gap-2' : 'flex-wrap items-center gap-y-2')}>
+        stack ? 'flex-col items-start gap-2' : 'flex-wrap items-start gap-y-2')}>
       {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
       <div className={cn(stack ? 'w-full min-w-0' : 'min-w-row-label-min flex-1')}>
         <p className="text-sm font-medium">{label}</p>
