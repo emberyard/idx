@@ -66,7 +66,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
   if (empty && item.live && !exp) return null;
   return (
-    <div className="border-b border-border/60" data-fold={item.id}>
+    <div data-fold={item.id}>
       <button {...fold.buttonProps} disabled={empty}
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
         className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground')}>

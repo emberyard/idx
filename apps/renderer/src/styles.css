@@ -431,6 +431,8 @@ nav[aria-label='Sidebar'] { padding-top: var(--idx-size-spacing); }
 [data-placement='center'] { justify-content: flex-start; padding-top: calc(var(--idx-size-control) * 4); }
 [data-placement='center'] > .relative { flex: 0 1 auto; }
 [data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; min-height: min-content; justify-content: flex-start; }
+/* Rows in a thread sit closer than the transcript token. A full control of air between a line and its work read as a sparse clone. */
+[role='log'].gap-transcript { gap: calc(var(--idx-size-control) / 2); }
 /* A thread is a document. The first line starts at the top. Pinning a short chat to the composer leaves a canyon. */
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
 [data-placement='center'] [data-testid='composer-slot'] { margin-top: 0; }

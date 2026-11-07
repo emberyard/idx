@@ -139,7 +139,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const title = said ? `${name}. ${said}` : name;
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
-            {brandIconForAgent(provider) ? <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> : <Cpu />}{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
+            {brandIconForAgent(provider) ? <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> : <Cpu />}{compact || isAutoChoice(current, menu) ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
           </Button>
         );
       }} />
@@ -272,7 +272,7 @@ export function ModePicker() {
         ]}
         trigger={(p) => (
           <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
-            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel><ChevronDown />
+            <ModeIcon />{info.dangerous ? <ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel> : null}<ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
