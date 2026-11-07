@@ -173,7 +173,6 @@ export function Home() {
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                         <span className="row-meta">
-                          <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                           <span>{W.runningFor(now - session.lastEventAt < UNITS.secondMs * 10 ? null : ago(session.lastEventAt, now))}</span>
                         </span>
