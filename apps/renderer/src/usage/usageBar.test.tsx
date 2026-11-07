@@ -180,6 +180,7 @@ describe('IDX-747: the usage bar', () => {
     renderWithIdx(<UsageBar />, { state: { profiles } });
     expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
     expect(screen.queryByText(USAGE_BAR.copy.nothingYet)).toBeNull();
+    expect(screen.queryByTestId('usage-bar-checked')).toBeNull();
   });
   it('ticket 925: a failed check names the account once ("Personal unavailable"), never "Personal Usage unavailable for Personal"', () => {
     useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'rate_limited', message: USAGE_SAMPLES.copy.failure.rate_limited! } } } }, details: {} });

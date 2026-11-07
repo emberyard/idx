@@ -251,10 +251,10 @@ export function Chip({ label, on, onPress, testID, mark }: { label: string; on: 
 }
 
 /** A segmented control (Appearance: System, Light, Dark). One row, equal parts, 44 pt tall. */
-export function Segmented<V extends string>({ value, options, onChange, testID }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string }) {
+export function Segmented<V extends string>({ value, options, onChange, testID, label }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string; label?: string }) {
   const { c } = useTheme();
   return (
-    <View style={[s.segment, { backgroundColor: c.muted }]} accessibilityRole="radiogroup" testID={testID}>
+    <View style={[s.segment, { backgroundColor: c.muted }]} accessibilityRole="radiogroup" accessibilityLabel={label} testID={testID}>
       {options.map((o) => {
         const on = o.id === value;
         return (

@@ -16,7 +16,7 @@ import { loadAllSessions } from '../store/hydrate';
 import { waitingCount } from '../store/needsYou';
 import { activityAt, isListedProject, isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { StatusGlyph, Truncate } from '../ui';
+import { Button, StatusGlyph, Truncate } from '../ui';
 import { Kbd } from '../ui/Kbd';
 import { ATTENTION_VISUAL, type AttentionLook, lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
@@ -35,9 +35,9 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 
 function Section({ id, count, children, empty, foot }: { id: HomeSectionId; count: number; children: ReactNode; empty: boolean; foot?: ReactNode }) {
   return (
-    <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-2">
+    <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-1">
       <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-sm font-medium text-foreground">
-        {C.sections[id]}<span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span>
+        {C.sections[id]}{count > 0 ? <span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span> : null}
       </h2>
       {empty ? <p data-home-empty={id} className="px-2 pb-1.5 text-xs text-muted-foreground">{C.empty[id]}</p> : <ul className="flex flex-col gap-px">{children}</ul>}
       {foot}
@@ -162,29 +162,25 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
     pickUp: <Section id="pickUp" count={pickUp.length} empty={pickUp.length === 0}>{pickUp.map((r) => <ChatRow key={r.session.id} r={r} now={now} />)}</Section>,
     unsaved: <Section id="unsaved" count={unsaved.length + s.more.unsaved} empty={unsaved.length === 0} foot={more(s.more.unsaved)}>{unsaved.map((u) => <UnsavedRow key={u.projectId} u={u} now={now} />)}</Section>,
     tickets: <Section id="tickets" count={tickets.length + s.more.tickets} empty={tickets.length === 0}
-      foot={<>{more(s.more.tickets)}<p className="px-2 pb-1 text-2xs text-subtle-foreground">{C.ticketNoJira}</p></>}>{tickets.map((t) => <TicketRow key={t.key} t={t} now={now} />)}</Section>,
+      foot={more(s.more.tickets)}>{tickets.map((t) => <TicketRow key={t.key} t={t} now={now} />)}</Section>,
   };
 }
 
 /**
  * ticket 790 / ticket 925: nothing listed and no project open. A first run gets the one next step (open a folder, or a chat with no project),
- * left on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
+ * in the centre of the pane. Someone whose projects are only closed gets the way back to them.
  */
 function EmptyNext() {
   const actions = useActions();
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
-  const primary = 'inline-flex h-control items-center gap-2 rounded-md bg-foreground px-3.5 text-sm font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-  const secondary = 'inline-flex h-control items-center gap-2 rounded-md px-1.5 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
   return (
-    <div className="flex min-h-0 flex-1 items-start pt-16">
-      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-lg flex-col items-start gap-2 text-left">
-        <h2 className="text-sm font-medium text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
-        <p className="text-sm leading-relaxed text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
-        <div className="flex flex-wrap justify-start gap-2 pt-1">
+    <div className="flex min-h-0 flex-1 items-center justify-center px-6">
+      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-sm flex-col items-center gap-3 text-center">
+        <h2 className="text-base font-medium text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
+        <div>
           {hasProjects
-            ? <button type="button" data-testid="home-projects" onClick={() => actions.openProjects()} className={primary}>{C.openProjects}</button>
-            : <button type="button" data-testid="home-open-folder" onClick={() => void actions.addFolder()} className={primary}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></button>}
-          <button type="button" data-testid="home-new-chat" onClick={() => void actions.newChat()} className={secondary}>{C.newChat}<Kbd keys={keysFor('chat.new')} /></button>
+            ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
+            : <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></Button>}
         </div>
       </div>
     </div>
@@ -193,7 +189,11 @@ function EmptyNext() {
 
 /** ticket 879: projects are open but nothing is ready, working, recent, unsaved or ticketed. One line; the sidebar already lists the projects. */
 function Quiet() {
-  return <p data-testid="home-quiet" className="max-w-prose text-sm text-muted-foreground">{C.quiet}</p>;
+  return (
+    <div className="flex min-h-0 flex-1 justify-center px-6 pt-[18vh]">
+      <p data-testid="home-quiet" className="max-w-sm text-center text-sm text-muted-foreground">{C.quiet}</p>
+    </div>
+  );
 }
 
 function Body({ width }: { width: number | null }) {
@@ -250,7 +250,7 @@ export function HomePage() {
   return (
     <SidebarHold.Provider value={hold}>
       <section ref={root} aria-label={C.title} data-home-page className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-6">
-        <h1 className="text-xs font-medium text-muted-foreground">{C.title}</h1>
+
         <Body width={width} />
       </section>
     </SidebarHold.Provider>

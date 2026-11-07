@@ -46,7 +46,7 @@ import { useRevealOnPage } from './reveal';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { RecapSettings } from './RecapSettings';
 import { ObserverSettings } from './ObserverSettings';
-import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { preload, type UpdateStatus } from '../host/preload';
@@ -619,10 +619,10 @@ function SimplerAccounts() {
   );
 }
 
-const SCHEMES: { value: ThemePreference; label: string; icon: typeof Sun; preview: 'light' | 'dark' | null; title?: string }[] = [
-  { value: 'system', label: 'System', icon: Monitor, preview: null, title: 'Follows this Mac. This is the default.' },
-  { value: 'light', label: 'Light', icon: Sun, preview: 'light' },
-  { value: 'dark', label: 'Dark', icon: Moon, preview: 'dark', title: 'The primary look. Tuned on its own, not an inverted Light.' },
+const SCHEMES: { value: ThemePreference; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
 ];
 /**
  * ticket 211: how big the whole window draws (text, rows, controls). Auto follows the window width. ticket 938 (audit c056): ONE row. It
@@ -690,26 +690,11 @@ function ColorScheme() {
   const set = useTheme((t) => t.setPreference);
   return (
     <section aria-label="Color scheme" className="flex flex-col gap-2">
-    <h2 className="section-title">Color scheme</h2>
-    <p className="text-sm text-muted-foreground">System, Light, or Dark. System is the default and follows this Mac.</p>
-    <div role="radiogroup" aria-label="Color scheme" className="grid grid-cols-3 gap-3">
-      {SCHEMES.map((s) => (
-        <label key={s.value} title={s.title} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
-          <div data-theme={s.preview ?? undefined} className="flex h-session-card overflow-hidden rounded-lg border border-border bg-background">
-            <div className="w-1/3 bg-sidebar" />
-            <div className="flex flex-1 flex-col justify-end gap-1 p-2">
-              <div className="h-2 w-2/3 self-end rounded-sm bg-message" />
-              <div className="h-2 w-1/2 rounded-sm bg-muted-foreground/30" />
-              <div className="h-2 w-6 self-end rounded-full bg-primary" />
-            </div>
-          </div>
-          <span className="flex items-center gap-2 text-sm">
-            <input type="radio" name="scheme" className="accent-primary" checked={pref === s.value} onChange={() => set(s.value)} aria-label={s.label} />
-            <s.icon aria-hidden className="size-icon-sm text-muted-foreground" />{s.label}
-          </span>
-        </label>
-      ))}
-    </div>
+      <Card>
+        <Row label="Color scheme" description="System follows this Mac. Dark is tuned as its own palette, not an inverted Light.">
+          <Segmented label="Color scheme" value={pref} onValueChange={(v) => set(v)} options={SCHEMES} />
+        </Row>
+      </Card>
     </section>
   );
 }

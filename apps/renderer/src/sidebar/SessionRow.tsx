@@ -206,7 +206,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
       >
         <span className="flex min-w-0 items-start gap-2">
           <StatusGlyph kind={glyph.kind} label={interrupted ? `${glyph.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${glyph.label}, ${CHAT_STOP.copy.stoppedLabel}` : glyph.label} hollow={stopped || interrupted} quiet={quietMark} {...(interrupted || stopped || limitTip || quietMark ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
-          <Truncate lines={2} text={title} full={!simpler && about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
+          <Truncate lines={2} text={title} full={!simpler && about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm leading-snug', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {slim ? null : <BranchBadge sessionId={session.id} />}
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
@@ -217,7 +217,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* The ⋯ sits in the reserved end slot. The time stays (Cursor keeps duration on the row). */}
           <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 pr-6 text-xs text-sidebar-subtle-foreground">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-            {mode && showMode ? <ModeBadge info={mode} neutral /> : null}
+            {mode && showMode ? <span className="hidden @3xs:inline-flex"><ModeBadge info={mode} neutral /></span> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
             {showCli ? <CliMark session={session} always={aboutOn && !slim} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}

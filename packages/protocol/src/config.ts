@@ -9846,6 +9846,7 @@ export const USAGE_PAGE = {
     title: 'Usage',
     paletteCommand: 'Open Usage',
     lead: 'What each account has used, when it resets and how fast you are going. Only what the CLI reports, plus a few figures IDX works out (marked Estimated).',
+    readersTitle: 'What IDX reads',
     readersNote: 'IDX reads the sign-in each CLI already saved, only to ask that vendor for your usage. Nothing is stored, logged or sent anywhere else.',
     readSwitch: {
       grok: 'Read Grok usage',

@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
-import type { UsageRangeId } from '@idx/protocol/config';
+
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -17,7 +17,7 @@ import { ActivityPanel } from '../usage/ActivityPanel';
 import { Bar } from '../usage/UsageStrip';
 import { runOutOf, sinceOf, spendOf, topEaters } from '../usage/usagePageModel';
 import { cliNameOf, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
-import { Button, Segmented } from '../ui';
+import { Button, Switch } from '../ui';
 import type { Profile } from '../host/rpc';
 import type { UsageSample } from '@idx/protocol/schemas';
 
@@ -33,17 +33,21 @@ function ReaderSwitches() {
   };
   if (!s) return null;
   const row = (key: 'readGrokUsage' | 'readCursorUsage' | 'readAgyUsage', label: string) => (
-    <label className="flex items-center gap-2 text-xs text-muted-foreground" data-usage-switch={key}>
-      <input type="checkbox" checked={s[key] !== false} onChange={(e) => on(key, e.target.checked)} />
-      {label}
-    </label>
+    <div className="flex items-center justify-between gap-3 py-1" data-usage-switch={key}>
+      <span className="text-sm text-foreground">{label}</span>
+      <Switch aria-label={label} checked={s[key] !== false} onChange={(e) => on(key, e.target.checked)} />
+    </div>
   );
   return (
-    <div className="flex w-full flex-wrap gap-3">
-      {row('readGrokUsage', C.readSwitch.grok)}
-      {row('readCursorUsage', C.readSwitch.cursor)}
-      {row('readAgyUsage', C.readSwitch.antigravity)}
-    </div>
+    <details className="w-full">
+      <summary className="cursor-pointer rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="usage-readers-note">{C.readersTitle}</summary>
+      <p className="mt-2 max-w-prose text-xs text-muted-foreground">{C.readersNote}</p>
+      <div className="mt-2 flex max-w-md flex-col">
+        {row('readGrokUsage', C.readSwitch.grok)}
+        {row('readCursorUsage', C.readSwitch.cursor)}
+        {row('readAgyUsage', C.readSwitch.antigravity)}
+      </div>
+    </details>
   );
 }
 
@@ -61,12 +65,12 @@ function WindowRow({ w, accountId, samples, now }: { w: StripWindow; accountId: 
   return (
     <li data-usage-window={w.id} className="flex flex-col gap-1">
       <span className="flex items-center justify-between gap-2 text-sm"><span title={w.tooltip}>{w.label}</span>
-        <span className="tabular-nums">{w.reached ? C.limitReached : w.percent !== undefined ? `${w.percent}%` : C.notReported}</span></span>
+        <span className="tabular-nums">{w.reached ? C.limitReached : w.percent !== undefined && Number.isFinite(w.percent) ? `${w.percent}%` : C.notReported}</span></span>
       <Bar w={w} />
       {w.applies ? <span className="text-xs text-muted-foreground">{w.applies}</span> : null}
       <span className="text-xs text-muted-foreground">{reset} · {paceText(w)}</span>
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="usage-projection">
-        <Tag estimated />
+        {out.kind === 'unknown' ? null : <Tag estimated />}
         {out.kind === 'runs-out' ? C.runsOut(whenText(out.at, now)) : out.kind === 'fine' ? C.fine : C.projectionUnknown}
       </span>
     </li>
@@ -106,9 +110,12 @@ function Credit({ p, daily, now }: { p: Profile; daily: ReturnType<typeof spendO
   const credit = usePrefs((s) => s.usageCredit[p.id]);
   const update = usePrefs((s) => s.update);
   const [text, setText] = useState('');
+  const amount = Number(text.replace(/[^0-9.]/g, ''));
+  const amountOk = text.trim() !== '' && Number.isFinite(amount) && amount > 0;
   const set = (): void => {
-    const n = Number(text.replace(/[^0-9.]/g, ''));
-    if (Number.isFinite(n) && n > 0) { update({ usageCredit: { ...usePrefs.getState().usageCredit, [p.id]: { amount: n, since: Date.now() } } }); setText(''); }
+    if (!amountOk) return;
+    update({ usageCredit: { ...usePrefs.getState().usageCredit, [p.id]: { amount, since: Date.now() } } });
+    setText('');
   };
   const clear = (): void => { const { [p.id]: _drop, ...rest } = usePrefs.getState().usageCredit; update({ usageCredit: rest }); };
   const out = credit ? creditOutlook({ start: credit.amount, spent: daily.sinceCredit ?? 0, spentLastDays: daily.sinceDays ?? 0, days: USAGE_PAGE.creditAverageDays, now }) : undefined;
@@ -125,8 +132,8 @@ function Credit({ p, daily, now }: { p: Profile; daily: ReturnType<typeof spendO
           <p className="text-xs text-muted-foreground">{C.creditHelp}</p>
           <div className="flex items-center gap-2">
             <input aria-label={C.creditInput} inputMode="decimal" placeholder={C.creditInput} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') set(); }}
-              className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm" />
-            <Button size="xs" variant="outline" disabled={text.trim() === ''} onClick={set}>{C.creditSet}</Button>
+              className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            <Button size="xs" variant="outline" disabled={!amountOk} onClick={set}>{C.creditSet}</Button>
           </div>
         </>
       )}
@@ -148,11 +155,11 @@ export function UsagePage() {
   const now = useNow(USAGE_PAGE.tickMs);
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
-  const [range, setRange] = useState<UsageRangeId>(USAGE_PAGE.defaultRange);
   const [all, setAll] = useState(false);
   useEffect(() => startAccountMetaFeed(client), [client]);
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
-  const since = useMemo(() => sinceOf(range, Date.now()), [range, nonce]);
+  // Share of week is a seven-day split. A second Today / This month control next to Activity's range contradicted that column.
+  const since = useMemo(() => sinceOf(USAGE_PAGE.defaultRange, Date.now()), [nonce]);
   const samples = useAsync(() => client.call('usage.samples', { sinceMs: Date.now() - USAGE_PAGE.projectionLookbackMs }).catch(() => [] as UsageSample[]), [client, nonce]);
   const daily = useAsync(() => client.call('usage.daily', { days: USAGE_PAGE.dailyDays }).catch(() => []), [client, nonce]);
   const eaters = useAsync(() => client.call('usage.eaters', { sinceMs: since }).catch(() => ({ rows: [], unassigned: [] })), [client, since, nonce]);
@@ -168,15 +175,23 @@ export function UsagePage() {
   const rows = eaters.data ? topEaters(eaters.data, all) : [];
   const labelOf = (id: string): string => profiles.find((p) => p.id === id)?.label ?? '';
   const planCount = accounts.filter((a) => a.planWindows).length;
+  const unread = profiles.filter((p) => {
+    const caps = capabilitiesOf(p);
+    if (caps.usageStyle !== 'plan-windows') return false;
+    const a = accounts.find((x) => x.id === p.id);
+    const check = usage[p.id]?.check;
+    const failed = !!(check && !check.ok);
+    return !(a && a.windows.length > 0) && !failed;
+  });
 
   return (
     <div className="flex flex-col gap-5" data-usage-page>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p>
-        <p className="w-full text-xs text-muted-foreground" data-testid="usage-readers-note">{C.readersNote}</p>
+        {accounts.some((a) => a.windows.length > 0) ? <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p> : <span className="min-w-0 flex-1" />}
         <ReaderSwitches />
         {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
       </div>
+      {unread.length > 0 ? <p className="text-sm text-muted-foreground" data-usage-unread>{unread.map((p) => p.label).join(', ')} · {C.neverRead}</p> : null}
       {profiles.length === 0 ? <p className="text-sm text-muted-foreground">{C.nothing}</p> : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, var(--usage-card-min, 22rem)), 1fr))' }} data-usage-cards>
           {profiles.map((p) => {
@@ -187,17 +202,18 @@ export function UsagePage() {
             const failedWhy = check && !check.ok ? (check.failure?.message ?? USAGE_SAMPLES.copy.failure['failed']!) : undefined;
             const hasFigures = !!(a && a.windows.length > 0);
             const stampAt = check?.at ?? u?.updatedAt;
+            if (caps.usageStyle === 'plan-windows' && !hasFigures && !failedWhy) return null;
             if (caps.usageStyle === 'plan-windows') {
               return (
-                <section key={p.id} data-usage-card={p.id} data-kind="plan" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                  <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={() => void recheck(p.id)} />
+                <section key={p.id} data-usage-card={p.id} data-kind="plan" className={hasFigures || failedWhy ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-xl border border-border px-3 py-2'}>
+                  <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={hasFigures || failedWhy ? () => void recheck(p.id) : undefined} />
                   {hasFigures ? (
                     <ul className="flex flex-col gap-3">
                       {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
                       {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
                     </ul>
-                  ) : failedWhy ? <p className="text-sm text-attn-needs" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
-                  {hasFigures && failedWhy ? <p className="text-xs text-attn-needs" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
+                  ) : failedWhy ? <p className="text-sm text-error-foreground" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
+                  {hasFigures && failedWhy ? <p className="text-xs text-error-foreground" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
                   {stampAt !== undefined || hasFigures ? (
                     <p className="text-xs text-muted-foreground" data-testid="usage-checked">
                       {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}
@@ -209,7 +225,7 @@ export function UsagePage() {
             const spend = spendOf(daily.data ?? [], p.id, now, usePrefs.getState().usageCredit[p.id]?.since);
             const metered = caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token';
             return (
-              <section key={p.id} data-usage-card={p.id} data-kind={metered ? 'api' : 'other'} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+              <section key={p.id} data-usage-card={p.id} data-kind={metered ? 'api' : 'other'} className={metered ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-xl border border-border px-3 py-2'}>
                 <Header a={a} p={p} kind={a?.cli ?? ''} busy={false} />
                 {metered ? (
                   <>
@@ -231,27 +247,35 @@ export function UsagePage() {
       <section className="flex flex-col gap-3" data-usage-eaters>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="section-title flex-1">{C.eatTitle}</h2>
-          <Segmented label={C.eatTitle} value={range} onValueChange={(v) => { setRange(v); setAll(false); }} options={USAGE_PAGE.ranges.map((r) => ({ value: r.id, label: r.label }))} />
+          <span className="text-xs text-muted-foreground">{USAGE_PAGE.ranges.find((r) => r.id === USAGE_PAGE.defaultRange)?.label}</span>
         </div>
-        <p className="text-xs text-muted-foreground">{C.eatLead}</p>
-        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-attn-needs">{eaters.error}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="usage-eaters-empty">{C.eatEmpty}</p> : (
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-sm">
+        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
+            <div className="max-w-full overflow-x-auto rounded-xl border border-border">
+              <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:align-bottom">
                 <thead><tr className="text-left text-xs text-muted-foreground">
-                  <th className="px-3 py-2 font-normal">{C.colChat}</th><th className="px-3 py-2 font-normal">{C.colAccount}</th>
-                  <th className="px-3 py-2 text-right font-normal">{C.colShare} <Tag estimated /></th><th className="px-3 py-2 text-right font-normal">{C.colTokens}</th>
-                  <th className="px-3 py-2 text-right font-normal">{C.colTime}</th><th className="px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
+                  <th className="sticky left-0 z-10 w-[24%] whitespace-normal break-words bg-background px-3 py-2 font-normal">{C.colChat}</th>
+                  <th className="w-[16%] px-3 py-2 font-normal">{C.colAccount}</th>
+                  <th className="w-[20%] whitespace-nowrap px-3 py-2 text-right font-normal" title={C.eatLead}>{C.colShare}</th>
+                  <th className="w-[13%] px-3 py-2 text-right font-normal">{C.colTokens}</th>
+                  <th className="w-[14%] whitespace-nowrap px-3 py-2 text-right font-normal">{C.colTime}</th>
+                  <th className="w-[13%] px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
                 <tbody>
-                  {rows.map((r) => (
-                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="border-t border-border">
-                      <td className="max-w-72 truncate px-3 py-2" title={sessions[r.sessionId]?.title}>{sessions[r.sessionId]?.title ?? C.deletedChat}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.sharePercent === null ? C.notReported : `${r.sharePercent.toFixed(1)}%`}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.tokens === null ? C.notReported : formatTokens(r.tokens)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{agentMs.has(r.sessionId) ? formatDuration(agentMs.get(r.sessionId)!) : C.notReported}</td>
+                  {rows.map((r) => {
+                    const session = sessions[r.sessionId];
+                    const title = session?.title ?? C.deletedChat;
+                    return (
+                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group hover:bg-hover">
+                      <td className="sticky left-0 bg-background px-3 py-2 align-top group-hover:bg-hover">
+                        {session ? <button type="button" className="whitespace-normal break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
+                      </td>
+                      <td className="px-3 py-2 align-top text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.sharePercent === null ? <span className="text-muted-foreground" title={C.notReported}>—</span> : `${r.sharePercent.toFixed(1)}%`}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.tokens === null ? <span className="text-muted-foreground" title={C.notReported}>—</span> : formatTokens(r.tokens)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{agentMs.has(r.sessionId) ? formatDuration(agentMs.get(r.sessionId)!) : <span className="text-muted-foreground" title={C.notReported}>—</span>}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.costUsd === null ? <span className="text-muted-foreground">{C.plan}</span> : formatUsd(r.costUsd)}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

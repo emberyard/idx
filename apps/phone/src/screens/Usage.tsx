@@ -15,8 +15,8 @@ function Meters({ row }: { row: UsageRow }) {
     <>
       {row.meters.map((m) => (
         <div key={m.id} className="meter-row" data-testid="usage-meter">
-          <div className="meter-line"><span>{m.label}</span><b className={m.warn ? 'meter-warn' : ''}>{m.percent}%</b></div>
-          <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${m.percent}%` }} /></div>
+          <div className="meter-line"><span>{m.label}</span><b className={m.reached ? 'meter-reached' : m.warn ? 'meter-warn' : ''}>{Number.isFinite(m.percent) ? `${m.percent}%` : U.unknown}</b></div>
+          <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${(Number.isFinite(m.percent) ? Math.max(0, Math.min(100, m.percent)) : 0)}%` }} /></div>
           <small className="notice">{m.reached ? `${U.reached} · ` : ''}{m.resetsAt !== undefined ? U.resetsIn(untilText(m.resetsAt, now)) : ''}</small>
         </div>
       ))}
@@ -45,7 +45,7 @@ export function UsageScreen() {
       <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
-      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <p className="empty empty-pad">{U.empty}</p> : null}
+      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <p className="empty">{U.empty}</p> : null}
       {plan.length > 0 ? (
         <Section title={U.subscriptions}>
           <ul className="list">
