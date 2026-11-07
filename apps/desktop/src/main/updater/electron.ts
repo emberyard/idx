@@ -22,6 +22,8 @@ export function electronUpdaterLike(log: Log): UpdaterLike {
     const feed = updaterChannel(app.getName());
     autoUpdater.channel = feed.channel;
     autoUpdater.allowPrerelease = feed.allowPrerelease;
+    // The channel setter turns allowDowngrade on. Put back the policy from updaterChannel.
+    autoUpdater.allowDowngrade = feed.allowDowngrade;
   }
   keepDiffCacheConsistent(autoUpdater, log);
   return autoUpdater as unknown as UpdaterLike;

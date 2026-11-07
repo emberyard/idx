@@ -150,7 +150,7 @@ export function Sidebar() {
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control min-w-0 items-center gap-1 px-2 pb-2">
-          {nightlyFlavor() ? <span data-testid="nightly-badge" title={nightlyStatusLine()} className="px-1 text-xs text-muted-foreground">{NIGHTLY_MARKER.word}</span> : null}
+          {nightlyFlavor() ? <span role="status" data-testid="nightly-badge" title={nightlyStatusLine()} aria-label={nightlyStatusLine()} className="px-1 text-xs text-muted-foreground">{NIGHTLY_MARKER.word}</span> : null}
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />

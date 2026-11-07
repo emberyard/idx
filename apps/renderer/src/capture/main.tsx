@@ -83,6 +83,15 @@ const store = createIdxStore('w1', {
   outgoing: scene === 'queued' ? { s1: [{ id: 'out1', text: 'Also drop the glass on menus.', attachments: [], mode: 'send', at: Date.now(), state: 'sending', cli: 'Claude', starting: false }] } : {},
 });
 
+if (scene === 'about') {
+  const showAbout = () => {
+    if (store.getState().view !== 'settings' || store.getState().settingsSection !== 'about') {
+      store.setState({ view: 'settings', settingsSection: 'about' });
+    }
+  };
+  showAbout();
+  store.subscribe(showAbout);
+}
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 createRoot(root).render(<StrictMode><App client={host} store={store} /></StrictMode>);

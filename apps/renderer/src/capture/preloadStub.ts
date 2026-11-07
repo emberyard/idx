@@ -27,6 +27,7 @@ function branch(path: string): unknown {
       const leaf = path.split('.').pop() ?? '';
       if (leaf.startsWith('on')) return () => {};
       if (leaf === 'getStatus') return Promise.resolve({ state: 'idle' });
+      if (leaf === 'info' && path.includes('rollback')) return Promise.resolve({ state: 'unavailable', message: 'Not in this preview' });
       if (/list|reports|console|devServers/i.test(leaf)) return Promise.resolve([]);
       return Promise.resolve({ state: 'idle', ok: true });
     },

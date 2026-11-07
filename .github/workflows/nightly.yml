@@ -111,11 +111,13 @@ jobs:
           TAG="v$NIGHTLY_VERSION"
           ASSETS=(apps/desktop/release/*"$NIGHTLY_VERSION"*arm64*)
           [ "${#ASSETS[@]}" -ge 1 ] || { echo "no nightly build output"; exit 1; }
-          # electron-updater asks for nightly-mac.yml when the channel is nightly. The stable name stays out of this upload.
-          if [ -f apps/desktop/release/latest-mac.yml ]; then
-            cp apps/desktop/release/latest-mac.yml apps/desktop/release/nightly-mac.yml
-            ASSETS+=(apps/desktop/release/nightly-mac.yml)
+          # electron-updater asks for nightly-mac.yml. A missing file falls back to the stable name, so a publish without it is a failure. The stable name is not uploaded.
+          if [ ! -f apps/desktop/release/latest-mac.yml ]; then
+            echo "no channel file"
+            exit 1
           fi
+          cp apps/desktop/release/latest-mac.yml apps/desktop/release/nightly-mac.yml
+          ASSETS+=(apps/desktop/release/nightly-mac.yml)
           gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$RELEASES_REPO" --prerelease --title "IDX Nightly $NIGHTLY_STAMP" --notes "Nightly from dev. Not the stable release."
           gh release upload "$TAG" "${ASSETS[@]}" --repo "$RELEASES_REPO" --clobber
           echo "uploaded prerelease $TAG (not Latest)"

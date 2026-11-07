@@ -54,6 +54,8 @@ describe('Sidebar nightly line (IDX-1113)', () => {
       const badge = screen.getByTestId('nightly-badge');
       expect(badge.textContent).toBe('Nightly');
       expect(badge.getAttribute('title')).toBe(nightlyStatusLine());
+      expect(badge.getAttribute('aria-label')).toBe(nightlyStatusLine());
+      expect(badge.getAttribute('role')).toBe('status');
       view.unmount();
       preload.productName = appIdentity('prod').productName;
       renderWithIdx(<Sidebar />, { state: base });
