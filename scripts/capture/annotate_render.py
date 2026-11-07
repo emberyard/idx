@@ -189,6 +189,20 @@ def _usable(lines: list[str]) -> list[str]:
     return kept
 
 
+def _changed_band(before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Read only the rows that actually moved, so a loose box does not quote the chrome."""
+    delta = np.abs(before.astype(np.int16) - after.astype(np.int16)).max(axis=2)
+    hot = delta.mean(axis=1) > 12
+    if not hot.any():
+        return before, after
+    rows = np.flatnonzero(hot)
+    top = max(0, int(rows[0]) - 6)
+    bottom = min(before.shape[0], int(rows[-1]) + 7)
+    if bottom - top < 16:
+        return before, after
+    return before[top:bottom], after[top:bottom]
+
+
 def describe_change(before: np.ndarray, after: np.ndarray, region: dict) -> str:
     """One sentence about the crop. Words win over a place name."""
     width = before.shape[1]
@@ -202,6 +216,7 @@ def describe_change(before: np.ndarray, after: np.ndarray, region: dict) -> str:
     shared_w = min(before_crop.shape[1], after_crop.shape[1])
     before_crop = before_crop[:shared_h, :shared_w]
     after_crop = after_crop[:shared_h, :shared_w]
+    before_crop, after_crop = _changed_band(before_crop, after_crop)
     old_lines = _clean_lines(_ocr_text(before_crop))
     new_lines = _clean_lines(_ocr_text(after_crop))
     old_key = {line.lower() for line in old_lines}
@@ -382,10 +397,7 @@ def render_composite(
 
     # One crop row per change: was | now, the thing a reviewer actually reads.
     def _row_h(reg: dict) -> int:
-        # A very wide bar cannot sit beside its pair without cutting the words.
-        if reg["w"] > max(reg["h"], 1) * 8:
-            return 220
-        return 148
+        return 36
 
     legend_h = 56 if same or not regions else 28 + sum(_row_h(r) for r in regions) + (22 if omitted else 0)
     body_w = im_a.width * 2 + GAP + PAD * 2
@@ -431,31 +443,14 @@ def render_composite(
         tw = draw.textlength(banner, font=font_h)
         draw.text(((body_w - tw) / 2, legend_top + 16), banner, fill=AMBER, font=font_h)
     else:
-        src_a = Image.fromarray(a, "RGB")
-        src_b = Image.fromarray(b, "RGB")
         yy = legend_top + 10
-        for i, (reg, cap) in enumerate(zip(regions, caps), start=1):
+        for i, cap in enumerate(caps, start=1):
             draw.rounded_rectangle([PAD, yy + 4, PAD + 22, yy + 26], radius=5, fill=AMBER)
             num = str(i)
             tw = draw.textlength(num, font=font_badge)
             draw.text((PAD + (22 - tw) / 2, yy + 6), num, fill=INK, font=font_badge)
-            draw.text((PAD + 30, yy + 6), cap[:120], fill=fg, font=font_s)
-            wide = reg["w"] > max(reg["h"], 1) * 8
-            avail = max(240, body_w - PAD * 2)
-            crop_top = yy + 32
-            if wide:
-                draw.text((PAD, crop_top), "was", fill=muted, font=font_b)
-                _paste_crop(sheet, src_a, reg, PAD + 36, crop_top, avail - 36, 72, "left")
-                draw.text((PAD, crop_top + 80), "now", fill=muted, font=font_b)
-                _paste_crop(sheet, src_b, reg, PAD + 36, crop_top + 80, avail - 36, 72, "left")
-            else:
-                half = max(160, (avail - 80) // 2)
-                draw.text((PAD, crop_top), "was", fill=muted, font=font_b)
-                used = _paste_crop(sheet, src_a, reg, PAD + 36, crop_top, half, 96, "left")
-                nx = PAD + 36 + max(used, 80) + 28
-                draw.text((nx, crop_top), "now", fill=muted, font=font_b)
-                _paste_crop(sheet, src_b, reg, nx + 36, crop_top, half, 96, "left")
-            yy += _row_h(reg)
+            draw.text((PAD + 32, yy + 6), cap[:140], fill=fg, font=font_s)
+            yy += _row_h({})
         if omitted:
             draw.text((PAD, yy), f"{omitted} smaller changes not shown", fill=muted, font=font_s)
 

@@ -273,7 +273,7 @@ def gallery_html(items: list[dict]) -> str:
             for k in ("lane", "scene", "theme", "width", "title")
         ).lower()
         rows.append(
-            f"""<button type="button" class="row" data-i="{i}" data-tags="{html.escape(tags)}" data-src="{html.escape(it['composite_rel'])}" data-slider="{html.escape(it['slider'])}">
+            f"""<button type="button" class="row" data-i="{i}" data-tags="{html.escape(tags)}" data-src="{html.escape(it.get('preview_rel') or it['composite_rel'])}" data-slider="{html.escape(it['slider'])}">
   <span class="count">{html.escape(count)}</span>
   <span class="name">{html.escape(lead)}</span>
   <span class="where">{html.escape(secondary)}</span>
@@ -308,7 +308,7 @@ def gallery_html(items: list[dict]) -> str:
   main {{ display:flex; flex-direction:column; min-width:0; }}
   .bar {{ display:flex; justify-content:space-between; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); color:var(--muted); }}
   .stage {{ flex:1; overflow:auto; display:flex; align-items:flex-start; justify-content:center; padding:16px; }}
-  .stage img {{ max-width:100%; height:auto; background:#000; border-radius:8px; }}
+  .stage img {{ width:100%; height:auto; background:#000; border-radius:8px; }}
   kbd {{ font:12px ui-sans-serif, system-ui; border:1px solid var(--line); border-radius:4px; padding:0 4px; }}
   .empty {{ color:var(--muted); padding:16px; }}
 </style>
@@ -417,6 +417,7 @@ def build(source: Path, out_dir: Path, limit: int | None = None) -> list[dict]:
             **{k: info[k] for k in ("regions", "identical", "jira", "note", "captions", "omitted")},
             "composite": str(dest),
             "composite_rel": dest.name,
+            "preview_rel": os.path.relpath(after_rel, out_dir),
             "slider": f"sliders/{slug}.html",
         }
         done.append(item)
