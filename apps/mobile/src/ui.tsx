@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE, UNITS } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { BrandMark, isBrandIcon } from './BrandMark';
@@ -181,7 +181,7 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
 }
 
 /** Large title that becomes the inline bar once `compact` (the list has scrolled). */
-export function LargeHeader({ title, action, compact, quiet, detail }: { title: string; action?: ReactNode | undefined; compact?: boolean | undefined; /** The screen shows the Mac's state itself (the Inbox's Mac card). */ quiet?: boolean | undefined; detail?: string | undefined }) {
+export function LargeHeader({ title, action, compact, quiet }: { title: string; action?: ReactNode; compact?: boolean; /** The screen shows the Mac's state itself (the Inbox's Mac card). */ quiet?: boolean }) {
   const { c } = useTheme();
   return (
     <View>
@@ -190,7 +190,6 @@ export function LargeHeader({ title, action, compact, quiet, detail }: { title: 
           maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</T>
         {action}
       </View>
-      {detail && !compact ? <T testID="title-detail" style={[TYPE.subhead, { color: c['muted-foreground'], marginHorizontal: SPACE.lg, marginTop: -SPACE.xs }]} numberOfLines={1}>{detail}</T> : null}
       {quiet ? null : <ConnectionLine />}
     </View>
   );
@@ -240,13 +239,13 @@ export function btnColors(kind: Kind, c: Palette): { bg: string; fg: string } {
 }
 
 /** A selectable capsule (New chat: project, agent, mode). Selected = ink edge and a soft fill, plus a check for VoiceOver's sake. */
-export function Chip({ label, on, onPress, testID, mark, disabled }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; disabled?: boolean }) {
+export function Chip({ label, on, onPress, testID, mark }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on, disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE, opacity: disabled ? 0.38 : 1 }, pressed && !disabled ? s.pressed : null]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
+      style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
-      <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
+      <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
     </Pressable>
   );
 }
@@ -265,16 +264,16 @@ export function SwitchRow({ label, hint, value, onChange, disabled, testID, firs
 }
 
 /** A segmented control (Appearance: System, Light, Dark). One row, equal parts, 44 pt tall. */
-export function Segmented<V extends string>({ value, options, onChange, testID, label }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string; label?: string }) {
+export function Segmented<V extends string>({ value, options, onChange, testID }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string }) {
   const { c } = useTheme();
   return (
-    <View style={[s.segment, { backgroundColor: c.muted }]} accessibilityRole="radiogroup" accessibilityLabel={label} testID={testID}>
+    <View style={[s.segment, { backgroundColor: c.muted }]} accessibilityRole="radiogroup" testID={testID}>
       {options.map((o) => {
         const on = o.id === value;
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
-            style={[s.segmentPart, on ? { backgroundColor: c.raised, borderColor: c.separator, borderWidth: HAIRLINE } : null]}>
-            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
+            style={[s.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
+            <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -286,7 +285,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID, 
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, MEDIUM, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
+    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
       {title}{count ? `  ${count}` : ''}
     </T>
   );
@@ -391,16 +390,16 @@ export function markText(text: string, mark: string | undefined, color: string):
     : part);
 }
 
-/** A calm left state: one icon, a title, one line, and at most one action. */
+/** A calm centred state: an icon, a title, one line, and at most one action. */
 export function EmptyState({ title, hint, busy, testID, actionLabel, onAction, icon = 'inbox' }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void; icon?: IconName }) {
   const { c } = useTheme();
   return (
     <View style={s.emptyState} testID={testID}>
-      <View style={s.emptyIcon} accessibilityElementsHidden>
-        {busy ? <ActivityIndicator color={c['muted-foreground']} /> : <Icon name={icon} color={c['muted-foreground']} size={SPACE.lg} />}
+      <View style={[s.emptyIcon, { backgroundColor: c.muted }]} accessibilityElementsHidden>
+        {busy ? <ActivityIndicator color={c['muted-foreground']} /> : <Icon name={icon} color={c['muted-foreground']} size={SPACE.xl + SPACE.xs} />}
       </View>
-      <T style={[TYPE.title3, { color: c['foreground-strong'], textAlign: 'left' }]}>{title}</T>
-      {hint ? <T style={[TYPE.subhead, { color: c['muted-foreground'], textAlign: 'left' }]}>{hint}</T> : null}
+      <T style={[TYPE.title3, s.center, { color: c['foreground-strong'] }]}>{title}</T>
+      {hint ? <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]}>{hint}</T> : null}
       {actionLabel && onAction ? <Btn kind="primary" label={actionLabel} onPress={onAction} testID={`${testID}-action`} style={s.emptyAction} /> : null}
     </View>
   );
@@ -479,7 +478,7 @@ export function statusWord(st: Session['status']): string | null {
   return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? A.failed : null;
 }
 
-const SEC = UNITS.secondMs;
+const SEC = 1000;
 const MIN = 60;
 const HOUR = 3600;
 const DAY = 86400;
@@ -570,7 +569,7 @@ export const s = StyleSheet.create({
   chip: { minHeight: HIT, maxWidth: '100%', flexShrink: 1, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.sm },
   segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
   segmentPart: { flex: 1, minHeight: HIT - SPACE.xs, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },
-  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0 },
+  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.4 },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.md, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
@@ -588,8 +587,8 @@ export const s = StyleSheet.create({
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'center', marginTop: SPACE.sm, marginHorizontal: SPACE.lg, paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
-  emptyState: { alignItems: 'flex-start', justifyContent: 'flex-start', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.xl },
-  emptyIcon: { alignItems: 'flex-start', justifyContent: 'center', marginBottom: SPACE.xs },
+  emptyState: { alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.xxl },
+  emptyIcon: { width: HIT + SPACE.lg, height: HIT + SPACE.lg, borderRadius: (HIT + SPACE.lg) / 2, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.xs },
   emptyAction: { marginTop: SPACE.sm, minWidth: HIT * 3 },
   bone: { height: SPACE.md, borderRadius: RADIUS.control },
   boneShort: { width: '40%', height: SPACE.sm + SPACE.xs / 2 },

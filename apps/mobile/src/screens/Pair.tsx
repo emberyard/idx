@@ -6,8 +6,6 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
-import { keyboardBehavior } from '../keyboard';
-import { targetFromLink } from '../links';
 import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -37,24 +35,9 @@ export function PairScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
   const handled = useRef(false);
-  const lastLink = useRef('');
   const codeField = useRef<ComponentRef<typeof TextInput>>(null);
   const addressField = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => { if (typing) addressField.current?.focus(); }, [typing]);
-
-  useEffect(() => {
-    let live = true;
-    const open = (url: string | null) => {
-      if (!live || !url) return;
-      if (url === lastLink.current) return;
-      lastLink.current = url;
-      const t = targetFromLink(url);
-      if (t) void run(t);
-    };
-    void Linking.getInitialURL().then(open);
-    const sub = Linking.addEventListener('url', (e) => open(e.url));
-    return () => { live = false; sub.remove(); };
-  }, []);
 
   const run = async (t: PairTarget) => {
     setBusy(true);
@@ -81,12 +64,8 @@ export function PairScreen() {
 
   const onScan = (data: string) => {
     if (handled.current || busy) return;
-    const t = targetFromLink(data);
-    if (!t) {
-      if (lastLink.current !== 'bad') setError(problem('notCode', N.notAPairingCode));
-      lastLink.current = 'bad';
-      return;
-    }
+    const t = parsePairingUrl(data);
+    if (!t) { setError(problem('notCode', N.notAPairingCode)); return; }
     handled.current = true;
     setScanning(false);
     void run(t);

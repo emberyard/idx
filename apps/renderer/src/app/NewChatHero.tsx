@@ -36,13 +36,6 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">
       <div className="flex w-full items-center justify-center gap-1">
       <h1 className="max-w-full text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick ? 'Start a chat. No project needed.' : !project ? 'Start a chat' : isSandbox(project) ? `Start a chat in ${projectLabel(project)}. ${PRODUCT_NAME} keeps this folder.` : `Start a chat in ${projectLabel(project)}`}</h1>
-      {draftClaude || blankClaude ? (
-        <DropdownMenu label={NEW_CHAT_TERMINAL_LINK.menu} align="end" entries={[{
-          kind: 'item', id: 'claude-terminal',
-          label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
-          onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
-        }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"><SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" /></button>} />
-      ) : null}
       </div>
       {nightlyFlavor() ? <p data-testid="nightly-empty-line" className="text-sm text-muted-foreground">{nightlyStatusLine()}</p> : null}
     </div>

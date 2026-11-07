@@ -33,8 +33,8 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
     await loadUsage(conn);
     setRefreshing(false);
   };
-  const fill = (s: UsageState): string => (s === 'limited' || s === 'near' ? c['attn-needs'] : c.accent);
-  const tone = (s: UsageState): string => (s === 'limited' || s === 'near' ? c['attn-needs-foreground'] : c.foreground);
+  const fill = (s: UsageState): string => (s === 'limited' ? c.error : s === 'near' ? c['attn-needs'] : c.accent);
+  const tone = (s: UsageState): string => (s === 'limited' ? c['error-foreground'] : s === 'near' ? c['attn-needs-foreground'] : c.foreground);
   return (
     <Screen testID="screen-usage">
       <Bar title={C.title} onBack={back} />
@@ -58,11 +58,11 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                         <View key={w.id} style={[st.win, { borderTopWidth: HAIRLINE, borderTopColor: c.separator }]} testID={`usage-window-${i}-${w.id}`}>
                           <View style={st.line}>
                             <T style={[TYPE.body, st.grow, { color: c.foreground }]}>{w.label}</T>
-                            <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : w.percent > 100 ? C.used(Math.round(w.percent)) : C.left(Math.max(0, Math.round(100 - w.percent)))}</T>
+                            <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : C.left(Math.max(0, 100 - w.percent))}</T>
                           </View>
                           {w.percent !== null ? (
                             <View style={[st.track, { backgroundColor: c.muted }]} testID={`usage-meter-${i}-${w.id}`}>
-                              <View style={[st.fill, { width: `${Number.isFinite(w.percent) ? Math.max(0, Math.min(100, w.percent)) : 0}%`, backgroundColor: fill(w.state) }]} />
+                              <View style={[st.fill, { width: `${Math.min(100, w.percent)}%`, backgroundColor: fill(w.state) }]} />
                             </View>
                           ) : null}
                           {w.resetsAt !== null ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.resets(new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</T> : null}

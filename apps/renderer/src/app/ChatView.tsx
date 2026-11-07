@@ -214,7 +214,6 @@ export function ChatView() {
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}
-      </div>
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}

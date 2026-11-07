@@ -73,7 +73,7 @@ import { ChatHeaderMeter } from './ChatHeaderMeter';
 import { CacheWarmChip } from './CacheWarmChip';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
-import { CliMark, agentOfSession } from '../ui/CliMark';
+import { agentOfSession } from '../ui/CliMark';
 import { buildChatMenu } from './chatMenu';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
@@ -145,6 +145,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const simplerHeader = useSimpler();
   const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi || simplerHeader;
   const sessionId = useChatSessionId();
+  const headerNow = useNow(RENDERER.ageTickMs);
+  const turn = useTurn(sessionId, headerNow);
   const focused = useChatFocused();
   const pendingHere = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a

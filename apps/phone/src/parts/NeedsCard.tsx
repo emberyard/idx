@@ -1,11 +1,12 @@
 import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { requestDetail } from '../steps';
-import { ToolActions } from './Approve';
+import { RiskPill, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
 
 const A = PHONE_REMOTE.app;
@@ -35,6 +36,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
     <article className={`needs-card needs-${tone}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
       <div className="needs-top">
         <span className="row-meta">
+          <CliMark session={row.session} />
           {project ? <span className="shrink">{project}</span> : null}
           <span>{when(row.item.since, now)}</span>
         </span>

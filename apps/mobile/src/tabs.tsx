@@ -56,7 +56,7 @@ export function TabBar() {
                 </View>
               ) : null}
             </View>
-            <T style={[TYPE.caption, MEDIUM, { color }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{t.label}</T>
+            <T style={[TYPE.caption, on ? SEMIBOLD : MEDIUM, { color }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{t.label}</T>
           </Pressable>
         );
       })}

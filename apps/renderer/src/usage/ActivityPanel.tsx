@@ -41,7 +41,6 @@ function Toggle({ label, tip, checked, onChange }: { label: string; tip?: string
 /** One big number with its words. `onClick` makes the number a way into the chats behind it. */
 function Tile({ id, label, value, sub, onClick, lead = false, title }: { id: string; label: string; value: string; sub?: string | undefined; onClick?: (() => void) | undefined; lead?: boolean; title?: string | undefined }) {
   const quiet = value === C.notReported || value === '—';
-  const word = TILE_WORD[id] ?? label;
   const body = (
     <>
       <span className="text-xs text-muted-foreground">{label}</span>

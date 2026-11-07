@@ -72,7 +72,7 @@ import { useSimpler } from '../store/labs';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
-const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')}) · asks first`;
+const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')}) · asks first`;
 
 /**
  * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)

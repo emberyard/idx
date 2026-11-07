@@ -16,7 +16,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   pinned: false, archived: false, ...over,
 } as Session);
 const msg = (id: string, text: string, role: Message['role'] = 'assistant'): Message => ({ id, sessionId: 's1', role, ts: 1, parts: [{ type: 'text', text }] });
-const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, resultFailed: {}, catchUp: [], loadedAt: 1, loadFailed: null, fromCache: false, lastOnlineAt: 1, waiting: {} };
+const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, loadFailed: null, fromCache: false, lastOnlineAt: 1, waiting: {} };
 
 describe('phone store (IDX-624)', () => {
   it('streams text, then replaces it with the delivered message', () => {
@@ -73,15 +73,6 @@ describe('routes, steps and questions', () => {
     for (const r of [{ name: 'home' }, { name: 'project', id: 'a b' }, { name: 'chat', id: 'x' }, { name: 'new-chat', projectId: 'p' }, { name: 'new-project' }] as const) {
       expect(parseRoute(hrefOf(r))).toEqual(r);
     }
-  });
-
-  it('falls back to home when a path segment is not valid percent-encoding', () => {
-    expect(parseRoute('#/p/%zz')).toEqual({ name: 'home' });
-    expect(parseRoute('#/c/%zz')).toEqual({ name: 'home' });
-    expect(parseRoute('#/c/%zz/changes/ok')).toEqual({ name: 'home' });
-    expect(parseRoute('#/c/ok/changes/%zz')).toEqual({ name: 'home' });
-    expect(parseRoute('#/new-chat/%zz')).toEqual({ name: 'home' });
-    expect(parseRoute('#/p/a%20b')).toEqual({ name: 'project', id: 'a b' });
   });
 
   it('names tool steps in plain words', () => {

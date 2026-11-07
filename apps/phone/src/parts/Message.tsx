@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from 'react';
 import { tail } from '@idx/phone-core';
-import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
@@ -31,16 +31,16 @@ export function FailedOutput({ output }: { output: string }) {
   const total = t.lines.length + t.hidden;
   return (
     <div className="output output-failed" data-testid="failed-output">
-      <div className="output-acts">
-        {t.hidden > 0 ? <button type="button" className="output-act" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</button> : null}
-        <button type="button" className="output-act" onClick={() => { copyText(output); setCopied(true); }}>{copied ? O.copied : O.copy}</button>
-      </div>
       <pre><code>{all ? output.replace(/\s+$/, '') : t.lines.join('\n')}</code></pre>
+      <div className="output-bar">
+        {t.hidden > 0 ? <button type="button" className="btn btn-small btn-quiet" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</button> : <span />}
+        <button type="button" className="btn btn-small btn-quiet" onClick={() => { copyText(output); setCopied(true); }}>{copied ? O.copied : O.copy}</button>
+      </div>
     </div>
   );
 }
 
-function partView(p: Part, results: Map<string, StepResult>, key: number, followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined; busy?: boolean | undefined }): ReactNode {
+function partView(p: Part, results: Map<string, StepResult>, key: number): ReactNode {
   switch (p.type) {
     case 'text':
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
@@ -56,9 +56,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, follow
       );
     }
     case 'notice':
-      return p.kind === 'stopped'
-        ? <div key={key} className="notice notice-stopped" role={followUp ? 'status' : undefined} aria-busy={followUp?.busy || undefined} data-notice="stopped" data-live={followUp ? '' : undefined}><span className="notice-line"><span className="notice-title">{p.title}</span>{followUp ? <button type="button" className="btn btn-small btn-quiet" data-action="continue" aria-keyshortcuts="Alt+Enter" title={INTERRUPT.copy.continueHint} disabled={followUp.busy} onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button> : null}{followUp?.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" disabled={followUp.busy} onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}{followUp ? <span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span> : null}</span></div>
-        : <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
+      return <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
     case 'files_changed':
       return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;
     case 'worked':
@@ -102,31 +100,20 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results, followUp }: { m: Msg; results: Map<string, StepResult>; followUp?: { onContinue: () => void; onRetry?: (() => void) | undefined; busy?: boolean | undefined } | undefined }) {
+export const MessageView = memo(function MessageView({ m, results }: { m: Msg; results: Map<string, StepResult> }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-    const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
-    const warning = m.parts.find((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
-    const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
-    const held = warning !== undefined && images.length > 0;
-    if (!text && note?.type !== 'notice' && images.length === 0) return null;
+    if (!text) return null;
     return (
-      <div className="msg-user-wrap" data-testid="msg-user">
-        {text || (note?.type === 'notice' && !held) || m.queued ? (
-          <div className={m.queued ? 'msg msg-user msg-user-queued' : 'msg msg-user'}>
-            {text ? <RichText text={text} /> : null}
-            {note?.type === 'notice' && !held ? <p className={`msg-note${note.tone === 'error' ? ' msg-note-error' : note.tone === 'warning' ? ' msg-note-warning' : ''}`} data-prompt-note>{note.title}</p> : null}
-            {m.queued ? <span className="msg-meta msg-queued">{A.queued}</span> : null}
-          </div>
-        ) : null}
-        {images.map((path) => <div key={path} className="msg-file" data-attachment data-held={held ? '' : undefined}>{path.split(/[/\\]/).pop() || path}{held ? <span className="msg-held"> · {ACP_TURN.pictureMark}</span> : null}</div>)}
+      <div className="msg msg-user" data-testid="msg-user">
+        <RichText text={text} />
+        {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
       </div>
     );
   }
-  const stopAt = followUp ? m.parts.findLastIndex((p) => p.type === 'notice' && p.kind === 'stopped') : -1;
-  const body = m.parts.map((p, i) => partView(p, results, i, i === stopAt ? followUp : undefined)).filter(Boolean);
-  if (body.length === 0 && !followUp) return null;
+  const body = agentBody(m.parts, results);
+  if (body.length === 0) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (
     <div className="msg msg-agent" data-testid="msg-agent" onContextMenu={(e) => {
@@ -149,41 +136,11 @@ export const MessageView = memo(function MessageView({ m, results, followUp }: {
       setTimeout(() => document.addEventListener('pointerdown', close), 0);
     }}>{body}</div>
   );
-}, (prev, next) => {
-  if (prev.m !== next.m) return false;
-  for (const p of prev.m.parts) {
-    if (p.type !== 'tool_use' && p.type !== 'tool_result') continue;
-    if (prev.results.get(p.id) !== next.results.get(p.id)) return false;
-  }
-  return true;
 });
 
-const stepResult = new WeakMap<object, StepResult>();
-
 /** Every tool result in the chat, by its tool call's id (a step shows "failed" and its last lines when its result was an error). */
-const resultsCache = new WeakMap<Msg, { len: number; prev: Msg | undefined; last: Msg; map: Map<string, StepResult> }>();
-
-function hasToolResult(m: Msg | undefined): boolean {
-  return !!m && m.parts.some((p) => p.type === 'tool_result');
-}
-
 export function resultsOf(messages: readonly Msg[]): Map<string, StepResult> {
-  const head = messages[0];
-  const last = messages[messages.length - 1];
-  const len = messages.length;
-  const hit = head ? resultsCache.get(head) : undefined;
-  const prev = len > 1 ? messages[len - 2] : undefined;
-  // A streamed token replaces the last message. Tool results live on earlier rows, so the map stays.
-  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasToolResult(hit.last) && !hasToolResult(last)))) {
-    if (hit.last !== last) resultsCache.set(head, { len, prev, last, map: hit.map });
-    return hit.map;
-  }
   const out = new Map<string, StepResult>();
-  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') {
-    let row = stepResult.get(p);
-    if (!row) { row = { isError: p.isError, output: p.output }; stepResult.set(p, row); }
-    out.set(p.id, row);
-  }
-  if (head && last) resultsCache.set(head, { len, prev, last, map: out });
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') out.set(p.id, { isError: p.isError, output: p.output });
   return out;
 }

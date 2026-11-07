@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, LONG_CHAT, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
@@ -36,28 +36,15 @@ interface SpeechRec {
  * IDX-922: the live line of a running turn: how long since you sent it and the last step it took ("Working · 2m · Edited Usage.tsx"),
  * instead of a bare grey "Working". Pure, so a test can pin it.
  */
-const WorkingLine = memo(function WorkingLine({ messages }: { messages: readonly Message[] }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
-    return () => window.clearInterval(t);
-  }, []);
-  return <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p>;
-});
-
 export function workingLine(messages: readonly Message[], now: number): string {
   let since: number | null = null;
   let step: string | null = null;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (step === null && m.role === 'assistant') {
-      for (let j = m.parts.length - 1; j >= 0 && step === null; j--) {
-        const part = m.parts[j]!;
-        if (part.type === 'tool_use') step = stepTitle(part.name, part.input);
-      }
+      const last = [...m.parts].reverse().find((x) => x.type === 'tool_use');
+      if (last && last.type === 'tool_use') step = stepTitle(last.name, last.input);
     }
-    // A line still waiting in the queue is not the turn that is running.
-    if (m.role === 'user' && m.queued) continue;
     if (m.role === 'user') { since = m.ts; break; }
   }
   return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
@@ -72,7 +59,6 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const sendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
   const flushing = useRef(false);
@@ -81,15 +67,9 @@ export function ChatScreen({ id }: { id: string }) {
   const ear = useRef<SpeechRec | null>(null);
   const canDictate = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
   const [more, setMore] = useState(true);
-  const [earlier, setEarlier] = useState(false);
-  const [follow, setFollow] = useState(false);
-  const [stopping, setStopping] = useState(false);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(false);
-  const [pickingModel, setPickingModel] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const modelList = useV2((s) => (session?.profileId ? s.models[session.profileId] : undefined));
-  useEffect(() => { if (session?.profileId) void loadModels(conn, session.profileId); }, [conn, session?.profileId]);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
   const setMode = async (mode: string, confirmBypass = false) => {
@@ -104,35 +84,11 @@ export function ChatScreen({ id }: { id: string }) {
     }
   };
   const chooseMode = (mode: string) => {
-    if (!online) return;
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
   };
-  const chooseModel = async (model: string) => {
-    setPickingModel(false);
-    setError(null);
-    try {
-      const next = await conn.call('session.setModel', { id, model });
-      upsertSession(next);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const modelName = session?.model ? (modelList?.models.find((m) => m.value === session.model)?.displayName || session.model) : PHONE_REMOTE.v2.newChat.modelDefault;
   const list = useRef<HTMLDivElement>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
-  useEffect(() => {
-    if (!picking && !confirming) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setPicking(false);
-      setConfirming(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [picking, confirming]);
-  useEffect(() => { if (follow) box.current?.focus(); }, [follow]);
 
   useEffect(() => {
     if (!online) return;
@@ -142,13 +98,11 @@ export function ChatScreen({ id }: { id: string }) {
   // IDX-674 P0: the result card follows the chat: read again whenever a turn ends (status leaves working) or the socket comes back.
   const status = session?.status;
   const result = usePhone((s) => s.results?.[id] ?? null);
-  const resultFailed = usePhone((s) => s.resultFailed?.[id] ?? false);
-  const [resultTry, setResultTry] = useState(0);
   const v2On = useV2((s) => s.on);
   useEffect(() => {
     if (!online || status === 'working') return;
     void loadResult(conn, id, v2On);
-  }, [conn, id, online, status, v2On, resultTry]);
+  }, [conn, id, online, status, v2On]);
 
   // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac (the same attention item).
   const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done'));
@@ -161,54 +115,25 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
-  const [tail, setTail] = useState<number>(LONG_CHAT.tailRows);
-  useEffect(() => { setTail(LONG_CHAT.tailRows); }, [id]);
-  const start = Math.max(0, messages.length - tail);
-  const visible = start === 0 ? messages : messages.slice(start);
-  let replyText = '';
-  if (result) {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i];
-      if (!m || m.role !== 'assistant') continue;
-      for (const p of m.parts) if (p.type === 'text') replyText += (replyText ? '\n' : '') + p.text;
-      replyText = replyText.trim();
-      break;
-    }
-  }
+  const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
+  const replyText = lastReply?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '';
   const repeats = resultRepeats(result?.spokenSummary, replyText);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
-  let streamChars = 0;
-  for (const part of streaming) streamChars += part.length;
   const pending = chat?.pending ?? [];
-  const openPending = [...pending].filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts);
-  const headPending = openPending[0];
-  const restPending = openPending.slice(1);
-  // A new request (or none) is the decision again. Typed text still keeps the box open.
-  const pendingId = headPending?.id ?? '';
-  useEffect(() => { setFollow(false); }, [pendingId]);
 
   useLayoutEffect(() => {
     const el = list.current;
-    if (!el || !stick.current) return;
-    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
-    if (gap > 1) el.scrollTop = el.scrollHeight;
-  }, [messages.length, streamChars, pending.length, result?.finishedAt]);
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt]);
 
   const loadEarlier = async () => {
     const oldest = messages[0];
-    if (!oldest || earlier) return;
-    setEarlier(true);
-    try {
-      const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
-      if (page.messages.length < A.pageSize) setMore(false);
-      stick.current = false;
-      prependChat(id, page.messages);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setEarlier(false);
-    }
+    if (!oldest) return;
+    const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
+    if (page.messages.length < A.pageSize) setMore(false);
+    stick.current = false;
+    prependChat(id, page.messages);
   };
 
   const remember = (next: readonly string[]) => {
@@ -277,11 +202,7 @@ export function ChatScreen({ id }: { id: string }) {
     setHearing(true);
     try { rec.start(); } catch { ear.current = null; setHearing(false); }
   };
-  const stop = () => {
-    if (stopping) return;
-    setStopping(true);
-    void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setStopping(false));
-  };
+  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
   const wide = useWide();
@@ -290,7 +211,8 @@ export function ChatScreen({ id }: { id: string }) {
     if (!working && !wide) return undefined;
     const t = setInterval(() => setNow(Date.now()), working ? UNITS.secondMs * 15 : 30_000);
     return () => clearInterval(t);
-  }, [working]);
+  }, [working, wide]);
+  const agent = useCliName(session);
   const word = session ? statusWord(session.status) : null;
   const sessions = usePhone((s) => s.sessions);
   const waiting = usePhone((s) => s.waiting);
@@ -299,14 +221,24 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[word, session?.model, project?.name, agent].filter(Boolean).join(' · ')} />
+      <Header back title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')} />
+      {desk ? (
+        <ul className="desk-chats" data-testid="chat-rail">
+          {rail.map((s) => {
+            const line = waiting[s.id]?.title || s.preview || statusWord(s.status);
+            return (
+              <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><span className="row-meta">{when(s.lastEventAt, now)}</span>{line ? <span className="rail-line">{line}</span> : null}</a></li>
+            );
+          })}
+        </ul>
+      ) : null}
       </div>
       {picking ? (
         <div className="sheet-back" role="presentation" onClick={() => setPicking(false)}>
           <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>
             <legend>{A.mode}</legend>
             {PHONE_REMOTE.modes.map((m) => (
-              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} disabled={!online} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
+              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
                 <span>{permissionModeInfo(m).label}</span><small>{permissionModeInfo(m).description}</small>
               </button>
             ))}
@@ -323,13 +255,12 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
-        {start > 0 ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => setTail((t) => Math.min(messages.length, t + LONG_CHAT.tailPage))}>{LONG_CHAT.showEarlier}</button> : null}
-        {chat?.loaded && more && start === 0 && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
+        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
         <div className="thread-fill">
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
-        {visible.map((m) => <MessageView key={m.id} m={m} results={results} />)}
-        {streaming.map((t, i) => <div key={streaming.length === 1 ? 'live' : `live-${i}`} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
-        {working && streaming.length === 0 ? <WorkingLine messages={messages} /> : null}
+        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
+        {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
         </div>
@@ -351,11 +282,8 @@ export function ChatScreen({ id }: { id: string }) {
           {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
           {text.trim() || sending ? <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={sending}><Icon name="up" /></button> : null}
         </div>
-        )}
       </form>
       </div>
     </main>
   );
 }
-
-

@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { dateDays, filterHits, noFilters, searchLocal, SEARCH_MIN_CHARS, type Connection, type SearchChatState, type SearchFilters } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { searchMessages, type MessageSearch } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
@@ -53,7 +52,6 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
     </View>
   );
   const recentProjects = useMemo(() => projects.filter((p) => !p.archived && !p.quick).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 12), [projects]);
-  const dateWord = (days: number) => { const id = CFG.dates.find((d) => d.days === days)?.id; return id ? S.dateLabel[id] : S.days(days); };
 
   return (
     <Screen testID="screen-search" edges={['top', 'left', 'right']}>
@@ -75,16 +73,15 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
           <View style={st.active}>
             {f.cli ? <Chip on label={(AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[f.cli] ?? f.cli} onPress={() => set('cli', f.cli)} testID="active-cli" mark={f.cli} /> : null}
             {f.state ? <Chip on label={S.stateLabel[f.state]} onPress={() => set('state', f.state)} testID="active-state" /> : null}
-            {f.days ? <Chip on label={dateWord(f.days)} onPress={() => set('days', f.days)} testID="active-date" /> : null}
+            {f.days ? <Chip on label={String(f.days)} onPress={() => set('days', f.days)} testID="active-date" /> : null}
             {f.projectId ? <Chip on label={projectName(f.projectId)} onPress={() => set('projectId', f.projectId)} testID="active-project" /> : null}
             <Btn kind="plain" label={S.clear} onPress={() => setF({})} testID="filter-clear" />
           </View>
         ) : null}
         <T style={[TYPE.footnote, st.scope, { color: c['subtle-foreground'] }]} testID="search-scope">{S.scope}</T>
         {note ? <T style={[TYPE.subhead, st.scope, { color: c['muted-foreground'] }]} testID="search-note">{note}</T> : null}
-        {ready && total > 0 && conn && msg === null ? <T style={[TYPE.footnote, st.scope, { color: c['muted-foreground'] }]} testID="search-still">{S.searching}</T> : null}
 
-        {!ready ? <EmptyState icon="search" title={S.hint} testID="search-hint" /> : total === 0 && (msg !== null || !conn) ? <EmptyState icon="search" title={S.none} testID="search-none" actionLabel={PHONE_WEB.copy.newChat} onAction={() => go({ name: 'new-chat' })} /> : (
+        {!ready ? <EmptyState icon="search" title={S.hint} testID="search-hint" /> : total === 0 && (msg !== null || !conn) ? <EmptyState icon="search" title={S.none} testID="search-none" /> : (
           <>
             {local.chats.length > 0 ? (<><SectionTitle title={S.chatsCount(local.chats.length)} /><Group>
               {local.chats.slice(0, 20).map((x, i) => (

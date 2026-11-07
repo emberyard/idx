@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { allowPath, riskOf, type Risk } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -29,28 +29,14 @@ export function RiskPill({ risk }: { risk: Risk }) {
 export function RiskReason({ p, risk }: { p: Permission; risk: Risk }) {
   const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
   if (!text) return null;
-  return <p className={risk === 'high' ? 'risk-line risk-line-high' : 'risk-line'} data-testid={p.held ? 'held' : 'risk-reason'}>{text}</p>;
+  return <p className={risk === 'high' ? 'risk-block' : 'risk-line'} data-testid={p.held ? 'held' : 'risk-reason'}>{text}</p>;
 }
 
 /** "Command" with Copy, the whole command wrapped (never sideways); a long one folds behind Show the whole command. */
 export function CommandWell({ text, fold = true, testId = 'command' }: { text: string; fold?: boolean; testId?: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), UNITS.secondMs * 2);
-    return () => clearTimeout(t);
-  }, [copied]);
   const folded = fold && !open && text.length > FOLD_CHARS;
-  // One short command is a line. A well is for a script.
-  if (!text.includes('\n') && text.length <= 120) {
-    return (
-      <div className="cmd cmd-line">
-        <code className="cmd-inline" data-testid={testId}>{text}</code>
-        <button type="button" className="link-btn" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? W.copied : W.copy}</button>
-      </div>
-    );
-  }
   return (
     <div className="cmd">
       <div className="cmd-bar">
@@ -76,7 +62,7 @@ export function HoldButton({ label, onDone, disabled, testId }: { label: string;
     setHolding(true);
     timer.current = setTimeout(() => { timer.current = null; setHolding(false); onDone(); }, PHONE_WEB.holdMs);
   };
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(() => stop, []);
   return (
     <button type="button" className={`btn btn-big btn-hold${holding ? ' is-holding' : ''}`} data-testid={testId} disabled={disabled} aria-describedby={`${testId}-hint`}
       style={{ ['--hold-ms' as string]: `${PHONE_WEB.holdMs}ms` }}
@@ -94,18 +80,12 @@ export function HoldButton({ label, onDone, disabled, testId }: { label: string;
  * low risk sends after a 5 s Undo; medium opens a sheet with the whole command; high shows a red Review instead of Allow, which opens
  * "Read this before you allow it" with a press-and-hold Allow (in the Inbox, Review opens the chat). Deny is always one tap.
  */
-export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox' | 'dock'; onLater?: () => void; onReview?: () => void; note?: ReactNode }) {
+export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void }) {
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ kind: 'medium' | 'high'; decision: PermissionDecision } | null>(null);
-  useEffect(() => {
-    if (!sheet) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setSheet(null); } };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [sheet]);
   const [armed, setArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -150,30 +130,23 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: 
           <button type="button" className="btn btn-small btn-quiet" data-testid="allow-undo-btn" onClick={undo}>{PHONE_V2.copy.undo}</button>
         </div>
       ) : (
-        <>
-        <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}${variant === 'dock' ? ' actions-pair' : ''}`}>
+        <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           {variant === 'inbox' && onLater ? <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={busy || !online} onClick={onLater}>{N.later}</button> : null}
           {high ? <button type="button" className="btn btn-primary" data-testid="review" disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{N.review}</button> : null}
           <button type="button" className="btn" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
           {high ? null : <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>}
           {variant === 'chat' && p.allowAlways && !high ? <button type="button" className="btn btn-quiet btn-wide" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
         </div>
-        {variant === 'dock' ? (
-          <div className="dock-why">
-            {note}
-            {p.allowAlways && !high ? <button type="button" className="btn btn-quiet" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
-          </div>
-        ) : null}
-        </>
       )}
       {sheet ? (
         <div className="sheet-back" role="presentation" onClick={() => setSheet(null)}>
           <section className={`sheet sheet-confirm${sheet.kind === 'high' ? ' sheet-high' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={`allow-${p.id}`} data-testid="allow-confirm" onClick={(e) => e.stopPropagation()}>
             {sheet.kind === 'high' ? (
               <>
+                <span className="needs-label needs-label-danger"><i aria-hidden />{C.labelHigh}</span>
                 <h2 id={`allow-${p.id}`}>{W.seriousTitle}</h2>
                 <p className="sheet-sub">{title}</p>
-                <p className="risk-line risk-line-high">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
+                <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <HoldButton label={W.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
                 <p className="notice notice-center" id="allow-confirm-send-hint">{W.holdHint}</p>
@@ -182,7 +155,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, note }: 
               </>
             ) : (
               <>
-                <h2 id={`allow-${p.id}`}>{C.confirmTitle}</h2>
+                <div className="card-head"><h2 id={`allow-${p.id}`}>{C.confirmTitle}</h2><RiskPill risk={risk} /></div>
                 <p className="sheet-sub">{title}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <RiskReason p={p} risk={risk} />

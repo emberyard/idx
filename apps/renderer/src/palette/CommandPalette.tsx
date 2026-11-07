@@ -1,4 +1,4 @@
-import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { COCKPIT } from '@idx/protocol/config-cockpit';
 import { useSubagentBoard } from '../subagents/boardStore';

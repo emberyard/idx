@@ -1,6 +1,6 @@
-import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
+import { APPROVAL_RISK, approvalRiskLine, APPROVALS, CHANGED_FILES, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
 import { MessageCircleQuestion } from 'lucide-react';
-import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';

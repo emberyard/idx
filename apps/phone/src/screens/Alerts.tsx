@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { alertSupport, readEnv, subscribePush, unsubscribePush, type AlertSupport } from '../alerts';
 import { usePhone } from '../store';
-import { RpcNote } from '../parts/RpcNote';
 import { Header, Section } from '../parts/ui';
-import { Skeleton } from './Home';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_REMOTE.push.copy;
@@ -85,11 +82,11 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
         {state?.subscribed && support === 'ok' ? <p className="muted" role="status" data-testid="alerts-live">{A.alertsLive}</p> : null}
       </div>
       {state?.subscribed ? (
-        <Section title={A.alerts} action={state.custom ? <button type="button" className="btn btn-small" data-testid="alerts-reset" disabled={busy || !online} onClick={() => void set({ reset: true })}>{A.alertsReset}</button> : undefined}>
+        <Section title={A.alerts} action={state.custom ? <button type="button" className="btn btn-small" data-testid="alerts-reset" disabled={busy} onClick={() => void set({ reset: true })}>{A.alertsReset}</button> : undefined}>
           <ul className="list">
-            <li><Toggle label={C.enabled} checked={state.enabled} disabled={busy || !online} testId="alerts-enabled" onChange={(v) => void set({ enabled: v })} /></li>
+            <li><Toggle label={C.enabled} checked={state.enabled} disabled={busy} testId="alerts-enabled" onChange={(v) => void set({ enabled: v })} /></li>
             {PHONE_REMOTE.push.kinds.map((k) => (
-              <li key={k}><Toggle label={C.kindLabel[k]} checked={state.kinds[k]} disabled={busy || !online || !state.enabled} testId={`alerts-kind-${k}`} onChange={(v) => void set({ kinds: { [k]: v } })} /></li>
+              <li key={k}><Toggle label={C.kindLabel[k]} checked={state.kinds[k]} disabled={busy || !state.enabled} testId={`alerts-kind-${k}`} onChange={(v) => void set({ kinds: { [k]: v } })} /></li>
             ))}
           </ul>
         </Section>
@@ -102,7 +99,7 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
       ) : null}
       <div className="form">
         {note ? <p className="muted" role="status" data-testid="alerts-note">{note}</p> : null}
-        {error ? <RpcNote raw={error} testID="alerts-error" /> : null}
+        {error ? <p className="error-text" role="alert" data-testid="alerts-error">{error}</p> : null}
       </div>
     </main>
   );

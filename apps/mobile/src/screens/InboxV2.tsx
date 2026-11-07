@@ -4,7 +4,6 @@ import { inboxV2Of, requestDetail, riskKind, swipeApprovable, swipeDecision, typ
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { CommandWell } from '../chat/Approval';
@@ -82,22 +81,23 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const what = error ? (r.item.summary ?? ND.stopped) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
-  const pill = risk && risk !== 'unknown' && risk !== 'high' ? <Tag text={V.risk[risk]} tone={risk === 'medium' ? 'needs' : 'quiet'} testID={`risk-${id}`} /> : null;
+  const dot = error || serious ? c.error : risk === 'medium' ? c['attn-needs'] : null;
   return (
-    <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.separator : c['warning-border'] }, serious || error ? { borderLeftColor: c.error, borderLeftWidth: 3 } : null]} testID={`needs-${id}`}>
+    <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
         <View style={st.meta}>
+          <CliMark kind={r.session.kind} />
           <T style={[TYPE.footnote, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
         </View>
-        <T style={[TYPE.headline, { color: error ? c['error-foreground'] : c['foreground-strong'] }]} numberOfLines={4}>{what}</T>
-        <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} numberOfLines={2}>{title}</T>
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
+        <View style={st.what}>
+          {dot ? <View style={[st.dot, { backgroundColor: dot }]} /> : <View style={st.dot} />}
+          <T style={[TYPE.subhead, s.grow, { color: error ? c['error-foreground'] : c.foreground }]} numberOfLines={2}>{what}</T>
+        </View>
         {command && !error ? (
-          <View style={[st.cmd, { borderWidth: 0, borderRadius: 0, borderLeftWidth: 2, borderLeftColor: c.separator }]} testID={`needs-command-${id}`}>
-            <T style={[TYPE.code, { color: c.foreground }]} numberOfLines={CARD_COMMAND_LINES}>{command}</T>
-          </View>
+          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={1} testID={`needs-command-${id}`}>{command}</T>
         ) : null}
-        {p?.risk?.reason && p.risk.reason !== what ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={3}>{p.risk.reason}</T> : null}
-        {serious && !(p?.risk?.reason && p.risk.reason !== what) ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
+        {serious ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
       </Pressable>
       <View style={[st.actions, { borderTopColor: c.separator }]}>
         <Btn kind="quiet" label={V.later} accessibilityLabel={`${V.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
@@ -142,7 +142,6 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const online = state === 'online';
   const inbox = useMemo(() => inboxV2Of({ sessions, attention, projects, snoozes }, Date.now()), [sessions, attention, projects, snoozes]);
   const [more, setMore] = useState(false);
-  const [allNeeds, setAllNeeds] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; command: string; title: string } | null>(null);
   const armed = useArmedAction(PHONE_V2.undoMs);
@@ -178,7 +177,6 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const pairAgain = () => { if (origin) void unpairMac(origin); };
 
   const total = inbox.needsYou.length + inbox.running.length + inbox.done.length + inbox.putAway.length;
-  const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
   const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   let body;
   if (!loaded) {
@@ -192,12 +190,12 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     body = (
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
-        {inbox.needsYou.length > 1 ? <SectionTitle title={A.needsYou} count={inbox.needsYou.length} tone="needs" /> : null}
+        <SectionTitle plain title={inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou} />
         {inbox.needsYou.length === 0
-          ? inbox.running.length > 0 ? null : <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
+          ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
             <View style={st.cards}>
-              {needs.map((r) => {
+              {inbox.needsYou.map((r) => {
                 const p = waiting[r.session.id];
                 const press = () => {
                   if (!p || !swipeApprovable(p)) return;
@@ -210,7 +208,6 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                   </Swipe>
                 );
               })}
-              {inbox.needsYou.length > needs.length ? <Btn kind="plain" label={PHONE_WEB.copy.showMoreWaiting(inbox.needsYou.length - needs.length)} onPress={() => setAllNeeds(true)} testID="needs-more" /> : null}
             </View>
           )}
 
@@ -220,14 +217,14 @@ export function InboxV2({ conn }: { conn?: Connection }) {
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
                 <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
-                  title={r.session.title || GLOSSARY.newChat} detail={r.session.preview || statusWord('working') || undefined} detailTone={r.session.preview ? undefined : 'running'} onPress={() => go({ name: 'chat', id: r.session.id })} />
+                  title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })} />
               ))}
             </Group>
           </View>
         ) : null}
 
-        {done.length === 0 && inbox.doneMore === 0 ? null : <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />}
-        {done.length === 0 && inbox.doneMore === 0 ? null : (
+        <SectionTitle plain title={V.done} count={inbox.done.length + inbox.doneMore} />
+        {done.length === 0 ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="done-empty">{V.doneEmpty}</T> : (
           <Group testID="inbox-done">
             {done.map((r, i) => {
               const word = statusWord(r.session.status);
@@ -239,7 +236,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
               );
             })}
           </Group>
-        ) : null}
+        )}
         {inbox.doneMore > 0 && !more ? <View style={st.link}><Btn kind="plain" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
         <Pressable accessibilityRole="button" onPress={() => go({ name: 'results' })} testID="open-results" style={({ pressed }) => [st.resultsLink, { backgroundColor: c.card }, pressed ? s.pressed : null]}>
           <T style={[TYPE.body, s.grow, { color: c.foreground }]}>{I.seeResults}</T>
@@ -261,20 +258,18 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     );
   }
 
-  const glance = inbox.needsYou.length > 1 || inbox.running.length > 1 ? PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) : '';
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader quiet compact={compact.compact} title={N.inbox} {...(inbox.needsYou.length > 1 || inbox.running.length > 1 ? { detail: PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) } : {})} action={(
+      <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
         <View style={st.head}>
-          <Btn kind="plain" label={PHONE_V2.tabs.find((t) => t.id === 'activity')?.label ?? 'Activity'} onPress={() => goTab('activity')} testID="open-activity" />
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
-          {!(online && loaded && total === 0) ? <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" /> : null}
+          <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
         </View>
       )} />
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       <ScrollView style={s.grow} contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
-        {online && inbox.needsYou.length > 0 ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
+        <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />
         {body}
       </ScrollView>
       <Sheet visible={!!confirm} onClose={() => setConfirm(null)} testID="inbox-confirm">

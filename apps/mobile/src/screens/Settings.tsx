@@ -68,19 +68,33 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Fact label={S.status} value={status} testID="mac-status" tone={tone} />
           <Fact label={S.version} value={compat?.hostVersion ?? (state === 'online' ? NS.loading : S.unknownValue)} testID="mac-version" />
         </Group>
-        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.pairAnotherNote}</T>
-        <SectionTitle title={S.thisPhone} />
-        <Group>
-          <Fact label={S.alerts} value={alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff} testID="settings-alerts" first />
+        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{NS.oneMac}</T>
+        <SectionTitle plain title={S.appearance} />
+        <Group testID="settings-appearance">
+          {THEMES.map((name, i) => (
+            <Pressable key={name} accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: theme === name }} onPress={() => setThemeChoice(name)} testID={`theme-${name}`} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: HIT, paddingHorizontal: SPACE.lg, gap: SPACE.md, borderTopWidth: i === 0 ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 })}>
+              <T style={[TYPE.body, { color: c['foreground-strong'], flex: 1 }]}>{NS.themes[name]}</T>
+              {theme === name ? <T accessibilityElementsHidden style={[TYPE.body, { color: c.foreground, width: 22, textAlign: 'right' }]}>✓</T> : <View style={{ width: 22 }} />}
+            </Pressable>
+          ))}
         </Group>
-        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.alertsFootnote}</T>
-        <SectionTitle title={S.appearance} />
-        <Group>
-          <View style={{ padding: SPACE.lg, gap: SPACE.sm }} testID="settings-appearance">
-            <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" label={S.appearance} />
-          </View>
-        </Group>
-        <SectionTitle title={NS.about} />
+        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
+          {theme === 'system' ? NS.followsPhone(NS.themes[look]) : NS.stays(NS.themes[look])}
+        </T>
+        <View style={{ marginTop: SPACE.lg }}>
+          <Group>
+            {alerts?.subscribed ? (
+              <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
+            ) : (
+              <Fact label={S.alerts} value={alerts === null ? (state === 'online' ? NS.loading : S.unknownValue) : NS.alertsNotHere} testID="settings-alerts" first />
+            )}
+            {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
+              <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
+            )) : null}
+          </Group>
+        </View>
+        {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['error-foreground'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
+        <SectionTitle plain title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
           <Fact label={NS.address} value={hostAddress(host?.origin)} testID="mac-address" small />

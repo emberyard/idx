@@ -15,12 +15,10 @@ export function RpcNote({ raw, testID = 'chat-error' }: { raw: string; testID?: 
   return (
     <View testID={testID} accessibilityRole="alert">
       <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{mapped.text}</T>
-      {mapped.detail !== mapped.text ? (
-        <Pressable accessibilityRole="button" onPress={() => setOpen((o) => !o)} testID={`${testID}-details`} hitSlop={SPACE.xs}>
-          <T style={[TYPE.footnote, { color: c.link }]}>{open ? C.hideDetails : C.details}</T>
-        </Pressable>
-      ) : null}
-      {open && mapped.detail !== mapped.text ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={`${testID}-raw`}>{mapped.detail}</T> : null}
+      <Pressable accessibilityRole="button" onPress={() => setOpen((o) => !o)} testID={`${testID}-details`} hitSlop={SPACE.xs}>
+        <T style={[TYPE.footnote, { color: c.link }]}>{open ? C.hideDetails : C.details}</T>
+      </Pressable>
+      {open ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={`${testID}-raw`}>{mapped.detail}</T> : null}
     </View>
   );
 }

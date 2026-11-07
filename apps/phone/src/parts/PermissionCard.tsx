@@ -24,7 +24,7 @@ type Answer = { decision: PermissionDecision; answers?: Record<string, string | 
  * 5 s Undo; medium, high and an unrated request open a confirm sheet with the command. High risk has a red edge, a red "Allow anyway"
  * and never offers Always allow. Deny is always one tap. Nothing answers by itself.
  */
-export function PermissionCard({ p, sessionId, dock = false }: { p: Permission; sessionId: string; dock?: boolean }) {
+export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: string }) {
   const conn = useConn();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,21 +114,12 @@ export function PermissionCard({ p, sessionId, dock = false }: { p: Permission; 
     );
   }
 
+  // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
+  // serious), the whole command, then the answer buttons (shared with the Inbox card).
   const risk = riskFor(p);
-  // The composer well has one job: the command and the answer. The reason stays one tap away.
-  if (dock) {
-    return (
-      <section className={`card card-risk card-${risk} card-dock`} data-risk={risk} data-testid="permission-dock">
-        <p className="dock-line">{detail ?? title}</p>
-        <ToolActions p={p} sessionId={sessionId} variant="dock" note={<><RiskReason p={p} risk={risk} />{risk === 'high' ? <p className="notice">{C.highNote}</p> : null}</>} />
-      </section>
-    );
-  }
-
-  // IDX-922: a tool request in the thread: the full card, for a request that is not the one in the well.
   return (
     <section className={`card card-risk card-${risk}`} data-risk={risk} data-testid="permission">
-      <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span>{risk === 'high' ? null : <RiskPill risk={risk} />}</div>
+      <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></div>
       <h3>{title}</h3>
       <RiskReason p={p} risk={risk} />
       {detail ? <CommandWell text={detail} /> : null}

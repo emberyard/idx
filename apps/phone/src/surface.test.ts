@@ -12,8 +12,8 @@ describe('phone inputs (IDX-788 P4)', () => {
 });
 
 describe('phone mode cards (IDX-788 P8)', () => {
-  it('mode cards are full width and a selected one is a quiet fill', () => {
+  it('mode cards are full width and a selected one is filled', () => {
     expect(css).toMatch(/\.choice \{[^}]*width: var\(--full\)/);
-    expect(css).toMatch(/\.choice\[aria-pressed='true'\] \{[^}]*background: var\(--idx-muted\)/);
+    expect(css).toMatch(/\.choice\[aria-pressed='true'\] \{[^}]*background: var\(--idx-primary\)/);
   });
 });

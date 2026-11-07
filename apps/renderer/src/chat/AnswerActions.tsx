@@ -5,6 +5,7 @@ import { openSaveLesson } from '../lessons/lessonsUi';
 import { useLab } from '../store/labs';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
+import { cn } from '../lib/cn';
 import { IconButton, Tooltip } from '../ui';
 import type { Answer } from './timeline';
 import { TurnFooter } from './TurnFooter';

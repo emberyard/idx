@@ -14,11 +14,8 @@ const MAX = PHONE_REMOTE.results.diffLinesMax;
 
 /** A patch cut to the lines a phone shows; `more` = how many were left for the Mac. Hunk headers stay (they say where a change is). */
 export function phoneLines(patch: string, max = MAX): { lines: string[]; more: number } {
-  const raw = patch.replace(/\n$/, '').split('\n');
-  const hunk = raw.findIndex((l) => l.startsWith('@@'));
-  // Headers look like a deleted line that starts with "-- ". Keep every line from the first hunk.
-  const body = hunk >= 0 ? raw.slice(hunk) : raw.filter((l) => !l.startsWith('diff --git') && !l.startsWith('index ') && !l.startsWith('--- ') && !l.startsWith('+++ '));
-  return { lines: body.slice(0, max), more: Math.max(0, body.length - max) };
+  const all = patch.replace(/\n$/, '').split('\n').filter((l) => !l.startsWith('diff --git') && !l.startsWith('index ') && !l.startsWith('--- ') && !l.startsWith('+++ '));
+  return { lines: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
 const lineClass = (l: string): string => (l.startsWith('@@') ? 'diff-hunk' : l.startsWith('+') ? 'diff-add' : l.startsWith('-') ? 'diff-del' : '');
@@ -83,14 +80,13 @@ export function ChangesScreen({ id, summaryId }: { id: string; summaryId: string
           : problem === 'failed' ? (
             <div className="empty-block" role="alert" data-testid="changes-failed">
               <p>{W.failed}</p>
-              {!online ? <p className="notice">{W.offline}</p> : null}
-              <button type="button" className="btn" data-testid="changes-retry" onClick={load} disabled={!online}>{W.retry}</button>
+              <button type="button" className="btn" onClick={load} disabled={!online}>{W.retry}</button>
             </div>
           )
             : files === null ? (online ? <Skeleton label={W.loading} /> : <p className="empty" data-testid="changes-offline">{W.offline}</p>)
               : files.length === 0 ? <p className="empty">{A.noChanges}</p>
                 : <div className="list" data-testid="changes">{files.map((f, i) => <FileView key={f.path} f={f} open={i < 3} />)}</div>}
-        {files && files.length > 0 ? <p className="notice changes-note">{A.changesReadOnly}</p> : null}
+        <p className="notice changes-note">{A.changesReadOnly}</p>
       </section>
     </main>
   );

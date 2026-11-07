@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { inboxV2Of, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
@@ -58,7 +57,6 @@ const inbox0Ids = (attention: ReadonlyArray<{ sessionId: string; kind: string }>
 
 /** IDX-922: chats and projects on this phone whose name matches (the shared phone-core search, the iPhone Search tab's local half). */
 function SearchResults({ query, now }: { query: string; now: number }) {
-  const openId = useContext(DeskOpenContext);
   const projects = usePhone((s) => s.projects);
   const sessions = usePhone((s) => s.sessions);
   const attention = usePhone((s) => s.attention);
@@ -84,13 +82,12 @@ function SearchResults({ query, now }: { query: string; now: number }) {
         <Section title={W.search.chats(hit.chats.length)}>
           <ul className="list" data-testid="search-chats">
             {hit.chats.slice(0, 50).map((c) => (
-              <li key={c.id}><a className={c.id === openId ? 'row row-two row-open' : 'row row-two'} href={hrefOf({ name: 'chat', id: c.id })} aria-current={c.id === openId ? 'page' : undefined}>
+              <li key={c.id}><a className="row row-two" href={hrefOf({ name: 'chat', id: c.id })}>
                 <span className="row-main"><span dir="auto" className="row-title">{c.title || GLOSSARY.newChat}</span>
                   <span className="row-meta"><CliMark session={c} /><span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></span></span>
                 <Icon name="chevron" className="chev" /></a></li>
             ))}
           </ul>
-          {hit.chats.length > 50 ? <p className="composer-note">{W.search.more(50, hit.chats.length)}</p> : null}
         </Section>
       ) : null}
       {hit.projects.length > 0 ? (
@@ -131,10 +128,6 @@ export function Home() {
   const fromCache = usePhone((s) => s.fromCache);
   const lastOnlineAt = usePhone((s) => s.lastOnlineAt);
 
-  const wide = useWide();
-  const route = useRoute();
-  const deskOpen = useContext(DeskOpenContext);
-  const openId = route.name === 'chat' ? route.id : deskOpen;
   const v2On = useV2((s) => s.on);
   const conn = useConn();
   const online = state === 'online';
@@ -145,7 +138,7 @@ export function Home() {
   const waitingIds = inbox0Ids(attention);
   useEffect(() => { if (online && waitingIds) void loadWaiting(conn, waitingIds.split(',')); }, [conn, online, waitingIds]);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 30); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);
@@ -155,8 +148,6 @@ export function Home() {
   const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
   const needsRest = inbox.needsYou.length - needs.length;
   const nothingYet = loadedAt === null;
-  // A quiet inbox is one line, not three empty group titles (Things does not title an empty list three times).
-  const quiet = known && inbox.needsYou.length === 0 && inbox.running.length === 0 && inbox.done.length === 0;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   const wide = useWide();
@@ -183,11 +174,7 @@ export function Home() {
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
         </div>
       )}
-      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : quiet ? (
-        <div className="empty-hero empty-hero-quiet" data-testid="inbox-quiet">
-          <p data-testid="nothing-needs-you">{A.nothingNeedsYou}</p>
-        </div>
-      ) : (
+      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
           {inbox.needsYou.length > 0 ? (
             needs.length === 1 && needsRest === 0 ? (
@@ -231,14 +218,15 @@ export function Home() {
               <ul className="list" data-testid="running">
                 {running.map(({ session, project }) => (
                   <li key={session.id}>
-                    <a className={session.id === openId ? 'row row-two row-open' : 'row row-two'} href={hrefOf({ name: 'chat', id: session.id })} aria-current={session.id === openId ? 'page' : undefined}>
-                      <span className="status-mark" aria-hidden />
+                    <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                      <span className="row-dot dot-working" aria-hidden />
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                         {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
                         <span className="row-meta">
+                          <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
-                          <span>{W.runningFor(openId === session.id || now - session.lastEventAt < UNITS.secondMs * 10 ? null : ago(session.lastEventAt, now))}</span>
+                          <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
                         </span>
                       </span>
                       <Icon name="chevron" className="chev" />
@@ -260,7 +248,7 @@ export function Home() {
                     const files = r ? filesLine(r) : null;
                     return (
                       <li key={session.id}>
-                        <a className={session.id === openId ? 'row row-two row-open' : 'row row-two'} href={hrefOf({ name: 'chat', id: session.id })} aria-current={session.id === openId ? 'page' : undefined} data-unread={unread || undefined} data-testid="done-row">
+                        <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
                           <span className={`row-dot ${failed ? 'dot-danger' : unread ? 'dot-unread' : 'dot-none'}`} aria-hidden />
                           <span className="row-main">
                             <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>

@@ -317,6 +317,16 @@ export const CAPTURE_FIXTURE = {
   queuedMs: 7000,
   windowWidth: 1440,
   windowHeight: 900,
+  dayMs: 86_400_000,
+  hourMs: 3_600_000,
+  minuteMs: 60_000,
+  twoMinMs: 120_000,
+  fortyFiveSecMs: 45_000,
+  fortySecMs: 40_000,
+  twentySecMs: 20_000,
+  tenSecMs: 10_000,
+  width: 1440,
+  height: 900,
 } as const;
 /** ticket 389 (audit N10, K8): list ages switch from days to months at this many days (and to years at a 365-day year); a reset time shows its date past this many days ahead. */
 /**
@@ -3927,20 +3937,6 @@ export const LONG_CHAT = {
   /** Scrolling above this distance from the top mounts another page of older rows. */
   growNearTopPx: 160,
   showEarlier: 'Show earlier',
-} as const;
-
-/** Clock and window used by the capture harness. Durations stay here so component source has no numeric literals. */
-export const CAPTURE_FIXTURE = {
-  dayMs: 86_400_000,
-  hourMs: 3_600_000,
-  minuteMs: 60_000,
-  twoMinMs: 120_000,
-  fortyFiveSecMs: 45_000,
-  fortySecMs: 40_000,
-  twentySecMs: 20_000,
-  tenSecMs: 10_000,
-  width: 1440,
-  height: 900,
 } as const;
 
 /**

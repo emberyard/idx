@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { nextAction, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
-import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
@@ -20,16 +19,12 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   const { c } = useTheme();
   const session = useApp((x) => x.sessions[id]);
   const [result, setResult] = useState<ChatResult | null | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const [filesOpen, setFilesOpen] = useState(false);
   useEffect(() => {
     let live = true;
-    setFailed(false);
-    setResult(undefined);
-    void conn.call('session.result', { id, detail: true }).then((r) => { if (live) setResult(r); }, () => { if (live) { setResult(null); setFailed(true); } });
+    void conn.call('session.result', { id, detail: true }).then((r) => { if (live) setResult(r); }, () => { if (live) setResult(null); });
     return () => { live = false; };
-  }, [conn, id, attempt]);
+  }, [conn, id]);
 
   const title = session?.title || GLOSSARY.newChat;
   if (result === undefined) {
@@ -44,9 +39,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
     return (
       <Screen testID="screen-result">
         <Bar title={A.result} onBack={back} />
-        {failed
-          ? <EmptyState title={R.detailsFailed} actionLabel={PHONE_NATIVE.mac.retry} onAction={() => setAttempt((n) => n + 1)} testID="result-failed" />
-          : <EmptyState title={R.detailsMissing} testID="result-missing" />}
+        <EmptyState title={R.detailsMissing} testID="result-missing" />
       </Screen>
     );
   }

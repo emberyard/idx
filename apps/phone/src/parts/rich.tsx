@@ -1,4 +1,4 @@
-import { ANSWER_MARKUP, PHONE_CHAT_V2, UNITS } from '@idx/protocol/config';
+import { ANSWER_MARKUP, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { parseInline } from '@idx/phone-core';
 
@@ -156,11 +156,6 @@ function Items({ items, ordered }: { items: Item[]; ordered: boolean }) {
  */
 function CodeFence({ lang, text }: { lang: string; text: string }) {
   const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return undefined;
-    const t = setTimeout(() => setCopied(false), UNITS.secondMs * 2);
-    return () => clearTimeout(t);
-  }, [copied]);
   const [all, setAll] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -218,22 +213,6 @@ function Diagram({ code }: { code: string }) {
 function BlockView({ block }: { block: Block }) {
   if (block.kind === 'code') {
     return block.lang === ANSWER_MARKUP.diagramLang ? <Diagram code={block.text} /> : <CodeFence lang={block.lang} text={block.text} />;
-  }
-  if (block.kind === 'table' && block.head.length > 2) {
-    return (
-      <div className="md-records" data-testid="md-table">
-        {block.rows.map((row, r) => (
-          <div key={r} className="md-record">
-            {block.head.map((label, i) => (
-              <div key={i} className="md-record-row">
-                <span className="md-record-label">{inline(label)}</span>
-                <span>{inline(row[i] ?? '')}</span>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-    );
   }
   if (block.kind === 'table') {
     return (

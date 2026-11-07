@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
 import { badgeCount, catchUpSince, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
@@ -21,8 +20,6 @@ import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 
 export const ConnContext = createContext<Connection | null>(null);
-/** On a wide window the list marks the chat shown beside it, even before the address changes. */
-export const DeskOpenContext = createContext('');
 export function useConn(): Connection {
   const c = useContext(ConnContext);
   if (!c) throw new Error('no connection');
@@ -41,35 +38,12 @@ export type Route =
   | { name: 'usage' }
   | { name: 'settings' };
 
-function decodePart(value: string): string | null {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return null;
-  }
-}
-
 export function parseRoute(hash: string): Route {
   const [, a, b, c, d] = hash.replace(/^#/, '').split('/');
-  if (a === 'c' && b && c === 'changes' && d) {
-    const id = decodePart(b);
-    const summaryId = decodePart(d);
-    if (id === null || summaryId === null) return { name: 'home' };
-    return { name: 'changes', id, summaryId };
-  }
-  if (a === 'p' && b) {
-    const id = decodePart(b);
-    return id === null ? { name: 'home' } : { name: 'project', id };
-  }
-  if (a === 'c' && b) {
-    const id = decodePart(b);
-    return id === null ? { name: 'home' } : { name: 'chat', id };
-  }
-  if (a === 'new-chat') {
-    if (!b) return { name: 'new-chat', projectId: '' };
-    const projectId = decodePart(b);
-    return projectId === null ? { name: 'home' } : { name: 'new-chat', projectId };
-  }
+  if (a === 'c' && b && c === 'changes' && d) return { name: 'changes', id: decodeURIComponent(b), summaryId: decodeURIComponent(d) };
+  if (a === 'p' && b) return { name: 'project', id: decodeURIComponent(b) };
+  if (a === 'c' && b) return { name: 'chat', id: decodeURIComponent(b) };
+  if (a === 'new-chat') return { name: 'new-chat', projectId: b ? decodeURIComponent(b) : '' };
   if (a === 'projects') return { name: 'projects' };
   if (a === 'usage') return { name: 'usage' };
   if (a === 'settings') return { name: 'settings' };
@@ -103,18 +77,6 @@ const subscribeHash = (cb: () => void): (() => void) => {
   window.addEventListener('hashchange', cb);
   return () => window.removeEventListener('hashchange', cb);
 };
-
-/** A desk window keeps the list beside the chat. A phone stays one column. Tests without matchMedia stay one column. */
-const WIDE_QUERY = '(min-width: 900px)';
-function subscribeWide(cb: () => void): () => void {
-  const mq = window.matchMedia?.(WIDE_QUERY);
-  if (!mq) return () => {};
-  mq.addEventListener('change', cb);
-  return () => mq.removeEventListener('change', cb);
-}
-export function useWide(): boolean {
-  return useSyncExternalStore(subscribeWide, () => window.matchMedia?.(WIDE_QUERY)?.matches ?? false, () => false);
-}
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
 
 export async function loadHome(conn: Connection): Promise<void> {
@@ -161,13 +123,8 @@ export async function loadWaiting(conn: Connection, ids: readonly string[]): Pro
 
 /** IDX-674 P0: one chat's latest finished answer (the result card). */
 export async function loadResult(conn: Connection, id: string, detail = false): Promise<void> {
-  try {
-    const r = await conn.call('session.result', detail ? { id, detail: true } : { id });
-    const result = r && typeof r === 'object' && 'files' in r ? r : null;
-    usePhone.setState((s) => ({ results: { ...s.results, [id]: result }, resultFailed: { ...(s.resultFailed ?? {}), [id]: false } }));
-  } catch {
-    usePhone.setState((s) => ({ resultFailed: { ...(s.resultFailed ?? {}), [id]: true } }));
-  }
+  const r = await conn.call('session.result', detail ? { id, detail: true } : { id }).catch(() => null);
+  usePhone.setState((s) => ({ results: { ...s.results, [id]: r && typeof r === 'object' && 'files' in r ? r : null } }));
 }
 
 /** IDX-679: the Mac's safety prefs. If they cannot be read the phone assumes the most careful ones (nothing confirmed), as the desktop does. */
@@ -182,7 +139,7 @@ export async function loadChat(conn: Connection, id: string): Promise<void> {
 }
 
 /** IDX-922: the screens a tab opens; they show the Mac card themselves (unpaired included), so the slim line is for the other screens only. */
-const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects']);
+const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects', 'usage']);
 
 /**
  * The slim connection line on screens that are not a tab (a chat, Changes, New chat): one line, never a second "not reachable"
@@ -277,32 +234,10 @@ export function App({ conn }: { conn: Connection }) {
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
   return (
     <ConnContext.Provider value={conn}>
-      <DeskOpenContext.Provider value={split ? previewId : ''}>
       <Banner route={route} />
-      {split ? (
-        <div className="stage" data-testid="desk">
-          <div className="stage-list">
-            <ScreenBoundary key={listTab}>{list}</ScreenBoundary>
-            <TabBar current={listTab} more={more} />
-          </div>
-          <div className="stage-main">
-            {listTab === 'projects' && openProject ? (
-              <ScreenBoundary key={openProject}>{projectChats.length === 1 ? <ChatScreen key={projectChats[0]!.id} id={projectChats[0]!.id} /> : <ProjectScreen id={openProject} />}</ScreenBoundary>
-            ) : previewId && listTab === 'home' ? (
-              <ScreenBoundary key={previewId}><ChatScreen key={previewId} id={previewId} /></ScreenBoundary>
-            ) : (
-              <div className="stage-empty"><a className="btn btn-primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="choose-chat">{PHONE_WEB.copy.newChat}</a></div>
-            )}
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
-          <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>
-          {tab ? <TabBar current={tab} more={more} /> : null}
-        </>
-      )}
-      </DeskOpenContext.Provider>
+      {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
+      <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>
+      {tab ? <TabBar current={tab} more={more} /> : null}
     </ConnContext.Provider>
   );
 }

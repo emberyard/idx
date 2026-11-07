@@ -1,6 +1,6 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { useConn } from '../app';
+import { hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { Icon } from './icons';
 
@@ -25,7 +25,13 @@ export function MacCard() {
   const loadedAt = usePhone((s) => s.loadedAt);
   const fromCache = usePhone((s) => s.fromCache);
   if (state === 'online') {
-    return <p className="sr-only" role="status" data-testid="mac-card" data-state="online">{`${M.name}. ${M.online}`}</p>;
+    return (
+      <a className="mac-card mac-card-row" href={hrefOf({ name: 'settings' })} aria-label={`${M.name}, ${M.online}. ${M.openSettings}`} data-testid="mac-card" data-state="online">
+        <span className="mac-dot mac-dot-on" aria-hidden />
+        <span className="row-main"><b>{M.name}</b><span className="mac-sub">{M.online}</span></span>
+        <Icon name="chevron" className="chev" />
+      </a>
+    );
   }
   if (state === 'unpaired') {
     return (

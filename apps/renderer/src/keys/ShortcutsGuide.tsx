@@ -21,7 +21,7 @@ type Row = (typeof SHORTCUTS)[number];
 export function matchesGuide(s: Row, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (q === '') return true;
-  const hay = [s.label, SHORTCUT_GUIDE_GROUPS[SHORTCUT_GUIDE[s.id].group].label, ...s.keys.map(formatShortcut), ...s.keys.map((k) => k.replace(/mod/g, 'cmd command'))].join(' ').toLowerCase();
+  const hay = [s.label, SHORTCUT_GUIDE_GROUPS[SHORTCUT_GUIDE[s.id].group].label, ...s.keys.map((k) => formatShortcut(k)), ...s.keys.map((k) => k.replace(/mod/g, 'cmd command'))].join(' ').toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
 

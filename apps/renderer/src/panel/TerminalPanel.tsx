@@ -1,4 +1,4 @@
-import { Bot, Plus, RefreshCw, X } from 'lucide-react';
+import { Bot, Plus, RefreshCw, SquareTerminal, X } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';

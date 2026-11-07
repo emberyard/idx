@@ -201,7 +201,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     const { conn, calls } = fakeConn();
     await view(conn);
     expect(screen.queryByTestId('voice')).toBeNull();
-    expect(screen.queryByTestId('send')).toBeNull();
+    expect(screen.getByTestId('send')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('chip-model'));
     expect(screen.getByTestId('sheet-stop').props.accessibilityState).toMatchObject({ disabled: true });
     await act(async () => { await fireEvent.press(screen.getByTestId('sheet-continue')); });
@@ -213,9 +213,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     const { conn, calls } = fakeConn();
     useApp.setState({ conn: 'offline' });
     await view(conn);
-    expect(screen.queryByTestId('send')).toBeNull();
-    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
     expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_NATIVE.chat.offline);
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
     expect(calls.filter(([k]) => k === 'session.send')).toHaveLength(0);
     expect(screen.getByTestId('offline-reason')).toHaveTextContent(PHONE_NATIVE.chat.queued(1));

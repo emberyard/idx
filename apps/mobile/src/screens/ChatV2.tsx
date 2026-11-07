@@ -1,18 +1,17 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { continuePieceKey, isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import { GLOSSARY, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
 import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
-import { keyboardBehavior } from '../keyboard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Chevron, Icon, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 import { Prose, copyText } from './ChatParts';
 
@@ -38,9 +37,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const online = useApp((x) => x.conn === 'online');
   const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
   const [text, setText] = useState('');
-  const [follow, setFollow] = useState(false);
-  const [stopping, setStopping] = useState(false);
-  const box = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -50,7 +46,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
   const flushing = useRef(false);
-  const sendingRef = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
 
   useEffect(() => {
@@ -71,28 +66,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     return () => { live = false; };
   }, [conn, online, session?.profileId]);
 
-  const rawMessages = chat?.messages;
-  const messages = useMemo(() => repairReplays(rawMessages ?? []).messages, [rawMessages]); // IDX-953: replayed rows shown once, as in the window
+  const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   // IDX-942: "Working" (and its spinner and Stop) only while the Mac can say so; offline the last known status is not shown as live.
   const working = online && session?.status === 'working';
   const items = useMemo(() => threadItems(messages, cards, streaming, !!working), [messages, cards, streaming, working]);
-  const continueKey = continuePieceKey(items, online && !working);
-  const retryText = (() => {
-    if (!continueKey) return '';
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i]!;
-      if (m.role !== 'user' || m.queued) continue;
-      return m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
-    }
-    return '';
-  })();
   const pending = chat?.pending ?? [];
   const first = pending[0];
-  const pendingId = first?.id ?? '';
-  useEffect(() => { setFollow(false); }, [pendingId]);
-  useEffect(() => { if (follow) box.current?.focus(); }, [follow]);
   // A request was waiting in this chat while it was open: once it is answered, "next waiting" may show.
   const answeredHere = useRef(false);
   if (first) answeredHere.current = true;
@@ -105,13 +86,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   }, []);
 
   const submit = async (t: string) => {
-    if (sendingRef.current) return false;
-    sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
-      const hold = working || pending.length > 0;
-      await conn.call('session.send', { id, input: { text: t, ...(hold ? { delivery: 'queue' } : {}) } });
+      await conn.call('session.send', { id, input: { text: t } });
       return true;
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
@@ -119,13 +97,12 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       else setError(raw);
       return false;
     } finally {
-      sendingRef.current = false;
       setSending(false);
     }
   };
   const send = async () => {
     const t = text.trim();
-    if (!t || sendingRef.current) return;
+    if (!t || sending) return;
     if (!online) {
       setQueued((q) => queueSend(q, t));
       setText('');
@@ -139,14 +116,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     flushing.current = true;
     setQueued((q) => q.slice(1));
     void submit(next).finally(() => { flushing.current = false; });
-    // submit is recreated each render. The queue length, the turn, and the open request are the triggers.
+    // submit is recreated each render; the queue length is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, queued.length, working, pendingId]);
-  const stop = () => {
-    if (stopping) return;
-    setStopping(true);
-    void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setStopping(false));
-  };
+  }, [online, queued.length]);
+  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);
     try {
@@ -164,13 +137,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[session ? statusWord(session.status) : null, session?.model, project?.name].filter(Boolean).join(' · ')}
+      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
         onBack={back} />
-      <KeyboardAvoidingView style={s.fill} behavior={keyboardBehavior()}>
+      <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
-          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} continueKey={continueKey} busy={sending} onContinue={() => void submit(C.continueText)} {...(retryText ? { onRetry: () => { void submit(retryText); } } : {})} />}
+          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
-            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={3} removeClippedSubviews
+            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;
@@ -204,15 +177,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
           {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
-          {first && online && !follow && text.length === 0 && !working ? (
-            <Pressable accessibilityRole="button" testID="add-follow-up" onPress={() => setFollow(true)}
-              style={({ pressed }) => [{ minHeight: HIT, alignItems: 'center', justifyContent: 'center' }, pressed ? s.pressed : null]}>
-              <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.composer.followUp}</T>
-            </Pressable>
-          ) : (
           <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
             <TextInput style={[st.input, TYPE.body, { color: c.foreground }]} multiline value={text} onChangeText={setText}
-              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['muted-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
+              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             <View style={st.meta}>
               <Pressable accessibilityRole="button" accessibilityLabel={`${C.model}: ${label.full}`} accessibilityHint={label.full} onPress={() => setSettings(true)} testID="chip-model" hitSlop={SPACE.xs}
                 style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
@@ -227,55 +194,36 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               <View style={s.grow} />
               {working ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                  style={({ pressed }) => [st.round, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
-                  <Icon name="stop" color={c.foreground} size={SPACE.xl} />
+                  style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
+                  <Icon name="stop" color={c['error-foreground']} size={SPACE.xl} />
                 </Pressable>
               ) : null}
-              {text.trim() !== '' ? (
+              {!working || text.trim() !== '' ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={offline ? CN.offline : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
                   style={({ pressed }) => [st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
-                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['muted-foreground']} size={SPACE.xl} />
+                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.xl} />
                 </Pressable>
               ) : null}
             </View>
           </View>
-          )}
         </View>
       </KeyboardAvoidingView>
-      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working} online={online}
+      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working}
         modelName={label.full}
         onMode={(m, ok) => void setMode(m, ok)} onStop={() => { stop(); setSettings(false); }} onContinue={() => { setSettings(false); void submit(C.continueText); }} error={sheetError} />
     </Screen>
   );
 }
 
-const ThreadRow = memo(function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: ThreadItem; continueKey?: string | null | undefined; busy?: boolean | undefined; onContinue?: (() => void) | undefined; onRetry?: (() => void) | undefined }) {
+function ThreadRow({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
-  if (item.kind === 'user') {
-    const noteColor = item.noteTone === 'error' ? c['error-foreground'] : item.noteTone === 'warning' && !item.held ? c['warning-foreground'] : c['muted-foreground'];
-    return (
-      <View style={st.userWrap} testID="msg-user">
-        {item.text || (item.note && !item.held) ? (
-          <View style={[st.user, { backgroundColor: c.message }]}>
-            {item.text ? <Prose text={item.text} color={c['foreground-strong']} /> : null}
-            {item.note && !item.held ? <T style={[TYPE.footnote, { color: noteColor }]} testID="prompt-note">{item.note}</T> : null}
-          </View>
-        ) : null}
-        {item.files?.map((f) => (
-          <View key={f.name} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
-            <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{f.name}</T>
-            {f.mark ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${f.mark}`}</T> : null}
-          </View>
-        ))}
-      </View>
-    );
-  }
+  if (item.kind === 'user') return <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={item.text} color={c['foreground-strong']} /></View>;
   if (item.kind === 'stream') return <View style={st.agent}><Prose text={item.text} /></View>;
   if (item.kind === 'working') {
     return (
       <View style={st.working} testID="chat-working">
-        <View style={[st.mark, { backgroundColor: c['attn-running'] }]} />
+        <ActivityIndicator size="small" color={c['muted-foreground']} />
         <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{A.working}</T>
       </View>
     );
@@ -293,35 +241,11 @@ const ThreadRow = memo(function ThreadRow({ item, continueKey, busy, onContinue,
         if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
         if (p.kind === 'card') return <ToolCard key={p.key} card={p.card} />;
         if (p.kind === 'fold') return <FoldLine key={p.key} cards={p.cards} label={p.label} />;
-        if (p.kind === 'note' && p.stopped) {
-          const kept = ` · ${INTERRUPT.copy.stoppedDetail}`;
-          const title = p.text.endsWith(kept) ? p.text.slice(0, -kept.length) : p.text;
-          const offer = p.key === continueKey && onContinue;
-          return (
-            <View key={p.key} testID="stopped-row" accessibilityLiveRegion={offer ? 'polite' : 'none'}>
-              <View style={st.follow}>
-                <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{title}</T>
-                {offer ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T> : null}
-                {offer ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityHint={INTERRUPT.copy.continueHint} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onContinue} testID="continue"
-                    style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, opacity: busy ? 0.4 : 1 }, pressed && !busy ? { backgroundColor: c.hover } : null]}>
-                    <T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T>
-                  </Pressable>
-                ) : null}
-                {offer && onRetry ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onRetry} testID="retry" style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}>
-                    <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T>
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          );
-        }
-        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : p.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]}>{p.text}</T>;
+        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : c['muted-foreground'] }]}>{p.text}</T>;
       })}
     </Pressable>
   );
-});
+}
 
 function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: string }) {
   const { c } = useTheme();
@@ -340,18 +264,15 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
 
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
-  thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
-  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs / 2 },
-  user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
+  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  follow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: SPACE.xs },
   pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
-  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
+  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   chip: { minHeight: ROUND - SPACE.xs, maxWidth: '40%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, flexShrink: 1 },
   input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },

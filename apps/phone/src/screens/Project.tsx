@@ -4,7 +4,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Session } from '@idx/protocol/schemas';
 import { go, hrefOf } from '../app';
 import { chatsOf, splitSnoozed, unreadIds, usePhone } from '../store';
-import { Header, ModeBadge, SnoozedList, when } from '../parts/ui';
+import { CliMark, Header, ModeBadge, SnoozedList, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton, useListsKnown } from './Home';
 
@@ -14,7 +14,7 @@ const A = PHONE_REMOTE.app;
 function stateOf(c: Session, unread: boolean): { dot: string; word: string | null; tone: string } {
   if (c.status === 'needs_you') return { dot: 'dot-needs', word: A.waiting, tone: 'word-needs' };
   if (c.status === 'error') return { dot: 'dot-danger', word: A.failed, tone: 'word-danger' };
-  if (c.status === 'working') return { dot: 'status-mark', word: PHONE_V2.copy.running, tone: '' };
+  if (c.status === 'working') return { dot: 'dot-working', word: PHONE_V2.copy.running, tone: '' };
   return { dot: unread ? 'dot-unread' : 'dot-none', word: unread ? PHONE_WEB.copy.newReply : null, tone: 'word-new' };
 }
 
@@ -41,11 +41,12 @@ export function ProjectScreen({ id }: { id: string }) {
               return (
                 <li key={c.id}>
                   <a className="row row-two" href={hrefOf({ name: 'chat', id: c.id })}>
-                    <span className={st.dot === 'status-mark' ? 'status-mark' : `row-dot ${st.dot}`} aria-hidden />
+                    <span className={`row-dot ${st.dot}`} aria-hidden />
                     <span className="row-main">
                       <span dir="auto" className="row-title">{c.title || GLOSSARY.newChat}</span>
                       <span className="row-meta">
                         {st.word ? <span className={`word ${st.tone}`} data-testid={st.tone === 'word-new' ? 'chat-unread' : undefined}>{st.word}</span> : null}
+                        <CliMark session={c} />
                         <span>{when(c.lastEventAt)}</span>
                         <ModeBadge mode={c.permissionMode} projectId={c.projectId} />
                       </span>

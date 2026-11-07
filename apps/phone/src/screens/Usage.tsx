@@ -2,18 +2,12 @@ import { useEffect, useMemo } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useConn } from '../app';
 import { usePhone } from '../store';
-import { Header, Section, ago } from '../parts/ui';
+import { Section, ago } from '../parts/ui';
 import { loadUsage, untilText, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
 
 const U = PHONE_REMOTE.v2.usage;
-
-function resetLine(at: number | undefined, now: number): string {
-  if (at === undefined) return '';
-  const left = untilText(at, now);
-  return left ? U.resetsIn(left) : U.resetsOn(U.dueNow);
-}
 
 function Meters({ row }: { row: UsageRow }) {
   const now = Date.now();
@@ -21,8 +15,8 @@ function Meters({ row }: { row: UsageRow }) {
     <>
       {row.meters.map((m) => (
         <div key={m.id} className="meter-row" data-testid="usage-meter">
-          <div className="meter-line"><span>{m.label}</span><b className={m.reached ? 'meter-reached' : m.warn ? 'meter-warn' : ''}>{Number.isFinite(m.percent) ? `${m.percent}%` : U.unknown}</b></div>
-          <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${(Number.isFinite(m.percent) ? Math.max(0, Math.min(100, m.percent)) : 0)}%` }} /></div>
+          <div className="meter-line"><span>{m.label}</span><b className={m.warn ? 'meter-warn' : ''}>{m.percent}%</b></div>
+          <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${m.percent}%` }} /></div>
           <small className="notice">{m.reached ? `${U.reached} · ` : ''}{m.resetsAt !== undefined ? U.resetsIn(untilText(m.resetsAt, now)) : ''}</small>
         </div>
       ))}
@@ -52,7 +46,7 @@ export function UsageScreen() {
       <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
-      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <div className="empty-hero"><p>{U.empty}</p></div> : null}
+      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <p className="empty empty-pad">{U.empty}</p> : null}
       {plan.length > 0 ? (
         <Section title={U.subscriptions}>
           <ul className="list">
@@ -61,7 +55,8 @@ export function UsageScreen() {
                 <span className="row-title">{r.profile.label}</span>
                 {r.kind === 'meters' ? <Meters row={r} /> : (
                   <>
-                    <span className="row-sub" data-testid="usage-unknown">{U.unknown}</span>
+                    <b data-testid="usage-unknown">{U.unknown}</b>
+                    <small className="notice">{r.profile.provider === 'claude' ? U.noneYet : U.unknownNote}</small>
                   </>
                 )}
               </li>

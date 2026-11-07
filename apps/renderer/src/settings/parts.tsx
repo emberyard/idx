@@ -9,6 +9,7 @@ export const StackContext = createContext(false);
 
 /** The reason sits on its own line, the full width of the row, so a wide control never cuts the sentence. */
 function Description({ text }: { text: ReactNode }) {
+  const [open, setOpen] = useState(false);
   if (typeof text !== 'string') {
     return <p className="text-xs text-muted-foreground has-[.sr-only]:sr-only">{text}</p>;
   }

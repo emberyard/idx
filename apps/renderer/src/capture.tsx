@@ -5,7 +5,8 @@
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PRODUCT_NAME, RENDERER } from '#config';
+import { LONG_CHAT, PRODUCT_NAME, RENDERER, UNITS } from '#config';
+import { breakpoints } from '@idx/tokens';
 import { App } from './app/App';
 import { setPreloadForTests, type IdxPreload } from './host/preload';
 import { createFakeHost } from './test/fakeHost';
