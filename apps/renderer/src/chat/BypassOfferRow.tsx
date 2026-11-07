@@ -22,7 +22,7 @@ export function BypassOfferRow({ part, sessionId, messageId }: { part: NoticePar
     );
   };
   return (
-    <div data-bypass-offer={offer.key} className="transcript-card flex flex-wrap items-center gap-2 border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+    <div data-bypass-offer={offer.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
       {offer.answer === undefined ? (
         <>
           <span className="min-w-0" title={C.offerHint}>{C.offer(offer.label, offer.project)}</span>

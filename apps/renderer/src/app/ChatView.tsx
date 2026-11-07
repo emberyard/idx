@@ -131,8 +131,11 @@ export function ChatView() {
   const askHere = !!projectId && (focused || !multi);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   // A short thread (one exchange, no tools) sits with the composer. A docked box under a single bubble is a canyon.
-  const short = !empty && !working && pending.length === 0 && messages.length > 0 && messages.length <= 2
-    && messages.every((m) => m.role !== 'tool' && m.parts.every((p) => p.type !== 'tool_use' && p.type !== 'files_changed' && p.type !== 'tool_result'));
+  // A queued follow-up is not a third turn. It stays with the exchange, above the composer.
+  const spoken = messages.filter((m) => !m.queued);
+  const short = !empty && !working && pending.length === 0 && spoken.length > 0 && spoken.length <= 2
+    && messages.length - spoken.length <= 1
+    && spoken.every((m) => m.role !== 'tool' && m.parts.every((p) => p.type !== 'tool_use' && p.type !== 'files_changed' && p.type !== 'tool_result'));
   const centred = (home || empty || short) && !draftSending;
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);

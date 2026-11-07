@@ -233,6 +233,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const steps = command ? describeCommand(command) : null;
   const danger = permissionDanger(permission);
   const serious = isSeriousRequest(permission, danger);
+  // A push or any other network step publishes. Deny is the filled button. Allow stays one click, never the loud one.
+  const outbound = !serious && (steps?.steps.some((s) => s.tag === 'network') ?? false);
   // "Always allow" for a delete or a spend is not one click away; a held line (learnable) keeps it.
   const allowAlways = permission.allowAlways !== false && !stopped && !(serious && !permission.held);
 
@@ -273,7 +275,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
       className={cn('transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
       <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
       <header className="flex items-start gap-2">
-        <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', danger ? 'text-attn-error-foreground' : 'text-attn-needs-foreground')} />
+        <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
         <h3 data-headline className="min-w-0 text-base font-medium text-foreground">{title}</h3>
       </header>
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
@@ -298,6 +300,11 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
               <Button size="sm" variant="outline" data-review className="border-error/70 text-error-foreground hover:bg-error-surface" onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} /></Button>
             </>
           )
+        ) : outbound ? (
+          <>
+            <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} tone="on-primary" /></Button>
+            <Button size="sm" variant="outline" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} /></Button>
+          </>
         ) : (
           <>
             <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>

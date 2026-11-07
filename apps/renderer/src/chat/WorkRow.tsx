@@ -68,7 +68,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   const actions = useActions();
   return (
     <div className="py-0.5" data-fold={item.id} data-work-row>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="group/work flex min-w-0 items-center gap-2">
       <button {...fold.buttonProps} disabled={empty}
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
         className={cn(FOLD_HEADER, 'h-control-sm min-w-0 flex-1 rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
@@ -92,7 +92,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
       </button>
       {item.diffMessageId && sessionId ? (
-        <button type="button" className="shrink-0 rounded-md px-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => actions.openDiff({ sessionId, messageId: item.diffMessageId! })}>Open diff</button>
+        <button type="button" className="shrink-0 rounded-md px-1 text-xs text-muted-foreground opacity-0 hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/work:opacity-100 group-focus-within/work:opacity-100" onClick={() => actions.openDiff({ sessionId, messageId: item.diffMessageId! })}>Open diff</button>
       ) : null}
       {took ? <span data-work-time className="shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground">{took}</span> : null}
       </div>

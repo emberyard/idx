@@ -27,7 +27,7 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
         <Icon aria-hidden className={cn('size-icon-sm shrink-0', ran && 'text-error-foreground')} />
         <span className={cn('shrink-0', ran && 'font-medium text-foreground')}>{part.title}</span>
         {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}
-        <span data-approval-level className={cn('shrink-0 rounded-full border px-1.5', a.level === 'safe' ? 'border-border' : a.level === 'caution' ? 'border-warning-border text-warning-foreground' : 'border-error text-error-foreground')}>{C.levelWords[a.level]}</span>
+        <span data-approval-level className="shrink-0">{C.levelWords[a.level]}</span>
         <span data-approval-reason className="min-w-0 truncate">· {a.reason}</span>
       </button>
       {fold.open ? null : <p data-approval-command className="ml-6 min-w-0 truncate font-mono text-code-inline">{firstLine(a.command)}{a.command.includes('\n') ? C.moreLines(a.command.split('\n').length - 1) : ''}</p>}
