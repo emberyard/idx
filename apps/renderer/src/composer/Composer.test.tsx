@@ -37,16 +37,16 @@ describe('Composer', () => {
   it('an empty sandbox reads as a fresh chat; anything else is a neutral "Message" (not every chat is about code)', () => {
     const sandbox = { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) }, messages: { s1: [] } };
     const { unmount } = renderWithIdx(<Composer />, { state: state('idle', sandbox) });
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Start a chat');
     unmount();
     const repo = { projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, messages: { s1: [] } };
     renderWithIdx(<Composer />, { state: state('idle', repo) });
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message · @ for files · / for commands');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message');
   });
   it('sandbox with history keeps the normal placeholder; a focus request focuses the box', async () => {
     const { store } = renderWithIdx(<Composer />, { state: state('idle', { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) } }) });
     const box = screen.getByRole('textbox', { name: 'Message' });
-    expect(box).toHaveAttribute('placeholder', 'Message · @ for files · / for commands');
+    expect(box).toHaveAttribute('placeholder', 'Message');
     expect(box).not.toHaveFocus();
     act(() => store.setState({ composerFocus: 1 }));
     expect(box).toHaveFocus();
@@ -60,7 +60,7 @@ describe('Composer', () => {
   });
   it('ticket 63: Enter while working sends to the host at once (it queues the message into the running turn)', async () => {
     const { user, store, client } = renderWithIdx(<Composer />, { state: state('working') });
-    expect(screen.getByText(/stop and send/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'later{Enter}');
     expect(methods(client.calls)).toEqual(['session.send']);
     expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'later', attachments: [] });

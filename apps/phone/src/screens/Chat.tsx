@@ -10,7 +10,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeBadge, ago, startOf, statusWord, useCliName } from '../parts/ui';
+import { BypassSheet, Header, ModeBadge, ago, startOf, statusWord } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -140,12 +140,11 @@ export function ChatScreen({ id }: { id: string }) {
     const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
     return () => clearInterval(t);
   }, [working]);
-  const agent = useCliName(session);
   const word = session ? statusWord(session.status) : null;
 
   return (
     <main className="screen screen-chat">
-      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[word, session?.model, project?.name, agent].filter(Boolean).join(' · ')}
+      <Header back title={session?.title || GLOSSARY.newChat} subtitle={[word, project?.name].filter(Boolean).join(' · ')}
         action={session ? (
           <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
             <ModeBadge mode={session.permissionMode} projectId={session.projectId} />

@@ -129,8 +129,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     const ctx = latestContext(messages);
     return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
   }, [messages]);
-  // Header meter shows at the warn level. Below that the ring is the only figure. A view window with the header off has no meter, so the ring stays.
-  const ringYields = contextPct !== null && contextPct >= AGENT_ACTIVITY.contextWarnPercent && (headerShown || windowKind !== 'view');
+  // The header already prints the percent. A second ring beside Send repeats it. A view with no header keeps the ring.
+  const ringYields = contextPct !== null && headerShown && windowKind !== 'view';
   // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
   const client = useClient();
   const [projectPrompts, setProjectPrompts] = useState<readonly string[]>([]);
@@ -910,9 +910,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           </div>
           {/* ticket 368: the shell hint obeys the same measured rule as the queue hint: it shows only while the toolbar can hold it beside the chips and buttons.
               ticket 926: the queue hint obeys it too (at 1440 while working it ran into "Setti…"). */}
-          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{hint}</span> : null}
+          {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-xs before:content-[attr(data-text)]" /> : null}
-          <div data-actions className="ml-auto flex shrink-0 items-center gap-1 border-l border-border pl-1.5">
+          <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}

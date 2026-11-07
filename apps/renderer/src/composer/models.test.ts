@@ -122,6 +122,7 @@ describe('modelLabel', () => {
     expect(modelLabel('fam-b-5-1', LIST)).toBe('Fam B 5.1');
     expect(modelLabel('fam-a-5-5', LIST)).toBe('Fam A 5.5');
     expect(modelLabel('not-in-list', LIST)).toBe('not-in-list');
+    expect(modelLabel('claude-opus-4-5', [])).toBe('Claude Opus 4.5');
   });
 });
 

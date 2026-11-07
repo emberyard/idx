@@ -12,7 +12,7 @@ const state = (kind: 'repo' | 'sandbox', withMessages = false) => ({
   projects: { p1: makeProject({ id: 'p1', name: 'site', kind }) },
   activeSessionByProject: { p1: 's1' },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) },
-  messages: { s1: withMessages ? [makeMessage({ id: 'm1', sessionId: 's1', role: 'user', parts: [textPart('hello')] }), makeMessage({ id: 'm2', sessionId: 's1', role: 'user', parts: [textPart('and the follow-up')] })] : [] },
+  messages: { s1: withMessages ? Array.from({ length: 5 }, (_, i) => makeMessage({ id: `m${i}`, sessionId: 's1', role: i % 2 ? 'assistant' : 'user', parts: [textPart(i === 0 ? 'hello' : `line ${i}`)] })) : [] },
   messagesLoad: { s1: ready },
 });
 const placement = () => document.querySelector('[data-placement]')?.getAttribute('data-placement');
@@ -42,10 +42,10 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.getByRole('heading', { name: 'Start a chat in site' })).toBeInTheDocument();
   });
 
-  it('one turn keeps the composer in the centre', () => {
+  it('one turn docks the composer on the transcript', () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('hello')] })] } } });
-    expect(placement()).toBe('center');
-    expect(screen.getByTestId('chat-below')).toHaveClass('grow');
+    expect(placement()).toBe('dock');
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow-0');
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
   });
 

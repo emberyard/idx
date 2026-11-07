@@ -3571,8 +3571,8 @@ export const LIST_CAPS = {
  */
 export const COMPOSER = {
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
-  placeholder: 'Message · @ for files · / for commands',
-  placeholderNew: 'Start a chat · @ for files · / for commands',
+  placeholder: 'Message',
+  placeholderNew: 'Start a chat',
   /** Shown while the first send is still creating the chat. */
   startingPlaceholder: 'Starting a new chat…',
   dropToAttach: 'Drop to attach',
