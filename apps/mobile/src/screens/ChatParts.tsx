@@ -62,6 +62,11 @@ function Items({ items, depth }: { items: ListItem[]; depth: number }) {
   );
 }
 
+/** A wrap chance after punctuation, so a long line breaks at the syntax. Copy keeps the original text. */
+export function softBreaks(line: string): string {
+  return line.replace(/([,;:.()[\]{}])/g, '$1\u200b');
+}
+
 export function CodeBlock({ text, lang, open }: { text: string; lang?: string; open?: boolean }) {
   const { c } = useTheme();
   const [copied, setCopied] = useState(false);
@@ -91,7 +96,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
         {lines.map((line, i) => (
           <View key={i} style={st.diffRow}>
             {numbered ? <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{i + 1}</T> : null}
-            <T style={[TYPE.code, s.grow, { color: c['well-foreground'] }]} selectable>{line.length > 0 ? line : ' '}</T>
+            <T style={[TYPE.code, s.grow, { color: c['well-foreground'] }]} selectable>{line.length > 0 ? softBreaks(line) : ' '}</T>
           </View>
         ))}
       </View>
@@ -110,7 +115,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
           </Pressable>
         </View>
         <View style={[st.sheetWell, { backgroundColor: c.well, borderColor: c['well-border'] }]}>
-          <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="code-sheet-text">{text}</T>
+          <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="code-sheet-text">{softBreaks(text)}</T>
         </View>
       </Sheet> : null}
     </View>
@@ -233,6 +238,6 @@ const st = StyleSheet.create({
   sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
   more: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md },
   copy: { minHeight: HIT, justifyContent: 'center', paddingLeft: SPACE.md },
-  diffRow: { flexDirection: 'row', alignItems: 'center' },
-  gutter: { width: SPACE.xl, textAlign: 'right', marginRight: SPACE.sm },
+  diffRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  gutter: { width: SPACE.xxl, textAlign: 'right', marginRight: SPACE.sm },
 });

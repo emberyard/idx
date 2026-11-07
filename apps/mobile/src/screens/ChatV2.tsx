@@ -141,8 +141,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
+        <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
-            contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
+            contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
               const ne = e.nativeEvent;
@@ -207,6 +208,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               ) : null}
             </View>
           </View>
+        </View>
         </View>
       </KeyboardAvoidingView>
       <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working}
