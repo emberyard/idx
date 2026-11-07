@@ -164,7 +164,7 @@ export function Home() {
           ) : null}
 
           {inbox.running.length > 0 ? (
-            <Section title={PHONE_V2.copy.running} count={inbox.running.length} tone="quiet">
+            <Section title={PHONE_V2.copy.running} tone="quiet">
               <ul className="list" data-testid="running">
                 {running.map(({ session, project }) => (
                   <li key={session.id}>
