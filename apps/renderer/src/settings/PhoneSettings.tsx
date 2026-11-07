@@ -171,7 +171,7 @@ export function PhoneSettings() {
           </Row>
           {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
           {pairing ? (
-            <div className={`flex flex-wrap items-center gap-4 px-4 py-4 ${pairing.url.startsWith('http://') ? 'mx-4 mb-4 rounded-xl border border-warning-border bg-warning-surface' : ''}`} data-testid="phone-pairing">
+            <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
               <PairingQr matrix={pairing.qr} label={C.pairTitle} />
               <div className="flex min-w-0 flex-col gap-2">
                 <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
@@ -247,8 +247,8 @@ export function PhoneSettings() {
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
         <div className="flex justify-end gap-2 p-4">
-          <Button variant="outline" data-dialog-cancel onClick={() => setRemoving(null)}>{C.keep}</Button>
-          <Button variant="destructive" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
+          <Button variant="primary" data-dialog-cancel onClick={() => setRemoving(null)}>{C.keep}</Button>
+          <Button variant="outline" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
         </div>
       </Dialog>
     </div>

@@ -86,10 +86,11 @@ export function BackupsCard() {
         </Row>
       ) : null}
       {s && all.length === 0 ? <Row label={C.none} description={C.emptyCopies} compact><span /></Row> : null}
-      {all.map((b) => {
+      {all.map((b, i) => {
         const why = blocked(b, s?.appSchema);
+        const prevBlocked = i > 0 && blocked(all[i - 1]!, s?.appSchema) !== null;
         return (
-          <Row key={b.name} label={formatAge(Date.now() - b.createdAt)} description={facts(b)} compact>
+          <Row key={b.name} label={formatAge(Date.now() - b.createdAt)} description={why && !prevBlocked ? `${DB_RECOVERY.screen.leaveThese}. ${facts(b)}` : facts(b)} compact>
             {why
               ? <span className="text-2xs text-subtle-foreground">{why}</span>
               : <Button size="xs" variant="outline" data-testid="backup-restore" onClick={() => setPicked(b.name)}>{C.restoreOne}</Button>}

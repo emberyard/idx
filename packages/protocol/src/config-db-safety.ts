@@ -174,6 +174,7 @@ export const DB_RECOVERY = {
     failed: (msg: string) => `That did not work: ${msg}`,
     unusableBackup: 'Not readable',
     newerBackup: 'From a newer version of this app',
+    leaveThese: 'Leave these',
     keys: 'Enter restores the latest backup when there is one.',
   },
   settings: {

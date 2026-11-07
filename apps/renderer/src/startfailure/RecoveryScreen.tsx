@@ -45,7 +45,7 @@ function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
   const chosen = report.backups.find((b) => b.name === picked) ?? report.backups[0]!;
   const can = chosen.usable && (chosen.schema === null || chosen.schema <= report.appSchema);
   return (
-    <div data-testid="recovery-choose" className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card text-left">
+    <div data-testid="recovery-choose" className="grid w-full grid-cols-[minmax(0,14rem)_minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card text-left">
       <ul className="overflow-auto border-r border-border">
         {report.backups.map((b) => {
           const openable = b.usable && (b.schema === null || b.schema <= report.appSchema);
@@ -115,7 +115,11 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
       setPicked(next);
       return;
     }
-    if (e.key === 'Enter' && step === 'main' && (t === e.currentTarget || t.tagName === 'DIV')) { e.preventDefault(); onExit(exits[0]!); }
+    if (e.key === 'Enter' && step === 'main' && (t === e.currentTarget || t.tagName === 'DIV')) {
+      e.preventDefault();
+      if (showList && picked) void run('restoreBackup', picked);
+      else onExit(exits[0]!);
+    }
   };
   const newest = some[0];
   const first = exits[0]!;
@@ -125,8 +129,8 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
   return (
     <div ref={rootRef} tabIndex={-1} data-testid="recovery" data-kind={report.kind} onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col bg-background outline-none">
       <div className="app-drag h-topbar shrink-0 border-b border-border" />
-      <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-6 overflow-auto px-8 py-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,36rem)]">
-        <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex flex-col items-start gap-3 text-left">
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto px-8 py-10">
+        <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex w-full max-w-3xl flex-col items-start gap-4 text-left">
           <p data-testid="recovery-title" className="text-lg font-medium text-foreground">{info.title}</p>
           <p data-testid="recovery-reason" className="text-sm text-muted-foreground">{info.reason}</p>
           <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>
@@ -161,10 +165,10 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             <summary className="cursor-pointer select-none">{C.screen.detailsLabel}</summary>
             <p data-testid="recovery-message" className="mt-1 select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{detailsText(report)}</p>
           </details>
+          {showList ? (
+            <SelectedCopy report={report} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} busy={busy} onPick={setPicked} onRestore={(name) => void run('restoreBackup', name)} />
+          ) : null}
         </div>
-        {showList ? (
-          <SelectedCopy report={report} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} busy={busy} onPick={setPicked} onRestore={(name) => void run('restoreBackup', name)} />
-        ) : <div className="hidden lg:block" />}
       </div>
     </div>
   );
