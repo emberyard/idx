@@ -38,7 +38,7 @@ describe('CockpitPage', () => {
     expect(screen.getByRole('button', { current: true, name: /Typecheck/ })).toBeInTheDocument();
   });
 
-  it('moves to the next waiting chat from the Next line', async () => {
+  it('moves between waiting chats with J and K', async () => {
     const { user } = renderWithIdx(<CockpitPage />, {
       state: {
         view: 'cockpit',
@@ -83,6 +83,21 @@ describe('CockpitPage', () => {
     const focus = store.getState().composerFocus;
     await user.click(start);
     expect(store.getState().composerFocus).toBeGreaterThan(focus);
+  });
+
+  it('keeps an error reason on the row', () => {
+    renderWithIdx(<CockpitPage />, {
+      state: {
+        view: 'cockpit',
+        projects: { p1: makeProject({ id: 'p1', name: 'IDX' }) },
+        sessions: {
+          w: makeSession({ id: 'w', projectId: 'p1', title: 'Allow the migration', status: 'needs_you', updatedAt: 2 }),
+          e: makeSession({ id: 'e', projectId: 'p1', title: 'Lint the tokens', status: 'error', preview: 'The check failed on the colour step.', updatedAt: 1 }),
+        },
+        attention: [makeAttention({ sessionId: 'w', projectId: 'p1' })],
+      },
+    });
+    expect(screen.getByRole('button', { name: /Lint the tokens/ })).toHaveAccessibleName(/The check failed on the colour step/);
   });
 
   it('names each lane when All mixes them', async () => {
