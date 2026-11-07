@@ -23,7 +23,7 @@ setPreloadForTests(installPreloadMock());
 initTheme();
 
 const now = Date.now();
-const recent = { createdAt: now - 86_000_000, updatedAt: now - 120_000, lastEventAt: now - 90_000 };
+const recent = { createdAt: now - 86_000_000, updatedAt: now - 120_000, lastEventAt: now - 90_000, lastActivityAt: now - 90_000 };
 const project = makeProject({ id: 'p1', name: 'billing-api', path: '/tmp/billing-api', kind: 'repo', createdAt: now - 86_000_000, lastOpenedAt: now - 60_000 });
 const chat = makeSession({ id: 's-chat', projectId: 'p1', title: 'Fix invoice rounding', status: 'idle', model: 'claude-opus-4-5', ...recent });
 const long = makeSession({ id: 's-long', projectId: 'p1', title: 'Pull last night and show the diff', status: 'working', model: 'claude-opus-4-5', ...recent, lastEventAt: now - 45_000 });
