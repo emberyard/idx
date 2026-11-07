@@ -773,7 +773,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />
       <SpendBanner profileId={accountId} sessionId={sessionId} />
-      {mode === 'bypass' ? <p role="status" data-bypass-line className="mb-2 px-1 text-xs text-muted-foreground">Bypass · {MENU_DANGER.bypass}</p> : null}
+      {mode === 'bypass' ? <p role="status" data-bypass-line title={MENU_DANGER.bypass} className="mb-2 px-1 text-xs text-muted-foreground">Bypass · {MENU_DANGER.bypass.split('. ')[0]}.</p> : null}
       {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>

@@ -48,9 +48,10 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   // person's own come-back flag.
   // ticket 925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
   // its sidebar row still shows the error mark, so a blank header was the one surface saying nothing. Calm tone; Needs you stays for blockers.
-  const ended = variant === 'header' && info.cause === 'error';
-  // An approval or a question is a card in the thread. The header does not say it again.
-  const inThread = info.cause === 'approval' || info.cause === 'question';
+  // While the error is still in Needs you, the card says it. After it leaves that list, the header is the one place left.
+  const ended = variant === 'header' && info.cause === 'error' && !isBlocker(info);
+  // An approval, a question, or a live error is a card in the thread. The header does not say it again.
+  const inThread = info.cause === 'approval' || info.cause === 'question' || (info.cause === 'error' && isBlocker(info));
   const shown = variant === 'row' ? false : ended || (!column ? isBlocker(info) && !inThread : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler));
   const title = turnTitle(info, now);
   if (working) {

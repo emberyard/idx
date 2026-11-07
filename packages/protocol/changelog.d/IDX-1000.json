@@ -117,6 +117,11 @@
     "While a request is waiting, the composer is one line. Attach, the context ring, and the setting chips stay off it until you type.",
     "A request in the thread is not repeated as a header chip, and the Needs you row says the word without a second mark.",
     "Bypass is one line above the composer: what still asks, and that a run cannot be taken back.",
-    "A turn that is only Working does not also print Working under the messages. The header clock is the status."
+    "A turn that is only Working does not also print Working under the messages. The header clock is the status.",
+    "Bypass above the composer is one sentence. The rest is on hover.",
+    "While an error is still waiting on you, the header does not also say Error.",
+    "The box under a request asks for a message for after you answer, in a few words.",
+    "A chat that needs you does not also show its age on the project row. The Needs you row has the time.",
+    "On a normal window the Needs you row says Approve, Answer, or Error beside the title."
   ]
 }

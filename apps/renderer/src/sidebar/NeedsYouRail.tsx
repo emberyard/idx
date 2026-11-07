@@ -81,6 +81,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
               {title}
               {wide ? null : <span className="sr-only">{meta}</span>}
             </Truncate>
+            {wide ? null : <span data-needs-word className={cn('shrink-0 text-xs', stopped ? 'text-warning-foreground' : lookOf({ state: 'needs_you', reason: a.reason }).text)}>{stopped ?? need}</span>}
             <CliMark session={sessions[a.sessionId]} />
             <span className="shrink-0 text-xs text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
           </span>
