@@ -755,11 +755,25 @@ export function latestContext(messages: readonly Message[]): ContextPart | null 
   return ctx;
 }
 
+const limitHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; notice: NoticePart | null }>();
+const hasLimit = (m: Message | undefined): boolean => !!m && m.parts.some((p) => p.type === 'notice' && p.kind === 'limit');
+
 /** ticket 62: the newest usage-limit state; the banner shows while it is a warning or a block that has not reset. */
 export function latestLimit(messages: readonly Message[]): NoticePart | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const n = messages[i]!.parts.find((p): p is NoticePart => p.type === 'notice' && p.kind === 'limit');
-    if (n) return n;
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const hit = head ? limitHit.get(head) : undefined;
+  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasLimit(hit.last) && !hasLimit(last)))) {
+    if (hit.last !== last) limitHit.set(head, { len, prev, last, notice: hit.notice });
+    return hit.notice;
   }
-  return null;
+  let notice: NoticePart | null = null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const n = messages[i]?.parts.find((p): p is NoticePart => p.type === 'notice' && p.kind === 'limit');
+    if (n) { notice = n; break; }
+  }
+  if (head && last) limitHit.set(head, { len, prev, last, notice });
+  return notice;
 }

@@ -1,7 +1,7 @@
 import { ACCOUNTS, USAGE_STRIP } from '#config';
 import { SPEND_ALERTS, projectRunOut } from '@idx/protocol/config-spend';
 import { Gauge } from 'lucide-react';
-import { useMemo } from 'react';
+
 import { latestLimit } from '../chat/timeline';
 import type { Message } from '../host/rpc';
 import { useIdx } from '../store/context';
@@ -14,19 +14,40 @@ import { asOfText, displayUsagePercent, readingMeasuredAt, resetText, topWindow,
  * percent baked into an older notice. Quiet while a reached-limit banner is up.
  */
 const NONE: readonly Message[] = [];
+const userTsHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; ts: number | undefined }>();
+
+/** The newest user message time. A streamed assistant tail does not change it. */
+function lastUserTs(messages: readonly Message[]): number | undefined {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const hit = head ? userTsHit.get(head) : undefined;
+  if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (hit.last.role !== 'user' && last.role !== 'user'))) {
+    if (hit.last !== last) userTsHit.set(head, { len, prev, last, ts: hit.ts });
+    return hit.ts;
+  }
+  let ts: number | undefined;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role === 'user') { ts = m.ts; break; }
+  }
+  if (head && last) userTsHit.set(head, { len, prev, last, ts });
+  return ts;
+}
+
 export function UsageWarning({ profileId, sessionId = null }: { profileId: string | null; sessionId?: string | null }) {
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? NONE : NONE));
   // A reached limit shows inline (with "Continue with another account"); it silences this line.
-  const limit = useMemo(() => {
-    const l = latestLimit(messages);
+  const limit = useIdx((s) => {
+    const l = latestLimit(sessionId ? s.messages[sessionId] ?? NONE : NONE);
     return l !== null && l.limitStatus !== 'allowed' && (l.resetsAt === undefined || l.resetsAt > Date.now()) ? l : null;
-  }, [messages]);
+  });
   const banner = limit !== null && limit.limitStatus !== 'allowed_warning';
   const account = useIdx((s) => s.profiles.find((p) => p.id === profileId) ?? null);
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const top = topWindow(usage);
   const percent = displayUsagePercent(top?.percent);
-  const latestUserTs = useMemo(() => messages.reduce<number | undefined>((max, m) => (m.role === 'user' ? Math.max(max ?? 0, m.ts) : max), undefined), [messages]);
+  const latestUserTs = useIdx((s) => lastUserTs(sessionId ? s.messages[sessionId] ?? NONE : NONE));
   const now = Date.now();
   const show = usageAnnouncement(sessionId, percent, latestUserTs, now);
   const paceOn = useLab(SPEND_ALERTS.labId).state !== 'off';
