@@ -48,7 +48,7 @@ describe('IDX-792 settings round 2', () => {
     const text = `${'word '.repeat(80)}end`;
     renderWithIdx(<Row label="Long" description={text}><span>c</span></Row>);
     const line = screen.getByText(text);
-    expect(line).toHaveClass('truncate');
+    expect(line).toHaveClass('line-clamp-2');
     expect(line).toHaveAttribute('title', text);
     expect(screen.queryByRole('button', { name: SIMPLER.copy.more })).toBeNull();
   });

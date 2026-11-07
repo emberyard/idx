@@ -11229,7 +11229,7 @@ export const GROK_CONTEXT = {
   default: 256_000 as const,
   labels: { 256000: '256k', 500000: '500k' } as Readonly<Record<256000 | 500000, string>>,
   settingLabel: 'Context window',
-  hint: 'New Grok chats. 256k is what Grok starts on. 500k is the other size it advertises (the terminal command is /context-window). On the public API, a prompt of 200k tokens or more is billed at the higher rate for the whole request. Whether a grok.com subscription meters 500k the same way is not confirmed.',
+  hint: '256k is how a new Grok chat starts. 500k is the larger size. On the public API, a prompt of 200k tokens or more is billed at the higher rate for the whole request.',
 } as const;
 export type GrokContextWindow = (typeof GROK_CONTEXT.windows)[number];
 export function grokContextWindow(v: unknown): GrokContextWindow {

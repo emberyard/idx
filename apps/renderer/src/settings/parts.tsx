@@ -12,7 +12,7 @@ function Description({ text }: { text: ReactNode }) {
   if (typeof text !== 'string') {
     return <p className="text-xs text-muted-foreground has-[.sr-only]:sr-only">{text}</p>;
   }
-  return <p title={text} className="truncate text-xs text-muted-foreground">{text}</p>;
+  return <p title={text} className="line-clamp-2 text-xs text-muted-foreground">{text}</p>;
 }
 
 export function Row({ label, description, compact = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; children: ReactNode }) {
