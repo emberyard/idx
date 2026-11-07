@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
@@ -31,6 +31,7 @@ import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { CliMark } from '../ui/CliMark';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
 import { lastAnswerMarkdown, transcriptMarkdown } from './transcriptMarkdown';
@@ -297,6 +298,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             </button>
           </Tooltip>
         )}
+        {session && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} always words size="md" surface="panel" className={noDrag ?? ''} /> : null}
         {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
         {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
         {/* The model chip on the composer already names the CLI. A second mark in the title row is a badge. */}

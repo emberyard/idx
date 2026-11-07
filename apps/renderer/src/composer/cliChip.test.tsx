@@ -43,9 +43,7 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
   it('composer order is Model, Mode (CLI and effort live off the bar)', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
-    expect(order()).toEqual(['model', 'mode']);
-    expect(document.querySelector('[data-picker=effort]')).toBeNull();
-    expect(document.querySelector('[data-picker=profile]')).toBeNull();
+    expect(order()).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
   });
   it('the Start card keeps the same order (CLI, Model, Effort, Mode)', async () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });

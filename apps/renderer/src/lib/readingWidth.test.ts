@@ -9,7 +9,9 @@ beforeEach(() => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProj
 
 describe('Auto reading column by window width (IDX-406)', () => {
   it('laptop widths are unchanged: the floor to Medium (736 to 960 px)', () => {
-    expect(autoReadingWidth(1440).cssPx).toBe(736);
+    // The sidebar default is narrower than the old 256, so 62% of the column sits a little above the 736 floor and still inside Medium.
+    expect(autoReadingWidth(1440).cssPx).toBeGreaterThanOrEqual(736);
+    expect(autoReadingWidth(1440).cssPx).toBeLessThan(960);
     expect(autoReadingWidth(1920).cssPx).toBeGreaterThan(1000);
     expect(autoReadingWidth(1920).cssPx).toBeLessThan(1200);
   });
