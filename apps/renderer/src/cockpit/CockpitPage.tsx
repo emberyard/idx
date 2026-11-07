@@ -179,7 +179,7 @@ export function CockpitPage() {
     </div>
     {wide && row ? (
       <aside className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 border-l border-border px-8 py-6">
-        <h2 className="text-base font-medium">{row.title}</h2>
+        <h2 className="text-lg font-medium">{row.title}</h2>
         <p className="text-xs text-muted-foreground">{[row.project, row.error ? 'Error' : '', row.cli].filter(Boolean).join(' · ')}</p>
         <p className="max-w-prose text-base leading-relaxed">{handoffText(row)}</p>
         <div className="flex items-center gap-3">
