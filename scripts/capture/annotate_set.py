@@ -145,8 +145,9 @@ const stage = document.getElementById('stage');
 function set(v) {{
   const pct = v / 10;
   top.style.width = pct + '%';
-  const img = top.querySelector('img');
-  img.style.width = stage.clientWidth + 'px';
+  const wide = stage.clientWidth + 'px';
+  top.querySelector('img').style.width = wide;
+  stage.querySelector(':scope > img').style.width = wide;
 }}
 r.addEventListener('input', () => set(r.value));
 addEventListener('resize', () => set(r.value));
@@ -206,114 +207,118 @@ def contact_sheet(items: list[dict], out: Path, thumb: int = 360) -> None:
 
 
 def gallery_html(items: list[dict]) -> str:
-    cards = []
-    for it in items:
-        tags = " ".join(
-            [
-                str(it.get("lane") or ""),
-                str(it.get("scene") or ""),
-                str(it.get("theme") or ""),
-                str(it.get("width") or ""),
-            ]
-        )
+    """Keyboard review list. j/k move, enter opens the slider, type filters.
+
+    A card grid of full composites hid the change under a tall screenshot.
+    The list leads with the count and the first caption, the way a review
+    queue leads with the decision.
+    """
+    rows = []
+    for i, it in enumerate(items):
         n = it.get("regions", 0)
-        same = "no visual change" if it.get("identical") else f"{n} change{'s' if n != 1 else ''}"
-        cards.append(
-            f"""<a class="card" data-tags="{html.escape(tags)}" href="{html.escape(it['slider'])}">
-  <img src="{html.escape(it['composite_rel'])}" alt="">
-  <div class="meta"><strong>{html.escape(str(it.get('title') or ''))}</strong>
-  <span>{html.escape(same)} · {html.escape(str(it.get('theme') or ''))} · {html.escape(str(it.get('width') or ''))}</span></div>
-</a>"""
+        same = it.get("identical")
+        count = "No visual change" if same else f"{n} change{'s' if n != 1 else ''}"
+        first = ""
+        caps = it.get("captions") or []
+        if caps:
+            first = str(caps[0])
+        tags = " ".join(
+            str(it.get(k) or "")
+            for k in ("lane", "scene", "theme", "width", "title")
+        ).lower()
+        rows.append(
+            f"""<button type="button" class="row" data-i="{i}" data-tags="{html.escape(tags)}" data-src="{html.escape(it['composite_rel'])}" data-slider="{html.escape(it['slider'])}">
+  <span class="count">{html.escape(count)}</span>
+  <span class="name">{html.escape(str(it.get('title') or it.get('scene') or ''))}</span>
+  <span class="where">{html.escape(first)}</span>
+  <span class="meta">{html.escape(str(it.get('theme') or ''))} · {html.escape(str(it.get('width') or ''))}</span>
+</button>"""
         )
-    lanes = sorted({str(i.get("lane") or "") for i in items if i.get("lane")})
-    scenes = sorted({str(i.get("scene") or "") for i in items if i.get("scene")})
-    themes = sorted({str(i.get("theme") or "") for i in items if i.get("theme")})
-    widths = sorted({str(i.get("width") or "") for i in items if i.get("width")})
-
-    def chips(kind, values):
-        btns = [f'<button type="button" data-filter="{html.escape(v)}">{html.escape(v or "any")}</button>' for v in values]
-        return f'<div class="chips" data-kind="{kind}"><span>{kind}</span>{"".join(btns)}</div>'
-
-    body = "\n".join(cards) or "<p>No pairs.</p>"
+    body = "\n".join(rows) or "<p class='empty'>No pairs in this folder.</p>"
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<title>WAS / NOW review</title>
+<title>Review changes</title>
 <style>
-  :root {{ color-scheme: dark; --bg:#121418; --paper:#1a1d22; --ink:#f3f0e8; --muted:#a39e92; --line:#2a2e34; --gold:#e6a21a; }}
-  html[data-theme="light"] {{ color-scheme: light; --bg:#f3f1eb; --paper:#fffdf8; --ink:#16140f; --muted:#5e5a50; --line:#e2dcd0; --gold:#8a5a00; }}
+  :root {{ color-scheme: dark; --bg:#14161a; --elev:#1c1f25; --ink:#f4f1ea; --muted:#9c978c; --line:#2e333b; --gold:#e6a21a; --focus:#f4f1ea; }}
+  html[data-theme="light"] {{ color-scheme: light; --bg:#f6f4ef; --elev:#fffcf7; --ink:#1a1814; --muted:#6a655c; --line:#e4ddd2; --gold:#8d5e00; --focus:#1a1814; }}
   * {{ box-sizing: border-box; }}
-  body {{ margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 ui-sans-serif, system-ui, sans-serif; }}
-  header {{ padding:16px 20px 8px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; gap:16px; align-items:flex-end; }}
-  h1 {{ font-size:22px; font-weight:600; margin:0; }}
-  h1 span {{ color:var(--muted); font-weight:400; }}
-  .filters {{ padding:10px 20px 0; display:flex; flex-wrap:wrap; gap:8px 18px; }}
-  .chips {{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }}
-  .chips span {{ color:var(--muted); margin-right:4px; }}
-  button {{ background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:3px 10px; cursor:pointer; }}
-  button.on {{ border-color:var(--gold); color:var(--gold); }}
-  .grid {{ display:grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap:12px; padding:16px 20px 40px; }}
-  .card {{ display:block; background:var(--paper); border:1px solid var(--line); border-radius:10px; overflow:hidden; color:inherit; text-decoration:none; }}
-  .card img {{ width:100%; display:block; background:#000; cursor:zoom-in; }}
-  .meta {{ padding:8px 10px 10px; display:flex; flex-direction:column; gap:2px; }}
-  .meta span {{ color:var(--muted); font-size:13px; }}
-  #light {{ position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; z-index:5; }}
-  #light.open {{ display:flex; }}
-  #light img {{ max-width:96vw; max-height:96vh; }}
+  body {{ margin:0; height:100vh; display:grid; grid-template-columns: 380px 1fr; background:var(--bg); color:var(--ink); font:14px/1.4 ui-sans-serif, system-ui, sans-serif; }}
+  aside {{ border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }}
+  header {{ padding:14px 14px 8px; display:flex; justify-content:space-between; align-items:center; gap:8px; }}
+  h1 {{ font-size:15px; font-weight:600; margin:0; letter-spacing:-0.01em; }}
+  input {{ margin:0 14px 8px; background:var(--elev); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }}
+  input:focus {{ outline:2px solid var(--gold); outline-offset:1px; }}
+  .list {{ overflow:auto; padding:4px; }}
+  .row {{ width:100%; text-align:left; display:flex; flex-direction:column; align-items:flex-start; gap:1px; background:transparent; color:inherit; border:1px solid transparent; border-radius:8px; padding:8px 10px; cursor:pointer; }}
+  .row .count {{ color:var(--gold); font-variant-numeric:tabular-nums; font-size:12px; }}
+  .row .name {{ font-weight:600; }}
+  .row .where, .row .meta {{ color:var(--muted); }}
+  a {{ color:var(--gold); text-decoration:none; }}
+  .row.on {{ background:var(--elev); border-color:var(--line); box-shadow:inset 2px 0 0 var(--gold); }}
+  button.ghost {{ background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:4px 8px; }}
+  main {{ display:flex; flex-direction:column; min-width:0; }}
+  .bar {{ display:flex; justify-content:space-between; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); color:var(--muted); }}
+  .stage {{ flex:1; overflow:auto; display:flex; align-items:flex-start; justify-content:center; padding:16px; }}
+  .stage img {{ max-width:100%; height:auto; background:#000; border-radius:8px; }}
+  kbd {{ font:12px ui-sans-serif, system-ui; border:1px solid var(--line); border-radius:4px; padding:0 4px; }}
+  .empty {{ color:var(--muted); padding:16px; }}
 </style>
 </head>
 <body>
-<header>
-  <h1>Was, then now <span>drag the slider on a card, or click a picture to enlarge</span></h1>
-  <button id="th" type="button">Light</button>
-</header>
-<div class="filters">
-  {chips("lane", lanes)}
-  {chips("scene", scenes)}
-  {chips("theme", themes)}
-  {chips("width", widths)}
-</div>
-<div class="grid" id="grid">
-{body}
-</div>
-<div id="light"><img alt=""></div>
+<aside>
+  <header><h1>Changes</h1><button class="ghost" id="th" type="button">Light</button></header>
+  <input id="q" placeholder="Filter scene, theme, width" aria-label="Filter">
+  <div class="list" id="list">{body}</div>
+</aside>
+<main>
+  <div class="bar"><span id="hint"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>enter</kbd> slider · <kbd>f</kbd> filter</span><a id="open" href="#">Open slider</a></div>
+  <div class="stage"><img id="pic" alt="Selected comparison"></div>
+</main>
 <script>
-const state = {{ lane:'', scene:'', theme:'', width:'' }};
-document.querySelectorAll('.chips').forEach(group => {{
-  group.addEventListener('click', (e) => {{
-    const b = e.target.closest('button');
-    if (!b) return;
-    const kind = group.dataset.kind;
-    const v = b.dataset.filter;
-    state[kind] = state[kind] === v ? '' : v;
-    group.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b && state[kind] === v));
-    apply();
-  }});
-}});
-function apply() {{
-  document.querySelectorAll('.card').forEach(card => {{
-    const tags = card.dataset.tags.split(/\\s+/);
-    const ok = Object.values(state).every(v => !v || tags.includes(v));
-    card.style.display = ok ? '' : 'none';
-  }});
+const rows = [...document.querySelectorAll('.row')];
+let cur = 0;
+function visible() {{ return rows.filter(r => r.style.display !== 'none'); }}
+function select(i) {{
+  const vis = visible();
+  if (!vis.length) return;
+  cur = Math.max(0, Math.min(vis.length - 1, i));
+  rows.forEach(r => r.classList.remove('on'));
+  const row = vis[cur];
+  row.classList.add('on');
+  row.scrollIntoView({{ block: 'nearest' }});
+  document.getElementById('pic').src = row.dataset.src;
+  const open = document.getElementById('open');
+  open.href = row.dataset.slider;
 }}
-const light = document.getElementById('light');
-document.getElementById('grid').addEventListener('click', (e) => {{
-  const img = e.target.closest('img');
-  if (!img) return;
-  e.preventDefault();
-  light.querySelector('img').src = img.src;
-  light.classList.add('open');
+document.getElementById('q').addEventListener('input', () => {{
+  const q = document.getElementById('q').value.toLowerCase().trim();
+  rows.forEach(r => {{ r.style.display = !q || r.dataset.tags.includes(q) ? '' : 'none'; }});
+  select(0);
 }});
-light.addEventListener('click', () => light.classList.remove('open'));
-addEventListener('keydown', (e) => {{ if (e.key === 'Escape') light.classList.remove('open'); }});
+document.getElementById('list').addEventListener('click', (e) => {{
+  const row = e.target.closest('.row');
+  if (!row) return;
+  select(visible().indexOf(row));
+}});
+addEventListener('keydown', (e) => {{
+  const typing = document.activeElement === document.getElementById('q');
+  if (e.key === 'f' && !typing) {{ e.preventDefault(); document.getElementById('q').focus(); }}
+  if (e.key === '/' && !typing) {{ e.preventDefault(); document.getElementById('q').focus(); }}
+  if (typing && e.key === 'Escape') document.getElementById('q').blur();
+  if (typing) return;
+  if (e.key === 'j' || e.key === 'ArrowDown') {{ e.preventDefault(); select(cur + 1); }}
+  if (e.key === 'k' || e.key === 'ArrowUp') {{ e.preventDefault(); select(cur - 1); }}
+  if (e.key === 'Enter') location.href = document.getElementById('open').href;
+}});
 document.getElementById('th').onclick = () => {{
   const root = document.documentElement;
   const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
   root.dataset.theme = next;
   document.getElementById('th').textContent = next === 'dark' ? 'Light' : 'Dark';
 }};
+if (rows.length) select(0);
 </script>
 </body>
 </html>
@@ -369,7 +374,9 @@ def build(source: Path, out_dir: Path, limit: int | None = None) -> list[dict]:
         print(f"{slug}: {info['regions']} regions identical={info['identical']}", flush=True)
     for lane, items in by_lane.items():
         contact_sheet(items, out_dir / f"contact-{lane}.png")
-    (out_dir / "index.html").write_text(gallery_html(done))
+    page = gallery_html(done)
+    (out_dir / "index.html").write_text(page)
+    (out_dir / "index-light.html").write_text(page.replace('data-theme="dark"', 'data-theme="light"', 1).replace(">Light<", ">Dark<", 1))
     (out_dir / "manifest.json").write_text(json.dumps(done, indent=2))
     return done
 

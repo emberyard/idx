@@ -16,9 +16,9 @@ DEFAULT_TOLERANCE = 28
 WORK_EDGE = 720
 MIN_AREA_FRAC = 0.0012
 MIN_AREA_PX = 360
-MERGE_GAP_FRAC = 0.012
-DILATE_PX_AT_WORK = 5
-MAX_REGIONS = 12
+MERGE_GAP_FRAC = 0.028
+DILATE_PX_AT_WORK = 2
+MAX_REGIONS = 8
 
 
 def _to_rgb(arr: np.ndarray) -> np.ndarray:
@@ -258,39 +258,32 @@ def _cap(boxes: list[tuple[int, int, int, int]], cap: int) -> list[tuple[int, in
     return [tuple(int(v) for v in b) for b in keep_m]
 
 
-def diff_regions(
-    before: np.ndarray,
-    after: np.ndarray,
-    *,
-    tolerance: int = DEFAULT_TOLERANCE,
-    max_regions: int = MAX_REGIONS,
-    min_area: int | None = None,
-) -> list[dict]:
-    """Detect changed rectangles on the top-left-aligned pair.
+class RegionList(list):
+    """A list of boxes plus how many smaller blobs were dropped to stay under the cap."""
 
-    Each region is {x, y, w, h} in source (canvas) pixels, reading order
-    (top to bottom, then left to right).
-    """
-    a, b, _meta = align_top_left(before, after)
-    mask = change_mask(a, b, tolerance)
+    omitted: int = 0
+
+
+def _boxes_from_mask(mask: np.ndarray, min_area: int, max_regions: int) -> tuple[list[tuple[int, int, int, int]], int]:
     if not mask.any():
-        return []
+        return [], 0
     small, scale = _resample_mask(mask, WORK_EDGE)
-    small = _dilate(small, DILATE_PX_AT_WORK if scale < 1 else max(2, DILATE_PX_AT_WORK // 2))
+    small = _dilate(small, DILATE_PX_AT_WORK if scale < 1 else 1)
     comps = _components(small)
     H, W = mask.shape
-    if min_area is None:
-        min_area = max(MIN_AREA_PX, int(MIN_AREA_FRAC * W * H))
-    # Component area is in working pixels. Compare against min_area mapped down.
     min_work = max(8, int(min_area * scale * scale))
-    gap = max(4, int(MERGE_GAP_FRAC * max(small.shape)))
+    gap = max(3, int(MERGE_GAP_FRAC * max(small.shape)))
     raw = []
     for x, y, w, h, area in comps:
         if area < min_work and (w * h) < min_work:
             continue
         raw.append((x, y, w, h))
     merged = _merge_boxes(raw, gap)
-    merged = _cap(merged, max_regions)
+    omitted = max(0, len(merged) - max_regions)
+    # Drop the smallest. Folding them into a neighbour made one honest speck
+    # into a box around half the screen.
+    if omitted:
+        merged = sorted(merged, key=lambda b: b[2] * b[3], reverse=True)[:max_regions]
     inv = 1.0 / scale
     mapped = []
     for x, y, w, h in merged:
@@ -304,11 +297,44 @@ def diff_regions(
         Y2 = max(Y + 1, min(H, Y2))
         mapped.append((X, Y, X2 - X, Y2 - Y))
     mapped.sort(key=lambda b: (b[1] // max(1, H // 12), b[0]))
-    return [{"x": int(x), "y": int(y), "w": int(w), "h": int(h)} for x, y, w, h in mapped]
+    return mapped, omitted
+
+
+def diff_regions(
+    before: np.ndarray,
+    after: np.ndarray,
+    *,
+    tolerance: int = DEFAULT_TOLERANCE,
+    max_regions: int = MAX_REGIONS,
+    min_area: int | None = None,
+) -> RegionList:
+    """Changed rectangles in original pixels, top-left aligned.
+
+    Content is compared only on the overlapping rectangle. A size difference
+    becomes its own strip (the extra width, the extra height), so a taller
+    shot does not draw one box around the whole frame.
+    """
+    a = _to_rgb(before)
+    b = _to_rgb(after)
+    ha, wa = a.shape[:2]
+    hb, wb = b.shape[:2]
+    oh, ow = min(ha, hb), min(wa, wb)
+    if min_area is None:
+        min_area = max(MIN_AREA_PX, int(MIN_AREA_FRAC * ow * oh))
+    mapped, omitted = _boxes_from_mask(change_mask(a[:oh, :ow], b[:oh, :ow], tolerance), min_area, max_regions)
+    regions = RegionList({"x": int(x), "y": int(y), "w": int(w), "h": int(h)} for x, y, w, h in mapped)
+    W, H = max(wa, wb), max(ha, hb)
+    if wa != wb and W - ow >= 4:
+        regions.append({"x": ow, "y": 0, "w": W - ow, "h": H, "caption": "Only in the wider image"})
+    if ha != hb and H - oh >= 4:
+        regions.append({"x": 0, "y": oh, "w": W, "h": H - oh, "caption": "Only in the taller image"})
+    regions.omitted = omitted
+    return regions
 
 
 def images_identical(before: np.ndarray, after: np.ndarray, tolerance: int = DEFAULT_TOLERANCE) -> bool:
-    a, b, _ = align_top_left(before, after)
-    if a.shape != b.shape:
+    a = _to_rgb(before)
+    b = _to_rgb(after)
+    if a.shape[:2] != b.shape[:2]:
         return False
     return not change_mask(a, b, tolerance).any()

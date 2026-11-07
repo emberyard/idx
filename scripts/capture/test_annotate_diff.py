@@ -73,6 +73,15 @@ class DiffRegionsTest(unittest.TestCase):
         self.assertLessEqual(len(regs), 12)
         self.assertGreaterEqual(len(regs), 1)
 
+    def test_extra_strip_is_not_the_whole_frame(self):
+        a = blank(200, 150)
+        b = blank(280, 150)
+        regs = diff_regions(a, b)
+        self.assertTrue(regs)
+        for r in regs:
+            self.assertGreaterEqual(r["x"], 200)
+            self.assertLess(r["w"], 200)
+
     def test_size_mismatch_still_returns_boxes(self):
         a = blank(200, 150)
         b = blank(260, 180)
