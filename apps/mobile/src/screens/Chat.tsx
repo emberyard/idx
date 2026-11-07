@@ -235,15 +235,14 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       case 'notice':
         if (p.kind === 'stopped') {
           return [(
-            <View key={i} style={st.stop} accessibilityLiveRegion={followUp && i === stopAt ? 'polite' : 'none'}>
+            <View key={i} style={st.stop} accessibilityLiveRegion={followUp && i === stopAt ? 'polite' : 'none'} accessibilityHint={followUp && i === stopAt ? INTERRUPT.copy.stoppedDetail : undefined}>
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
-                {followUp && i === stopAt ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T> : null}
                 {followUp && i === stopAt ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityHint={INTERRUPT.copy.continueHint} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }, followUp.busy ? { opacity: 0.4 } : null]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
                 ) : null}
                 {followUp && i === stopAt && followUp.onRetry ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', opacity: followUp.busy ? 0.4 : pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', opacity: followUp.busy ? 0.4 : pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retryShort}</T></Pressable>
                 ) : null}
               </View>
             </View>

@@ -8286,7 +8286,7 @@ export const INTERRUPT = {
     /** IDX-665: Esc sent the queued messages as one (the turn was redirected, not stopped). */
     sentQueued: (n: number) => (n === 1 ? 'Sent your queued message now' : `Sent your ${n} queued messages now, as one`),
     sendQueuedFailed: "Couldn't send the queued messages",
-    continue: 'Continue', retry: 'Retry last prompt',
+    continue: 'Continue', retry: 'Retry last prompt', retryShort: 'Retry',
     /** Shown on Continue. Option-Return runs it while the stop can still be acted on, including from the message box. */
     continueHint: '⌥↩',
   },

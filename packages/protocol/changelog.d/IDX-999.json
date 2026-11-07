@@ -29,6 +29,9 @@
     "A picture that was not sent is the file name and Not sent. There is no empty picture box.",
     "A stop does not fade in. It is a status line, and an older stop stays a status line.",
     "Continue sits next to Stopped by you. The line about what was kept follows the actions.",
-    "Option-Return does nothing while a dialog is open."
+    "Option-Return does nothing while a dialog is open.",
+    "The line about what a stop kept is on the status word, not in the row. The row is the status and the actions.",
+    "A picture that was not sent sits under the message as its name and Not sent. It does not show a thumbnail inside the bubble.",
+    "Retry on a stop reads as Retry. The full phrase stays on the button for a pointer and a screen reader."
   ]
 }

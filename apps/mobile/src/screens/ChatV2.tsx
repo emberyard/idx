@@ -278,10 +278,9 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
           const title = p.text.endsWith(kept) ? p.text.slice(0, -kept.length) : p.text;
           const offer = p.key === continueKey && onContinue;
           return (
-            <View key={p.key} testID="stopped-row" accessibilityLiveRegion={offer ? 'polite' : 'none'}>
+            <View key={p.key} testID="stopped-row" accessibilityLiveRegion={offer ? 'polite' : 'none'} accessibilityHint={offer ? INTERRUPT.copy.stoppedDetail : undefined}>
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{title}</T>
-                {offer ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T> : null}
                 {offer ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityHint={INTERRUPT.copy.continueHint} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onContinue} testID="continue"
                     style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, opacity: busy ? 0.4 : 1 }, pressed && !busy ? { backgroundColor: c.hover } : null]}>
@@ -290,7 +289,7 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
                 ) : null}
                 {offer && onRetry ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!busy }} disabled={!!busy} onPress={onRetry} testID="retry" style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}>
-                    <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T>
+                    <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retryShort}</T>
                   </Pressable>
                 ) : null}
               </View>
