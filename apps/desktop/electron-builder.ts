@@ -33,7 +33,11 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
     // Never flip the runAsNode fuse: the host relies on ELECTRON_RUN_AS_NODE.
     // Source repo is private; installed apps read updates from the public releases repo. A dev build gets no feed
     // (no app-update.yml) so it can never update itself into the prod app.
-    publish: flavor === 'dev' ? null : { provider: 'github', owner: 'emberyard', repo: 'idx-releases', releaseType: 'release' },
+    // Nightly publishes as a prerelease on the `nightly` channel. Prod stays `release` with no channel override
+    // (electron-updater's default `latest`), so a stable app never offers a nightly build.
+    publish: flavor === 'dev' ? null : flavor === 'nightly'
+      ? { provider: 'github', owner: 'emberyard', repo: 'idx-releases', releaseType: 'prerelease', channel: 'nightly' }
+      : { provider: 'github', owner: 'emberyard', repo: 'idx-releases', releaseType: 'release' },
     mac: {
       category: 'public.app-category.developer-tools',
       // IDX-16 icon (candidate C) as an Icon Composer bundle: macOS 26+ gets a native Assets.car (no grey

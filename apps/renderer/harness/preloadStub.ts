@@ -26,12 +26,21 @@ function branch(path: string): unknown {
       const leaf = path.split('.').pop() ?? '';
       if (leaf.startsWith('on')) return () => {};
       if (leaf === 'getStatus') return Promise.resolve({ state: 'idle' });
+      if (leaf === 'info' && path.includes('rollback')) return Promise.resolve({ state: 'unavailable', message: 'Not in this preview' });
       if (/list|reports|console|devServers/i.test(leaf)) return Promise.resolve([]);
       return Promise.resolve({ state: 'idle', ok: true });
     },
   });
 }
 
-export function installCapturePreload(): void {
-  setPreloadForTests(branch('') as IdxPreload);
+export function installCapturePreload(flavor: BuildFlavor = 'prod'): void {
+  const id = appIdentity(flavor);
+  const base = branch('') as IdxPreload;
+  setPreloadForTests(new Proxy(base, {
+    get(target, prop, receiver) {
+      if (prop === 'productName') return id.productName;
+      if (prop === 'appVersion') return flavor === 'nightly' ? '0.1.79-nightly.20261107' : '0.1.78';
+      return Reflect.get(target, prop, receiver);
+    },
+  }));
 }

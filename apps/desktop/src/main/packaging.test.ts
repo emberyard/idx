@@ -190,6 +190,24 @@ describe('release pipeline hardening', () => {
     expect(create).toBeLessThan(at('pnpm run package:release'));
   });
 
+  it('nightly.yml builds from dev, signs with the release secrets, and publishes only when NIGHTLY_PUBLISH is true (IDX-1113)', () => {
+    const nightly = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/workflows/nightly.yml'), 'utf8');
+    expect(nightly).toContain('ref: dev');
+    expect(nightly).toContain('package:nightly');
+    expect(nightly).toContain('vars.NIGHTLY_PUBLISH');
+    expect(nightly).toContain('--prerelease');
+    expect(nightly).toContain('nightly-mac.yml');
+    expect(nightly).toContain('no channel file');
+    expect(nightly).toContain('scripts/ci/check-nightly-feed.mjs');
+    expect(nightly).not.toContain('ASSETS=(apps/desktop/release/*"$VERSION"*arm64* apps/desktop/release/latest');
+    expect(nightly).toContain("github.event_name != 'schedule' || vars.NIGHTLY_PUBLISH == 'true'");
+    expect(nightly).toContain('scripts/ci/nightly-version.mjs');
+    expect(nightly).toContain('TAG="v$NIGHTLY_VERSION"');
+    expect(nightly).not.toContain('TAG="nightly-');
+    expect(nightly).toContain('dry_run');
+    expect(nightly).not.toContain('make_latest');
+  });
+
   it('does not let electron-builder publish: it packages with --publish never and the workflow uploads', () => {
     expect(workflow).toContain('package:release --publish never');
     expect(workflow).not.toContain('--publish always');

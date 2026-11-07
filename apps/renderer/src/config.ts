@@ -35,7 +35,7 @@ export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCa
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { ATTENTION_STATE, type AttentionReasonId, type AttentionStateId } from '@idx/protocol/config';
 export { PROJECT_ROLLUP } from '@idx/protocol/config';
-export { DEV_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle } from '@idx/protocol/config';
+export { DEV_MARKER, NIGHTLY_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle, nightlyMarkedTitle, nightlyStatusLine } from '@idx/protocol/config';
 export { SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId, type SidebarSectionId } from '@idx/protocol/config';
 export { CHAT_HISTORY } from '@idx/protocol/config';
 export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';

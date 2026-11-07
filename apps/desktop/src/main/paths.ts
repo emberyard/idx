@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { type BuildFlavor, ENV_DATA_DIR, ENV_PHONE_DIR, appIdentity } from '@idx/protocol/config';
 import { ENV_HOST_NODE, ENV_RENDERER_URL } from '@idx/protocol/config-desktop';
 
@@ -40,6 +40,16 @@ export function resolveDataDir(o: { appData: string; flavor: BuildFlavor; env: R
   const override = o.env[ENV_DATA_DIR];
   if (override) return override;
   return join(o.appData, appIdentity(o.flavor).dataDirName);
+}
+
+/**
+ * IDX-1113: the nightly app must not open the stable data folder, or a folder inside it, or a folder that contains it.
+ * A newer schema in the nightly database must not lock the stable app out of conversations.
+ */
+export function nightlySharesStableData(dataDir: string, stableDir: string): boolean {
+  const data = resolve(dataDir);
+  const stable = resolve(stableDir);
+  return data === stable || data.startsWith(stable + sep) || stable.startsWith(data + sep);
 }
 
 /** CFBundleIdentifier of the running .app (execPath = `<App>.app/Contents/MacOS/<exe>`), or undefined if unreadable. */

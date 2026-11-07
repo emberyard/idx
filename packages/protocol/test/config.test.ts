@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  APP_ID, DATA_DIR_NAME, PRODUCT_NAME, EAGER_RESUME_COUNT, appIdentity, runtimeFlavor, HOST_BIND_ADDRESS, HOST_PORT,
+  APP_ID, DATA_DIR_NAME, PRODUCT_NAME, EAGER_RESUME_COUNT, appIdentity, buildFlavorFromEnv, nightlyStatusLine, runtimeFlavor, HOST_BIND_ADDRESS, HOST_PORT,
   idxPaths, idxPathsFromRoot, hostUrl, URGENT_ATTENTION_KINDS, cursorPermissionModes, cursorUnavailableModes,
   agyPermissionModes, AGY_UNAVAILABLE_MODES, AGY_MODE_COPY, CLI_SWITCH, unavailableModes, permissionModeDescription,
 } from '../src/config.js';
@@ -73,18 +73,38 @@ describe('claude driver config', () => {
 
 describe('app identity per build flavour (IDX-41)', () => {
   it('prod is exactly the product name, app id and data folder', () => {
-    expect(appIdentity('prod')).toEqual({ flavor: 'prod', productName: PRODUCT_NAME, appId: APP_ID, dataDirName: DATA_DIR_NAME });
+    expect(appIdentity('prod')).toEqual({ flavor: 'prod', productName: PRODUCT_NAME, appId: APP_ID, dataDirName: DATA_DIR_NAME, updateChannel: 'latest' });
   });
   it('dev is a separate identity: "<name> Dev", <id>.dev, <data>-dev', () => {
     const dev = appIdentity('dev');
-    expect(dev).toEqual({ flavor: 'dev', productName: `${PRODUCT_NAME} Dev`, appId: `${APP_ID}.dev`, dataDirName: `${DATA_DIR_NAME}-dev` });
+    expect(dev).toEqual({ flavor: 'dev', productName: `${PRODUCT_NAME} Dev`, appId: `${APP_ID}.dev`, dataDirName: `${DATA_DIR_NAME}-dev`, updateChannel: 'latest' });
     expect(dev.appId).not.toBe(APP_ID);
     expect(dev.dataDirName).not.toBe(DATA_DIR_NAME);
   });
+  it('nightly is a third identity and never shares the stable data folder or the latest channel (IDX-1113)', () => {
+    const n = appIdentity('nightly');
+    const prod = appIdentity('prod');
+    expect(n.productName).toBe(`${PRODUCT_NAME} Nightly`);
+    expect(n.appId).toBe(`${APP_ID}.nightly`);
+    expect(n.dataDirName).toBe(`${DATA_DIR_NAME}-nightly`);
+    expect(n.updateChannel).toBe('nightly');
+    expect(nightlyStatusLine()).toContain(n.dataDirName);
+    expect(nightlyStatusLine()).toContain(prod.dataDirName);
+    expect(nightlyStatusLine().startsWith('Chats stay in')).toBe(true);
+    expect(n.dataDirName).not.toBe(prod.dataDirName);
+    expect(n.dataDirName.startsWith(prod.dataDirName) && n.dataDirName !== prod.dataDirName).toBe(true);
+    expect(n.appId).not.toBe(prod.appId);
+    expect(buildFlavorFromEnv({ IDX_BUILD_FLAVOR: 'nightly' })).toBe('nightly');
+    expect(buildFlavorFromEnv({ IDX_BUILD_FLAVOR: 'NIGHTLY' })).toBe('prod');
+  });
   it('runtime flavour: unpackaged is dev; packaged follows the bundle id; unknown bundle is prod', () => {
     expect(runtimeFlavor({ isPackaged: false, bundleId: undefined })).toBe('dev');
+    expect(runtimeFlavor({ isPackaged: false, bundleId: undefined, env: { IDX_BUILD_FLAVOR: 'nightly' } })).toBe('nightly');
+    expect(runtimeFlavor({ isPackaged: true, bundleId: APP_ID, env: { IDX_BUILD_FLAVOR: 'nightly' } })).toBe('prod');
+    expect(runtimeFlavor({ isPackaged: false, bundleId: `${APP_ID}.nightly` })).toBe('dev');
     expect(runtimeFlavor({ isPackaged: true, bundleId: APP_ID })).toBe('prod');
     expect(runtimeFlavor({ isPackaged: true, bundleId: `${APP_ID}.dev` })).toBe('dev');
+    expect(runtimeFlavor({ isPackaged: true, bundleId: `${APP_ID}.nightly` })).toBe('nightly');
     expect(runtimeFlavor({ isPackaged: true, bundleId: undefined })).toBe('prod');
   });
 });

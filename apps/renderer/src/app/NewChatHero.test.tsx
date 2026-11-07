@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { NEW_CHAT_TERMINAL_LINK } from '#config';
+import { NEW_CHAT_TERMINAL_LINK, appIdentity, nightlyStatusLine } from '#config';
+import { getPreloadMock } from '../test/preloadMock';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { EmptyCliAction, NewChatHero } from './NewChatHero';

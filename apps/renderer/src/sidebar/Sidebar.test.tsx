@@ -44,6 +44,20 @@ describe('Sidebar (ticket 779): dev footer', () => {
   });
 });
 
+describe('Sidebar nightly line (IDX-1113)', () => {
+  it('does not keep a channel word in the footer', () => {
+    const preload = pm();
+    const prev = preload.productName;
+    preload.productName = appIdentity('nightly').productName;
+    try {
+      renderWithIdx(<Sidebar />, { state: base });
+      expect(screen.queryByTestId('nightly-badge')).toBeNull();
+    } finally {
+      preload.productName = prev;
+    }
+  });
+});
+
 describe('Sidebar (ticket 66): project-first', () => {
   it('New chat, Home (ticket 727) and Projects first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, attention: [] } });

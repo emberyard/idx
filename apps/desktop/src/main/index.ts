@@ -47,7 +47,7 @@ if (process.env.NODE_V8_COVERAGE) {
   const timer = setInterval(flush, COVERAGE_FLUSH_MS);
   timer.unref();
 }
-import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
@@ -84,7 +84,7 @@ import { ViewController } from './windows/view-controller';
 // Switch test (13 Oct): IDX opened from inside a Claude Code session (an agent's `open -a IDX`) must not hand that
 // session's identity to the host, its terminals or any Claude it starts. Before anything is spawned.
 const SCRUBBED_ENV = scrubClaudeSessionEnv(process.env);
-const IDENTITY = runtimeIdentity({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
+const IDENTITY = runtimeIdentity({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined, env: process.env });
 const FLAVOR = IDENTITY.flavor;
 /** Ticket 773: one git read for the dev badge. Prod skips git and stays null. */
 let devCommitCache: DevCommit | null | undefined;
@@ -96,6 +96,15 @@ const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and Keychain item use it
 // Data root is a fixed codename folder (renaming the product never moves data). IDX_DATA_DIR overrides it (dev/test).
 app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), flavor: FLAVOR, env: process.env }));
+if (FLAVOR === 'nightly') {
+  const appData = app.getPath('appData');
+  const stable = resolveDataDir({ appData, flavor: 'prod', env: {} });
+  const dev = resolveDataDir({ appData, flavor: 'dev', env: {} });
+  const here = app.getPath('userData');
+  if (nightlySharesStableData(here, stable) || nightlySharesStableData(here, dev)) {
+    throw new Error('Nightly cannot use the stable or dev data folder. Unset IDX_DATA_DIR or point it at its own folder.');
+  }
+}
 
 registerFileSchemePrivileged(); // before ready
 

@@ -261,6 +261,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     );
   }
 
+  const glance = inbox.needsYou.length > 1 || inbox.running.length > 1 ? PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) : '';
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
       <LargeHeader quiet compact={compact.compact} title={N.inbox} {...(inbox.needsYou.length > 1 || inbox.running.length > 1 ? { detail: PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) } : {})} action={(

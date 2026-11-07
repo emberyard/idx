@@ -125,6 +125,15 @@ setPreloadForTests(stub());
 const store = createIdxStore('w1', { windowKind: 'project' });
 initTheme();
 
+if (scene === 'about') {
+  const showAbout = () => {
+    if (store.getState().view !== 'settings' || store.getState().settingsSection !== 'about') {
+      store.setState({ view: 'settings', settingsSection: 'about' });
+    }
+  };
+  showAbout();
+  store.subscribe(showAbout);
+}
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 createRoot(root).render(<App client={host} store={store} />);

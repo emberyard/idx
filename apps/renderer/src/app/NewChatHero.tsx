@@ -1,4 +1,5 @@
-import { NEW_CHAT_TERMINAL_LINK, PRODUCT_NAME, START_OVER } from '#config';
+import { NEW_CHAT_TERMINAL_LINK, PRODUCT_NAME, START_OVER, nightlyStatusLine } from '#config';
+import { nightlyFlavor } from '../lib/devMarker';
 import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
 import { useChatSessionId } from '../store/chatScope';
@@ -43,6 +44,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
         }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"><SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" /></button>} />
       ) : null}
       </div>
+      {nightlyFlavor() ? <p data-testid="nightly-empty-line" className="text-sm text-muted-foreground">{nightlyStatusLine()}</p> : null}
     </div>
   );
 }
