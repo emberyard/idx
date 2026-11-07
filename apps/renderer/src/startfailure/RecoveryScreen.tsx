@@ -35,18 +35,16 @@ export const detailsText = (r: RecoveryReport): string => r.kind === 'host-silen
   `Backups: ${r.backups.length === 0 ? 'none' : r.backups.map((b) => `${b.name} (${b.bytes} bytes, ${b.schema == null ? 'version unknown' : C.settings.schemaOf(b.schema)}${b.usable ? '' : ', not readable'})`).join('; ')}`,
 ].join('\n');
 
-function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
+function SelectedCopy({ report, picked, onPick }: {
   report: RecoveryReport;
   picked: string;
-  busy: boolean;
   onPick: (name: string) => void;
-  onRestore: (name: string) => void;
 }) {
   const chosen = report.backups.find((b) => b.name === picked) ?? report.backups[0]!;
   const can = chosen.usable && (chosen.schema === null || chosen.schema <= report.appSchema);
   return (
-    <div data-testid="recovery-choose" className="grid w-full grid-cols-[minmax(0,14rem)_minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card text-left">
-      <ul className="overflow-auto border-r border-border">
+    <div data-testid="recovery-choose" className="grid w-full max-w-3xl grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card text-left">
+      <ul className="w-sidebar overflow-auto border-r border-border">
         {report.backups.map((b) => {
           const openable = b.usable && (b.schema === null || b.schema <= report.appSchema);
           const on = b.name === chosen.name;
@@ -116,30 +114,40 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
     }
     if (e.key === 'Enter' && step === 'main' && (t === e.currentTarget || t.tagName === 'DIV')) {
       e.preventDefault();
-      if (showList && picked) void run('restoreBackup', picked);
-      else onExit(exits[0]!);
+      const name = restoreName();
+      if (name) void run('restoreBackup', name);
+      else if (!showList) onExit(exits[0]!);
     }
   };
   const newest = some[0];
   const first = exits[0]!;
   const rest = exits.slice(1).filter((a) => a !== 'copy' && a !== 'chooseBackup');
   const showList = report.kind !== 'host-silent' && report.backups.length > 0;
+  const openableName = (name: string | null): boolean => some.some((b) => b.name === name);
+  const restoreName = (): string | undefined => {
+    if (!showList || first !== 'restoreLatest') return undefined;
+    if (picked && openableName(picked)) return picked;
+    return some[0]?.name;
+  };
 
   return (
     <div ref={rootRef} tabIndex={-1} data-testid="recovery" data-kind={report.kind} onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col bg-background outline-none">
       <div className="app-drag h-topbar shrink-0 border-b border-border" />
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto px-8 py-10">
-        <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex w-full max-w-3xl flex-col items-start gap-4 text-left">
+      <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)]">
+        <aside className="flex w-sidebar flex-col gap-4 border-r border-border bg-card px-8 py-10">
           <p data-testid="recovery-title" className="text-lg font-medium text-foreground">{info.title}</p>
           <p data-testid="recovery-reason" className="text-sm text-muted-foreground">{info.reason}</p>
           <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>
+          <p className="mt-auto text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
+        </aside>
+        <div className="flex min-h-0 flex-col overflow-auto px-8 py-10">
+        <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex w-full flex-col items-start gap-4 text-left">
           {report.kind === 'host-silent' || showList ? null : (
             <p data-testid="recovery-backup" className="text-xs text-muted-foreground">
               {newest ? `${C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes))}${newest.schema != null ? ` · ${C.settings.schemaOf(newest.schema)}` : ''}` : C.screen.noBackups}
             </p>
           )}
           {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
-          <p className="text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
           {step === 'confirmFresh' ? (
             <div data-testid="recovery-confirm" className="flex w-full flex-col items-start gap-2 rounded-xl border border-border bg-card p-3 text-xs">
               <p>{C.screen.startFreshConfirm}</p>
@@ -150,11 +158,10 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="primary" disabled={busy} data-testid={showList && first === 'restoreLatest' ? 'recovery-pick' : undefined} onClick={() => {
-                if (showList && first === 'restoreLatest') {
-                  const name = picked ?? some[0]?.name;
-                  if (name) void run('restoreBackup', name);
-                } else onExit(first);
+              <Button size="sm" variant="primary" disabled={busy || (showList && first === 'restoreLatest' && !restoreName())} data-testid={showList && first === 'restoreLatest' ? 'recovery-pick' : undefined} onClick={() => {
+                const name = restoreName();
+                if (name) void run('restoreBackup', name);
+                else if (!showList || first !== 'restoreLatest') onExit(first);
               }}>{busy ? C.screen.busy : (showList && first === 'restoreLatest' ? C.screen.pickerRestore : label(first))}</Button>
               {rest.map((a) => (
                 <Button key={a} size="sm" variant="outline" data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>{label(a)}</Button>
@@ -170,8 +177,9 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             <p data-testid="recovery-message" className="mt-1 select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{detailsText(report)}</p>
           </details>
           {showList ? (
-            <SelectedCopy report={report} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} busy={busy} onPick={setPicked} onRestore={(name) => void run('restoreBackup', name)} />
+            <SelectedCopy report={report} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} onPick={setPicked} />
           ) : null}
+        </div>
         </div>
       </div>
     </div>

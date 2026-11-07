@@ -1,17 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { PRODUCT_NAME } from '@idx/protocol/config';
 import { DB_RECOVERY, type RecoveryReport } from '@idx/protocol/config-db-safety';
 import { useEffect } from 'react';
-import { setPreloadForTests, type IdxPreload } from '../host/preload';
-import { IdxProvider } from '../store/context';
-import { createIdxStore } from '../store/store';
-import { createFakeHost } from '../test/fakeHost';
-import { RecoveryScreen } from '../startfailure/RecoveryScreen';
-import { SettingsNav } from '../settings/SettingsNav';
-import { SettingsView } from '../settings/SettingsView';
-import { ToastViewport } from '../ui';
-import { initTheme } from '../theme/theme';
-import '../styles.css';
+import { setPreloadForTests, type IdxPreload } from '../src/host/preload';
+import { IdxProvider } from '../src/store/context';
+import { createIdxStore } from '../src/store/store';
+import { createFakeHost } from '../src/test/fakeHost';
+import { RecoveryScreen } from '../src/startfailure/RecoveryScreen';
+import { SettingsNav } from '../src/settings/SettingsNav';
+import { SettingsView } from '../src/settings/SettingsView';
+import { ToastViewport } from '../src/ui';
+import { initTheme } from '../src/theme/theme';
+import '../src/styles.css';
 
 const q = new URLSearchParams(location.search);
 const theme = q.get('theme') === 'light' ? 'light' : 'dark';
@@ -58,10 +59,10 @@ const phone = {
 };
 
 const preload = {
-  windowId: 'w1', windowKind: 'project', productName: 'IDX', appVersion: '0.1.78',
+  windowId: 'w1', windowKind: 'project', productName: PRODUCT_NAME, appVersion: '0.1.78',
   hostReady: true, hostPort: 1, hostToken: null,
   dataPlan: async () => ({
-    productName: 'IDX',
+    productName: PRODUCT_NAME,
     paths: [{ path: '/tmp/idx-1001', label: 'Data folder', exists: true }],
     keychain: { service: 'idx', account: 'idx' },
   }),

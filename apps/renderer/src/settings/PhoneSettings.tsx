@@ -165,8 +165,8 @@ export function PhoneSettings() {
         <Card>
           <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
-              <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
+              <Button size="sm" variant={tailscaleReady ? 'primary' : 'ghost-muted'} disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
+              <Button size="sm" variant={!tailscaleReady && s.lanUrls.length > 0 ? 'primary' : 'ghost-muted'} disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
             </div>
           </Row>
           {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
@@ -175,8 +175,8 @@ export function PhoneSettings() {
               <PairingQr matrix={pairing.qr} label={C.pairTitle} />
               <div className="flex min-w-0 flex-col gap-2">
                 <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
-                <p className="text-xs break-all text-muted-foreground">{pairing.url}</p>
                 {pairing.url.startsWith('http://') ? <p className="text-xs text-warning-foreground" data-testid="phone-pair-plain">{C.pairPlainHttp}</p> : null}
+                <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
                 <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
               </div>
             </div>

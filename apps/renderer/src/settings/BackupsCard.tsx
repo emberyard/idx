@@ -86,14 +86,17 @@ export function BackupsCard() {
         </Row>
       ) : null}
       {s && all.length === 0 ? <Row label={C.none} description={C.emptyCopies} compact><span /></Row> : null}
-      {all.map((b, i) => {
+      {all.filter((b) => !blocked(b, s?.appSchema)).map((b) => (
+        <Row key={b.name} label={new Date(b.createdAt).toLocaleString()} description={facts(b)} compact>
+          <Button size="xs" variant="outline" data-testid="backup-restore" onClick={() => setPicked(b.name)}>{C.restoreOne}</Button>
+        </Row>
+      ))}
+      {all.some((b) => blocked(b, s?.appSchema)) ? <p className="px-4 pt-3 text-2xs text-muted-foreground">{DB_RECOVERY.screen.leaveThese}</p> : null}
+      {all.filter((b) => blocked(b, s?.appSchema)).map((b) => {
         const why = blocked(b, s?.appSchema);
-        const prevBlocked = i > 0 && blocked(all[i - 1]!, s?.appSchema) !== null;
         return (
-          <Row key={b.name} label={formatAge(Date.now() - b.createdAt)} description={why && !prevBlocked ? `${DB_RECOVERY.screen.leaveThese}. ${facts(b)}` : facts(b)} compact>
-            {why
-              ? <span className="text-2xs text-subtle-foreground">{why}</span>
-              : <Button size="xs" variant="outline" data-testid="backup-restore" onClick={() => setPicked(b.name)}>{C.restoreOne}</Button>}
+          <Row key={b.name} label={new Date(b.createdAt).toLocaleString()} description={facts(b)} compact>
+            <span className="text-2xs text-subtle-foreground">{why}</span>
           </Row>
         );
       })}

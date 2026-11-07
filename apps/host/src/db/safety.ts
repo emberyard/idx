@@ -297,8 +297,8 @@ export class BackupService {
     if (!maintenanceIsDue(this.deps.dataDir, now)) return;
     try {
       const newest = listBackups(this.deps.dataDir)[0];
-      if (!newest || now - newest.createdAt > 60 * 60 * 1000) await this.backupNow('maintenance');
-      const trimmed = trimLargeBlobs(this.deps.db, { now, ageMs: readBackupPrefs(this.deps.dataDir).shortenDays * 24 * 60 * 60 * 1000 });
+      if (!newest || now - newest.createdAt > DB_SAFETY.retention.recentBackupMs) await this.backupNow('maintenance');
+      const trimmed = trimLargeBlobs(this.deps.db, { now, ageMs: readBackupPrefs(this.deps.dataDir).shortenDays * DB_SAFETY.retention.msPerDay });
       incrementalVacuum(this.deps.db);
       const freelist = this.deps.db.pragma('freelist_count', { simple: true }) as number;
       const copy = trimmed.messages + trimmed.permissions === 0 && freelist === 0 ? null : vacuumInto(this.deps.db, this.deps.dataDir);

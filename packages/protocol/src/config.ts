@@ -897,6 +897,9 @@ export const PHONE_USAGE = {
 export const PHONE_REMOTE = {
   /** Fixed so the one-time `tailscale serve` command stays valid; Settings shows it. */
   defaultPort: 47624,
+  /** How long the default-route interface name is reused, and how long `route` may take. */
+  routeCacheMs: 30_000,
+  routeLookupMs: 500,
   loopbackHost: '127.0.0.1',
   lanHost: '0.0.0.0',
   /** Device token: random bytes, hex; the host stores only its SHA-256. */

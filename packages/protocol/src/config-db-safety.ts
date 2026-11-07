@@ -115,11 +115,16 @@ export const DB_SAFETY = {
     placeholder: '[Earlier tool output was shortened to save space. The conversation text is unchanged.]',
     /** Do not compact while a chat changed this recently. A quiet Mac, the way Time Machine waits. */
     quietMs: 10 * 60 * 1000,
+    /** One day, and one hour, so callers do not spell the arithmetic. */
+    msPerDay: 24 * 60 * 60 * 1000,
+    recentBackupMs: 60 * 60 * 1000,
     /** How often a quiet host may compact a copy (VACUUM INTO). The live file is not replaced. */
     vacuumGapMs: 7 * 24 * 60 * 60 * 1000,
     maintenanceFile: 'idx-maintenance.db',
   },
   sqliteHeader: 'SQLite format 3\u0000',
+  /** Byte offset of the big-endian user_version in a SQLite header. */
+  userVersionOffset: 60,
   /** Backup file name: idx-<UTC stamp>-<reason>-v<schema>.db */
   reasons: ['pre-migration', 'daily', 'manual', 'before-restore', 'maintenance'] as readonly BackupReason[],
 } as const;

@@ -35,7 +35,7 @@ describe('Settings > Data > Backups (ticket 549)', () => {
   });
 
   it('Reset puts the keep number back to the default (only enabled when it differs)', async () => {
-    const client = createFakeHost({ 'db.status': () => status({ keep: 3 }), 'db.setBackupKeep': () => ({ keep: 7 }) });
+    const client = createFakeHost({ 'db.status': () => status({ keep: 3 }), 'db.setBackupKeep': () => ({ keep: 7, shortenDays: 90 }) });
     const { user } = renderWithIdx(ui, { ...data, client });
     await user.click(await screen.findByRole('button', { name: C.reset }));
     expect(client.calls.find((c) => c.method === 'db.setBackupKeep')?.params).toEqual({ keep: null });

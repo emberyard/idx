@@ -48,11 +48,11 @@ let routeCache: { at: number; name: string | null } | null = null;
 
 /** The interface that owns the default route (`en0` on a Mac). Null when `route` is missing or slow. */
 export function defaultRouteInterface(now = Date.now()): string | null {
-  if (routeCache && now - routeCache.at < 30_000) return routeCache.name;
+  if (routeCache && now - routeCache.at < PHONE_REMOTE.routeCacheMs) return routeCache.name;
   let name: string | null = null;
   if (process.platform === 'darwin' || process.platform === 'linux') {
     try {
-      const out = execFileSync('route', ['-n', 'get', 'default'], { encoding: 'utf8', timeout: 500 });
+      const out = execFileSync('route', ['-n', 'get', 'default'], { encoding: 'utf8', timeout: PHONE_REMOTE.routeLookupMs });
       name = /^interface:\s+(\S+)/m.exec(out)?.[1] ?? null;
     } catch { name = null; }
   }
@@ -71,7 +71,7 @@ export function lanAddresses(opts?: { interfaces?: NodeJS.Dict<NetworkInterfaceI
   const rest: string[] = [];
   for (const [name, list] of Object.entries(ifaces)) {
     for (const a of list ?? []) {
-      if (a.family !== 'IPv4' && a.family !== 4) continue;
+      if (a.family !== 'IPv4') continue;
       if (a.internal) continue;
       if (isTailscaleIPv4(a.address)) continue;
       const bucket = name === preferred ? first : rest;
