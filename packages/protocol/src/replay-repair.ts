@@ -61,11 +61,79 @@ function withParts(m: Message, parts: Part[]): Message {
 }
 
 const repaired = new WeakMap<readonly Message[], RepairedTranscript>();
+
+/** A clean chat (no replay) remembered by its first message, so a streamed token checks the new tail instead of every row. */
+interface Clean {
+  msgs: readonly Message[];
+  /** Tool ids in every message except the last. The last is replaced on each token. */
+  tools: Set<string>;
+  sent: Set<string>;
+}
+const cleanByHead = new WeakMap<Message, Clean>();
+
+function toolIds(m: Message): string[] {
+  const ids: string[] = [];
+  if (m.role !== 'assistant') return ids;
+  for (const p of m.parts) if (p.type === 'tool_use') ids.push(p.id);
+  return ids;
+}
+
+function tailBreaks(m: Message, tools: Set<string>, sent: Set<string>): boolean {
+  if (m.parentToolUseId) return false;
+  if (isPrompt(m) && isReadBack(m)) return sent.has(promptText(m));
+  if (m.role !== 'assistant') return false;
+  for (const p of m.parts) {
+    if (p.type === 'tool_use' && tools.has(p.id)) return true;
+    if (p.type === 'text' && p.text.includes('[') && HAS_MARKER.test(p.text)) return true;
+  }
+  return false;
+}
+
+function samePrefix(prev: readonly Message[], next: readonly Message[], keep: number): boolean {
+  if (keep < 0 || next.length < keep) return false;
+  for (let i = 0; i < keep; i++) if (prev[i] !== next[i]) return false;
+  return true;
+}
+
+function stampClean(raw: readonly Message[]): void {
+  const head = raw[0];
+  if (!head || raw.length === 0) return;
+  const tools = new Set<string>();
+  const sent = new Set<string>();
+  const last = raw.length - 1;
+  for (let i = 0; i < last; i++) {
+    const m = raw[i]!;
+    if (m.parentToolUseId) continue;
+    if (isPrompt(m) && !isReadBack(m)) sent.add(promptText(m));
+    for (const id of toolIds(m)) tools.add(id);
+  }
+  cleanByHead.set(head, { msgs: raw, tools, sent });
+}
+
 export function repairReplays(raw: readonly Message[]): RepairedTranscript {
   const hit = repaired.get(raw);
   if (hit) return hit;
+  const head = raw[0];
+  const stamp = head ? cleanByHead.get(head) : undefined;
+  if (stamp && raw.length > 0) {
+    const prev = stamp.msgs;
+    const last = raw[raw.length - 1]!;
+    const replaced = raw.length === prev.length && last !== prev[prev.length - 1] && samePrefix(prev, raw, raw.length - 1);
+    const appended = raw.length === prev.length + 1 && samePrefix(prev, raw, prev.length);
+    if (replaced || appended) {
+      const tools = new Set(stamp.tools);
+      if (appended) for (const id of toolIds(prev[prev.length - 1]!)) tools.add(id);
+      if (!tailBreaks(last, tools, stamp.sent)) {
+        const out: RepairedTranscript = { messages: raw, hidden: 0, firstHiddenId: null };
+        repaired.set(raw, out);
+        cleanByHead.set(head!, { msgs: raw, tools, sent: stamp.sent });
+        return out;
+      }
+    }
+  }
   const out = repairOnce(raw);
   repaired.set(raw, out);
+  if (out.hidden === 0 && out.messages === raw) stampClean(raw);
   return out;
 }
 

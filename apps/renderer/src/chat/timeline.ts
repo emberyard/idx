@@ -284,7 +284,23 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
  * ticket 148: what each image in the chat is called: its file name when it has a real one (a file dropped in), else
  * "Screenshot N", numbered through the chat in the order they were sent (stable: earlier rows never renumber).
  */
+const namesCache = new WeakMap<Message, { len: number; last: Message; msgs: readonly Message[]; names: Map<string, string> }>();
+
+function hasImage(m: Message | undefined): boolean {
+  return !!m && m.role === 'user' && m.parts.some((p) => p.type === 'image');
+}
+
 export function imageNames(messages: readonly Message[]): Map<string, string> {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const hit = head && last ? namesCache.get(head) : undefined;
+  // A streamed token replaces the last message. The ends matching is enough: the middle is the same array the host copied forward.
+  const len = messages.length;
+  const prefixSame = !!hit && !!last && hit.len === len && len > 0 && messages[0] === hit.msgs[0] && (len < 2 || messages[len - 2] === hit.msgs[len - 2]);
+  if (hit && last && prefixSame && (hit.last === last || (!hasImage(hit.last) && !hasImage(last)))) {
+    if (hit.last !== last) namesCache.set(head!, { len: messages.length, last, msgs: messages, names: hit.names });
+    return hit.names;
+  }
   const names = new Map<string, string>();
   let n = 0;
   for (const m of messages) {
@@ -295,6 +311,7 @@ export function imageNames(messages: readonly Message[]): Map<string, string> {
       names.set(p.path, GENERATED_NAME.test(base) ? `Screenshot ${++n}` : base);
     }
   }
+  if (head && last) namesCache.set(head, { len: messages.length, last, msgs: messages, names });
   return names;
 }
 
@@ -436,7 +453,12 @@ function repairDividerAt(stored: readonly Message[], firstHiddenId: string, show
  * `summaryLimits` (ticket 402): given, a finished turn past them ends with its summary card; left out, no card is built (copy, export, fold-all).
  * `rawTranscript`: rows a CLI replay repeated are shown as stored; by default the chat view shows each once (replayRepair).
  */
+const timelineCache = new WeakMap<object, { key: string; len: number; last: Message | undefined; items: TimelineItem[] }>();
+
 export function buildTimeline(stored: readonly Message[], working: boolean, summaryLimits?: EndOfTurnLimits, rawTranscript = false): TimelineItem[] {
+  const cacheKey = `${working}|${rawTranscript}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
+  const cached = timelineCache.get(stored);
+  if (cached && cached.key === cacheKey && cached.len === stored.length && cached.last === stored[stored.length - 1]) return cached.items;
   const repair = repairReplays(stored);
   const raw = rawTranscript ? stored : repair.messages;
   const dividerAt = repair.firstHiddenId ? repairDividerAt(stored, repair.firstHiddenId, raw) : null;
@@ -515,6 +537,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     if (!item) { item = userItem(m, names); queuedCache.set(m, item); }
     out.push(item);
   }
+  timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: out });
   return out;
 }
 

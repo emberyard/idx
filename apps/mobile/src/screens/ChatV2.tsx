@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
@@ -143,7 +143,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={s.fill}>
           <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
-            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={3} removeClippedSubviews
             onScroll={(e) => {
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;
@@ -216,7 +216,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   );
 }
 
-function ThreadRow({ item }: { item: ThreadItem }) {
+const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
   if (item.kind === 'user') return <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={item.text} color={c['foreground-strong']} /></View>;
   if (item.kind === 'stream') return <View style={st.agent}><Prose text={item.text} /></View>;
@@ -245,7 +245,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
       })}
     </Pressable>
   );
-}
+});
 
 function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: string }) {
   const { c } = useTheme();

@@ -22,7 +22,6 @@ import { Transcript } from '../chat/Transcript';
 import { OutgoingRows } from '../chat/OutgoingRows';
 import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
-import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 import { InRow } from '../newchat/InRow';
@@ -65,9 +64,6 @@ export function ChatView() {
   const chatRoot = useRef<HTMLDivElement>(null);
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
-  // ticket 218: lines scrolled up under the header fade out over its strip instead of being cut by a hard edge, so the header
-  // and the transcript never read as one block of text. Only the top edge fades (the bottom is the composer's).
-  const topFade = useEdgeFadeY(scroller);
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
@@ -215,7 +211,7 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
-      <div className={cn('relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
+      <div className={cn('group/thread relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller onScroll={topFade.onScroll}
           data-fade={!home && !centred && (topFade.fade === 'start' || topFade.fade === 'both') ? 'start' : undefined}

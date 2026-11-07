@@ -1,6 +1,5 @@
 import { cleanup, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { sendingCopyFor } from '#config';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
@@ -43,7 +42,7 @@ describe('Composer toolbar structure', () => {
   it('shrink order and min label width are wired on the chips', () => {
     renderWithIdx(<Composer />, { state });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
-    expect(toolbar).toHaveClass('flex-wrap');
+    expect(toolbar).toHaveClass('flex-nowrap');
     expect(screen.getByRole('group', { name: 'Chat settings' })).toHaveClass('min-w-(--pickers-min)', 'flex-1');
     const order = { model: 'shrink-1000!', mode: 'shrink!' };
     for (const [role, cls] of Object.entries(order)) {
@@ -53,13 +52,11 @@ describe('Composer toolbar structure', () => {
     }
     expect(toolbar.querySelector('[data-picker="profile"]')).toBeNull();
   });
-  it('a running turn shows the hint (jsdom has no layout, so it counts as roomy) plus an invisible, text-free measuring probe', () => {
+  it('a running turn keeps Stop in the send slot and does not put the mid-turn hint in the row', () => {
     renderWithIdx(<Composer />, { state });
-    expect(screen.getByText(/stop and send/)).toBeInTheDocument();
-    const probe = document.querySelector('[data-hint-probe]');
-    expect(probe).toHaveAttribute('aria-hidden', 'true');
-    expect(probe).toHaveAttribute('data-text', sendingCopyFor('claude').hint);
-    expect(probe).toBeEmptyDOMElement();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(screen.queryByText(/stop and send/)).toBeNull();
+    expect(document.querySelector('[data-send-hint]')).toBeNull();
   });
 });
 
@@ -118,7 +115,7 @@ describe('Composer toolbar at a narrow width (IDX-484)', () => {
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');
-    expect(screen.getByRole('group', { name: 'Message options' })).toHaveClass('flex-wrap');
+    expect(screen.getByRole('group', { name: 'Message options' })).toHaveClass('flex-nowrap');
   });
 });
 

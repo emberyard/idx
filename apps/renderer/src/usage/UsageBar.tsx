@@ -110,8 +110,9 @@ export function UsageBar() {
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
-  const now = useNow(USAGE_STRIP.tickMs);
   const open = useUsagePanel((s) => s.open);
+  // No figure on the bar and the panel shut: do not keep a clock for a footer that is not there.
+  const now = useNow(lab.state !== 'off' && (open || Object.keys(usage).length > 0) ? USAGE_STRIP.tickMs : 0);
   const anchor = useRef<HTMLButtonElement>(null);
   const { busy, run } = useRecheck();
   const actions = useActions();

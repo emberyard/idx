@@ -53,13 +53,13 @@ import { useRewind } from '../rewind/rewindStore';
 import { SendChoice, type BlockedChoice } from './SendChoice';
 import { StopConfirm } from './StopConfirm';
 import { parseQuestions } from '../chat/toolSteps';
-import { queuedMessages, useStopConfirm } from './stopState';
+import { queuedCount as countQueued, useStopConfirm } from './stopState';
 import { useAskStop, useRequestStop } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
-import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
+import { HISTORY_IDLE, type HistoryState, historySig, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 import { ShellFirstUse } from './ShellFirstUse';
 import { EditingNote, StashNote } from './DraftNotes';
 import { NextStepChips } from './NextStepChips';
@@ -124,12 +124,15 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const handedOff = useIdx((s) => (sessionId ? s.sessions[sessionId]?.handoff !== undefined : false));
   const [returning, setReturning] = useState(false);
   const blocked = handedOff;
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
-  const contextPct = useMemo(() => {
-    const ctx = latestContext(messages);
+  // Length and history signature stay put while a reply streams, so the box does not re-render on every token.
+  const messageCount = useIdx((s) => (sessionId ? s.messages[sessionId]?.length ?? 0 : 0));
+  const promptSig = useIdx((s) => historySig(sessionId ? s.messages[sessionId] : undefined));
+  const idxStoreForDraft = useIdxStore();
+  const contextPct = useIdx((s) => {
+    if (!sessionId) return null;
+    const ctx = latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES);
     return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
-  }, [messages]);
-  // Header meter shows at the warn level. Below that the ring is the only figure. A view window with the header off has no meter, so the ring stays.
+  });
   const ringYields = contextPct !== null && contextPct >= AGENT_ACTIVITY.contextWarnPercent && (headerShown || windowKind !== 'view');
   // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
   const client = useClient();
@@ -142,7 +145,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   }, [client, projectId, sessionId]);
   /** Ticket 351: text cleared with Esc Esc or Ctrl+C (oldest first). The CLI saves it to history so Up brings it back. */
   const [cleared, setCleared] = useState<readonly string[]>([]);
-  const prompts = useMemo(() => mergeHistory(projectPrompts, [...promptHistory(messages, tuned('promptHistory')), ...cleared], tuned('promptHistory')), [projectPrompts, messages, cleared]);
+  const prompts = useMemo(() => {
+    const messages = sessionId ? idxStoreForDraft.getState().messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES;
+    return mergeHistory(projectPrompts, [...promptHistory(messages, tuned('promptHistory')), ...cleared], tuned('promptHistory'));
+    // promptSig is the value of the user/`!` lines; assistant tokens do not change it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectPrompts, promptSig, cleared, sessionId, idxStoreForDraft]);
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
   const agentModes = useIdx((s) => s.agentModes);
@@ -150,10 +158,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [modeNote, setModeNote] = useState('');
   /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
   const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
-  const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messages.length === 0;
+  const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messageCount === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
-  const idxStoreForDraft = useIdxStore();
   // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
   const key = sessionId ?? projectId ?? '';
   const draftKey = useRef(key);
@@ -195,7 +202,6 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const geminiChat = kind === 'gemini' || grokChat || cursorChat || kimiChat || opencodeChat;
   // ticket 505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
   const words = sendingCopyFor(kind);
-  const hint = words.hint;
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
   useEffect(() => { if (!pending) setChoice(null); }, [pending]);
@@ -207,7 +213,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   }, [pending, focused]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
   const confirmOpen = useStopConfirm((s) => sessionId !== null && s.sessionId === sessionId) && working;
-  const queuedCount = useIdx((s) => (sessionId ? queuedMessages(s.messages[sessionId] ?? EMPTY_MESSAGES).length : 0));
+  const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES) : 0));
   const requestStop = useRequestStop();
   const askStop = useAskStop();
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
@@ -775,7 +781,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ? <CursorSetupNotice kind="old-build" version={cursorVersionFromHint(stoppedReason)} className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : stoppedReason === GEMINI_CLI.notFoundMessage
           ? <GeminiSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : sessionId && messages.length === 0
+          : sessionId && messageCount === 0
           ? <StartFailure sessionId={sessionId} message={stoppedReason} surface="chat" onRetry={() => { void actions.retrySession(); }} />
           // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
           : null
@@ -790,7 +796,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       {suggested && suggested.held && text === suggested.text ? <p role="status" data-testid="next-step-review" className="mb-2 px-1 text-xs text-muted-foreground">{NEXT_STEPS.copy.reviewNote}</p> : null}
       {steps.length > 0 && sessionId ? <NextStepChips steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} /> : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
-      <ContextReviewAboveSend draftText={text} setDraftText={(t) => { setText(t); textRef.current = t; }} sessionId={sessionId} projectId={projectId} refreshKey={messages.length} />
+      <ContextReviewAboveSend draftText={text} setDraftText={(t) => { setText(t); textRef.current = t; }} sessionId={sessionId} projectId={projectId} refreshKey={messageCount} />
       {explaining && shell ? (
         <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
           onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
@@ -902,10 +908,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-wrap items-center gap-1 px-2.5 pt-1 pb-2">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1">
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1 overflow-hidden">
             <ModelPicker compact={compact} /><ModePicker />
-            {/* Effort, CLI, and chat options live in the command palette. They stay mounted so that palette row can open the same menu. */}
             <div className="hidden" data-composer-palette><CliPicker compact={compact} /><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}

@@ -277,7 +277,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
-      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr flex min-h-row-slim shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-border px-3 py-0.5'}>
+      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-hidden' : 'group/hdr relative z-10 flex min-h-row-slim shrink-0 flex-nowrap items-center gap-x-2 overflow-hidden border-b border-border bg-background px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}

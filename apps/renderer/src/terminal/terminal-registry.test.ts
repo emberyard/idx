@@ -123,7 +123,8 @@ describe('TerminalRegistry', () => {
     transport.emit('t1', { type: 'data', offset: 1, data: 'bcde' })
     transport.emit('t1', { type: 'data', offset: 0, data: 'ab' })
     transport.emit('t1', { type: 'data', offset: 5, data: 'f' })
-    expect(terms[0]?.written).toEqual(['abc', 'de', 'f'])
+    await Promise.resolve()
+    expect(terms[0]?.written).toEqual(['abc', 'def'])
   })
   it('ticket 375: onOutput hands over the end of the output (also what arrived before it subscribed); rerun starts it empty', async () => {
     await reg.attach(box(), params)
