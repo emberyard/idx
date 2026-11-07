@@ -894,7 +894,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         />
         {/* Order: CLI, Model, Mode, Chat settings. Effort lives in Chat settings. */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>
+          {pending ? null : <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>}
           {/* The queue hint used to sit in this row and push the CLI name off. The placeholder and the Send tooltip already say what Enter does. */}
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-xs before:content-[attr(data-text)]" /> : null}

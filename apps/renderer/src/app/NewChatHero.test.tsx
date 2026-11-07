@@ -17,11 +17,10 @@ describe('IDX-790 D17: the empty chat keeps the terminal action in a menu, not a
     expect(await screen.findByRole('menuitem', { name: NEW_CHAT_TERMINAL_LINK.copy.start })).toBeInTheDocument();
   });
 
-  it('a blank existing Claude chat offers Open in that same menu', async () => {
+  it('a blank existing Claude chat does not put a menu under the title (Chat | CLI in the header opens the terminal)', () => {
     const s = makeSession({ id: 's2', projectId: 'p1' });
-    const { user } = renderWithIdx(<NewChatHero project={project} />, { state: { ...draftState, sessions: { s2: s }, activeSessionByProject: { p1: 's2' } } });
+    renderWithIdx(<NewChatHero project={project} />, { state: { ...draftState, sessions: { s2: s }, activeSessionByProject: { p1: 's2' } } });
+    expect(screen.queryByRole('button', { name: NEW_CHAT_TERMINAL_LINK.menu })).toBeNull();
     expect(screen.queryByRole('button', { name: NEW_CHAT_TERMINAL_LINK.copy.open })).toBeNull();
-    await user.click(screen.getByRole('button', { name: NEW_CHAT_TERMINAL_LINK.menu }));
-    expect(await screen.findByRole('menuitem', { name: NEW_CHAT_TERMINAL_LINK.copy.open })).toBeInTheDocument();
   });
 });

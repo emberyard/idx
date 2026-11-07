@@ -8,9 +8,9 @@ export function formatDuration(ms: number): string {
   if (m < perHour) return `${m}m ${s % perMin}s`;
   const h = Math.floor(m / perHour);
   // A clock that says "9447h" is not a duration anyone can use. After two days, count days.
-  if (h < 48) return `${h}h ${m % perHour}m`;
-  const d = Math.floor(h / 24);
-  return `${d}d ${h % 24}h`;
+  if (h < UNITS.hoursBeforeDays) return `${h}h ${m % perHour}m`;
+  const d = Math.floor(h / UNITS.hoursPerDay);
+  return `${d}d ${h % UNITS.hoursPerDay}h`;
 }
 
 /** The same clock with a space in each unit, for a sentence: "3 h 44 m". */

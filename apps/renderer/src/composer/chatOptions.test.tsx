@@ -32,43 +32,48 @@ const host = (extra: Record<string, unknown> = {}) => createFakeHost({
 const calls = (c: { calls: { method: string; params: unknown }[] }, m: string) => c.calls.filter((x) => x.method === m).map((x) => x.params);
 afterEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
-describe('ticket 202: effort picker in the composer', () => {
+describe('ticket 202: effort lives in Chat settings, not the composer toolbar', () => {
+  const openEffort = async (user: { click: (el: Element) => Promise<void> }) => {
+    await user.click(await screen.findByTestId('chat-settings-chip'));
+    return within(screen.getByTestId('chat-settings-popover')).getByTestId('chat-setting-effort');
+  };
   it('appears only when the CLI says the model supports effort, with only the levels it lists', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: base() });
-    const chip = await screen.findByRole('button', { name: 'Thinking effort: Default' });
-    await user.click(chip);
-    const rows = screen.getAllByRole('menuitemcheckbox').map((r) => r.textContent ?? '');
-    expect(rows.map((r) => r.split(/[A-Z][a-z]+ [a-z]/)[0])).toHaveLength(5);
-    expect(screen.queryByRole('menuitemcheckbox', { name: /Extra high/ })).toBeNull();
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Max/ })).toBeInTheDocument();
+    const row = await openEffort(user);
+    await user.click(within(row).getByRole('button'));
+    const rows = screen.getAllByRole('radio').map((r) => r.textContent ?? '');
+    expect(rows).toHaveLength(5);
+    expect(screen.queryByRole('radio', { name: /Extra high/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: /^Max/ })).toBeInTheDocument();
   });
 
   it('hides Effort when the model has none, and stays dimmed with the reason for a Gemini chat (IDX-793, ticket 473)', async () => {
     const a = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }) });
-    await screen.findByRole('button', { name: /Model: Plain/ });
-    expect(screen.queryByRole('button', { name: /Thinking effort/ })).toBeNull();
+    await a.user.click(await screen.findByTestId('chat-settings-chip'));
+    expect(within(screen.getByTestId('chat-settings-popover')).queryByTestId('chat-setting-effort')).toBeNull();
     a.unmount();
     const b = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'g', model: MODELS.autoAlias }) }, profiles: [makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })], draft: { model: null, mode: 'ask', profileId: 'g' } }) });
-    const g = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
-    expect(g).toHaveAccessibleDescription(CLI_FEATURES.effort.gemini!);
+    const g = await openEffort(b.user);
+    expect(g).toHaveAttribute('data-dimmed');
+    expect(g).toHaveTextContent(CLI_FEATURES.effort.gemini!);
     b.unmount();
   });
 
   it('choosing a level on a chat tells the host, and the project remembers it for the next new chat', async () => {
     const client = host({ 'session.setChatOptions': (p: { sessionId: string; effort?: string }) => makeSession({ id: p.sessionId, projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, chatOptions: { effort: p.effort as 'high' } }) });
     const { user, store } = renderWithIdx(<Composer />, { client, state: base() });
-    await user.click(await screen.findByRole('button', { name: 'Thinking effort: Default' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /^High/ }));
+    await user.click(within(await openEffort(user)).getByRole('button'));
+    await user.click(screen.getByRole('radio', { name: /^High/ }));
     await waitFor(() => expect(calls(client, 'session.setChatOptions')).toEqual([{ sessionId: 's1', effort: 'high' }]));
     await waitFor(() => expect(store.getState().sessions.s1?.chatOptions).toEqual({ effort: 'high' }));
     expect(JSON.parse(localStorage.getItem(CHAT_OPTIONS.prefsStorageKey) ?? '{}')).toEqual({ p1: { effort: 'high' }, '*last': { effort: 'high' } });
-    expect(await screen.findByRole('button', { name: 'Thinking effort: High' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('chat-settings-popover')).getByTestId('chat-setting-effort')).toHaveTextContent('High');
   });
 
   it('a new chat (draft) keeps the pick in the draft and sends it with the create', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: {}, activeSessionByProject: { p1: null } }) });
-    await user.click(await screen.findByRole('button', { name: /Thinking effort: Default/ }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Low/ }));
+    await user.click(within(await openEffort(user)).getByRole('button'));
+    await user.click(screen.getByRole('radio', { name: /^Low/ }));
     expect(store.getState().draft.chatOptions).toEqual({ effort: 'low' });
   });
 });
@@ -137,26 +142,30 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
   });
   const grokHost = (list: unknown[] = GROK_LIST, extra: Record<string, unknown> = {}) => host({ 'account.models': () => ({ models: list, source: 'acp' }), 'session.models': () => list, ...extra });
 
+  const openEffort = async (user: { click: (el: Element) => Promise<void> }) => {
+    await user.click(await screen.findByTestId('chat-settings-chip'));
+    return within(screen.getByTestId('chat-settings-popover')).getByTestId('chat-setting-effort');
+  };
   it('Auto runs the model Grok started on: its levels are offered (Extra high included), Default is checked', async () => {
     const { user } = renderWithIdx(<Composer />, { client: grokHost(), state: grokState(null) });
-    await user.click(await screen.findByRole('button', { name: 'Thinking effort: Default' }));
-    expect(screen.getAllByRole('menuitemcheckbox').map((r) => (r.textContent ?? '').split(/[A-Z][a-z]+ [a-z]/)[0])).toHaveLength(5);
-    expect(screen.getByRole('menuitemcheckbox', { name: /Extra high/ })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitemcheckbox', { name: /^Max/ })).toBeNull();
+    await user.click(within(await openEffort(user)).getByRole('button'));
+    expect(screen.getAllByRole('radio')).toHaveLength(5);
+    expect(screen.getByRole('radio', { name: /Extra high/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /^Max/ })).toBeNull();
   });
 
   it('a model that lists fewer levels offers fewer (the fast model has no Extra high)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-b-fast') });
-    await user.click(await screen.findByRole('button', { name: 'Thinking effort: Default' }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: /Extra high/ })).toBeNull();
-    expect(screen.getByRole('menuitemcheckbox', { name: /^High/ })).toBeInTheDocument();
+    await user.click(within(await openEffort(user)).getByRole('button'));
+    expect(screen.queryByRole('radio', { name: /Extra high/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: /^High/ })).toBeInTheDocument();
   });
 
   it('choosing a level tells the host and is remembered for Grok only (Claude\'s memory is untouched)', async () => {
     const client = grokHost(GROK_LIST, { 'session.setChatOptions': (p: { sessionId: string; effort?: string }) => makeSession({ id: p.sessionId, projectId: 'p1', kind: 'grok', profileId: 'grok', chatOptions: { effort: p.effort as never } }) });
     const { user, store } = renderWithIdx(<Composer />, { client, state: grokState(null) });
-    await user.click(await screen.findByRole('button', { name: 'Thinking effort: Default' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Extra high/ }));
+    await user.click(within(await openEffort(user)).getByRole('button'));
+    await user.click(screen.getByRole('radio', { name: /Extra high/ }));
     await waitFor(() => expect(calls(client, 'session.setChatOptions')).toEqual([{ sessionId: 's1', effort: 'xhigh' }]));
     await waitFor(() => expect(store.getState().sessions.s1?.chatOptions).toEqual({ effort: 'xhigh' }));
     expect(JSON.parse(localStorage.getItem(CHAT_OPTIONS.prefsStorageKey) ?? '{}')).toEqual({ 'p1#grok': { effort: 'xhigh' }, '*last#grok': { effort: 'xhigh' } }); // ticket 827: also the CLI's last
@@ -166,17 +175,18 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
 
   it('hides Effort when the model lists no levels, and stays dimmed until Grok has listed its models', async () => {
     const a = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-plain') });
-    await screen.findByRole('button', { name: /Model:/ });
-    expect(screen.queryByRole('button', { name: /Thinking effort/ })).toBeNull();
+    await a.user.click(await screen.findByTestId('chat-settings-chip'));
+    expect(within(screen.getByTestId('chat-settings-popover')).queryByTestId('chat-setting-effort')).toBeNull();
     a.unmount();
-    renderWithIdx(<Composer />, { client: grokHost([]), state: grokState(null) });
-    const empty = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
-    await waitFor(() => expect(empty).toHaveAccessibleDescription(CLI_FEATURES.effortGrokNotListed));
+    const b = renderWithIdx(<Composer />, { client: grokHost([]), state: grokState(null) });
+    const empty = await openEffort(b.user);
+    expect(empty).toHaveAttribute('data-dimmed');
+    expect(empty).toHaveTextContent(CLI_FEATURES.effortGrokNotListed);
   });
 
   it('a remembered level the model does not list reads as Default', async () => {
-    renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-b-fast', { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'grok', profileId: 'grok', model: 'g-b-fast', chatOptions: { effort: 'xhigh' } }) } }) });
-    expect(await screen.findByRole('button', { name: 'Thinking effort: Default' })).toBeInTheDocument();
+    const { user } = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-b-fast', { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'grok', profileId: 'grok', model: 'g-b-fast', chatOptions: { effort: 'xhigh' } }) } }) });
+    expect(await openEffort(user)).toHaveTextContent(CHAT_OPTIONS.effortDefault);
   });
 
   it('a Grok turn shows the effort it ran with', () => {

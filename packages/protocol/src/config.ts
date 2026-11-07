@@ -245,6 +245,8 @@ export const UNITS = {
   secondsPerMinute: 60,
   minutesPerHour: 60,
   hoursPerDay: 24,
+  /** formatDuration counts days once the clock passes two days. */
+  hoursBeforeDays: 48,
   minuteMs: 60_000,
   /** Bytes in a KB as Finder shows file sizes in previews (binary). */
   kb: 1024,
@@ -252,6 +254,17 @@ export const UNITS = {
   million: 1_000_000,
 } as const;
 export const DAY_MS = UNITS.hoursPerDay * UNITS.minutesPerHour * UNITS.minuteMs;
+/** Fixture clock and window for the dev-only capture page. Not shown in the product. */
+export const CAPTURE_FIXTURE = {
+  ageMs: 90_000,
+  usedTokens: 18_400,
+  maxTokens: 200_000,
+  stepMs: 1000,
+  toolResultMs: 3000,
+  queuedMs: 7000,
+  windowWidth: 1440,
+  windowHeight: 900,
+} as const;
 /** ticket 389 (audit N10, K8): list ages switch from days to months at this many days (and to years at a 365-day year); a reset time shows its date past this many days ahead. */
 /**
  * IDX-411: the one compact clock/date format (`compactTime` in apps/renderer/src/lib/format.ts) for a chat's secondary line

@@ -290,7 +290,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
     <>
       {chip && chipShown ? (
         <button ref={chipRef} type="button" data-testid="context-meter" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-          aria-label={`Context ${pct}% used`} className={cn(chip, 'tabular-nums', tone)}>
+          aria-label={`Context ${pct}% used`} className={cn('tabular-nums', tone)}>
           <Gauge aria-hidden />
           <span>{`${pct}% context`}</span>
         </button>

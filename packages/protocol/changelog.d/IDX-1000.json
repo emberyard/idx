@@ -108,6 +108,11 @@
     "Dropping a folder on the window covers it with the card colour.",
     "When a chat needs you, the header does not also show the Chat and CLI switch. That switch stays in the chat menu.",
     "A one-line command on an approval sits on the card. A longer command still uses the code well.",
-    "When a chat needs you, the header shows that and not the context meter. The meter is on the composer and in the chat menu."
+    "When a chat needs you, the header shows that and not the context meter. The meter is on the composer and in the chat menu.",
+    "Copy, retry, and fork wait until you point at the answer, including the latest one.",
+    "While a chat is waiting for an answer, the composer does not also show the CLI, model, and mode chips.",
+    "A file search that stopped early says so in a note above the results.",
+    "A chat that already sits in Needs you is a dot in the project list, and a section of one does not also wear a count.",
+    "Other projects omits the count when that list is empty."
   ]
 }

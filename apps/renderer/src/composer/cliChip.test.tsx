@@ -39,10 +39,11 @@ const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-pic
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: CLI chip first, named by the CLI', () => {
-  it('composer order is CLI, Model, Effort, Mode, Chat settings', async () => {
+  it('composer order is CLI, Model, Mode, Chat settings (effort is inside Chat settings)', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
-    await waitFor(() => expect(document.querySelector('[data-picker=effort]')).not.toBeNull());
-    expect(order()).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
+    await waitFor(() => expect(document.querySelector('[data-picker=settings]')).not.toBeNull());
+    expect(order()).toEqual(['profile', 'model', 'mode', 'settings']);
+    expect(document.querySelector('[data-picker=effort]')).toBeNull();
   });
   it('the Start card keeps the same order (CLI, Model, Effort, Mode)', async () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
