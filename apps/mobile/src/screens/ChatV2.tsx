@@ -242,7 +242,13 @@ function ThreadRow({ item, continueKey, busy, onContinue, onRetry }: { item: Thr
             {item.note && !item.held ? <T style={[TYPE.footnote, { color: noteColor }]} testID="prompt-note">{item.note}</T> : null}
           </View>
         ) : null}
-        {item.files?.map((f) => <T key={f.name} style={[TYPE.footnote, { color: f.mark ? c['subtle-foreground'] : c['muted-foreground'] }]}>{f.mark ? `${f.name} · ${f.mark}` : f.name}</T>)}
+        {item.files?.map((f) => (
+          <View key={f.name} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
+            <View style={[st.fileWell, { backgroundColor: c.well }]} />
+            <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{f.name}</T>
+            {f.mark ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${f.mark}`}</T> : null}
+          </View>
+        ))}
       </View>
     );
   }
@@ -317,6 +323,8 @@ const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
+  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingRight: SPACE.sm, paddingVertical: SPACE.xs / 2, paddingLeft: SPACE.xs / 2 },
+  fileWell: { width: SPACE.xl, height: SPACE.lg, borderRadius: RADIUS.control / 2 },
   user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },

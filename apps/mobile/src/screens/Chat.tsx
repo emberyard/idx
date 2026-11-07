@@ -196,10 +196,6 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
     const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
     const held = warning !== undefined && images.length > 0;
     if (!text && note?.type !== 'notice' && images.length === 0) return null;
-    const fileLine = images.map((path) => {
-      const name = path.split(/[/\\]/).pop() || path;
-      return held ? `${name} · ${ACP_TURN.pictureMark}` : name;
-    });
     return (
       <View style={st.userWrap} testID="msg-user">
         {text || (note?.type === 'notice' && !held) ? (
@@ -208,7 +204,16 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
             {note?.type === 'notice' && !held ? <T style={[TYPE.footnote, { color: note.tone === 'error' ? c['error-foreground'] : note.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
           </View>
         ) : null}
-        {fileLine.map((line) => <T key={line} style={[TYPE.footnote, { color: held ? c['subtle-foreground'] : c['muted-foreground'] }]}>{line}</T>)}
+        {images.map((path) => {
+          const name = path.split(/[/\\]/).pop() || path;
+          return held ? (
+            <View key={path} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
+              <View style={[st.fileWell, { backgroundColor: c.well }]} />
+              <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{name}</T>
+              <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${ACP_TURN.pictureMark}`}</T>
+            </View>
+          ) : <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{name}</T>;
+        })}
       </View>
     );
   }
@@ -266,6 +271,8 @@ const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
+  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingRight: SPACE.sm, paddingVertical: SPACE.xs / 2, paddingLeft: SPACE.xs / 2 },
+  fileWell: { width: SPACE.xl, height: SPACE.lg, borderRadius: RADIUS.control / 2 },
   user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   stop: { alignItems: 'flex-start', gap: SPACE.xs },
   follow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm },
