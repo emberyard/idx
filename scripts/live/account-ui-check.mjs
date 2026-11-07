@@ -14,7 +14,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-acctui-'));
 mkdirSync(OUT, { recursive: true });
@@ -47,7 +47,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(1500);
+  await skipIntro(M);
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });

@@ -175,7 +175,7 @@ try {
 
   // ---- 6. terminal keeps typing the path ----
   const termOpen = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Terminal|New terminal)$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
-  await sleep(1500);
+  await until('terminal surface', () => M.eval(`!!document.querySelector('.xterm')`), 8000).catch(() => null);
   const term = await centre('.xterm');
   if (termOpen && term) {
     const before = (await projects()).length;

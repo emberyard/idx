@@ -130,7 +130,6 @@ try {
   await C.eval(`document.querySelector('[data-suggestion="${CHAT.labels}"]')?.click()`);
   const sent = await until('sent into the chat', () => T(C, `const ms = s.getState().messages[${JSON.stringify(CHAT.labels)}] ?? []; return ms.some((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text' && p.text === 'continue IDX-702 and the websocket reconnect')) ? s.getState().activeSessionByProject[${JSON.stringify(pid)}] : null`), 20000).catch(() => null);
   check('3 choosing the chip opens that chat and sends the text there', sent === CHAT.labels, sent);
-  await sleep(1500);
 
   // ---------- 4. auto-park (Labs) ----------
   // One old chat waits on an approval (a needs-you chat is never parked).
@@ -161,7 +160,7 @@ try {
   check('4 a later activity stamp leaves a put-away chat folded (it comes back when it replies)', await hold('put-away stays folded', async () => (await parked(C)).includes(CHAT.old1), 800), await parked(C));
   // Undo (the toast) brings every one back, and they are not parked again.
   const undo = await C.eval(`(() => { const b = [...document.querySelectorAll('[data-toast-region] button')].find((x) => x.innerText.trim() === 'Undo'); if (b) { b.click(); return true; } return false; })()`);
-  await sleep(2500);
+  await until('undo cleared the park', async () => (await parked(C)).length === 0 ? true : null, 8000).catch(() => null);
   const afterUndo = await parked(C);
   check('4 Undo brings the parked chats back and the rule does not park them again', undo && afterUndo.length === 0, { undo, afterUndo });
   const archived = await T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).length`);

@@ -135,7 +135,7 @@ try {
   // ---- Labs Off ----
   await C.eval(`document.querySelector('[data-testid=rewind-panel]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   await host.call('labs.set', { id: LAB, state: 'off' });
-  await sleep(1500);
+  await until('line why off', async () => (await why('new', 2)).kind === 'off' ? true : null, 8000).catch(() => null);
   const off = await why('new', 2);
   check('Labs Off: lineWhy answers off', off.kind === 'off', off);
   await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=rewind-here]').click()`);

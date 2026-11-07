@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-compare-shots');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-compare-scratch-')));
@@ -69,7 +69,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);
   await until('shell', () => C.eval(`!!document.querySelector('nav[aria-label=Sidebar]')`), 30000);
-  await sleep(1000);
+  await skipIntro(C);
   await C.eval(`window.__idxTest.actions.openProject?.(${JSON.stringify(project.id)})`).catch(() => undefined);
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
   await sleep(400);

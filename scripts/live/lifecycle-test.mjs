@@ -140,7 +140,7 @@ try {
   }
   numbers.openChatsMs = Date.now() - t0;
   const lastUse = Date.now(); // the last reply: the newest chat's idle clock starts here
-  await sleep(1500);
+  await hold('under the cap', async () => liveChatGroups().length <= CAP, 1500);
   clearInterval(watch);
   const after = await sample('afterChats', run);
   numbers.peakLiveChatGroups = peakLive;
@@ -227,7 +227,11 @@ try {
 
   // ================= 6. kill -9 the host with chats live =================
   for (const c of chats.slice(0, 3)) await host.call('session.send', { id: c.id, input: { text: 'keep me alive' } });
-  await sleep(1500);
+  await until('chats working before the kill', async () => {
+    const list = await host.call('session.list', {});
+    const ids = new Set(chats.slice(0, 3).map((c) => c.id));
+    return list.some((s) => ids.has(s.id) && s.status === 'working') ? true : null;
+  }, 8000).catch(() => {});
   const doomed = groupsOf(cliProcesses());
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   numbers.beforeHostKill = { groups: doomed.size, processes: cliProcesses().length };
@@ -251,7 +255,11 @@ try {
 
   // ================= 7. quit =================
   for (const c of chats.slice(3, 5)) await host.call('session.send', { id: c.id, input: { text: 'one more before quit' } });
-  await sleep(1500);
+  await until('chats working before quit', async () => {
+    const list = await host.call('session.list', {});
+    const ids = new Set(chats.slice(3, 5).map((c) => c.id));
+    return list.some((s) => ids.has(s.id) && s.status === 'working') ? true : null;
+  }, 8000).catch(() => {});
   numbers.beforeQuit = { processes: cliProcesses().length };
   host.close();
   await run.close();

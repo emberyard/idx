@@ -138,7 +138,6 @@ try {
   await openProject(M, project.id);
   const inStore = await until('window knows the OpenCode account', () => M.eval(`(() => { const p = window.__idxTest.getState().profiles.find((x) => x.id === 'opencode'); return p ? { provider: p.provider, kind: p.kind } : null; })()`), 15_000).catch(() => null);
   check('the window lists the OpenCode account (provider opencode)', inStore?.provider === 'opencode' && inStore.kind === 'opencode-default', inStore);
-  await sleep(1500);
   if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((x) => x.click())`); await sleep(500); }
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 10_000);
   await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);

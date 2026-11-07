@@ -151,7 +151,6 @@ try {
   await openProject(M, project.id);
   const inStore = await until('window knows the Cursor account', () => M.eval(`(() => { const p = window.__idxTest.getState().profiles.find((x) => x.id === 'cursor'); return p ? { provider: p.provider, kind: p.kind } : null; })()`), 15_000).catch(() => null);
   check('the window lists the Cursor account (provider cursor) beside Claude and Gemini', inStore?.provider === 'cursor' && inStore.kind === 'cursor-default', inStore);
-  await sleep(1500);
   if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 10_000);
   await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);

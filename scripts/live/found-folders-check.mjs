@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-foundfolders-shots');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-foundfolders-scratch-')));
@@ -138,9 +138,12 @@ try {
   check('Found folders is finished: no Labs row', !(await host.call('labs.get')).features.some((f) => f.id === LAB));
   await host.call('labs.set', { id: LAB, state: 'off' });
   await host.call('project.create', { path: join(HOME, 'code', 'added-already') });
-  await sleep(2500);
+  const stayedQuiet = await hold('no scan by itself', async () => {
+    const q = await host.call('found.list');
+    return q.scan.running === false && q.scan.finishedAt === null && q.folders.length === 0;
+  }, 2500);
   const quiet = await host.call('found.list');
-  check('On, nobody asked: no pass starts by itself (never at start or on a switch)', quiet.scan.running === false && quiet.scan.finishedAt === null && quiet.folders.length === 0, quiet.scan);
+  check('On, nobody asked: no pass starts by itself (never at start or on a switch)', stayedQuiet && quiet.scan.running === false && quiet.scan.finishedAt === null && quiet.folders.length === 0, quiet.scan);
   const t0 = Date.now();
   const started = await host.call('found.scan');
   check('found.scan answers at once (the pass runs in the background)', Date.now() - t0 < 1500 && started.enabled === true, { ms: Date.now() - t0 });

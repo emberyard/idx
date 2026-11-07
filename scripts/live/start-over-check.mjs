@@ -77,8 +77,9 @@ try {
   const transcript = join(DIR, 'home', '.claude', 'projects', realpathSync(path).replace(/[^A-Za-z0-9]/g, '-'), `${id1}.jsonl`);
   await until('start-up lines on disk', () => existsSync(transcript), 10000);
   check('2. the CLI wrote start-up lines and no conversation', !/"type":"(user|assistant)"/.test(readFileSync(transcript, 'utf8')));
-  process.kill(lastPid(), 'SIGKILL'); // that one fake CLI, by its pid
-  await sleep(1500);
+  const burnt = lastPid();
+  process.kill(burnt, 'SIGKILL'); // that one fake CLI, by its pid
+  await until('burnt cli gone', () => { try { process.kill(burnt, 0); return null; } catch { return true; } }, 4000);
   await reopen();
   await until('second start', () => starts().length >= 2, 30000);
   const id2 = starts()[1].sessionId;
@@ -89,8 +90,9 @@ try {
 
   // 3. the CLI refuses: one calm line, one click
   for (const why of ['inuse', 'noconv']) {
-    process.kill(lastPid(), 'SIGKILL');
-    await sleep(1500);
+    const gone = lastPid();
+    process.kill(gone, 'SIGKILL');
+    await until(`cli gone before ${why}`, () => { try { process.kill(gone, 0); return null; } catch { return true; } }, 4000);
     writeFileSync(REFUSE, why);
     const before = starts().length;
     await reopen();

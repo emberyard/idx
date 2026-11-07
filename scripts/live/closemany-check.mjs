@@ -70,7 +70,7 @@ try {
   await M.eval(`(() => { const s = window.__idxTest; const st = s.getState(); s.setState({ sessions: { ...st.sessions, 'cm-w': { ...st.sessions['cm-w'], status: 'working' } } }); return true; })()`);
   await M.eval(`window.idx.browser.open(${PID}, ${JSON.stringify(SITE)})`);
   await M.eval(`window.__idxTest.actions.openTerminalIn(${PID}).then(() => true)`);
-  await sleep(1000);
+  await until('browser tab registered', () => run.main.eval(`(__idxWindows.browserState(${PID}).tabs || []).length >= 1`), 8000).catch(() => null);
 
   const click = (sel, text) => M.eval(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})]; const el = els.find((e) => ${text ? `new RegExp(${JSON.stringify(text)}, 'i').test(e.innerText || e.getAttribute('aria-label') || '')` : 'true'}); if (!el) return false; el.click(); return true; })()`);
   const openNow = () => M.eval(`(async () => { window.__idxTest.actions.openNow(${PID}); return true; })()`);

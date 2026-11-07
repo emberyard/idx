@@ -389,11 +389,16 @@ try {
     check('after a relaunch Chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     const navBefore = await T(C, `return s.getState().nav.otherOpen`);
     const clicked = await clickText(C, 'button[aria-expanded]', '^Other projects');
-    await sleep(2500);
     const navAfter = await T(C, `return s.getState().nav.otherOpen`);
-    const hostNow = await hostRpc(DIR);
-    const saved = (await hostNow.call('window.list', {}).catch(() => [])).map((w) => w.layout?.nav?.otherOpen);
-    hostNow.close();
+    const readSaved = async () => {
+      const hostNow = await hostRpc(DIR);
+      try { return (await hostNow.call('window.list', {}).catch(() => [])).map((w) => w.layout?.nav?.otherOpen); }
+      finally { hostNow.close(); }
+    };
+    const saved = await until('fold saved', async () => {
+      const list = await readSaved();
+      return list.includes(false) ? list : null;
+    }, 8000).catch(() => readSaved());
     check('the collapsed fold is saved in the window layout before the relaunch', saved.includes(false), { saved, navBefore, clicked, navAfter });
     await run.close(); run = undefined;
     await until('port free 2', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);

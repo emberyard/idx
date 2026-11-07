@@ -137,7 +137,11 @@ try {
   await until('composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`));
   await pastePaths([fx.nnbsp, fx.k4, fx.retina, fx.at2x, fx.tiff, fx.locked]);
   await until('six chips', async () => (await strip()).length === 6, 30000);
-  await sleep(1500);
+  await until('chips painted', async () => {
+    const s = await strip();
+    const ready = s.filter((c) => (c.loaded && c.w > 0) || c.error).length;
+    return s.length === 6 && ready === 6 ? true : null;
+  }, 8000).catch(() => null);
   const chips = await strip();
   const store = join(DIR, 'data', 'screenshots');
   const stored = (c) => c.src?.startsWith(`idx-file://local${store}/`);
@@ -185,7 +189,10 @@ try {
   check('3 originals deleted: the composer still shows every picture', kept.length === 6 && kept.every((c) => c.loaded), kept.map((c) => c.loaded));
   await M.eval(`document.querySelector('button[aria-label=Send]')?.click()`);
   await until('user message', async () => (await host.call('session.messages', { id: 'chat-new' })).messages.some((m) => m.role === 'user'), 15000);
-  await sleep(1500);
+  await until('image parts stored', async () => {
+    const sentNow = (await host.call('session.messages', { id: 'chat-new' })).messages.find((m) => m.role === 'user');
+    return sentNow && sentNow.parts.filter((p) => p.type === 'image').length === 6 ? true : null;
+  }, 8000).catch(() => null);
   const sent = (await host.call('session.messages', { id: 'chat-new' })).messages.find((m) => m.role === 'user');
   const imgParts = sent.parts.filter((p) => p.type === 'image');
   check('3 the sent message holds 6 images, all under the app folder (never the temp path)', imgParts.length === 6 && imgParts.every((p) => p.path.startsWith(store)), imgParts.map((p) => p.path));

@@ -20,7 +20,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
+import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, settled, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newbyfocus-'));
 mkdirSync(OUT, { recursive: true });
@@ -43,7 +43,7 @@ try {
   await openProject(M, p1.id);
   const s1 = await host.call('session.create', { projectId: p1.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: s1.id, input: { text: 'Alpha chat one', attachments: [] } });
-  await sleep(1200);
+  await until('alpha row', () => M.eval(`!!document.querySelector('[data-chat-row="${s1.id}"]')`), 8000).catch(() => null);
 
   const key = async (k, code, vk, modifiers = 0) => {
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -120,7 +120,10 @@ try {
   b = await snap();
   const tabsBefore = b.browser;
   await cmdT();
-  await sleep(1200);
+  await hold('composer stays a draft', async () => {
+    const now = await snap();
+    return now.term === b.term && now.browser === tabsBefore && now.sessions === b.sessions;
+  }, 1200);
   a = await snap();
   check('⌘T in the composer is a New chat draft (no terminal, no Browser tab, no host session)', a.term === b.term && a.browser === tabsBefore && a.sessions === b.sessions, { b, a });
   check('the composer has focus after ⌘T in the composer', await M.eval(`!!document.activeElement?.closest('[data-testid=composer-slot]')`));
@@ -128,7 +131,10 @@ try {
   await sleep(300);
   b = await snap();
   await cmdT();
-  await sleep(1200);
+  await hold('files focus stays put', async () => {
+    const now = await snap();
+    return now.browser === b.browser && now.sessions === b.sessions && (await M.eval(`!!document.querySelector('aside[aria-label=Panel] [role=tablist][aria-label=Terminals]')`)) === false;
+  }, 1200);
   a = await snap();
   check('⌘T with the Files panel focused makes nothing (no chat, no tab; IDX-633)', a.browser === b.browser && a.sessions === b.sessions && (await M.eval(`!!document.querySelector('aside[aria-label=Panel] [role=tablist][aria-label=Terminals]')`)) === false, { b, a });
 

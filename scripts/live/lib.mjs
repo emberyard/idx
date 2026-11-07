@@ -343,8 +343,9 @@ export async function launch(dir, ports, extraEnv = {}) {
         host.close();
       })(), Math.min(15000, left()));
     } catch { /* host not up */ }
-    const leaked = await within(screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean)), left())
-      ?? { dialogs: [], visible: [], allDialogs: [] };
+    const guarded = await within(screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean)), left());
+    if (!guarded) console.error('note: the screen guard did not answer before the teardown budget');
+    const leaked = guarded ?? { dialogs: [], visible: [], allDialogs: [] };
     const quitAsked = leaked.allDialogs.filter((d) => /still working/.test(String(d.message ?? ''))).length;
     if (leaked.dialogs.length > 0 || leaked.visible.length > 0) {
       console.error('FAIL screen guard: a scratch run tried to show something on the real screen', JSON.stringify({ dialogs: leaked.dialogs, visible: leaked.visible }));

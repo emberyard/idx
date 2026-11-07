@@ -56,7 +56,10 @@ try {
   const a1 = await chat(alpha.id, 'Alpha chat one');
   const a2 = await chat(alpha.id, 'Alpha chat two');
   const b1 = await chat(beta.id, 'Beta chat one');
-  await sleep(1500);
+  await until('three chats on the host', async () => {
+    const ids = new Set((await host.call('session.list', {})).map((s) => s.id));
+    return ids.has(a1.id) && ids.has(a2.id) && ids.has(b1.id) ? true : null;
+  }, 8000);
 
   const key = async (k, code, vk, modifiers = 0) => {
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
