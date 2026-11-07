@@ -396,25 +396,3 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-live-line] { position: fixed; top: 0; left: 0; z-index: 40; pointer-events: none; border-radius: var(--idx-radius-sm); background-color: var(--idx-ring); }
 [data-live-line='y'] { height: var(--idx-size-focus-ring); margin-top: calc(var(--idx-size-focus-ring) / -2); }
 [data-live-line='x'] { width: var(--idx-size-focus-ring); margin-left: calc(var(--idx-size-focus-ring) / -2); }
-
-/* IDX-962: the message box is an opaque card. An approval is a normal card with a warning rule, not an amber wash. */
-.composer-surface {
-  border-radius: 16px;
-  background-color: var(--idx-card);
-  /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone (dark-vercel-projects, chat-claude-dark-thread). */
-  backdrop-filter: none;
-  box-shadow: none;
-  border: 1px solid var(--idx-border);
-}
-[data-permission-card] {
-  background: var(--idx-card);
-  border-color: var(--idx-border);
-  border-left: 3px solid var(--idx-warning);
-  box-shadow: none;
-}
-.bg-sidebar-row-active { box-shadow: none; border-radius: 8px; }
-nav[aria-label='Sidebar'] { padding-top: 4px; }
-[data-settings-layout] { padding-top: 28px; }
-@media (min-width: 1600px) {
-  :root { --idx-text-prose: 17px; --idx-leading-prose: 28px; }
-}

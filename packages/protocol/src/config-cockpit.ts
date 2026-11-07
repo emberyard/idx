@@ -35,4 +35,5 @@ export const COCKPIT_TIME = {
   hourCap: 36,
   dayH: 24,
   reasonChars: 180,
+  widePx: 1800,
 } as const;

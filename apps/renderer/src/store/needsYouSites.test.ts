@@ -23,6 +23,7 @@ const NOT_A_COUNT: Record<string, string> = {
   'palette/CommandPalette.tsx': 'the palette\'s "running" mark, not a Needs-you count',
   'store/actions.ts': 'a mid-turn guard for one chat (midTurn)',
   'sidebar/rowDot.ts': 'ticket 885: picks the dot style for one chat row; it does not count chats',
+  'cockpit/model.ts': 'the board lane of one row, not a count of waiting chats',
 };
 
 const SELF_COUNT = [

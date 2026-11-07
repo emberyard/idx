@@ -21,7 +21,7 @@ const SCOPES: { id: Scope; key: string }[] = [
 function useWideBoard(): boolean {
   const [wide, setWide] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1800px)');
+    const mq = window.matchMedia(`(min-width: ${COCKPIT_TIME.widePx}px)`);
     const apply = () => setWide(mq.matches);
     apply();
     mq.addEventListener('change', apply);
