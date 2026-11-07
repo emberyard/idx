@@ -566,7 +566,7 @@ export const s = StyleSheet.create({
   btn: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
   btnBig: { minHeight: BIG, borderRadius: RADIUS.button },
   btnBare: { paddingHorizontal: SPACE.sm },
-  chip: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.sm },
+  chip: { minHeight: HIT, maxWidth: '100%', flexShrink: 1, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.sm },
   segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
   segmentPart: { flex: 1, minHeight: HIT - SPACE.xs, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },
   section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.4 },

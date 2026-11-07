@@ -74,7 +74,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           {THEMES.map((name, i) => (
             <Pressable key={name} accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: theme === name }} onPress={() => setThemeChoice(name)} testID={`theme-${name}`} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: HIT, paddingHorizontal: SPACE.lg, gap: SPACE.md, borderTopWidth: i === 0 ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 })}>
               <T style={[TYPE.body, { color: c['foreground-strong'], flex: 1 }]}>{NS.themes[name]}</T>
-              {theme === name ? <View accessibilityElementsHidden style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} /> : null}
+              {theme === name ? <T accessibilityElementsHidden style={[TYPE.body, { color: c.foreground, width: 22, textAlign: 'right' }]}>✓</T> : <View style={{ width: 22 }} />}
             </Pressable>
           ))}
         </Group>

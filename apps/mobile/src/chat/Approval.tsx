@@ -204,13 +204,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
           <Btn big kind="quiet" label={C.allow} disabled={off} onPress={sendAllow} testID="allow-confirm-send" />
         </Sheet>
         <Sheet visible={confirm === 'serious'} tall onClose={() => setConfirm(null)} testID="allow-serious">
-          <View style={st.headRow}>
-            <View style={[st.dot, { backgroundColor: c.error }]} />
-            <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: c['error-foreground'] }]}>{C.labelHigh}</T>
-          </View>
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]} accessibilityRole="header">{P.seriousTitle}</T>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{title}</T>
-          {reason ? <View style={[st.warn, { backgroundColor: c['error-surface'] }]}><T style={[TYPE.body, SEMIBOLD, { color: c['error-foreground'] }]}>{reason}</T></View> : null}
+          {reason ? <T style={[TYPE.subhead, { color: c['error-foreground'] }]}>{reason}</T> : null}
           <CommandWell text={command} full testID="allow-serious-command" />
           <HoldButton label={P.hold} disabled={off} onDone={sendAllow} testID="allow-serious-hold" />
           <T style={[TYPE.footnote, s.center, { color: c['muted-foreground'] }]}>{P.holdHint}</T>

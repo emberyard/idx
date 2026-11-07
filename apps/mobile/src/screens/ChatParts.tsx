@@ -73,6 +73,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
   const numbered = lines.length > 5;
   const wide = lines.some((l) => l.length > WIDE);
   const label = lang?.trim() ? lang.trim() : C.codeLang;
+  const frame = useWindowDimensions().width - SPACE.lg * 2;
   return (
     <View style={[st.code, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID="code-block">
       <View style={[st.codeHead, { borderBottomColor: c['well-border'] }]}>
@@ -87,7 +88,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
           <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{copied ? C.copied : C.copyCode}</T>
         </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={st.codeInner}>
+      <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: frame }} contentContainerStyle={st.codeInner}>
         <View>
           {lines.map((line, i) => (
             <View key={i} style={st.diffRow}>
@@ -134,16 +135,19 @@ export function columnWidths(head: Inline[][], rows: Inline[][][], fit = Infinit
   const scale = Math.max(fit - cols * TABLE_COL.min, 0) / Math.max(total - cols * TABLE_COL.min, 1);
   return want.map((w) => Math.floor(TABLE_COL.min + (w - TABLE_COL.min) * Math.min(1, scale)));
 }
-const TABLE_COL = { min: 72, max: 240, perChar: 8 } as const;
+const TABLE_COL = { min: 72, max: 280, perChar: 10 } as const;
 
 /**
- * A markdown table: one sideways scroll for the whole table (each row one line of cells, so rows stay level), with columns sized
- * to their text. The old split (first column fixed, the rest scrolling) let the two halves drift out of line.
+ * A markdown table: columns stay as wide as their text (they wrap only past the column maximum) and the whole table scrolls
+ * sideways inside the message width. Passing that width into columnWidths squeezed "not this app" onto two lines. Measuring
+ * the table itself reported the content width, so the scroll view grew and the card clipped the last column mid-word.
+ * The old split (first column fixed, the rest scrolling) let the two halves drift out of line.
  */
 function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const { c } = useTheme();
-  const { width } = useWindowDimensions();
-  const widths = columnWidths(head, rows, width - SPACE.lg * 2 - HAIRLINE * 2);
+  const frame = useWindowDimensions().width - SPACE.lg * 2;
+  const widths = columnWidths(head, rows);
+  const wide = widths.reduce((a, b) => a + b, 0) > frame;
   const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
     <View key={key} style={[st.tr, { borderBottomColor: c.separator, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.muted : 'transparent' }]}>
       {widths.map((w, i) => (
@@ -154,13 +158,14 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
     </View>
   );
   return (
-    <View style={[st.table, { backgroundColor: c.card }]} testID="md-table">
-      <ScrollView horizontal showsHorizontalScrollIndicator>
+    <View style={[st.table, { backgroundColor: c.card, width: frame }]} testID="md-table">
+      <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: frame }}>
         <View>
           {line(head, true, 'h')}
           {rows.map((row, r) => line(row, false, `r${r}`, r === rows.length - 1))}
         </View>
       </ScrollView>
+      {wide ? <T style={[TYPE.caption, { color: c['muted-foreground'], paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm }]}>{C.scrollHint}</T> : null}
     </View>
   );
 }
@@ -203,7 +208,7 @@ const st = StyleSheet.create({
   hint: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   table: { borderRadius: RADIUS.control, overflow: 'hidden' },
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },
-  td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, flexShrink: 0 },
   link: { textDecorationLine: 'underline' },
   sheetHead: { flexDirection: 'row', alignItems: 'center' },
   sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
