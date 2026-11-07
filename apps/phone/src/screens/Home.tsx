@@ -60,7 +60,7 @@ function SearchResults({ query, now }: { query: string; now: number }) {
     const more = Object.values(sessions).filter((c) => !seen.has(c.id) && !c.archived && c.kind !== 'shell' && (c.preview ?? '').toLowerCase().includes(q)).sort((a, b) => b.lastEventAt - a.lastEventAt);
     return { chats: [...local.chats, ...more], projects: local.projects };
   }, [query, projects, sessions, attention, now]);
-  if (hit.chats.length === 0 && hit.projects.length === 0) return <div className="empty-block" data-testid="search-none"><p>{W.search.none}</p></div>;
+  if (hit.chats.length === 0 && hit.projects.length === 0) return <p className="empty" data-testid="search-none">{W.search.none}</p>;
   return (
     <>
       {hit.chats.length > 0 ? (
