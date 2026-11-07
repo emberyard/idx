@@ -9,7 +9,7 @@ export function resolvedChangePath(cwd: string, file: string): string {
   return resolve(cwd, file)
 }
 
-export interface PermissionChoice { optionId: string; name: string; kind: string }
+export interface PermissionChoice { optionId: string; name?: string | undefined; kind: string }
 
 /**
  * The option to send back for Allow or Deny. Prefer the once-kinds, then any kind with that prefix,

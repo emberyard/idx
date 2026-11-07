@@ -57,7 +57,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, follow
     }
     case 'notice':
       return p.kind === 'stopped'
-        ? <div key={key} className="notice notice-stopped" role={followUp ? 'status' : undefined} aria-busy={followUp?.busy || undefined} data-notice="stopped" data-live={followUp ? '' : undefined} data-settle={followUp ? '' : undefined}><span className="notice-line"><span className="notice-title">{p.title}</span>{followUp ? <button type="button" className="btn btn-small btn-quiet" data-action="continue" disabled={followUp.busy} onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button> : null}{followUp?.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" disabled={followUp.busy} onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}{followUp ? <span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span> : null}</span></div>
+        ? <div key={key} className="notice notice-stopped" role={followUp ? 'status' : undefined} aria-busy={followUp?.busy || undefined} data-notice="stopped" data-live={followUp ? '' : undefined}><span className="notice-line"><span className="notice-title">{p.title}</span>{followUp ? <button type="button" className="btn btn-small btn-quiet" data-action="continue" aria-keyshortcuts="Alt+Enter" title={INTERRUPT.copy.continueHint} disabled={followUp.busy} onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button> : null}{followUp?.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" disabled={followUp.busy} onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}{followUp ? <span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span> : null}</span></div>
         : <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
     case 'files_changed':
       return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;
@@ -120,7 +120,7 @@ export const MessageView = memo(function MessageView({ m, results, followUp }: {
             {m.queued ? <span className="msg-meta msg-queued">{A.queued}</span> : null}
           </div>
         ) : null}
-        {images.map((path) => <p key={path} className="msg-file" data-attachment data-held={held ? '' : undefined}>{path.split(/[/\\]/).pop() || path}{held ? <span className="msg-held"> · {ACP_TURN.pictureMark}</span> : null}</p>)}
+        {images.map((path) => <div key={path} className="msg-file" data-attachment data-held={held ? '' : undefined}>{path.split(/[/\\]/).pop() || path}{held ? <span className="msg-held"> · {ACP_TURN.pictureMark}</span> : null}</div>)}
       </div>
     );
   }

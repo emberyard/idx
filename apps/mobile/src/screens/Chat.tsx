@@ -208,7 +208,6 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
           const name = path.split(/[/\\]/).pop() || path;
           return held ? (
             <View key={path} style={[st.fileChip, { backgroundColor: c.card, borderColor: c.separator }]}>
-              <View style={[st.fileWell, { backgroundColor: c.muted }]} />
               <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{name}</T>
               <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{`· ${ACP_TURN.pictureMark}`}</T>
             </View>
@@ -241,7 +240,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
                 {followUp && i === stopAt ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T> : null}
                 {followUp && i === stopAt ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }, followUp.busy ? { opacity: 0.4 } : null]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} accessibilityHint={INTERRUPT.copy.continueHint} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }, followUp.busy ? { opacity: 0.4 } : null]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
                 ) : null}
                 {followUp && i === stopAt && followUp.onRetry ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} accessibilityState={{ disabled: !!followUp.busy }} disabled={!!followUp.busy} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [{ minHeight: HIT, justifyContent: 'center', opacity: followUp.busy ? 0.4 : pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable>
@@ -271,8 +270,7 @@ const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   userWrap: { alignSelf: 'flex-end', maxWidth: '85%', alignItems: 'flex-end', gap: SPACE.xs },
-  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingRight: SPACE.sm, paddingVertical: SPACE.xs / 2, paddingLeft: SPACE.xs / 2 },
-  fileWell: { width: SPACE.xl, height: SPACE.lg, borderRadius: RADIUS.control / 2 },
+  fileChip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs / 2 },
   user: { paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   stop: { alignItems: 'flex-start', gap: SPACE.xs },
   follow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm },
