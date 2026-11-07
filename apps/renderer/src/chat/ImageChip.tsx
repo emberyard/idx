@@ -64,7 +64,7 @@ export function ImageChip({ path, name, showName = false, failed, source, onRemo
         <span className="min-w-0 truncate font-medium text-foreground">{name}</span>
         <span className="min-w-0 truncate text-error-foreground">{error}</span>
         <button type="button" disabled={busy} onClick={() => void retry()}
-          className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)">
+          className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:opacity-100">
           <RotateCw aria-hidden className="size-icon-sm" />Retry
         </button>
         {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
