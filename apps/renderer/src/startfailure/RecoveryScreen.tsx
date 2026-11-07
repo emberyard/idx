@@ -125,7 +125,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
   return (
     <div ref={rootRef} tabIndex={-1} data-testid="recovery" data-kind={report.kind} onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col bg-background outline-none">
       <div className="app-drag h-topbar shrink-0 border-b border-border" />
-      <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-6 overflow-auto px-8 py-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-6 overflow-auto px-8 py-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,36rem)]">
         <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex flex-col items-start gap-3 text-left">
           <p data-testid="recovery-title" className="text-lg font-medium text-foreground">{info.title}</p>
           <p data-testid="recovery-reason" className="text-sm text-muted-foreground">{info.reason}</p>
