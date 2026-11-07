@@ -161,7 +161,7 @@ export function Home() {
         {v2On && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       {state === 'online' ? null : <MacCard />}
-      {nothingYet || (!query && (inbox.needsYou.length > 0 || Object.keys(sessions).length === 0)) ? null : (
+      {nothingYet || (!query && (inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <div className="search" role="search">
           <Icon name="search" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
