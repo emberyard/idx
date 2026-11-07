@@ -205,17 +205,17 @@ export function ChatScreen({ id }: { id: string }) {
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
+  const wide = useWide();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!working) return undefined;
-    const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
+    if (!working && !wide) return undefined;
+    const t = setInterval(() => setNow(Date.now()), working ? UNITS.secondMs * 15 : 30_000);
     return () => clearInterval(t);
-  }, [working]);
+  }, [working, wide]);
   const agent = useCliName(session);
   const word = session ? statusWord(session.status) : null;
-
-  const wide = useWide();
   const sessions = usePhone((s) => s.sessions);
+  const waiting = usePhone((s) => s.waiting);
   const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${wide ? ' is-desk' : ''}`}>
@@ -223,9 +223,12 @@ export function ChatScreen({ id }: { id: string }) {
       <Header back title={wide && rail.length > 1 ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={wide && rail.length > 1 ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')} />
       {wide && rail.length > 1 ? (
         <ul className="desk-chats" data-testid="chat-rail">
-          {rail.map((s) => (
-            <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><span className="row-meta">{when(s.lastEventAt)}</span></a></li>
-          ))}
+          {rail.map((s) => {
+            const line = waiting[s.id]?.title || s.preview || statusWord(s.status);
+            return (
+              <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><span className="row-meta">{when(s.lastEventAt, now)}</span>{line ? <span className="rail-line">{line}</span> : null}</a></li>
+            );
+          })}
         </ul>
       ) : null}
       </div>
