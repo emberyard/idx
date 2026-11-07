@@ -253,12 +253,12 @@ export function UsagePage() {
             <div className="max-w-full overflow-x-auto border-b border-border">
               <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:align-bottom">
                 <thead><tr className="text-left text-xs text-muted-foreground">
-                  <th className="sticky left-0 z-10 w-[24%] whitespace-normal break-words bg-background px-3 py-2 font-normal">{C.colChat}</th>
-                  <th className="w-[16%] px-3 py-2 font-normal">{C.colAccount}</th>
-                  <th className="w-[20%] whitespace-nowrap px-3 py-2 text-right font-normal" title={C.eatLead}>{C.colShare}</th>
-                  <th className="w-[13%] px-3 py-2 text-right font-normal">{C.colTokens}</th>
-                  <th className="w-[14%] whitespace-nowrap px-3 py-2 text-right font-normal">{C.colTime}</th>
-                  <th className="w-[13%] px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
+                  <th className="sticky left-0 z-10 w-[36%] whitespace-normal break-words bg-background px-3 py-2 font-normal">{C.colChat}</th>
+                  <th className="w-[14%] px-3 py-2 font-normal">{C.colAccount}</th>
+                  <th className="w-[16%] whitespace-nowrap px-3 py-2 text-right font-normal" title={C.eatLead}>{C.colShare}</th>
+                  <th className="w-[12%] px-3 py-2 text-right font-normal">{C.colTokens}</th>
+                  <th className="w-[12%] whitespace-nowrap px-3 py-2 text-right font-normal">{C.colTime}</th>
+                  <th className="w-[10%] px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
                 <tbody>
                   {rows.map((r) => {
                     const session = sessions[r.sessionId];
