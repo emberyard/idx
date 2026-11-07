@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, rendererFor, sleep, until, livePorts } from '../live/lib.mjs';
 
+const ONLY = process.env.ONLY ?? '';
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-1042-real-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1042-scratch-')));
@@ -50,6 +51,9 @@ function seed(projectId) {
   ins.run('q-u', 'chat-queued', 'user', JSON.stringify([{ type: 'text', text: 'Add a shortcut that focuses the right-hand panel.' }]), ts++);
   ins.run('q-a', 'chat-queued', 'assistant', JSON.stringify([{ type: 'tool_use', id: 'tq', name: 'Read', input: { file_path: 'src/shell/keybindings.ts' } }]), ts++);
   ins.run('by-u', 'chat-bypass', 'user', JSON.stringify([{ type: 'text', text: 'Publish the release notes to the site.' }]), ts++);
+  const day = new Date(now).toISOString().slice(0, 10);
+  db.prepare(`INSERT INTO usage_events (id, kind, ts, day, cli, origin, account_id, in_total, out, cost_usd, cost_source, duration_ms, session_id, project_id)
+    VALUES ('eat-1', 'turn', ?, ?, 'claude', 'chat', 'personal', 12000, 4000, NULL, 'none', 90000, 'chat-one', ?)`).run(now - 20_000, day, projectId);
   ins.run('by-n', 'chat-bypass', 'system', JSON.stringify([{
     type: 'notice', kind: 'info', tone: 'warning', title: 'Ran in Bypass',
     bypassRan: { kinds: ['Publish or deploy'], undo: 'Unpublish the page from the site admin.' },
@@ -112,10 +116,14 @@ try {
     await C.shot(file);
     console.log(file);
   };
-  const frames = async (scene) => {
+  const frames = async (scene, before) => {
     for (const theme of ['dark', 'light']) {
       await themeOf(theme);
-      for (const [w, h] of SIZES) { await sizeOf(w, h); await shot(scene, theme, w); }
+      for (const [w, h] of SIZES) {
+        await sizeOf(w, h);
+        if (before) await before();
+        await shot(scene, theme, w);
+      }
     }
   };
   const open = async (id) => {
@@ -123,10 +131,12 @@ try {
     await sleep(700);
   };
 
+  if (!ONLY || ONLY === 'one-chat') {
   await open('chat-one');
   await until('one chat', () => C.eval(`document.body.innerText.includes('stale cache entry')`), 8000);
   await frames('one-chat');
-
+  }
+  if (!ONLY) {
   await open('chat-long');
   await until('long chat', () => C.eval(`document.body.innerText.includes('Sidebar shows a chat twice')`), 8000);
   await C.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /Worked/.test(x.innerText || '')); if (b) b.click(); return !!b; })()`);
@@ -158,14 +168,25 @@ try {
   } catch (err) {
     console.error('approval scene skipped:', err.message);
   }
+  }
 
+  if (!ONLY || ONLY === 'usage') {
   await C.eval(`window.__idxTest.actions.openSettings('usage')`);
   await until('usage', () => C.eval(`!!document.querySelector('[data-usage-page], [data-usage-cards]')`), 10000);
-  await frames('usage');
+  await C.eval(`window.__idxTest.setState((s) => ({ usage: { ...s.usage, personal: { accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 64, status: 'allowed', resetsAt: Date.now() + 3 * 86400000 }], check: { at: Date.now(), source: 'sdk-usage', basis: 'measured', ok: true } } } }))`);
+  const eater = await until('usage table', () => C.eval(`!!document.querySelector('[data-eater]')`), 8000).catch(() => false);
+  console.log('eater row', eater);
+  await frames('usage', async () => {
+    await C.eval(`document.querySelector('[data-usage-eaters]')?.scrollIntoView({ block: 'start' })`);
+    await sleep(150);
+  });
+  }
 
+  if (!ONLY || ONLY === 'appearance') {
   await C.eval(`window.__idxTest.actions.openSettings('appearance')`);
   await until('appearance', () => C.eval(`!!document.querySelector('[aria-label="Color scheme"]')`), 10000);
   await frames('appearance');
+  }
 
   host.close();
   console.log('out', OUT);

@@ -240,12 +240,15 @@ export function UsagePage() {
         </div>
         <p className="text-xs text-muted-foreground">{C.eatLead}</p>
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <EmptyState icon={Gauge} tone="error" title={eaters.error ?? C.loading} /> : rows.length === 0 ? <EmptyState icon={Gauge} title={C.eatEmpty} /> : (
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
+            <div className="max-w-full overflow-x-auto rounded-xl border border-border">
+              <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:whitespace-normal [&_th]:break-words [&_th]:align-bottom">
                 <thead><tr className="text-left text-xs text-muted-foreground">
-                  <th className="sticky left-0 bg-background px-3 py-2 font-normal">{C.colChat}</th><th className="px-3 py-2 font-normal">{C.colAccount}</th>
-                  <th className="px-3 py-2 text-right font-normal">{C.colShare} <Tag estimated /></th><th className="px-3 py-2 text-right font-normal">{C.colTokens}</th>
-                  <th className="px-3 py-2 text-right font-normal">{C.colTime}</th><th className="px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
+                  <th className="sticky left-0 z-10 w-[26%] bg-background px-3 py-2 font-normal">{C.colChat}</th>
+                  <th className="w-[16%] px-3 py-2 font-normal">{C.colAccount}</th>
+                  <th className="w-[18%] px-3 py-2 text-right font-normal">{C.colShare} <Tag estimated /></th>
+                  <th className="w-[13%] px-3 py-2 text-right font-normal">{C.colTokens}</th>
+                  <th className="w-[14%] px-3 py-2 text-right font-normal">{C.colTime}</th>
+                  <th className="w-[13%] px-3 py-2 text-right font-normal">{C.colCost}</th></tr></thead>
                 <tbody>
                   {rows.map((r) => {
                     const session = sessions[r.sessionId];
