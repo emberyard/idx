@@ -93,7 +93,7 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
     <li data-task={task.taskId} data-status={task.status} className={cn('flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-hover', nested && 'ml-4')}>
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-foreground/90" title={task.description}>{task.description || taskKind(task)}</span>
+        <span className="truncate text-foreground" title={task.description}>{task.description || taskKind(task)}</span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           <StatusGlyph kind={state.glyph} label={state.label} />
           <span>{state.label}</span>
@@ -218,7 +218,7 @@ export function ChecklistItemRow({ text, activeText, status, blocked }: { text: 
     <li data-checklist-item={status} className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1 text-sm">
       <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', status === 'in_progress' ? 'text-status-working' : 'text-muted-foreground')} />
       <span className="min-w-0 flex-1">
-        <span className={cn('wrap-anywhere', status === 'completed' || status === 'cancelled' ? 'text-muted-foreground line-through' : 'text-foreground/90')}>{status === 'in_progress' && activeText ? activeText : text}</span>
+        <span className={cn('wrap-anywhere', status === 'completed' || status === 'cancelled' ? 'text-muted-foreground line-through' : 'text-foreground')}>{status === 'in_progress' && activeText ? activeText : text}</span>
         <span className="sr-only"> ({label})</span>
         {blocked && status !== 'blocked' ? <span className="block text-xs text-muted-foreground">Waiting on another item</span> : null}
       </span>
@@ -297,7 +297,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => { setOpen(false); setMapOpen(false); }} label={CLI_FEATURES.contextPanel}>
         <div className="flex flex-col gap-2 p-2">
-          <p className="text-sm text-foreground/90">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
+          <p className="text-sm text-foreground">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
           <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
             <div className={cn('h-full rounded-full bg-status-working', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-status-approval', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-status-error')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
           </div>

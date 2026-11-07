@@ -76,7 +76,7 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-xs text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
-      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums text-foreground/90" title={text}>{text}</span>
+      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums text-foreground" title={text}>{text}</span>
       {quiet === 'age' && s.quietMs !== null ? <span aria-hidden data-live-age className="shrink-0 tabular-nums">{`· ${LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs))}`}</span> : null}
       {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>

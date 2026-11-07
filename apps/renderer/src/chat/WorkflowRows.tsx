@@ -41,7 +41,7 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
       <button type="button" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left">
         {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-        <span data-workflow-name className="min-w-0 truncate text-foreground/90" title={name}>{name}</span>
+        <span data-workflow-name className="min-w-0 truncate text-foreground" title={name}>{name}</span>
         <span data-workflow-summary className="ml-auto shrink-0 tabular-nums text-muted-foreground">{workflowSummary(task, now)}</span>
       </button>
       {open ? (

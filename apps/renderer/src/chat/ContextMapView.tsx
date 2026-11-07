@@ -61,7 +61,7 @@ export function ContextMapView({ sessionId, cliName, cli, reload }: { sessionId:
           return (
             <li key={`${s.key}:${s.label ?? ''}:${i}`} data-slice={s.key} className="flex flex-col gap-0.5">
               <div className="flex items-baseline justify-between gap-3 text-xs">
-                <span className={cn('min-w-0 truncate', quiet ? 'text-muted-foreground' : 'text-foreground/90')} title={sliceLabel(s)}>{sliceLabel(s)}</span>
+                <span className={cn('min-w-0 truncate', quiet ? 'text-muted-foreground' : 'text-foreground')} title={sliceLabel(s)}>{sliceLabel(s)}</span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">{`${formatTokens(s.tokens)} · ${pct(s.tokens)}%`}</span>
               </div>
               <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">

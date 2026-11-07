@@ -214,7 +214,7 @@ function StatusAnswer({ wait, now, sessionId }: { wait: QueueWait; now: number; 
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
             <dt>{k}</dt>
-            <dd data-status-row={k} className="min-w-0 truncate text-foreground/90" title={v}>{v}</dd>
+            <dd data-status-row={k} className="min-w-0 truncate text-foreground" title={v}>{v}</dd>
           </div>
         ))}
       </dl>

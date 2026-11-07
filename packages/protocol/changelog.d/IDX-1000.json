@@ -70,6 +70,7 @@
     "The browser address, a report field, and the issue box use the muted placeholder colour.",
     "A dialog's alarm is a hairline on the edge, not a thick stripe.",
     "A blocked composer stays readable. It does not fade.",
-    "A tool row and the command on an approval use the body colour."
+    "A tool row and the command on an approval use the body colour.",
+    "Chat titles, task names, and status lines use the body colour, not ninety percent of it."
   ]
 }
