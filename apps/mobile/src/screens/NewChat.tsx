@@ -66,7 +66,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        <ScrollView style={{ flex: 1, marginBottom: 96 + insets.bottom }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
             maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.agent}</T>
@@ -121,7 +121,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
             )}
           {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
-        <View style={[st.bottom, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
+        <View style={[st.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           <Btn big kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
         </View>
       </KeyboardAvoidingView>
@@ -130,7 +130,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
 }
 
 const st = StyleSheet.create({
-  page: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.xl, gap: SPACE.sm },
+  page: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.lg, gap: SPACE.sm },
   cap: { marginTop: SPACE.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
   field: { minHeight: TYPE.body.lineHeight! * 3, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.lg, paddingTop: SPACE.md, textAlignVertical: 'top' },
