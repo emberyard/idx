@@ -101,8 +101,8 @@ try {
   const ask = await host.call('session.create', { projectId: pAsk, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   await host.call('session.send', { id: ask.id, input: { text: '!permission sudo rm -rf node_modules && pnpm install' } });
   await until('host permission', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === ask.id && a.kind === 'permission'), 15000);
-  await until('badge 1', async () => (await lastBadge()) === '1', 10000).catch(() => null);
-  await until('title shows the count', async () => /^\(1\) /.test((await surfaces()).title) ? true : null, 8000).catch(() => null);
+  await until('badge 1', async () => (await lastBadge()) === '1', 10000);
+  await until('title shows the count', async () => /^\(1\) /.test((await surfaces()).title) ? true : null, 8000);
   const s2 = await surfaces();
   const d2 = await dock();
   const n2 = await notes();
