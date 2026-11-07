@@ -135,7 +135,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
         // ticket 470: the chip says "Auto"; the hover title says what Auto means right now.
         // ticket 504: an explicit model also carries the CLI's own words about it (Grok: "Fast variant. 2x the price."), quoted from its list.
-        const row = models.find((m) => m.value === current);
+        const row = menu.rows.find((m) => m.value === current);
         const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description?.trim();
         const early = row !== undefined && 'early' in row && row.early === true;
         const billed = row !== undefined && 'billing' in row && row.billing !== 'included' && row.billing !== undefined;

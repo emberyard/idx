@@ -196,6 +196,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           </span>
         ) : null}
       </div>
+      </div>
+      </div>
       {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}
     </div>
   );

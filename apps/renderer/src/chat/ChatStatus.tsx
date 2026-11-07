@@ -262,7 +262,7 @@ export function ChecklistChip({ sessionId }: { sessionId: string }) {
  * only from the warn level up; below it the chat menu's "Context window…" opens the same panel (`open` / `onOpenChange`, anchored to
  * `anchor` while the chip is hidden).
  */
-export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: anchorProp }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null> }) {
+export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: anchorProp, showChip = true }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null>; showChip?: boolean }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const ctx = useMemo(() => latestContext(messages), [messages]);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
@@ -278,7 +278,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
   // reports anything, the figure (or why there is none: ticket 473) is in Chat settings and the chat menu's "Context window…".
   if (!ctx || ctx.maxTokens === 0) return null;
   const pct = Math.round(ctx.percentage);
-  const chipShown = pct >= AGENT_ACTIVITY.contextWarnPercent;
+  const chipShown = showChip && pct >= AGENT_ACTIVITY.contextWarnPercent;
   const anchor = chipShown || !anchorProp ? chipRef : anchorProp;
   // ticket 630: amber and red belong to "Needs you"; a filling context is a neutral notice (showing up at all is the signal).
   const tone = 'text-foreground';

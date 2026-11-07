@@ -1,4 +1,4 @@
-import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, splitLabelFilters, labelsMatch, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { COCKPIT } from '@idx/protocol/config-cockpit';
 import { useSubagentBoard } from '../subagents/boardStore';
@@ -70,7 +70,7 @@ export function CommandPalette() {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const store = useIdxStore();
-  const columnsOk = useIdx((s) => s.columnFit >= 2);
+
   const actions = useActions();
   const askStop = useAskStop();
   const handoff = useOpenInTerminalConfirm();
@@ -189,8 +189,11 @@ export function CommandPalette() {
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
       ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
-      cmd('composer.cli', 'Change CLI', () => document.querySelector<HTMLElement>('[data-picker="profile"]')?.click()),
-      cmd('composer.effort', 'Effort', () => document.querySelector<HTMLElement>('[data-picker="effort"]')?.click()),
+      // Effort is a command, not a chip. Each level sets the next reply.
+      cmd('composer.effort.default', `Effort: ${CHAT_OPTIONS.effortDefault}`, () => void actions.setChatOptions({ effort: null })),
+      ...CHAT_OPTIONS.effortLevels.map((l) => cmd(`composer.effort.${l.id}`, `Effort: ${l.label}`, () => void actions.setChatOptions({ effort: l.id }))),
+      // The CLI is fixed once a chat has started. Before the first send, each account is a row.
+      ...(!activeSession ? st.profiles.map((p) => cmd(`composer.cli.${p.id}`, `CLI: ${p.label}`, () => actions.setDraftProfile(p.id))) : []),
       cmd('composer.options', 'Chat options', () => document.querySelector<HTMLElement>('[data-testid="chat-settings-chip"]')?.click()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
@@ -447,7 +450,7 @@ export function CommandPalette() {
   const showHint = (min: number) => footerW === null || footerW >= min;
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
       <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2 focus-within:border-foreground">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
@@ -479,9 +482,6 @@ export function CommandPalette() {
         <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
         <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
-        {showHint(LAYOUT.paletteFooter.newWindow) ? <span title={ACTION_COPY.openNewWindow} className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}
-        {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
-        {columnsOk ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openInColumn')} /> New column</span> : null}
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}

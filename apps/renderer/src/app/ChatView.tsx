@@ -210,6 +210,7 @@ export function ChatView() {
         <div ref={scroller} data-transcript-scroller
           className={cn('min-h-0 overflow-y-auto', home ? 'flex-initial pt-8' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
+          </div>
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}

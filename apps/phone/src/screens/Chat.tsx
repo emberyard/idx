@@ -72,7 +72,10 @@ export function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(false);
+  const [pickingModel, setPickingModel] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const modelList = useV2((s) => (session?.profileId ? s.models[session.profileId] : undefined));
+  useEffect(() => { if (session?.profileId) void loadModels(conn, session.profileId); }, [conn, session?.profileId]);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
   const setMode = async (mode: string, confirmBypass = false) => {
@@ -90,6 +93,17 @@ export function ChatScreen({ id }: { id: string }) {
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
   };
+  const chooseModel = async (model: string) => {
+    setPickingModel(false);
+    setError(null);
+    try {
+      const next = await conn.call('session.setModel', { id, model });
+      upsertSession(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const modelName = session?.model ? (modelList?.models.find((m) => m.value === session.model)?.displayName || session.model) : PHONE_REMOTE.v2.newChat.modelDefault;
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
@@ -228,7 +242,6 @@ export function ChatScreen({ id }: { id: string }) {
     const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
     return () => clearInterval(t);
   }, [working]);
-  const agent = useCliName(session);
   const word = session ? statusWord(session.status) : null;
 
   const wide = useWide();
