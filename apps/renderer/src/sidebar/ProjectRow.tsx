@@ -123,7 +123,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   return (
     <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} {...target}>
-        <div className={cn('flex min-h-control-sm items-center gap-1.5 rounded-md pl-1 transition-quick', active && !activeSession ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
+        <div className={cn('flex min-h-control-sm items-center gap-1.5 rounded-md pl-1 transition-quick', active && !activeSession ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
           <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} title={expanded ? 'Hide its chats' : 'Show its chats (→)'}
             onClick={() => actions.toggleExpanded(project.id)}
             className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

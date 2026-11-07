@@ -64,6 +64,8 @@
     "A disabled reorder handle stays readable.",
     "Tool times, task groups, and approval placeholders use the muted text colour.",
     "Jump to latest fades in. It does not scale.",
-    "The open file is a raised row with a bar. It does not also wear a ring."
+    "The open file is a raised row with a bar. It does not also wear a ring.",
+    "The selected sidebar row is a fill. It does not also cast a shadow.",
+    "The project tab in front is a fill. The ring and the shadow are gone."
   ]
 }

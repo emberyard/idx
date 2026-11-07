@@ -260,7 +260,7 @@ export function ProjectStrip() {
             <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }}
               onMouseEnter={() => warm.current?.hover(orderedRef.current, i)}
               onMouseLeave={() => warm.current?.leave()}
-              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-xs ring-1 ring-border' : 'hover:bg-hover')}>
+              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active' : 'hover:bg-hover')}>
             {tabEl}
             {id === activeId ? (
               // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
