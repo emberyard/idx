@@ -57,7 +57,7 @@ export async function acquireRunner({ base, pid, queue = false, isAlive, sleep, 
     const held = reapStaleRunner(base, isAlive, now());
     if (held?.pending) {
       if (!queue) return { ok: false, pid: 0, pending: true };
-      await sleep(2000);
+      await sleep(400);
       continue;
     }
     if (!held) {
@@ -71,7 +71,7 @@ export async function acquireRunner({ base, pid, queue = false, isAlive, sleep, 
       }
     }
     if (!queue) return { ok: false, pid: held.pid };
-    await sleep(2000);
+    await sleep(400);
   }
 }
 

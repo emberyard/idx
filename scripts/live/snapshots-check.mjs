@@ -117,8 +117,10 @@ try {
 
   // 4. Labs Off: not offered any more, nothing deleted
   await host.call('labs.set', { id: LAB, state: 'off' });
-  await sleep(1500); // the plan the panel re-read after Undo may still be storing its check snapshot
-  const keptCount = jsonl(join(store, 'idx', 'snapshots.jsonl')).length;
+  const snapFile = join(store, 'idx', 'snapshots.jsonl');
+  const beforeOff = jsonl(snapFile).length;
+  await hold('no snapshot lands after Labs Off', () => jsonl(snapFile).length === beforeOff, 1500);
+  const keptCount = jsonl(snapFile).length;
   await openPanel();
   await until('panel body', () => C.eval(`!!document.querySelector('[data-testid=rewind-prompt]')`), 10000).catch(() => undefined);
   check('Labs Off: the panel no longer offers the snapshot restore', await hold('no snapshot section', () => C.eval(`!document.querySelector('[data-testid=snapshot-section]')`), 500));

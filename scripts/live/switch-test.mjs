@@ -498,7 +498,11 @@ try {
     // 6. lock the window that holds place-c; everything is recorded for the relaunch check.
     await W(`__idxWindows.setLocked(${JSON.stringify(w3)}, true)`);
     placementExpected = Object.fromEntries(Object.entries(await wins()).map(([id, w]) => [id, { projects: w.projectIds, locked: w.locked }]));
-    await sleep(1500); // the persister settles
+    await hold('placement stays while it is saved', async () => {
+      const now = await wins();
+      const got = Object.fromEntries(Object.entries(now).map(([id, w]) => [id, { projects: w.projectIds, locked: w.locked }]));
+      return JSON.stringify(got) === JSON.stringify(placementExpected);
+    }, 1500);
   }
 
   // ---------- ticket 182: which project am I in, and switching ----------
