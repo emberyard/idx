@@ -88,7 +88,7 @@ describe('v2 Inbox', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('allow-a')).toBeTruthy();
-    expect(screen.getByText(PHONE_V2.copy.risk.low)).toBeTruthy();
+    expect(screen.queryByText(PHONE_V2.copy.risk.low)).toBeNull();
     await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
     await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
     expect(screen.queryByText(PHONE_V2.copy.risk.high)).toBeNull();

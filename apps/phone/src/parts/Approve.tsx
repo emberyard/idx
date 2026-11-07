@@ -29,7 +29,7 @@ export function RiskPill({ risk }: { risk: Risk }) {
 export function RiskReason({ p, risk }: { p: Permission; risk: Risk }) {
   const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
   if (!text) return null;
-  return <p className={risk === 'high' ? 'risk-block' : 'risk-line'} data-testid={p.held ? 'held' : 'risk-reason'}>{text}</p>;
+  return <p className={risk === 'high' ? 'risk-line risk-line-high' : 'risk-line'} data-testid={p.held ? 'held' : 'risk-reason'}>{text}</p>;
 }
 
 /** "Command" with Copy, the whole command wrapped (never sideways); a long one folds behind Show the whole command. */
@@ -152,10 +152,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
           <section className={`sheet sheet-confirm${sheet.kind === 'high' ? ' sheet-high' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={`allow-${p.id}`} data-testid="allow-confirm" onClick={(e) => e.stopPropagation()}>
             {sheet.kind === 'high' ? (
               <>
-                <span className="needs-label needs-label-danger"><i aria-hidden />{C.labelHigh}</span>
                 <h2 id={`allow-${p.id}`}>{W.seriousTitle}</h2>
                 <p className="sheet-sub">{title}</p>
-                <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
+                <p className="risk-line risk-line-high">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <HoldButton label={W.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
                 <p className="notice notice-center" id="allow-confirm-send-hint">{W.holdHint}</p>
@@ -164,7 +163,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
               </>
             ) : (
               <>
-                <div className="card-head"><h2 id={`allow-${p.id}`}>{C.confirmTitle}</h2><RiskPill risk={risk} /></div>
+                <h2 id={`allow-${p.id}`}>{C.confirmTitle}</h2>
                 <p className="sheet-sub">{title}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <RiskReason p={p} risk={risk} />

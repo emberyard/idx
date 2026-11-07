@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -149,7 +149,7 @@ export function placeTitle(place: Place, sessions: Readonly<Record<string, Sessi
 }
 
 /**
- * Compact nav bar: a chevron and the previous screen's name (a short word: the tab, or "Back"), then the title on its own line
+ * Compact nav bar: the previous screen on the left, the title centered, an action on the right.
  * so a long chat name gets the whole width. The subtitle (project · state) sits under it at footnote size.
  */
 export function Bar({ title, subtitle, onBack, backLabel, action }: { title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel?: string; action?: ReactNode }) {
@@ -168,12 +168,12 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
             <Chevron color={c.foreground} size={SPACE.lg + SPACE.xs} />
             <T style={[TYPE.body, s.backWord, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{from}</T>
           </Pressable>
-        ) : null}
+        ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
           <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
           {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
-        {action ? <View style={s.barAction}>{action}</View> : null}
+        <View style={s.barSide}>{action}</View>
       </View>
       <ConnectionLine />
     </View>
@@ -251,6 +251,19 @@ export function Chip({ label, on, onPress, testID, mark }: { label: string; on: 
   );
 }
 
+/** A settings switch. The track and thumb use surface tokens; the on state uses the ink accent, never a second colour. */
+export function SwitchRow({ label, hint, value, onChange, disabled, testID, first }: {
+  label: string; hint?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
+}) {
+  const { c } = useTheme();
+  return (
+    <View testID={testID} style={[s.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : 1 }]}>
+      <T style={[TYPE.body, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
+      <Switch style={{ flexShrink: 0 }} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
+    </View>
+  );
+}
+
 /** A segmented control (Appearance: System, Light, Dark). One row, equal parts, 44 pt tall. */
 export function Segmented<V extends string>({ value, options, onChange, testID, label }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string; label?: string }) {
   const { c } = useTheme();
@@ -269,8 +282,8 @@ export function Segmented<V extends string>({ value, options, onChange, testID, 
   );
 }
 
-/** A section heading above a grouped list. `tone="needs"` is the Needs you heading (the one amber heading). */
-export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined }) {
+/** A section heading above a grouped list. Sentence case: capitals are harder to read and VoiceOver spells them. */
+export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
   return (
     <T style={[TYPE.footnote, MEDIUM, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
@@ -473,6 +486,7 @@ const DAY = 86400;
 /** The web phone app's compact age (`45s`, `3m`, `2h`, `4d`). */
 export function ago(ms: number, now = Date.now()): string {
   const x = Math.max(0, Math.round((now - ms) / SEC));
+  if (x < 10) return 'now';
   if (x < MIN) return `${x}s`;
   if (x < HOUR) return `${Math.round(x / MIN)}m`;
   if (x < DAY) return `${Math.round(x / HOUR)}h`;
@@ -542,18 +556,18 @@ export const s = StyleSheet.create({
   center: { textAlign: 'center' },
   bold: SEMIBOLD,
   pressed: { opacity: 0.6 },
-  bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE, gap: SPACE.xs },
-  back: { flexDirection: 'row', alignItems: 'center', flexGrow: 0, flexShrink: 1, maxWidth: '34%', minHeight: HIT, gap: SPACE.xs / 2, paddingRight: SPACE.xs },
+  bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE },
+  back: { flexDirection: 'row', alignItems: 'center', width: 96, flexShrink: 1, minHeight: HIT, gap: SPACE.xs / 2 },
   backWord: { flexShrink: 1 },
-  barAction: { flexGrow: 0, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center' },
-  barTitle: { flex: 1, alignItems: 'flex-start', justifyContent: 'center', minWidth: 0 },
+  barSide: { width: 96, alignItems: 'flex-end', justifyContent: 'center' },
+  barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
   iconBtn: { width: HIT, height: HIT, borderRadius: HIT / 2, alignItems: 'center', justifyContent: 'center' },
   btn: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
   btnBig: { minHeight: BIG, borderRadius: RADIUS.button },
   btnBare: { paddingHorizontal: SPACE.sm },
-  chip: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.sm },
+  chip: { minHeight: HIT, maxWidth: '100%', flexShrink: 1, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.sm },
   segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
   segmentPart: { flex: 1, minHeight: HIT - SPACE.xs, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },
   section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0 },
@@ -561,6 +575,7 @@ export const s = StyleSheet.create({
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
   rowLine: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
   rowMain: { flex: 1, gap: SPACE.xs },
   rowTitle: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },

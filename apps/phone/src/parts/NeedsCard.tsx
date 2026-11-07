@@ -1,12 +1,11 @@
 import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { requestDetail } from '../steps';
-import { RiskPill, ToolActions } from './Approve';
+import { ToolActions } from './Approve';
 import { CliMark, when } from './ui';
 
 const A = PHONE_REMOTE.app;

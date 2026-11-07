@@ -45,7 +45,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
       <View style={st.filter}>
         <SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" />
       </View>
-      <ScrollView testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
+      <ScrollView style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
         {pin.length + all.length === 0 ? <EmptyState icon="folder" title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
           <>
             {pin.length > 0 ? <><SectionTitle title={P.pinned} />{group(pin)}</> : null}

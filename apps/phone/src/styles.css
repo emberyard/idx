@@ -273,13 +273,16 @@ a { color: inherit; text-decoration: none; }
 .rich li.task { list-style: none; margin-left: -1.25em; }
 .rich li.task input { margin-right: calc(var(--s) * 1.5); accent-color: var(--idx-primary); }
 .rich blockquote { margin: 0 0 calc(var(--s) * 2); padding-left: 0.75em; border-left: var(--idx-size-focus-ring) solid var(--idx-border); color: var(--idx-muted-foreground); }
-/* Tables keep their grid; a wide one scrolls inside its own box (a table cannot wrap), with the first column pinned. */
+/* Tables keep their grid. Cells stay one line and the whole table scrolls together. A pinned first column covered the cells beside it. */
 .rich .md-table { max-width: var(--full); overflow-x: auto; margin: 0 0 calc(var(--s) * 2); border-radius: var(--idx-radius-md); border: var(--line); }
-.rich table { border-collapse: separate; border-spacing: 0; min-width: var(--full); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
-.rich th, .rich td { border-bottom: var(--line); padding: calc(var(--s) * 2) calc(var(--s) * 3); text-align: start; vertical-align: top; background: var(--idx-card); color: var(--idx-foreground); }
+.rich table { border-collapse: separate; border-spacing: 0; font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
+.rich th, .rich td { border-bottom: var(--line); padding: calc(var(--s) * 2) calc(var(--s) * 3); text-align: start; vertical-align: top; background: var(--idx-card); color: var(--idx-foreground); white-space: nowrap; }
 .rich tr:last-child td { border-bottom: 0; }
-.rich th { font-weight: 600; background: var(--idx-muted); white-space: nowrap; }
-.rich th:first-child, .rich td:first-child, .md-sticky { position: sticky; left: 0; z-index: 1; }
+.rich th { font-weight: 600; background: var(--idx-muted); }
+.rich .md-records { display: flex; flex-direction: column; gap: calc(var(--s) * 2); margin: 0 0 calc(var(--s) * 2); }
+.rich .md-record { display: flex; flex-direction: column; gap: calc(var(--s) * 1); padding: calc(var(--s) * 2) calc(var(--s) * 3); border: var(--line); border-radius: var(--idx-radius-md); background: var(--idx-card); }
+.rich .md-record-row { display: flex; gap: calc(var(--s) * 3); align-items: baseline; }
+.rich .md-record-label { flex: none; width: 5.5rem; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); }
 /* Code wraps on a phone: the whole line is readable without scrolling sideways. */
 .rich .md-code { margin: 0 0 calc(var(--s) * 2); border-radius: var(--idx-radius-code); background: var(--code-background); color: var(--code-foreground); overflow: hidden; border: var(--line); }
 .rich .md-code-bar { display: flex; align-items: center; gap: calc(var(--s) * 2); padding: 0 calc(var(--s) * 1) 0 calc(var(--s) * 3); font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); border-bottom: var(--line); }

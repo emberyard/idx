@@ -58,5 +58,5 @@ export async function unpairMac(origin: string): Promise<void> {
   const hosts = await forgetHost(origin);
   forgetLists(origin);
   resetData();
-  useApp.setState({ hosts, conn: 'connecting' });
+  useApp.setState({ hosts, conn: hosts.length ? 'offline' : 'unpaired' });
 }
