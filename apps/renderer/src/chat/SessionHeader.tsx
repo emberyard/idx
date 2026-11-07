@@ -353,7 +353,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             the agent's checklist, work left running (while its list at the foot is out of view), a context past the warn level. */}
         <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} />
-        <ContextMeter sessionId={sessionId} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
+        <ContextMeter sessionId={sessionId} chip={agyChat} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
         {/* ticket 626: a quiet "cache warm ~Nm" / "cache cold" after a Claude turn, only when the CLI reported the cache lifetime. */}
         <CacheWarmChip sessionId={sessionId} />
       </span>

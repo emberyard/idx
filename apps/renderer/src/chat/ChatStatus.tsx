@@ -262,7 +262,7 @@ export function ChecklistChip({ sessionId }: { sessionId: string }) {
  * only from the warn level up; below it the chat menu's "Context window…" opens the same panel (`open` / `onOpenChange`, anchored to
  * `anchor` while the chip is hidden).
  */
-export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: anchorProp }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null> }) {
+export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: anchorProp, chip = true }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null>; chip?: boolean }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const ctx = useMemo(() => latestContext(messages), [messages]);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
@@ -288,7 +288,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
   };
   return (
     <>
-      {chipShown ? (
+      {chip && chipShown ? (
         <button ref={chipRef} type="button" data-testid="context-meter" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
           aria-label={`Context ${pct}% used`} className={cn(chip, 'tabular-nums', tone)}>
           <Gauge aria-hidden />
