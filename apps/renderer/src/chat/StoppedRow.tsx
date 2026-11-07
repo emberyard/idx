@@ -36,17 +36,13 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     void go().finally(() => { busyRef.current = false; setBusy(false); });
   };
   return (
-    <div role={state !== null ? 'status' : undefined} data-notice="stopped" className="group flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+    <div role={state !== null ? 'status' : undefined} data-notice="stopped" className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
       <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
         <span>{INTERRUPT.copy.stoppedRow}</span>
-        {state !== null ? (
-          <span className="relative flex items-center gap-1">
-            <Button size="xs" variant="ghost" disabled={busy} data-action="continue" className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button>
-            {state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" className="absolute h-px w-px overflow-hidden p-0 group-hover:static group-hover:h-auto group-hover:w-auto group-hover:p-2 group-focus-within:static group-focus-within:h-auto group-focus-within:w-auto group-focus-within:p-2" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
-          </span>
-        ) : null}
+        {state !== null ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button> : null}
       </div>
       <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span>
+      {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" className="self-start px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
     </div>
   );
 }

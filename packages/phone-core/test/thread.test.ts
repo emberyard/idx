@@ -92,5 +92,7 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(continuePieceKey([...items, { key: 'u2', kind: 'user', text: 'next' }], true)).toBeNull();
     const answered = threadItems([user, msg('b', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }, { type: 'text', text: 'More after the stop.' }])], new Map(), [], false);
     expect(continuePieceKey(answered, true)).toBeNull();
+    const kept = threadItems([user, msg('c', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }, { type: 'worked', durationMs: 1000, toolCount: 0 }])], new Map(), [], false);
+    expect(continuePieceKey(kept, true)).toBeTruthy();
   });
 });
