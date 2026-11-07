@@ -55,7 +55,8 @@ try {
     await page.eval(`localStorage.setItem('idx.theme', ${JSON.stringify(theme)})`);
     await page.eval(`document.querySelector('nav[aria-label="Settings"] button')?.click()`);
     await page.eval(`window.__idxTest.actions.openSettings('appearance')`);
-    await until(theme, () => page.eval(`(() => { const b = document.querySelector(${JSON.stringify(`input[aria-label="${theme === 'dark' ? 'Dark' : 'Light'}"]`)}); b?.click(); return document.documentElement.dataset.theme === ${JSON.stringify(theme)}; })()`), 8000);
+    const scheme = theme === 'dark' ? 'Dark' : 'Light';
+    await until(theme, () => page.eval(`(() => { const b = [...document.querySelectorAll('[aria-label="Colour scheme"] [role=radio]')].find((n) => (n.textContent || '').trim() === ${JSON.stringify(scheme)}); b?.click(); return document.documentElement.dataset.theme === ${JSON.stringify(theme)}; })()`), 8000);
     await page.eval(`window.__idxTest.actions.openSettings('general')`);
     await sleep(300);
     for (const [w, h] of SIZES) await shot(`after-settings-${theme}-${w}.png`, w, h);

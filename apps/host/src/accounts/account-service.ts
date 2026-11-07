@@ -708,6 +708,8 @@ export class AccountService {
       if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
       const cached = this.d.meta?.get(p.id).models;
       if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
+      // A tool without its own catalog probe is left alone. It is not asked with another tool's probe.
+      if (cliAgent !== 'claude' && cliAgent !== 'gemini') continue;
       await (ACCOUNT_KIND_INFO[kind].provider === 'gemini' ? this.#probeGemini(p.id) : this.#probeClaude(p.id));
     }
   }

@@ -16,16 +16,16 @@ export type SettableHeld = Exclude<HeldCategory, 'always-ask'>;
 export const BYPASS_HELD = {
   /** The rows Settings ▸ Trust & permissions lists (in this order), and whether the person can teach IDX to stop asking for one. */
   categories: {
-    publish: { label: 'Publish or deploy', examples: 'npm / pnpm / cargo publish, docker push, gh release, gh repo create / delete, gh workflow run, vercel / netlify / wrangler / firebase deploy, sending email', learnable: true },
-    spend: { label: 'Spend money', examples: 'cloud create / run / scale (aws, gcloud, az, kubectl, terraform, fly, modal, …), cloud deletes, paid MCP calls (pay, buy, subscribe, generate media)', learnable: false },
-    secret: { label: 'Send a secret off this Mac', examples: 'curl -F file=@~/.ssh/id_rsa …, scp ~/.aws/credentials host:', learnable: false },
-    'force-push': { label: 'Force-push to main', examples: 'git push --force / --force-with-lease to main, master or the default branch, or with no branch named; deleting main on the remote', learnable: true },
-    'delete-outside': { label: 'Delete outside the project', examples: 'rm -rf ../x, rm ~/Downloads/x, rm -rf . (the whole project), rm -rf $X/ when IDX cannot tell where $X points', learnable: false },
-    'remote-delete': { label: 'Delete in another service', examples: 'MCP delete / remove / trash calls, gh api -X DELETE', learnable: true },
-    'write-outside': { label: 'Write outside your home folder', examples: 'files under /etc, /usr, /Library', learnable: true },
-    system: { label: 'Admin rights and system settings', examples: 'sudo, launchctl, defaults write, pkill / killall by name, osascript, shutdown (kill <PID> is allowed)', learnable: true },
-    guardrail: { label: 'Change a safeguard', examples: '.claude settings, hooks and agents, .git/hooks, shell start-up files (.zshrc, .bashrc, .gitconfig)', learnable: true },
-    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'curl … | sh, wget -qO- … | bash, bash <(curl …), curl -o i.sh … && bash i.sh', learnable: true },
+    publish: { label: 'Publish or deploy', examples: 'npm publish, docker push, gh release, or a deploy', learnable: true },
+    spend: { label: 'Spend money', examples: 'creating or scaling a cloud resource, or a paid call', learnable: false },
+    secret: { label: 'Send a secret off this Mac', examples: 'a key file sent with curl or scp', learnable: false },
+    'force-push': { label: 'Force-push to main', examples: 'git push --force to main, master, or the default branch', learnable: true },
+    'delete-outside': { label: 'Delete outside the project', examples: 'a delete outside this folder, including the whole project', learnable: false },
+    'remote-delete': { label: 'Delete in another service', examples: 'a delete or trash call in another service', learnable: true },
+    'write-outside': { label: 'Write outside your home folder', examples: 'files under /etc, /usr, or /Library', learnable: true },
+    system: { label: 'Admin rights and system settings', examples: 'sudo, system settings, or shutdown. A kill by number is allowed.', learnable: true },
+    guardrail: { label: 'Change a safeguard', examples: 'hooks, agent files, or a shell start-up file', learnable: true },
+    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'a download piped into a shell', learnable: true },
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**

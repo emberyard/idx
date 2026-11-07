@@ -46,7 +46,7 @@ import { useRevealOnPage } from './reveal';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { RecapSettings } from './RecapSettings';
 import { ObserverSettings } from './ObserverSettings';
-import { ChevronDown, ChevronRight, Monitor, Moon, Sun, UserRound } from 'lucide-react';
+import { ChevronDown, ChevronRight, UserRound } from 'lucide-react';
 
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
@@ -562,7 +562,6 @@ function SimplerAppearance() {
   return (
     <div className="flex flex-col gap-4">
       <DisplaySize />
-      <ColorScheme />
       <CliMarkStyle />
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
@@ -602,7 +601,6 @@ function SimplerAccounts() {
     <div className="flex flex-col gap-4">
       <section aria-label="CLIs" className="flex flex-col gap-2">
         <h2 className="section-title">CLIs</h2>
-        <p className="text-xs text-muted-foreground">Detect looks on your PATH. Type a path when one is not installed.</p>
         <Card>
           <ClaudeCodePath />
           <GeminiCliPath />
@@ -611,18 +609,18 @@ function SimplerAccounts() {
           <GrokStartRows />
           <KimiSettingsRows />
           <OpenCodeSettingsRows />
-      <DshSettings />
-            </Card>
+          <DshSettings />
+        </Card>
       </section>
       <Accounts />
     </div>
   );
 }
 
-const SCHEMES: { value: ThemePreference; label: string; icon: typeof Sun; preview: 'light' | 'dark' | null }[] = [
-  { value: 'system', label: 'System', icon: Monitor, preview: null },
-  { value: 'light', label: 'Light', icon: Sun, preview: 'light' },
-  { value: 'dark', label: 'Dark', icon: Moon, preview: 'dark' },
+const SCHEMES: { value: ThemePreference; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
 ];
 /**
  * ticket 211: how big the whole window draws (text, rows, controls). Auto follows the window width. ticket 938 (audit c056): ONE row. It
@@ -655,6 +653,7 @@ function DisplaySize() {
             ) : null}
           </div>
         </Row>
+        <ColorScheme />
       </Card>
     </section>
   );
@@ -685,43 +684,14 @@ function CliMarkStyle() {
   );
 }
 
-/** The face is the theme's own type and accent. A drawn window was a sketch; Aa is the text you will actually read. */
-function SchemeFace({ theme }: { theme: 'light' | 'dark' }) {
-  return (
-    <div data-theme={theme} className="flex h-16 min-w-0 flex-1 items-end justify-between bg-background px-3 pb-2">
-      <span className="text-2xl font-medium leading-none tracking-tight text-foreground">Aa</span>
-      <span className="mb-1 h-2 w-6 rounded-full bg-primary" />
-    </div>
-  );
-}
-
+/** The window is the preview. A drawn face was a sketch of a window the person is already looking at. */
 function ColorScheme() {
   const pref = useTheme((t) => t.preference);
   const set = useTheme((t) => t.setPreference);
   return (
-    <section aria-label="Colour scheme" className="flex flex-col gap-2">
-    <h2 className="section-title">Colour scheme</h2>
-    <div role="radiogroup" aria-label="Colour scheme" className="grid grid-cols-3 gap-2">
-      {SCHEMES.map((s) => (
-        <label key={s.value} data-scheme-preview={s.value} className={cn('cursor-pointer overflow-hidden rounded-xl border', pref === s.value ? 'border-ring text-foreground' : 'border-border text-muted-foreground')}>
-          <div className="flex overflow-hidden">
-            {s.value === 'system' ? (
-              <>
-                <SchemeFace theme="light" />
-                <SchemeFace theme="dark" />
-              </>
-            ) : (
-              <SchemeFace theme={s.value} />
-            )}
-          </div>
-          <span className="flex items-center gap-2 px-3 py-2 text-sm">
-            <input type="radio" name="scheme" className="accent-primary" checked={pref === s.value} onChange={() => set(s.value)} aria-label={s.label} />
-            <s.icon aria-hidden className="size-icon-sm" />{s.label}
-          </span>
-        </label>
-      ))}
-    </div>
-    </section>
+    <Row label="Colour scheme" description="This window is the preview. System follows this Mac.">
+      <Segmented label="Colour scheme" value={pref} onValueChange={(v) => set(v)} options={SCHEMES.map((s) => ({ value: s.value, label: s.label }))} />
+    </Row>
   );
 }
 
@@ -729,7 +699,6 @@ function Appearance() {
   return (
     <div className="flex flex-col gap-6">
     <DisplaySize />
-    <ColorScheme />
     <CliMarkStyle />
     </div>
   );
@@ -780,9 +749,9 @@ function GroupTabs({ section }: { section: keyof typeof BODY }) {
     const target = only.id === current ? group.id : only.id;
     const label = only.id === current ? group.label : only.label;
     return (
-      <button type="button" className="inline-flex items-center gap-0.5 self-start text-sm text-muted-foreground hover:text-foreground" onClick={() => actions.openSettings(target)}>
-        {label}
-        <ChevronRight className="size-3.5" aria-hidden />
+      <button type="button" className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-2 text-left text-sm text-foreground hover:bg-hover" onClick={() => actions.openSettings(target)}>
+        <span>{label}</span>
+        <ChevronRight className="size-icon-sm text-muted-foreground" aria-hidden />
       </button>
     );
   }

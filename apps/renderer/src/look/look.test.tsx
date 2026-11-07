@@ -105,7 +105,7 @@ describe('Settings ▸ Appearance: System, Light, Dark', () => {
     const { SettingsView } = await import('../settings/SettingsView');
     renderWithIdx(<><LookRoot /><SettingsView /></>, { client: createFakeHost({}), state: { view: 'settings', settingsSection: 'appearance' } });
     const group = await screen.findByRole('radiogroup', { name: 'Colour scheme' });
-    expect(group.querySelectorAll('input[type=radio]')).toHaveLength(3);
+    expect(group.querySelectorAll('[role=radio]')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: 'System' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Light' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Dark' })).toBeTruthy();

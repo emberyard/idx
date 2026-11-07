@@ -148,7 +148,6 @@ export function PhoneSettings() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="phone-settings">
-      <p className="text-sm text-muted-foreground">{C.intro}</p>
       <Card>
         <Row label={C.enable} description={s.enabled ? `${C.enableHelp} ${listeningLine}` : C.enableHelp}>
           <Switch aria-label={C.enable} checked={s.enabled} disabled={busy} onChange={(e) => void configure({ enabled: e.target.checked })} />

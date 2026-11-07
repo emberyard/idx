@@ -8702,8 +8702,8 @@ export const CLI_MARK = {
     tooltip: (product: string, model: string | null, account: string | null): string => [`Runs on ${product}`, model, account].filter(Boolean).join(' · '),
     /** Settings ▸ Appearance. */
     section: 'CLI marks',
-    colourLabel: 'Colour',
-    colourHelp: 'The company mark names the CLI a chat runs on. Colour draws each in its own company colours, unaltered; Monochrome follows the text colour.',
+    colourLabel: 'Company colours',
+    colourHelp: 'The company mark names the CLI a chat runs on. In colour, each mark keeps its own company colours. Monochrome follows the text colour.',
     mono: 'Monochrome',
     colour: 'Colour',
   },
