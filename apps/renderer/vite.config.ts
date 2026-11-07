@@ -24,8 +24,15 @@ export default defineConfig({
   build: {
     outDir: process.env.CAPTURE_OUT ?? 'dist',
     target: 'chrome140',
-    sourcemap: true, // IDX-774: CDP coverage maps the built renderer back to source
-    ...(process.env.CAPTURE_BUILD ? { rollupOptions: { input: resolve(import.meta.dirname, 'capture.html') }, emptyOutDir: true } : {}),
+    sourcemap: !process.env.CAPTURE_BUILD, // IDX-774: CDP coverage maps the built renderer back to source. Capture builds skip the map.
+    ...(process.env.CAPTURE_BUILD ? {
+      cssCodeSplit: false,
+      emptyOutDir: true,
+      rollupOptions: {
+        input: resolve(import.meta.dirname, 'capture.html'),
+        output: { codeSplitting: false },
+      },
+    } : {}),
   },
   test: {
     environment: 'jsdom',

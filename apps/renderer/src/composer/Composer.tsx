@@ -41,7 +41,6 @@ import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
 import { searchPrompts } from './historySearch';
-import { EffortPicker } from './ChatOptionsPickers';
 import { ChatSettingsChip } from './ChatSettings';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { ContextRing } from './ContextRing';
@@ -893,9 +892,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           style={sizing.style}
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />
-        {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
+        {/* Order: CLI, Model, Mode, Chat settings. Effort lives in Chat settings. */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><EffortPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} /></div>
           {/* ticket 368: the shell hint obeys the same measured rule as the queue hint: it shows only while the toolbar can hold it beside the chips and buttons.
               ticket 926: the queue hint obeys it too (at 1440 while working it ran into "Setti…"). */}
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{hint}</span> : null}

@@ -113,7 +113,8 @@ createRoot(root).render(<App client={host} store={store} />);
 const mark = () => {
   const boot = store.getState().boot;
   const wait = document.getElementById('capture-wait');
-  if (wait) wait.textContent = boot.status === 'ready' ? '' : `boot ${boot.status}${boot.status === 'error' ? ' ' + boot.error : ''}`;
+  if (wait && boot.status === 'ready') wait.remove();
+  else if (wait) wait.textContent = `boot ${boot.status}${boot.status === 'error' ? ' ' + boot.error : ''}`;
   if (boot.status === 'ready') document.documentElement.dataset.capture = 'ready';
 };
 store.subscribe(mark);

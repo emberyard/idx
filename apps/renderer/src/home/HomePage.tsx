@@ -162,7 +162,7 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
     pickUp: <Section id="pickUp" count={pickUp.length} empty={pickUp.length === 0}>{pickUp.map((r) => <ChatRow key={r.session.id} r={r} now={now} />)}</Section>,
     unsaved: <Section id="unsaved" count={unsaved.length + s.more.unsaved} empty={unsaved.length === 0} foot={more(s.more.unsaved)}>{unsaved.map((u) => <UnsavedRow key={u.projectId} u={u} now={now} />)}</Section>,
     tickets: <Section id="tickets" count={tickets.length + s.more.tickets} empty={tickets.length === 0}
-      foot={<>{more(s.more.tickets)}<p className="px-2 pb-1 text-2xs text-muted-foreground">{C.ticketNoJira}</p></>}>{tickets.map((t) => <TicketRow key={t.key} t={t} now={now} />)}</Section>,
+      foot={<>{more(s.more.tickets)}<p className="px-2 pb-1 text-xs text-muted-foreground">{C.ticketNoJira}</p></>}>{tickets.map((t) => <TicketRow key={t.key} t={t} now={now} />)}</Section>,
   };
 }
 

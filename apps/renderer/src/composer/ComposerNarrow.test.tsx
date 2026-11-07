@@ -116,11 +116,11 @@ describe('fittedLabelMin: the picker group never outgrows its container', () => 
 });
 
 describe('Composer toolbar at a narrow width (IDX-484)', () => {
-  it('keeps every standard control in place and in order: CLI, Model, Effort (dimmed), Mode', () => {
+  it('keeps every standard control in place and in order: CLI, Model, Mode, Chat settings', () => {
     renderWithIdx(<Composer />, { state });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
+    expect(order).toEqual(['profile', 'model', 'mode', 'settings']);
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');

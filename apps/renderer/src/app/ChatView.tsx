@@ -130,7 +130,11 @@ export function ChatView() {
   // ticket 643: with chat columns only the focused column asks (one question on screen, not one per column).
   const askHere = !!projectId && (focused || !multi);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
-  const centred = (home || empty) && !draftSending;
+  // A short idle thread sits with the composer (the space is above the lines, not a canyon under them).
+  // A running turn, a tool, or a question docks: the transcript is the page.
+  const shortThread = !working && pending.length === 0 && messages.length > 0 && messages.length <= 2
+    && messages.every((m) => m.parts.every((p) => p.type === 'text'));
+  const centred = !working && !draftSending && (home || empty || shortThread);
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
   const composerSlot = useRef<HTMLDivElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -202,7 +206,7 @@ export function ChatView() {
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
       <div className={cn('relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
-        {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
+        {!home && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller onScroll={topFade.onScroll}
           data-fade={!home && !centred && (topFade.fade === 'start' || topFade.fade === 'both') ? 'start' : undefined}
           className={cn('min-h-0 overflow-y-auto', !home && !centred && 'edge-fade-y', home ? 'flex-initial pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>

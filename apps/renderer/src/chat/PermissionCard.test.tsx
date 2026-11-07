@@ -449,12 +449,12 @@ describe('serious request: Deny leads, Review, then hold to allow', () => {
     expect(labels()[0]).toMatch(/^Allow once/);
   });
   it('isSeriousRequest: judged serious, held, or a delete with no verdict', () => {
-    expect(isSeriousRequest({ risk: { level: 'serious', reason: 'x' } }, false)).toBe(true);
-    expect(isSeriousRequest({ risk: undefined, held: { key: 'k', reason: 'r', label: 'L' } }, false)).toBe(true);
-    expect(isSeriousRequest({ risk: undefined }, true)).toBe(true);
-    expect(isSeriousRequest({ risk: { level: 'caution', reason: 'x' } }, true)).toBe(false);
+    expect(isSeriousRequest({ risk: { level: 'serious', reason: 'x' }, tool: 'Bash', input: {} }, false)).toBe(true);
+    expect(isSeriousRequest({ risk: undefined, held: { key: 'k', reason: 'r', label: 'L' }, tool: 'Bash', input: {} }, false)).toBe(true);
+    expect(isSeriousRequest({ risk: undefined, tool: 'Bash', input: {} }, true)).toBe(true);
+    expect(isSeriousRequest({ risk: { level: 'caution', reason: 'x' }, tool: 'Bash', input: {} }, true)).toBe(false);
     expect(isSeriousRequest({ risk: { level: 'caution', reason: 'x' }, tool: 'Bash', input: { command: 'git reset --hard HEAD' } }, false)).toBe(true);
-    expect(isSeriousRequest({ risk: undefined }, false)).toBe(false);
+    expect(isSeriousRequest({ risk: undefined, tool: 'Bash', input: {} }, false)).toBe(false);
   });
 });
 
