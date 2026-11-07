@@ -113,7 +113,10 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
             <Btn kind="primary" label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
           </>
         ) : action.kind === 'review' ? (
-          <Btn kind="danger" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
+          <>
+            <Btn kind="primary" label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
+            <Btn kind="plain" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
+          </>
         ) : action.kind === 'answer' ? (
           <Btn kind="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.hit} />
         ) : action.kind === 'open' ? (

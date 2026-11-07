@@ -8,6 +8,7 @@
     "A failed new chat, new project, or alert on the phone is a plain sentence, with the raw words behind Details.",
     "The inbox says how many chats need you in a sentence. A dangerous command offers Deny as the filled action. Activity is not a tab.",
     "A short chat keeps the message and the decision together in the middle of the screen. Allow and Deny are the size of their words. On a phone the command and the reason come first, then the answer. An empty inbox is one sentence in the middle. Usage opens as its own screen, with a way back.",
+    "On the iPhone, a dangerous request offers Deny as the filled action and Review as plain text. The reason is a sentence, not a red block.",
     "Escape closes the allow sheet and the Bypass sheet. Alerts says when the Mac has not answered yet. A new project or a new chat waits until the Mac can take it. Another request in the same chat is described as in this chat. Command-Enter sends the message. Search says when it is still looking. A summary that could not be read can be tried again.",
     "On the phone, a message still waiting in the queue no longer hides what the running turn is doing.",
     "Loading earlier messages on the phone shows the reason when that page fails.",

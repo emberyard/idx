@@ -196,11 +196,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     };
     body = (
       <>
-        {serious && reason ? (
-          <View style={[st.warn, { backgroundColor: c['error-surface'] }]} testID="risk-reason">
-            <T style={[TYPE.subhead, SEMIBOLD, { color: c['error-foreground'] }]}>{reason}</T>
-          </View>
-        ) : null}
+        {serious && reason ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['error-foreground'] }]} testID="risk-reason">{reason}</T> : null}
         {detail ? <CommandWell text={detail} /> : null}
         {!serious && reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
         {err}
@@ -231,11 +227,18 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     );
     footer = (
       <>
-        <View style={st.stack}>
-          {serious
-            ? <Btn big kind="danger" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
-            : <Btn big kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" />}
-          <Btn kind="quiet" label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" />
+        <View style={st.actions}>
+          {serious ? (
+            <>
+              <Btn kind="primary" label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" />
+              <Btn kind="plain" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
+            </>
+          ) : (
+            <>
+              <Btn kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" />
+              <Btn kind="plain" label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" />
+            </>
+          )}
         </View>
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="allow-undo" />
       </>
@@ -257,8 +260,8 @@ const st = StyleSheet.create({
   flat: { borderWidth: 0, padding: 0 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
   stack: { gap: SPACE.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: SPACE.sm },
   /** Side by side; each wraps to its own line once large text makes them too wide. */
   answer: { flexGrow: 1, flexBasis: SPACE.xxl * 3 },
   scrollInner: { gap: SPACE.md },
