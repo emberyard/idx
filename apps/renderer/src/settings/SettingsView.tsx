@@ -389,19 +389,19 @@ function General() {
           items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
       </Row>
       {/* ticket 926: a reply from background work is shown open, as normal text. */}
-      <Row label={BACKGROUND_REPLY.setting.label} description="A finished background reply stays open.">
+      <Row compact label={BACKGROUND_REPLY.setting.label} description="A finished background reply stays open.">
         <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
       </Row>
       {/* ticket 940: an answer shows in full; only a very large one folds. */}
-      <Row label={LONG_REPLY.setting.label} description="An answer stays open.">
+      <Row compact label={LONG_REPLY.setting.label} description="An answer stays open.">
         <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
       </Row>
       {/* ticket 217 */}
-      <Row label="Chat columns" description="A wide window can show two or three chats.">
+      <Row compact label="Chat columns" description="A wide window can show two or three chats.">
         <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
       </Row>
       {/* ticket 383: the one layout choice: tabs at the top, or the sidebar alone. */}
-      <Row label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs.">
+      <Row compact label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs.">
         <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
       </Row>
       {/* ticket 221 */}
@@ -560,7 +560,7 @@ function SimplerChats() {
 function SimplerAppearance() {
   const prefs = usePrefs();
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       <ColorScheme />
       <CliMarkStyle />
       <DisplaySize />
@@ -577,17 +577,17 @@ function SimplerAppearance() {
               items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
           </Row>
           {/* ticket 926: a reply from background work is shown open, as normal text. */}
-          <Row label={BACKGROUND_REPLY.setting.label} description="A finished background reply stays open.">
+          <Row compact label={BACKGROUND_REPLY.setting.label} description="A finished background reply stays open.">
             <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
           </Row>
           {/* ticket 940: an answer shows in full; only a very large one folds. */}
-          <Row label={LONG_REPLY.setting.label} description="An answer stays open.">
+          <Row compact label={LONG_REPLY.setting.label} description="An answer stays open.">
             <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
           </Row>
-          <Row label="Chat columns" description="A wide window can show two or three chats.">
+          <Row compact label="Chat columns" description="A wide window can show two or three chats.">
             <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
           </Row>
-          <Row label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs.">
+          <Row compact label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs.">
             <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
           </Row>
         </Card>
@@ -668,7 +668,7 @@ function CliMarkStyle() {
     <section aria-label={C.section} className="flex flex-col gap-2">
       <h2 className="section-title">{C.section}</h2>
       <Card>
-        <Row label={C.colourLabel} description="Each CLI keeps its own colour. Monochrome uses the text colour.">
+        <Row label={C.colourLabel} description="Each CLI keeps its own colour.">
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
             <span data-cli-mark-preview className="flex items-center gap-1">
               {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => (
