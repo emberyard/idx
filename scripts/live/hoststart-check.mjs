@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Cdp, ROOT, hostRpc, launch, log, livePorts, rendererFor, results, sleep, until } from './lib.mjs';
+import { Cdp, ROOT, hostRpc, launch, log, livePorts, rendererFor, results, settled, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-hoststart-'));
 mkdirSync(OUT, { recursive: true });
@@ -33,7 +33,7 @@ const open = async (env = {}, { withHost = true } = {}) => {
   if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 40000); }
   return first;
 };
-const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; try { M?.close(); } catch { /* gone */ } await run.close().catch(() => {}); await sleep(1500); };
+const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; try { M?.close(); } catch { /* gone */ } await run.close().catch(() => {}); await settled(run); };
 const errorsFile = () => join(DATA, 'diagnostics', 'errors.jsonl');
 const rowRecords = () => (existsSync(errorsFile()) ? readFileSync(errorsFile(), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.kind === 'row') : []);
 const shots = async (name) => {

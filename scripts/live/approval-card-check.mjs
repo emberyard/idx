@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, settled, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS_ONLY = args.includes('--shots-only');
@@ -230,7 +230,7 @@ try {
   try { await M?.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false }); } catch { /* gone */ }
   try { host?.close(); } catch { /* gone */ }
   try { await run?.close(); } catch (e) { realCheck('screen guard / clean close', false, String(e?.message ?? e)); }
-  await sleep(1000);
+  await settled(run);
   const left = killLeftovers(DIR);
   if (left.length > 0) realCheck('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'approval-card-results.json'), JSON.stringify(list, null, 2));

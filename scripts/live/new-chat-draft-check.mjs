@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, see, settled as appSettled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newchat-'));
 mkdirSync(OUT, { recursive: true });
@@ -53,9 +53,8 @@ const open = async () => {
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showTurnUsage = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
   await M.send('Page.reload');
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(3000);
 };
-const quit = async () => { try { host?.close(); } catch { /* gone */ } M?.close(); await run.close().catch(() => {}); await sleep(1500); };
+const quit = async () => { try { host?.close(); } catch { /* gone */ } M?.close(); await run.close().catch(() => {}); await appSettled(run); };
 const sessions = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
 const rowCount = () => M.eval(`document.querySelectorAll('[data-chat-row]').length`);
 const has = (sel) => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
@@ -96,11 +95,18 @@ const openDraftIn = async (id) => {
 };
 /** Nothing exists anywhere: host sessions, sidebar rows, fake-CLI starts. */
 const nothing = async (label, base) => {
-  await sleep(1200);
-  const s = await sessions();
-  check(`${label}: no session in the host`, s.length === base.sessions, s.length);
-  check(`${label}: no row in the sidebar`, (await rowCount()) === base.rows, await rowCount());
-  check(`${label}: no CLI started`, starts() === base.starts, starts());
+  const quiet = await see(`${label} stayed empty`, async () => {
+    const s = await sessions();
+    const rows = await rowCount();
+    const n = starts();
+    return s.length === base.sessions && rows === base.rows && n === base.starts ? { sessions: s.length, rows, starts: n } : null;
+  }, 4000);
+  const s = quiet.ok ? quiet.value.sessions : (await sessions()).length;
+  const rows = quiet.ok ? quiet.value.rows : await rowCount();
+  const n = quiet.ok ? quiet.value.starts : starts();
+  check(`${label}: no session in the host`, s === base.sessions, s);
+  check(`${label}: no row in the sidebar`, rows === base.rows, rows);
+  check(`${label}: no CLI started`, n === base.starts, n);
 };
 
 try {
@@ -122,7 +128,7 @@ try {
       check(`${label} (the page is showing)`, await until('hero', () => has('[data-new-chat-page] h1'), 8000).then(() => true, () => false));
       check(label, await until(label, async () => (await notices()) === want && (await line()) === wantLine, 15000).then(() => true, () => false), { cards: await notices(), line: await line() });
     };
-    await sleep(2000);
+    await see('new chat notices', () => notices(), 4000);
     await settled('', 'New chat page, all five fine: no notice at all');
     renameSync(join(GROK_HOME, 'auth.json'), join(GROK_HOME, 'auth.json.off'));
     const so = join(BIN, 'signed-out'); mkdirSync(so, { recursive: true });
@@ -210,7 +216,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* gone */ }
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await appSettled(run);
   const left = killLeftovers(DIR);
   check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'new-chat-draft-results.json'), JSON.stringify({ list }, null, 2));

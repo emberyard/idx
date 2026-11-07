@@ -20,7 +20,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newbyfocus-'));
 mkdirSync(OUT, { recursive: true });
@@ -247,7 +247,7 @@ try {
 } finally {
   try { page?.close(); } catch { /* closed */ }
   if (run) await run.close();
-  await sleep(2500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(-200)));
 }

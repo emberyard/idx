@@ -18,7 +18,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
 mkdirSync(OUT, { recursive: true });
@@ -213,11 +213,10 @@ try {
       .catch(async (e) => { throw new Error(`${e.message}; clicked ${clicked}; panel: ${await panelDump()}`); });
     await clickButton(M, '^New terminal tab$');
     await until('two terminals', async () => (await termTabs(M)) === 2, 8000);
-    await sleep(1500); // shells up
-    await focusTerm(M);
+    await until('shell ready', () => focusTerm(M), 4000);
     await M.send('Input.insertText', { text: 'sleep 30' });
     await key(M, 'Enter', 'Enter', 13, 0, '\r');
-    await sleep(1500);
+    await until('command on screen', () => M.eval(`document.body.innerText.includes('sleep 30') ? true : null`), 4000);
     await focusTerm(M);
     await cmdW(M);
     const ask = await until('close terminal confirm', () => dialogText(M), 6000).catch(() => null);
@@ -569,8 +568,10 @@ try {
     const hwSt = HW ? await HW.eval(STATE) : null;
     check('relaunch: the home window shows the stub for the popped chat', hwSt?.stub, hwSt);
     await clickButton(R, '^Dock back');
-    await sleep(1500);
-    const docked = HW ? await HW.eval(STATE) : null;
+    const docked = HW ? await until('docked home', async () => {
+      const s = await HW.eval(STATE);
+      return s && !s.stub && !s.home && s.composer && String(s.text).includes('Gamma chat four') ? s : null;
+    }, 6000).catch(() => null) : null;
     check('relaunch: Dock back returns the chat to its home window', docked && !docked.stub && !docked.home && docked.composer && docked.text.includes('Gamma chat four'), docked);
     host2.close();
   }
@@ -579,8 +580,8 @@ try {
   if (run) log('app output tail:', run.output().slice(-1500));
 } finally {
   if (run) await run.close();
-  // IDX-158: anything of this run still alive is a leak (spawn-helpers stuck before their exec included).
-  await sleep(2500); // Chromium's crashpad handler exits a moment after the app does
+  // IDX-158: anything of this run still alive is a leak (spawn-helpers stuck before their exec included). Crashpad is not counted.
+  await settled(run);
   const left = killLeftovers(DIR);
   check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(-200)));
 }

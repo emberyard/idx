@@ -85,7 +85,6 @@ try {
 
   // toggles
   await W.eval(`document.querySelector('[data-testid=terminal-find-case]').click()`);
-  await sleep(1000);
   await until('case count', async () => new RegExp(`of ${FIND.lower.length}$`).test((await status()) ?? ''), 8000).catch(() => null);
   check(`Match case counts only the ${FIND.lower.length} lower-case rows`, new RegExp(`of ${FIND.lower.length}$`).test((await status()) ?? ''), await status());
   await W.eval(`document.querySelector('[data-testid=terminal-find-case]').click()`);

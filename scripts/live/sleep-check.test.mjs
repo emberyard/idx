@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bareTrueChecks, oneArgChecks, scanBareTrue, scanLiveDir, scanOneArg, scanSleepInsideCheck, scanStringOk, sleepBeforeCheck, sleepInsideCheck, stringOkChecks } from './sleep-check.mjs';
+import { bareTrueChecks, longSleeps, oneArgChecks, scanBareTrue, scanLiveDir, scanLongSleeps, scanOneArg, scanSleepInsideCheck, scanStringOk, sleepBeforeCheck, sleepInsideCheck, stringOkChecks } from './sleep-check.mjs';
 
 test('a sleep on the line before check is a hit; until and hold are not', () => {
   const src = [
@@ -47,6 +47,7 @@ const BARE_CEILING = 0;
 const SLEEP_IN_CHECK_CEILING = 0;
 const STRING_OK_CEILING = 0;
 const ONE_ARG_CEILING = 0;
+const LONG_SLEEP_CEILING = 173;
 
 test('live scripts do not add sleep-then-check pairs', () => {
   const dir = dirname(fileURLToPath(import.meta.url));
@@ -74,6 +75,18 @@ test('live scripts do not call check with only a name', () => {
   const rows = scanOneArg(dir);
   const total = rows.reduce((n, r) => n + r.hits.length, 0);
   assert.ok(total <= ONE_ARG_CEILING, `${total} one-arg checks, ceiling ${ONE_ARG_CEILING}\n` + rows.map((r) => `${r.hits.length} ${r.name} ${r.hits.map((h) => h.line).join(',')}`).join('\n'));
+});
+
+test('a sleep of a second or more is counted, a short poll is not', () => {
+  const hits = longSleeps(`await sleep(250);\nawait sleep(1500);\n// await sleep(2000);\n`);
+  assert.deepEqual(hits.map((h) => h.ms), [1500]);
+});
+
+test('live scripts keep fewer fixed waits of a second or more', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const rows = scanLongSleeps(dir);
+  const total = rows.reduce((n, r) => n + r.hits.length, 0);
+  assert.ok(total <= LONG_SLEEP_CEILING, `${total} long sleeps, ceiling ${LONG_SLEEP_CEILING}\n` + rows.map((r) => `${r.hits.length} ${r.name}`).join('\n'));
 });
 
 test('a sleep is not hidden inside a check', () => {

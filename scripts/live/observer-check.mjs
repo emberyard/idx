@@ -59,7 +59,6 @@ try {
   }))()`);
   const reloadWith = async (patch) => {
     await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); localStorage.setItem('idx.prefs', JSON.stringify({ ...p, ...${JSON.stringify(patch)} })); location.reload(); })()`);
-    await sleep(2500);
     M = await rendererFor(PORTS, first.id);
     await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
     await openProject(M, project.id);

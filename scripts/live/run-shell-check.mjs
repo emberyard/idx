@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hold, hostRpc, killLeftovers, launch, log, openProject, livePorts, rendererFor, results, sleep, until } from './lib.mjs';
+import { hold, hostRpc, killLeftovers, launch, log, openProject, livePorts, rendererFor, results, settled, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
@@ -236,7 +236,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* closed */ }
   if (run) await run.close();
-  await sleep(2500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(-200)));
 }

@@ -84,7 +84,6 @@ try {
   const C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
   await C.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); localStorage.setItem('idx.prefs', JSON.stringify({ ...p, observerOff: ['stuck', 'failing', 'over', 'waiting'] })); location.reload(); })()`);
-  await sleep(1500);
   await until('app after reload', () => C.eval(`!!window.__idxTest`), 30000);
   await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);

@@ -73,7 +73,7 @@ try {
   await M.eval('location.reload()');
   await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
   await openProject(M, project.id); // IDX-419: the reload drops the tab opened above
-  await sleep(2500);
+  await until('chat row after reload', () => M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button')`), 8000);
   await openChat(chat.id);
   const btn = `button[data-picker="profile"]`;
   await until('account button', () => M.eval(`!!document.querySelector('${btn}')`), 8000).catch(async (e) => { throw new Error(e.message + ' :: ' + JSON.stringify(await M.eval(`({ labels: [...document.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label')).filter((l) => /ccount|Claude/.test(l)), picker: [...document.querySelectorAll('[data-picker]')].map((b) => b.dataset.picker + ':' + b.getAttribute('aria-label')), hasComposer: !!document.querySelector('textarea[aria-label=Message]'), url: location.href })`))); });

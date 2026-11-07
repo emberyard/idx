@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, settled, sleep, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-modelmenu-'));
 mkdirSync(OUT, { recursive: true });
@@ -167,7 +167,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* closed */ }
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'modelmenu-results.json'), JSON.stringify({ list }, null, 2));

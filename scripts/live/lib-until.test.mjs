@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { assertScratchDir, hold, results, until, untilGone } from './lib.mjs';
+import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { assertScratchDir, hold, results, see, until, untilGone } from './lib.mjs';
 
 test('a check rejects a string result and a missing result', () => {
   const { check, list } = results();
@@ -18,6 +19,39 @@ test('a real IDX data directory is refused', () => {
   assert.throws(() => assertScratchDir(real), /real IDX directory/);
   assert.throws(() => assertScratchDir(join(real, 'conversations')), /real IDX directory/);
   assert.doesNotThrow(() => assertScratchDir('/tmp/idx-1030-scratch'));
+});
+
+test('a symlink into the real IDX directory is refused', () => {
+  const real = join(homedir(), 'Library', 'Application Support', 'IDX');
+  const link = '/tmp/idx-1030-symlink-guard';
+  rmSync(link, { force: true });
+  symlinkSync(real, link);
+  try {
+    assert.throws(() => assertScratchDir(link), /real IDX directory/);
+    assert.throws(() => assertScratchDir(join(link, 'conversations')), /real IDX directory/);
+  } finally {
+    rmSync(link, { force: true });
+  }
+  const scratch = '/tmp/idx-1030-scratch-link';
+  rmSync(scratch, { recursive: true, force: true });
+  mkdirSync('/tmp/idx-1030-scratch-target', { recursive: true });
+  symlinkSync('/tmp/idx-1030-scratch-target', scratch);
+  try {
+    assert.doesNotThrow(() => assertScratchDir(scratch));
+  } finally {
+    rmSync(scratch, { force: true });
+  }
+});
+
+test('see returns the value it found and the last look when it never appears', async () => {
+  const hit = await see('row', () => 'release gate', 200, 10);
+  assert.equal(hit.ok, true);
+  assert.equal(hit.value, 'release gate');
+  let n = 0;
+  const miss = await see('row', () => { n += 1; return null; }, 40, 10);
+  assert.equal(miss.ok, false);
+  assert.equal(miss.value, null);
+  assert.ok(n >= 2);
 });
 
 test('until returns the first truthy value and ignores false', async () => {

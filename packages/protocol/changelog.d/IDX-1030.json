@@ -1,5 +1,5 @@
 {
   "behind": [
-    "Live checks wait until the screen is ready, and a check that something must not happen fails as soon as it does. A new sleep placed right before a check fails the desktop test. A check that passes the literal true, hides a sleep inside itself, or passes a sentence where the result should be, fails the same test. A check with no result fails it too. Each database migration is checked for the column it adds, at that version. The stand-in agent can end a turn in an error when the prompt asks it to stop, so a hidden window can show a failed chat."
+    "Live checks wait until the screen is ready, and a check that something must not happen fails as soon as it does. A new sleep placed right before a check fails the desktop test. A wait of a second or longer is counted, and that count cannot rise. A check that passes the literal true, hides a sleep inside itself, or passes a sentence where the result should be, fails the same test. A check with no result fails it too. A hidden run refuses the real data folder, including a shortcut that points at it. Quitting a hidden run stops when its time is up, even if the inspector has stopped answering. Each database migration is checked for the column it adds, at that version. The stand-in agent can end a turn in an error when the prompt asks it to stop, so a hidden window can show a failed chat."
   ]
 }

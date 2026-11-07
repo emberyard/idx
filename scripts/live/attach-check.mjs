@@ -193,7 +193,6 @@ try {
   const inChat = await bubble();
   check('3 the transcript shows all six thumbnails', inChat.length === 6 && inChat.every((i) => i.ok), inChat);
   await M.send('Page.reload');
-  await sleep(2500);
   await until('composer again', () => M.eval(`!!document.querySelector('[role=log]')`), 30000);
   await openChat('attach flow');
   await until('thumbnails after reload', async () => { const r = await bubble(); return r.length === 6 && r.every((i) => i.ok); }, 20000);
@@ -270,7 +269,6 @@ try {
   check('6 the chip opens in place to the full text', open2 === LONG, open2?.slice(0, 80));
   await M.shot(join(OUT, 'bubble-paste-chip.png'));
   await M.send('Page.reload');
-  await sleep(2500);
   await until('log again', () => M.eval(`!!document.querySelector('[role=log]')`), 30000);
   await openChat('attach flow');
   await until('bubble chip after reload', () => M.eval(`!![...document.querySelectorAll('[role=log] [data-pasted-block]')].at(-1)`), 20000);

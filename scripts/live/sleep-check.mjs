@@ -240,6 +240,24 @@ export function sleepInsideCheck(source) {
   return hits;
 }
 
+/** `await sleep(1000)` or longer. A fixed second is a guess. The count may fall and must not rise. */
+export function longSleeps(source) {
+  const hits = [];
+  const re = /await sleep\(\s*(\d+)\s*\)/g;
+  const code = codeMask(source);
+  let m;
+  while ((m = re.exec(source))) {
+    if (!code[m.index] || Number(m[1]) < 1000) continue;
+    const line = source.slice(0, m.index).split('\n').length;
+    hits.push({ line, ms: Number(m[1]), text: source.split('\n')[line - 1].trim() });
+  }
+  return hits;
+}
+
+export function scanLongSleeps(dir) {
+  return scanWith(dir, longSleeps);
+}
+
 export function scanBareTrue(dir) {
   const files = readdirSync(dir).filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs') && n !== 'sleep-check.mjs');
   const rows = [];

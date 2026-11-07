@@ -512,7 +512,7 @@ try {
     for (const [w, h] of [[720, 480], [800, 480], [1024, 680], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(800);
       // a fresh page, so the in-memory click counts start from the cleared state
-      await M.eval(`localStorage.removeItem('idx.shortcuts.learning'); location.reload()`); await sleep(3000);
+      await M.eval(`localStorage.removeItem('idx.shortcuts.learning'); location.reload()`);
       await until('sidebar after reload', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1 || !!document.querySelector('button[aria-label="Toggle sidebar"]')`), 15000).catch(() => undefined);
       await reset(); await openChat('chat-claude'); await click('^Close panel$'); await sleep(300); // the composer spans the chat column, as in the report
       for (let i = 0; i < 3; i++) { await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(600); }
@@ -911,7 +911,7 @@ try {
     const activeNow = await M.eval(`window.__idxTest.getState().activeProjectId`);
     check('width memory: another project follows the Settings default (Auto), not this project\'s pick', activeNow === projects[1].id && /max-w-chat-auto/.test(await slabClass()) && other.byProject[main.id] === 'wide', { active: activeNow, cls: await slabClass(), other });
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, 'chat-claude')`); await sleep(700);
-    await M.eval(`location.reload()`); await sleep(3500);
+    await M.eval(`location.reload()`);
     await until('chat after reload', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
     await openChat('chat-claude');
     await until('wide after reload', async () => (await btnState()) === 'wide' ? true : null, 8000);

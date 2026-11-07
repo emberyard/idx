@@ -13,7 +13,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hold, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hold, killLeftovers, launch, log, rendererFor, results, settled, until, livePorts } from './lib.mjs';
 import { readFileSync } from 'node:fs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-whatsnew-'));
@@ -31,9 +31,8 @@ const open = async () => {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(2500);
 };
-const quit = async () => { M?.close(); await run.close().catch(() => {}); await sleep(1500); };
+const quit = async () => { M?.close(); await run.close().catch(() => {}); await settled(run); };
 const seen = () => M.eval(`localStorage.getItem('idx.whatsnew.seen')`);
 const card = () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=status]')].find((e) => /What.s new in/.test(e.innerText)); return t ? { text: t.innerText.replace(/\\s+/g, ' '), focused: t.contains(document.activeElement) } : null; })()`);
 const dialogs = () => M.eval(`document.querySelectorAll('[role=dialog], [role=alertdialog]').length`);
@@ -76,7 +75,7 @@ try {
   check('run completed', false, String(err?.stack ?? err));
 } finally {
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'whatsnew-results.json'), JSON.stringify({ list }, null, 2));

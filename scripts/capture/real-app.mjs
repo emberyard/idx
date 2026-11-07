@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LAUNCH_MS, hostRpc, launch, livePorts, openProject, rendererFor, sleep, until } from '../live/lib.mjs';
+import { LAUNCH_MS, hostRpc, launch, livePorts, openProject, rendererFor, until } from '../live/lib.mjs';
 
 const outDir = process.argv[2] ?? join(tmpdir(), 'idx-real-app');
 mkdirSync(outDir, { recursive: true });
@@ -130,6 +130,6 @@ try {
   host.close();
 } finally {
   // Quit is allowed 12s. A wedged inspector used to hold the machine after the pictures were already written.
-  await Promise.race([run.close().catch(() => undefined), sleep(12000)]);
+  await run.close({ budgetMs: 12000 }).catch(() => undefined);
   process.exit(failed ? 1 : 0);
 }

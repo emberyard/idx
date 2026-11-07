@@ -22,7 +22,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sendnow-'));
 mkdirSync(OUT, { recursive: true });
@@ -254,7 +254,7 @@ try {
   // The whole app dies (SIGKILL): nothing gets to clean up.
   try { host.close(); events.close(); } catch { /* gone */ }
   run.app.kill('SIGKILL');
-  await sleep(1500);
+  await until('app killed', () => (run.app.exitCode !== null || run.app.signalCode !== null) ? true : null, 4000, 50);
   run.dropAfterCrash(); // frees the page server (the app is already gone)
   killLeftovers(DIR);
   run = await launch(DIR, PORTS, ENV);
@@ -501,7 +501,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* gone */ }
   try { await run?.close(); } catch { /* gone */ }
-  await sleep(1000);
+  await settled(run);
   const left = killLeftovers(DIR);
   if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'sendnow-results.json'), JSON.stringify(list, null, 2));

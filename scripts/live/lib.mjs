@@ -4,9 +4,9 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { extname, join, normalize, resolve } from 'node:path';
+import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
 
@@ -66,6 +66,36 @@ export async function until(what, fn, ms = 20000, every = 250) {
     await sleep(every);
   }
   throw new Error(`timeout waiting for ${what}: ${JSON.stringify(last)?.slice(0, 300)}`);
+}
+
+/**
+ * Playwright's expect: poll until `fn` is truthy, then return `{ ok: true, value }`.
+ * On timeout return `{ ok: false, value }` with the last look. It does not throw and it does not sleep a fixed gap first.
+ * A check then records that value, so a miss says what was on screen.
+ */
+export async function see(what, fn, ms = 8000, every = 100) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (last) return { ok: true, value: last };
+    } catch (e) {
+      if (e?.fatal) throw e;
+      last = String(e);
+    }
+    const left = end - Date.now();
+    if (left <= 0) break;
+    await sleep(Math.min(every, left));
+  }
+  return { ok: false, value: last };
+}
+
+/** Returns as soon as the launched app has exited. Close already asked it to quit; this does not add a fixed gap. */
+export async function settled(run, ms = 4000) {
+  const app = run?.app;
+  if (!app || app.exitCode !== null || app.signalCode !== null) return;
+  await until('app exited', () => (app.exitCode !== null || app.signalCode !== null) ? true : null, ms, 50).catch(() => {});
 }
 
 /**
@@ -204,13 +234,41 @@ function serveRenderer(port = 0, firstRun = false, whatsNew = false, projectTabs
  * Starts a hidden IDX Dev on `dir` (data in dir/data, HOME in dir/home: the login shell reads no user rc files).
  * `ports`: { cdp, inspector }. Returns { app, main (inspector Cdp), close() }.
  */
-/** A live run that points at the installed app's data, or the dev app's data, is refused. Scratch dirs only. */
+/** Follow the path that exists, including a symlink, and keep the missing tail. */
+function canonical(dir) {
+  const abs = resolve(dir);
+  const missing = [];
+  let cur = abs;
+  while (!existsSync(cur)) {
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    missing.push(basename(cur));
+    cur = parent;
+  }
+  let real = cur;
+  try { real = realpathSync(cur); } catch { /* the root is not there */ }
+  return missing.length ? join(real, ...missing.reverse()) : real;
+}
+
+/** A live run that points at the installed app's data, or the dev app's data, is refused. Scratch dirs only. A symlink into either is the same directory. */
 export function assertScratchDir(dir) {
-  const real = resolve(dir);
+  const abs = resolve(dir);
+  const paths = new Set([canonical(abs)]);
+  let cur = abs;
+  while (true) {
+    try {
+      if (lstatSync(cur).isSymbolicLink()) paths.add(canonical(resolve(dirname(cur), readlinkSync(cur))));
+    } catch { /* this piece is not on disk yet */ }
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
   const home = homedir();
-  const banned = ['IDX', 'IDX-dev'].map((name) => resolve(join(home, 'Library', 'Application Support', name)));
-  for (const b of banned) {
-    if (real === b || real.startsWith(b + '/')) throw new Error(`refusing a real IDX directory: ${real}`);
+  const banned = ['IDX', 'IDX-dev'].map((name) => canonical(join(home, 'Library', 'Application Support', name)));
+  for (const real of paths) {
+    for (const b of banned) {
+      if (real === b || real.startsWith(b + '/')) throw new Error(`refusing a real IDX directory: ${real}`);
+    }
   }
 }
 
@@ -264,31 +322,36 @@ export async function launch(dir, ports, extraEnv = {}) {
     const dialogs = r.dialogs.filter((d) => !allow.some((a) => String(d.message ?? '').includes(a)));
     return { dialogs, visible: r.visible, allDialogs: r.dialogs };
   };
-  const close = async () => {
+  const close = async ({ budgetMs = 20000 } = {}) => {
     // Teardown never needs the quit-while-working confirm: stop every working chat (and, IDX-419, every chat waiting on an answer, which the quit guard also lists) first, then check nothing leaked.
-    // ticket 504: a hard 15 s cap, so a host that no longer answers can never hold the shared live lock through teardown.
+    // A wedged inspector used to sit on the 60 s CDP timeout after the pictures were already written. Every step below stops at the budget.
+    const deadline = Date.now() + budgetMs;
+    const left = () => Math.max(0, deadline - Date.now());
+    const within = (p, ms) => Promise.race([p, sleep(ms).then(() => undefined)]);
     try {
-      await Promise.race([(async () => {
+      await within((async () => {
         const host = await hostRpc(dir);
         const all = await host.call('session.list', {}).catch(() => []);
         for (const sess of Array.isArray(all) ? all : []) if (sess?.status === 'working' || sess?.status === 'needs_you') await host.call('session.interrupt', { id: sess.id }).catch(() => null);
         host.close();
-      })(), sleep(15000)]);
+      })(), Math.min(15000, left()));
     } catch { /* host not up */ }
-    const leaked = await screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean));
+    const leaked = await within(screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean)), left())
+      ?? { dialogs: [], visible: [], allDialogs: [] };
     const quitAsked = leaked.allDialogs.filter((d) => /still working/.test(String(d.message ?? ''))).length;
     if (leaked.dialogs.length > 0 || leaked.visible.length > 0) {
       console.error('FAIL screen guard: a scratch run tried to show something on the real screen', JSON.stringify({ dialogs: leaked.dialogs, visible: leaked.visible }));
       process.exitCode = 1;
     } else if (quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
-    if (stopCoverage) { const stop = await stopCoverage; await stop().catch(() => {}); stopCoverage = null; }
-    try { await main.eval(`(() => { const v8 = process.getBuiltinModule('v8'); v8.takeCoverage(); return true; })()`); } catch { /* coverage not on */ }
-    try { await main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }); } catch { /* quitting */ }
+    if (stopCoverage && left() > 0) { const stop = await stopCoverage; await within(stop().catch(() => {}), left()); stopCoverage = null; }
+    if (left() > 0) { try { await within(main.eval(`(() => { const v8 = process.getBuiltinModule('v8'); v8.takeCoverage(); return true; })()`), left()); } catch { /* coverage not on */ } }
+    if (left() > 0) { try { await within(main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }), Math.min(3000, left())); } catch { /* quitting */ } }
     main.close();
-    for (let i = 0; i < 40 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
-    if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
-    for (let i = 0; i < 20 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
-    if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
+    const gone = () => app.exitCode !== null || app.signalCode !== null;
+    if (!gone() && left() > 0) await until('app exit', () => (gone() ? true : null), left(), 100).catch(() => {});
+    if (!gone()) app.kill('SIGTERM');
+    if (!gone() && left() > 0) await until('app exit after term', () => (gone() ? true : null), Math.min(2000, left()), 100).catch(() => {});
+    if (!gone()) app.kill('SIGKILL');
     // IDX-567: no group reap here. The host outlives its app on purpose (the next launch adopts it: relaunch and restart checks depend on that), so killing the
     // group now broke every close-then-boot harness (stale host.json). Whatever the app left in its group is reaped at harness exit (reapAll + final check).
     server.close();

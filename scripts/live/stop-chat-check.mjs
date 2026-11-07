@@ -163,7 +163,7 @@ try {
   check('⌘K: "Stop chat" is offered for the chat in front', pal.some((t) => t.includes('Stop chat')), pal);
   await key('Escape'); await sleep(300);
   // Dim state survives a reload (the renderer asks the host which chats run).
-  await M.eval('location.reload()'); await sleep(3500);
+  await M.eval('location.reload()');
   await until('sidebar after reload', () => M.eval(`document.querySelectorAll('[data-project-row], [data-this-project]').length >= 2`), 20_000);
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(600);
   const liveReload = await liveInStore();

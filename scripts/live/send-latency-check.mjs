@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, settled as appSettled, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
@@ -264,7 +264,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* gone */ }
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await appSettled(run);
   const left = killLeftovers(DIR);
   check('quit: no fake CLI left running', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   const firsts = table.filter((r) => r.ms !== null && r.cli !== 'real data').map((r) => r.ms).sort((a, b) => a - b);

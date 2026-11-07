@@ -57,7 +57,7 @@ const crash = async () => {
   host.close();
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ }
   run.app.kill('SIGKILL');
-  await sleep(1500);
+  await until('app killed', () => (run.app.exitCode !== null || run.app.signalCode !== null) ? true : null, 4000, 50);
   run.dropAfterCrash();
   killLeftovers(DIR);
   rmSync(join(DIR, 'data', 'host.json'), { force: true });

@@ -21,7 +21,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
+import { clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folderdrop-'));
 mkdirSync(OUT, { recursive: true });
@@ -206,7 +206,7 @@ try {
   try { host?.close(); } catch { /* gone */ }
   M?.close();
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'folder-drop-results.json'), JSON.stringify({ list }, null, 2));

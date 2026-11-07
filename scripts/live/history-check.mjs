@@ -20,7 +20,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-history-'));
 mkdirSync(OUT, { recursive: true });
@@ -247,7 +247,7 @@ try {
   check('8. the trail is saved with the window layout', /chatHistory/.test(persisted) && persisted.includes(a1.id), persisted.slice(0, 300));
 } finally {
   if (run) await run.close();
-  await sleep(2500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(-200)));
 }
