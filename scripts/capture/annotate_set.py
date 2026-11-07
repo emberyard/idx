@@ -209,8 +209,8 @@ def contact_sheet(items: list[dict], out: Path, thumb: int = 360) -> None:
             if i >= len(thumbs):
                 break
             sheet.paste(thumbs[i], (x, y))
-            cap = f"{items[i].get('scene','')} · {items[i].get('regions',0)} changes"
-            draw.text((x, y + thumbs[i].height + 2), cap[:48], fill=(244, 241, 234), font=font)
+            cap = f"{items[i].get('scene','')} · {items[i].get('regions',0)}"
+            draw.text((x, y + thumbs[i].height + 4), cap[:40], fill=(244, 241, 234), font=font)
             x += thumb + pad
         y += row_h[r] + label + pad
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -372,7 +372,9 @@ def build(source: Path, out_dir: Path, limit: int | None = None) -> list[dict]:
         import os
         rel_b = Path(os.path.relpath(before_rel, slider_path.parent))
         rel_a = Path(os.path.relpath(after_rel, slider_path.parent))
-        slider_path.write_text(slider_html(pair, rel_b.as_posix(), rel_a.as_posix(), info.get("boxes") or []))
+        page = slider_html(pair, rel_b.as_posix(), rel_a.as_posix(), info.get("boxes") or [])
+        slider_path.write_text(page)
+        (lane_dir / f"{slug}-light.html").write_text(page.replace('data-theme="dark"', 'data-theme="light"', 1))
         item = {
             **pair,
             **{k: info[k] for k in ("regions", "identical", "jira", "note", "captions")},
@@ -388,7 +390,23 @@ def build(source: Path, out_dir: Path, limit: int | None = None) -> list[dict]:
     page = gallery_html(done)
     (out_dir / "index.html").write_text(page)
     (out_dir / "index-light.html").write_text(page.replace('data-theme="dark"', 'data-theme="light"', 1).replace(">Light<", ">Dark<", 1))
-    (out_dir / "manifest.json").write_text(json.dumps(done, indent=2))
+    rows = []
+    for it in done:
+        rows.append(
+            {
+                "scene": it.get("scene"),
+                "theme": it.get("theme"),
+                "width": it.get("width"),
+                "kind": "after",
+                "lane": it.get("lane"),
+                "ticket": "IDX-1114",
+                "pr": "https://github.com/emberyard/idx/pull/824",
+                "commit": it.get("commit"),
+                "path": it.get("composite"),
+                "note": ", ".join(it.get("captions") or []) or "no visual change",
+            }
+        )
+    (out_dir / "manifest.json").write_text(json.dumps({"pairs": done, "rows": rows}, indent=2))
     return done
 
 

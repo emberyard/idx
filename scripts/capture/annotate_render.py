@@ -120,7 +120,9 @@ def place_name(region: dict, width: int, height: int) -> str:
         return "Footer"
     if x < width * 0.24 and h > height * 0.28 and w < width * 0.4:
         return "Sidebar"
-    if w > width * 0.28 and h < height * 0.32 and height * 0.25 < (y + h / 2) < height * 0.8:
+    # The composer is the wide bar docked at the bottom. A chat bubble is also
+    # wide and short, and it sits higher, so it must not take this name.
+    if (y + h) > height * 0.86 and w > width * 0.3 and h < height * 0.22:
         return "Composer"
     cx = x + w / 2
     cy = y + h / 2

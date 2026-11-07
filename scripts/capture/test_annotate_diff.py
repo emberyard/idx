@@ -77,7 +77,8 @@ class DiffRegionsTest(unittest.TestCase):
     def test_place_names_match_the_surface(self):
         self.assertEqual(place_name({"x": 0, "y": 800, "w": 400, "h": 40}, 1440, 900), "Footer")
         self.assertEqual(place_name({"x": 0, "y": 40, "w": 240, "h": 700}, 1440, 900), "Sidebar")
-        self.assertEqual(place_name({"x": 400, "y": 300, "w": 700, "h": 160}, 1440, 900), "Composer")
+        self.assertEqual(place_name({"x": 400, "y": 720, "w": 700, "h": 120}, 1440, 900), "Composer")
+        self.assertNotEqual(place_name({"x": 460, "y": 250, "w": 700, "h": 80}, 1440, 900), "Composer")
 
     def test_extra_strip_is_not_the_whole_frame(self):
         a = blank(200, 150)
