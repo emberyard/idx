@@ -77,6 +77,7 @@
     "New chat and an empty chat use a medium title. The composer is the loudest thing on the page.",
     "A settings page title is medium, the same size as an empty chat.",
     "The composer is a solid card. It is not a frosted slab.",
-    "Menus and dialogs are solid. The page behind a dialog dims, and it does not blur."
+    "Menus and dialogs are solid. The page behind a dialog dims, and it does not blur.",
+    "Settings figures, table headers, and hints use the row text size and the muted colour."
   ]
 }

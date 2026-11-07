@@ -55,11 +55,11 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
                 </div>
                 <dl className="grid grid-cols-2 gap-x-3 text-xs">
                   <dt className="text-muted-foreground">{C.worklogYou}</dt>
-                  <dd className="text-right font-mono tabular-nums" data-worklog-you>{c.youMs >= TIME_LEDGER.worklog.minMs ? dur(c.youMs) : '—'}{c.reviewMs >= TIME_LEDGER.worklog.minMs ? <span className="text-subtle-foreground"> · {C.worklogReview(dur(c.reviewMs))}</span> : null}</dd>
+                  <dd className="text-right font-mono tabular-nums" data-worklog-you>{c.youMs >= TIME_LEDGER.worklog.minMs ? dur(c.youMs) : '—'}{c.reviewMs >= TIME_LEDGER.worklog.minMs ? <span className="text-muted-foreground"> · {C.worklogReview(dur(c.reviewMs))}</span> : null}</dd>
                   <dt className="text-muted-foreground">{C.worklogAgent}</dt>
                   <dd className="text-right font-mono tabular-nums" data-worklog-agent>{c.agentMs >= TIME_LEDGER.worklog.minMs ? dur(c.agentMs) : '—'}</dd>
                 </dl>
-                <p className="text-2xs text-subtle-foreground">{C.worklogSuggest}: <span className="font-mono text-foreground">{c.spent}</span></p>
+                <p className="text-xs text-muted-foreground">{C.worklogSuggest}: <span className="font-mono text-foreground">{c.spent}</span></p>
                 <p className="line-clamp-2 text-xs" title={c.comment} data-worklog-comment>{c.comment}</p>
                 <div className="flex flex-wrap gap-2 pt-0.5">
                   <Button size="sm" variant="outline" onClick={() => copy(c.copyText)}>{C.copy}</Button>
