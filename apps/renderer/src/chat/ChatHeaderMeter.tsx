@@ -62,7 +62,7 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
       {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
       {cost !== undefined ? <span data-testid="chat-header-cost">{`≈ ${cost}${totals.estimated ? ` ${CHAT_TOTALS.estimateShort}` : ''}`}</span> : null}
       {cost === undefined && totals.unpriced > 0 ? <span data-testid="chat-header-unpriced">{CHAT_TOTALS.unpricedShort}</span> : null}
-      {gap !== undefined ? <span data-testid="chat-header-context-gap" title={reports === false ? CHAT_HEADER_METER.noneWhy(CLI_FEATURES.names[kind as 'cursor']) : undefined}>{gap}</span> : null}
+      {gap !== undefined ? <span data-testid="chat-header-context-gap" className="sr-only" title={reports === false ? CHAT_HEADER_METER.noneWhy(CLI_FEATURES.names[kind as 'cursor']) : undefined}>{gap}</span> : null}
     </button>
   );
 }
