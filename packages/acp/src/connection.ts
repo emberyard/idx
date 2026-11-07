@@ -121,8 +121,9 @@ export class AcpConnection {
     if (!trimmed.startsWith('{')) { this.#noteJunk(trimmed); return } // stray log output; the CLI keeps stdout for protocol frames
     let m: Json
     try { m = JSON.parse(trimmed) as Json } catch { this.#noteJunk(trimmed); return }
-    if (typeof m.jsonrpc === 'string' || 'id' in m || 'method' in m) this.#frames++
-    else { this.#noteJunk(trimmed); return }
+    // A log line that happens to be JSON is not a frame. Only JSON-RPC 2.0 counts (and is handled).
+    if (m.jsonrpc !== '2.0') { this.#noteJunk(trimmed); return }
+    this.#frames++
     const id = m.id
     const method = typeof m.method === 'string' ? m.method : undefined
     if (method !== undefined && (typeof id === 'number' || typeof id === 'string')) { void this.#answer(id, method, (m.params ?? {}) as Json); return }

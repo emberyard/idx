@@ -16,7 +16,7 @@ export type DbProblemKind =
 export type RecoveryAction = 'restoreLatest' | 'chooseBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'copy' | 'quit';
 
 /** Why a backup was taken. */
-export type BackupReason = 'pre-migration' | 'daily' | 'manual' | 'before-restore';
+export type BackupReason = 'pre-migration' | 'daily' | 'manual' | 'before-restore' | 'maintenance';
 
 export interface BackupInfo {
   /** File name inside the backups folder (also the id the restore actions take). */
@@ -96,11 +96,32 @@ export const DB_SAFETY = {
     restoreRequest: 'db-restore-request.json',
     backupSettings: 'db-backup.json',
   },
-  /** `idx.db.<aside>-<stamp>`: a file moved out of the way is kept, never deleted. */
-  aside: { broken: 'broken', replaced: 'replaced' },
+  /**
+   * `idx.db.<aside>-<stamp>`: a file moved out of the way. Kept for `maxAgeMs`, then pruned (the named backups
+   * and the pre-migration copies are the long-term record). A file whose stamp cannot be read is left alone.
+   */
+  aside: { broken: 'broken', replaced: 'replaced', maxAgeMs: 30 * 24 * 60 * 60 * 1000 },
+  /**
+   * Large tool outputs and permission inputs only. Conversation text (user and assistant words, thinking) is never
+   * removed. `ageMs` is how old a row must be before a large blob may be shortened. `minBytes` ignores small outputs.
+   * `conversations` stays off: there is no setting that deletes message text.
+   */
+  retention: {
+    conversations: 'never' as const,
+    ageMs: 90 * 24 * 60 * 60 * 1000,
+    ageDays: { min: 30, max: 365, default: 90 },
+    minBytes: 32 * 1024,
+    /** Placeholder left in place of a shortened tool output or permission input. */
+    placeholder: '[Earlier tool output was shortened to save space. The conversation text is unchanged.]',
+    /** Do not compact while a chat changed this recently. A quiet Mac, the way Time Machine waits. */
+    quietMs: 10 * 60 * 1000,
+    /** How often a quiet host may compact a copy (VACUUM INTO). The live file is not replaced. */
+    vacuumGapMs: 7 * 24 * 60 * 60 * 1000,
+    maintenanceFile: 'idx-maintenance.db',
+  },
   sqliteHeader: 'SQLite format 3\u0000',
   /** Backup file name: idx-<UTC stamp>-<reason>-v<schema>.db */
-  reasons: ['pre-migration', 'daily', 'manual', 'before-restore'] as readonly BackupReason[],
+  reasons: ['pre-migration', 'daily', 'manual', 'before-restore', 'maintenance'] as readonly BackupReason[],
 } as const;
 
 const exit = (label: string, hint = '') => ({ label, hint });
@@ -138,9 +159,12 @@ export const DB_RECOVERY = {
     detailsLabel: 'Details',
     foldersLine: (dir: string) => `Your data folder: ${dir}`,
     noBackups: 'There is no backup yet.',
+    kept: 'Messages are never deleted. Old tool output is shortened only after a backup. The spare copy never replaces the open chats file.',
     latest: (when: string, size: string) => `Latest backup: ${when} (${size})`,
     pickerTitle: 'Choose a backup',
     pickerHint: 'The damaged file is moved aside and kept, not deleted.',
+    selectedTitle: 'This copy',
+    selectedBody: 'Restoring moves the damaged file aside and opens this copy. Messages in the copy stay. The spare maintenance file is never the one that opens.',
     pickerRestore: 'Restore this one',
     pickerCancel: 'Back',
     busy: 'Working…',
@@ -149,14 +173,29 @@ export const DB_RECOVERY = {
     startFreshButton: 'Start fresh',
     failed: (msg: string) => `That did not work: ${msg}`,
     unusableBackup: 'Not readable',
+    newerBackup: 'From a newer version of this app',
+    leaveThese: 'Leave these',
     keys: 'Enter restores the latest backup when there is one.',
   },
   settings: {
     cardTitle: 'Backups',
     cardIntro: `${PRODUCT_NAME} copies your chats file before every upgrade of it and at most once a day, and keeps the newest few.`,
-    where: (dir: string) => `Backups live in ${dir}.`,
+    /** What maintenance will never do. Shown under Backups so the quiet job is not a surprise. */
+    maintenanceLabel: 'Old tool output',
+    maintenanceLine: (when: string, messages: number, permissions: number, compact = true): string => `Last quiet pass ${when}: ${messages} tool result${messages === 1 ? '' : 's'} and ${permissions} approval${permissions === 1 ? '' : 's'} shortened. Messages were not touched.${compact ? '' : ' The chats file itself was not rewritten.'}`,
+    schemaOf: (n: number): string => `database version ${n}`,
+    messagesLabel: 'Messages',
+    chatsStay: 'Never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
+    shortenLabel: 'Shorten tool output after',
+    shortenHint: 'Days. Only a large tool result older than this, and only after a backup. Messages stay.',
+    shortenUnit: 'days',
+    folderLabel: 'Backups folder',
+    onThisMac: 'On this Mac',
+    restoreOne: 'Restore',
+    emptyCopies: 'No copies yet. Back up now, before you need one.',
+    where: (dir: string) => dir,
     keepLabel: 'Backups to keep',
-    keepHint: 'The oldest copy beyond this number is removed after a new one is made.',
+    keepHint: 'Older daily copies beyond this number are removed. The newest copy of each database version, and every copy taken before an upgrade, stay.',
     reset: 'Reset',
     backupNow: 'Back up now',
     backingUp: 'Backing up…',
@@ -165,11 +204,11 @@ export const DB_RECOVERY = {
     last: (age: string, size: string) => `Last backup ${age} ago, ${size}.`,
     done: 'Backup saved',
     failed: 'Backup failed',
-    reason: { 'pre-migration': 'before an upgrade', daily: 'daily', manual: 'by you', 'before-restore': 'before a restore', unknown: '' } as Readonly<Record<BackupReason | 'unknown', string>>,
+    reason: { 'pre-migration': 'before an upgrade', daily: 'daily', manual: 'by you', 'before-restore': 'before a restore', maintenance: 'before shortening old tool output', unknown: '' } as Readonly<Record<BackupReason | 'unknown', string>>,
     restoreTitle: 'Restore a backup',
     restoreBody: (when: string) => `Restore the backup from ${when}? ${PRODUCT_NAME} restarts, and your current data is kept next to it as idx.db.replaced-…, not deleted.`,
     restoreButton: 'Restore and restart',
-    restoreCancel: 'Cancel',
+    restoreCancel: 'Keep current chats',
     restoreStopFirst: (n: number) => `${n} chat${n === 1 ? ' is' : 's are'} still working. Stop or finish ${n === 1 ? 'it' : 'them'} first.`,
     asideLine: (n: number) => `${n} older file${n === 1 ? '' : 's'} kept aside from earlier recoveries (idx.db.broken-… or idx.db.replaced-…).`,
     openFolder: 'Open backups folder',

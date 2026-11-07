@@ -16,6 +16,7 @@ import { NewChat } from './screens/NewChat';
 import { NewProject } from './screens/NewProject';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
+import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 
 export const ConnContext = createContext<Connection | null>(null);
@@ -170,6 +171,8 @@ const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects', 'usage']);
 function Banner({ route }: { route: Route }) {
   const conn = usePhone((s) => s.conn);
   if (conn === 'online' || ROOT.has(route.name) || route.name === 'settings') return null;
+  // A chat already says, in the composer, that a message will wait. A second banner is noise.
+  if (route.name === 'chat' && conn !== 'unpaired') return null;
   const a = PHONE_REMOTE.app;
   if (conn === 'unpaired') {
     return (
@@ -188,7 +191,8 @@ export function App({ conn }: { conn: Connection }) {
   const [, setTick] = useState(0);
   useEffect(() => {
     // IDX-922: until the Mac answers, show the lists this phone kept from its last visit (with their time), never an empty Inbox.
-    restoreLists();
+    captureShare(window.location);
+    if (!new URLSearchParams(window.location.search).get('preview')) restoreLists();
     const offs = [
       // The Mac was last heard from when the socket was up, and at the moment it went away.
       conn.onState((s) => { document.documentElement.dataset.conn = s; usePhone.setState((cur) => ({ conn: s, lastOnlineAt: s === 'online' || cur.conn === 'online' ? Date.now() : cur.lastOnlineAt })); }),
@@ -225,6 +229,18 @@ export function App({ conn }: { conn: Connection }) {
   const v2On = useV2((s) => s.on);
   const v2Checked = useV2((s) => s.checked);
   useEffect(() => { applyTheme(useV2.getState().theme); }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'n' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (route.name !== 'home' && route.name !== 'projects') return;
+      e.preventDefault();
+      window.location.hash = '#/new-chat';
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [route.name]);
 
   const screen = route.name === 'projects' ? <ProjectsScreen />
     : route.name === 'project' ? <ProjectScreen id={route.id} />
@@ -238,7 +254,7 @@ export function App({ conn }: { conn: Connection }) {
                     : <Home />;
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
-  const tab = route.name === 'home' || route.name === 'projects' ? route.name : route.name === 'usage' ? (more ? 'usage' : 'home') : null;
+  const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
   return (
     <ConnContext.Provider value={conn}>
       <Banner route={route} />

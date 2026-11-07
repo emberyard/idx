@@ -86,6 +86,7 @@ function PhoneAlertsRows({ device, onChange }: { device: PhoneDevice; onChange: 
 function tailscaleLine(s: PhoneRemoteStatus): string {
   if (!s.tailscale.installed) return C.tailscaleMissing;
   if (!s.tailscale.running) return C.tailscaleStopped;
+  if (s.tailscale.serving !== true) return C.tailscaleNeedsServe(s.tailscale.dnsName ?? '');
   return C.tailscaleReady(s.tailscale.dnsName ?? '');
 }
 
@@ -140,7 +141,7 @@ export function PhoneSettings() {
 
   if (!s) return <Card><Row label={C.enable} description={loaded.error ?? C.enableHelp}><span /></Row></Card>;
   const listeningLine = s.error ?? (s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening);
-  const tailscaleReady = s.tailscale.running && Boolean(s.tailscale.dnsName);
+  const tailscaleReady = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
   // One place: the pair card (title, QR actions, live code) exists only while the paired list is empty.
   const offerPair = s.enabled && s.devices.length === 0;
   const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
@@ -159,6 +160,29 @@ export function PhoneSettings() {
           </Row>
         ) : null}
       </Card>
+
+      {offerPair ? (
+        <Card>
+          <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
+              <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
+            </div>
+          </Row>
+          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
+          {pairing ? (
+            <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
+              <PairingQr matrix={pairing.qr} label={C.pairTitle} />
+              <div className="flex min-w-0 flex-col gap-2">
+                <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                <p className="text-xs break-all text-muted-foreground">{pairing.url}</p>
+                {pairing.url.startsWith('http://') ? <p className="text-xs text-warning-foreground" data-testid="phone-pair-plain">{C.pairPlainHttp}</p> : null}
+                <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+              </div>
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
 
       {s.enabled ? (
         <Card>
@@ -187,7 +211,7 @@ export function PhoneSettings() {
               try {
                 const next = await client.call('phone.configure', { enabled: true });
                 setStatus(next);
-                const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
+                const via = next.tailscale.running && next.tailscale.serving === true && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
                 if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
               } catch (e) {
                 toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
@@ -195,28 +219,6 @@ export function PhoneSettings() {
               setBusy(false);
             })()}>{C.pairButton}</Button>
           </Row>
-        </Card>
-      ) : null}
-
-      {offerPair ? (
-        <Card>
-          <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
-              <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
-            </div>
-          </Row>
-          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
-          {pairing ? (
-            <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
-              <PairingQr matrix={pairing.qr} label={C.pairTitle} />
-              <div className="flex min-w-0 flex-col gap-2">
-                <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
-                <p className="text-xs break-all text-muted-foreground">{pairing.url}</p>
-                <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
-              </div>
-            </div>
-          ) : null}
         </Card>
       ) : null}
 
@@ -245,8 +247,8 @@ export function PhoneSettings() {
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
         <div className="flex justify-end gap-2 p-4">
-          <Button variant="outline" data-dialog-cancel onClick={() => setRemoving(null)}>{C.keep}</Button>
-          <Button variant="destructive" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
+          <Button variant="primary" data-dialog-cancel onClick={() => setRemoving(null)}>{C.keep}</Button>
+          <Button variant="outline" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
         </div>
       </Dialog>
     </div>

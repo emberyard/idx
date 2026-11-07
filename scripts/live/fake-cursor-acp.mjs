@@ -192,7 +192,10 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     if (asked.has(m.id) && !ok) { log({ event: 'bad_answer', answer: m.result }); process.stderr.write(`fake: wrong permission answer shape ${JSON.stringify(m.result)}\n`); }
     asked.get(m.id)?.(m.result); asked.delete(m.id); return;
   }
-  if (m.method === 'session/cancel') { held.get(m.params?.sessionId)?.('cancelled'); return; }
+  if (m.method === 'session/cancel') {
+    if (process.env.FAKE_CURSOR_IGNORE_CANCEL === '1') { log({ event: 'cancel_ignored' }); return }
+    held.get(m.params?.sessionId)?.('cancelled'); return
+  }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};
   switch (m.method) {

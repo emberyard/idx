@@ -464,11 +464,13 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   // IDX-746: phone.new-screens is finished. labs.get omits it, and that omission means On, so Home shows the v2 links.
   await P.eval(`location.hash = '#/'; location.reload()`);
-  // IDX-955: IDX-922 (#744) moved Usage to the bottom tab bar (tab-usage) and Settings to the gear (open-settings).
-  await until('p7 v2 home', () => has('[data-testid=tab-usage]'), 20000);
-  check('P7: Home shows New chat, Usage and Settings because the finished phone Labs are on', (await has('[data-testid=v2-new-chat]')) && (await has('[data-testid=tab-usage]')) && (await has('[data-testid=open-settings]')));
-  await P.eval(`document.querySelector('[data-testid=tab-usage]')?.click()`);
-  check('Usage opens from Home (the review captures that stayed on Home were from before this)', await until('usage screen', () => has('[data-testid=usage-screen]'), 8000).catch(() => false));
+  // IDX-1037: Usage left the tab bar. Home is Inbox and Projects. Usage opens from Settings.
+  await until('p7 v2 home', () => has('[data-testid=tab-home]'), 20000);
+  check('P7: Home shows New chat and Settings, and not a Usage tab', (await has('[data-testid=v2-new-chat]')) && !(await has('[data-testid=tab-usage]')) && (await has('[data-testid=open-settings]')));
+  await P.eval(`document.querySelector('[data-testid=open-settings]')?.click()`);
+  await until('settings for usage', () => has('[data-testid=settings-usage]'), 8000);
+  await P.eval(`document.querySelector('[data-testid=settings-usage]')?.click()`);
+  check('Usage opens from Settings', await until('usage screen', () => has('[data-testid=usage-screen]'), 8000).catch(() => false));
   await P.eval(`history.back()`);
   await P.eval(`document.querySelector('[data-testid=open-settings]')?.click()`);
   check('Settings opens from Home', await until('settings screen', () => has('[data-testid=settings-screen]'), 8000).catch(() => false));

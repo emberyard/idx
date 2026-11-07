@@ -14,6 +14,8 @@ export interface ImageChipProps {
   name: string;
   /** Show the name beside the thumbnail (transcript bubble); the composer shows the picture alone. */
   showName?: boolean | undefined;
+  /** A short status beside the name, such as when the picture stayed on the message. Not a load failure. */
+  mark?: string | undefined;
   /** Why the file could not be read when it was attached: there is no picture to try, only the error state. */
   failed?: string | undefined;
   /** The original file, tried again by Retry (the composer keeps it; the transcript falls back to `path`). */
@@ -28,7 +30,7 @@ export interface ImageChipProps {
  * a larger preview with the pixel size; if the picture cannot be loaded it becomes an error row with the file name,
  * the reason, Retry (re-reads the original into the app's folder) and Remove: never a silent blank.
  */
-export function ImageChip({ path, name, showName = false, failed, source, onRemove, onRecovered }: ImageChipProps) {
+export function ImageChip({ path, name, showName = false, mark, failed, source, onRemove, onRecovered }: ImageChipProps) {
   const [shown, setShown] = useState(path);
   const [error, setError] = useState<string | null>(failed ?? null);
   const [nonce, setNonce] = useState(0);
@@ -58,10 +60,11 @@ export function ImageChip({ path, name, showName = false, failed, source, onRemo
 
   if (error !== null) {
     return (
-      <div role="group" aria-label={`Couldn't load ${name}`} data-image-error="" title={source ?? path}
+      <div role="group" aria-label={mark ? `Couldn't load ${name}, ${mark}` : `Couldn't load ${name}`} data-image-error="" title={source ?? path}
         className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-card py-1 pl-2 pr-1 text-xs">
         <ImageOff aria-hidden className="size-icon-sm shrink-0 text-error-foreground" />
         <span className="min-w-0 truncate font-medium text-foreground">{name}</span>
+        {mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
         <span className="min-w-0 truncate text-error-foreground">{error}</span>
         <button type="button" disabled={busy} onClick={() => void retry()}
           className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)">
@@ -75,16 +78,17 @@ export function ImageChip({ path, name, showName = false, failed, source, onRemo
   const label = dims ? `${name} · ${dims.w} × ${dims.h}` : name;
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <button type="button" aria-label={`Preview ${name}`} title={label} onClick={() => setOpen(true)}
+      <button type="button" aria-label={mark ? `Preview ${name}, ${mark}` : `Preview ${name}`} title={mark ? `${label} · ${mark}` : label} onClick={() => setOpen(true)}
         className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
         <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={showName ? '' : name} data-image-chip=""
           onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           onError={() => setError(IMAGE_LOAD_FAILED)}
           className="block h-attachment w-auto max-w-attachment-max shrink-0 rounded-md bg-well object-contain" />
         {showName ? <span className="max-w-attachment-name-max truncate text-muted-foreground">{name}</span> : null}
+        {showName && mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
       </button>
       {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
-      <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims ? { description: `${dims.w} × ${dims.h} px` } : {})} className="w-auto max-w-lightbox-w">
+      <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims || mark ? { description: [mark, dims ? `${dims.w} × ${dims.h} px` : ''].filter(Boolean).join(' · ') } : {})} className="w-auto max-w-lightbox-w">
         <div className="p-4 pt-3">
           <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={name} className="max-h-lightbox-h max-w-full rounded-lg object-contain" />
         </div>

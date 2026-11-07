@@ -151,7 +151,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
   dark: {
     /* IDX-962 dark is the primary theme (cool ink, hue 250). Elevation, lightest at the top of a stack:
        well 0.11 < sidebar 0.13 < background 0.20 < card 0.27 < popover 0.31 < message 0.35.
-       Not pure black, not one muddy grey. Status hues stay off the page colour. Light is the same roles, retuned, not an invert. */
+       Steps stay at least 1.08 apart (a closer ladder failed that floor). Not pure black. */
     background: n(0.2), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
     card: n(0.27), popover: n(0.31),
     /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */

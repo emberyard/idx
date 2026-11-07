@@ -277,7 +277,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
-      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-hidden' : 'group/hdr relative z-10 flex min-h-row-slim shrink-0 flex-nowrap items-center gap-x-2 overflow-hidden border-b border-border bg-background px-3 py-0.5'}>
+      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-nowrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim shrink-0 flex-nowrap items-center gap-x-2 border-b border-border bg-background px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
@@ -312,7 +312,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" sessionId={sessionId} column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
-        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 border border-border bg-card px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
+        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')} title="This chat is waiting on you">
           <ShieldAlert aria-hidden />{pendingHere}
         </span>
       ) : null}

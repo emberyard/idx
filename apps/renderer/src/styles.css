@@ -243,6 +243,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
+/* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
+[data-permission-card] kbd { opacity: 0 !important; }
+[data-permission-card]:focus-within kbd { opacity: 1 !important; }
 @utility stream-in {
   transition: opacity var(--idx-motion-stream-fade) var(--ease-standard);
   @starting-style { opacity: 0; }
@@ -403,10 +406,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 .composer-surface {
   border-radius: 10px;
   background-color: var(--idx-card);
-  /* IDX-962: opaque and flat. Glass blur plus a drop shadow read as a generic chat clone. */
+  /* One hairline lives on the utility. A second border stacked a muddy double edge. */
   backdrop-filter: none;
   box-shadow: none;
-  border: 1px solid var(--idx-border);
 }
 /* Resting chips stay quiet. The disclosure mark appears when the chip is the pointer or keyboard target. */
 .composer-surface [data-picker] .lucide-chevron-down {
@@ -423,9 +425,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   color: var(--idx-foreground);
 }
 [data-permission-card] {
-  background: var(--idx-card);
+  background: var(--idx-popover);
   border-color: var(--idx-border);
-  border-left: 3px solid var(--idx-warning);
   box-shadow: none;
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: 8px; }
@@ -440,7 +441,7 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 [data-placement='center'] { justify-content: center; }
 [data-placement='center'] > .relative { flex: 0 1 auto; }
 [data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; justify-content: flex-start; }
-/* A short thread sits with the composer. A long one still scrolls from the top (auto margin is zero once it overflows). */
+/* A thread with messages keeps the box on the floor. Short content sits on that floor; a long one scrolls from the top (auto margin is zero once it overflows). */
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
 [data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: auto; }
 /* order:-1 only on the New chat page. On an existing empty chat it pulled the composer over the header. */
@@ -451,7 +452,7 @@ nav[aria-label='Sidebar'] { padding-top: 4px; }
 [data-theme='dark'] .shadow-lg,
 [data-theme='dark'] .shadow-xl { box-shadow: none; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
-[data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: oklch(0.12 0.005 250 / 0.72); }
+[data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 [data-tool-step] { color: var(--idx-muted-foreground); }
 [data-tool-step][data-status='error'] { color: var(--idx-error-foreground); }
 [data-tool-step] [data-tool-summary] { font-weight: 400; }

@@ -72,6 +72,13 @@ type UserItem = Extract<TimelineItem, { kind: 'user' }>;
 /** The drag payload of a queued message: the chat and the message, so a drop on another chat's queue does nothing. */
 const QUEUE_MIME = 'application/x-idx-queued';
 
+function PromptNote({ note, tone, held }: { note?: string | undefined; tone?: 'info' | 'warning' | 'error' | undefined; held?: boolean | undefined }) {
+  // The chip already says "Not sent". A second sentence under the bubble is a banner.
+  if (!note || held) return null;
+  const color = tone === 'error' ? 'text-error-foreground' : tone === 'warning' && !held ? 'text-warning-foreground' : 'text-muted-foreground';
+  return <p data-prompt-note className={`text-xs ${color}`}>{note}</p>;
+}
+
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
@@ -136,7 +143,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   };
   const side = (e: React.DragEvent): 'above' | 'below' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'above' : 'below'; };
   return (
-    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('relative flex flex-col items-start gap-1', DROP_LINE, enter && 'animate-message-in')}
+    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('group/q relative flex flex-col items-start gap-1', DROP_LINE, enter && 'animate-message-in')}
       {...(reorder ? {
         onDragOver: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes(QUEUE_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDrop(side(e)); },
         onDragLeave: () => setDrop(null),
@@ -151,14 +158,15 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble data-queued-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 border-l-2 border-dashed border-border pl-3 text-prose text-muted-foreground">
-        <BubbleAttachments paths={item.images} names={item.imageNames} />
+      <div data-bubble data-queued-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 border-l-2 border-dashed border-foreground/40 pl-3 text-prose text-foreground">
+        <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
+        <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
       </div>
       <div className="flex flex-wrap items-center justify-start gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
-          <span data-queue-reorder className="flex items-center">
+          <span data-queue-reorder className="flex items-center opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
             <Tooltip label={SENDING.queue.handle}>
               <button type="button" data-queue-handle draggable aria-label={SENDING.queue.handleLabel(at + 1, total)} disabled={busy}
                 onKeyDown={onHandleKey}
@@ -182,10 +190,10 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
-          <>
+          <span className="inline-flex items-center gap-1 opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
             <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
             <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
-          </>
+          </span>
         ) : null}
       </div>
       {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}
@@ -320,8 +328,9 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
       <div className="flex min-w-0 max-w-bubble-max flex-col items-start gap-1">
         <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 border-l-2 border-border pl-3 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
-          <BubbleAttachments paths={item.images} names={item.imageNames} />
+          <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
           <SentText text={item.text} />
+          <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
         </div>
         {item.via === 'phone' ? (
           <span data-origin={item.via} className="text-xs text-muted-foreground">
@@ -371,7 +380,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       if (item.part.awayChoice) return <AwayChoiceRow part={{ ...item.part, awayChoice: item.part.awayChoice }} sessionId={sessionId} />;
       if (item.part.bypassOffer) return <BypassOfferRow part={{ ...item.part, bypassOffer: item.part.bypassOffer }} sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} />;
       if (item.part.kind === 'restarted') return <RestartedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} detail={item.part.detail} />;
-      return item.part.kind === 'stopped' ? <StoppedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} /> : <NoticeRow id={item.id} part={item.part} group={item.group} repeat={item.repeat} sessionId={sessionId} />;
+      return item.part.kind === 'stopped' ? <StoppedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} enter={enter} /> : <NoticeRow id={item.id} part={item.part} group={item.group} repeat={item.repeat} sessionId={sessionId} />;
   }
 }
 

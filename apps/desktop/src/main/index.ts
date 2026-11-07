@@ -749,7 +749,7 @@ async function main(): Promise<void> {
     resumeUpdates: () => updater.resume(),
     confirmStop: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     stopEverything: () => shutdown.run(),
-    restore: (name) => { restoreBackup(userData, name, Date.now()); },
+    restore: (name) => { const cap = readMarker(userData)?.schema; restoreBackup(userData, name, Date.now(), cap); },
     relaunch: () => app.relaunch(),
     quit: () => app.quit(),
     openExternal: (url) => shell.openExternal(url),

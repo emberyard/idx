@@ -4,7 +4,7 @@ import type { DriverMessage, DriverPermission, SessionStatus } from '@idx/protoc
 import type { AcpProcess, AcpSpawn } from '../connection.js'
 import { AcpHarnessDriver } from './driver.js'
 import type { AcpHarnessConfig } from './config.js'
-import { classifySetup, permissionOutcome } from './map.js'
+import { classifySetup, fileChanges, permissionOutcome, resolvedChangePath } from './map.js'
 
 /** A sample config in the shape a real tool would write (this one mirrors the Kimi 0.20.1 capture: model + mode as config options). */
 export const SAMPLE: AcpHarnessConfig = {
@@ -136,6 +136,20 @@ describe('permissionOutcome', () => {
   it('cancels when the CLI offered no matching option', () => {
     expect(permissionOutcome(SAMPLE, [], { decision: 'allow' })).toEqual({ outcome: 'cancelled' })
   })
+  it('falls back to any allow, or a reject that is not named reject_once', () => {
+    const always = [{ optionId: 'always', name: 'Allow always', kind: 'allow_always' as const }]
+    expect(permissionOutcome(SAMPLE, always, { decision: 'allow' })).toEqual({ outcome: 'selected', optionId: 'always' })
+    const named = [{ optionId: 'nope', name: 'Deny this', kind: 'allow_once' as const }]
+    expect(permissionOutcome(SAMPLE, named, { decision: 'deny' })).toEqual({ outcome: 'selected', optionId: 'nope' })
+  })
+})
+
+describe('resolvedChangePath', () => {
+  it('resolves a relative diff against the chat folder and leaves an absolute path', () => {
+    expect(resolvedChangePath('/proj', 'src/a.ts')).toBe('/proj/src/a.ts')
+    expect(resolvedChangePath('/proj', '/tmp/a.ts')).toBe('/tmp/a.ts')
+    expect(fileChanges({ toolCallId: '1', content: [{ type: 'diff', path: 'src/a.ts', oldText: 'a', newText: 'b' }] }, '/proj')).toEqual([{ path: '/proj/src/a.ts', add: 1, del: 1 }])
+  })
 })
 
 describe('AcpHarnessDriver', () => {
@@ -209,6 +223,56 @@ describe('AcpHarnessDriver', () => {
     release?.()
   })
 
+  it('IDX-1002: a Bash title with no command is not an always-allow, and the later command replaces the step and the card', async () => {
+    const a = agent()
+    const options = [{ optionId: 'once', name: 'Approve once', kind: 'allow_once' }, { optionId: 'always', name: 'Approve for this session', kind: 'allow_always' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }]
+    a.on('session/prompt', () => undefined)
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'Run the shell command pwd' })
+    // The Kimi 0.20.1 capture: tool_call is only a title, then the permission, then tool_call_update with rawInput.command.
+    a.reply({ sessionUpdate: 'tool_call', toolCallId: '1:Bash_0', title: 'Bash', kind: 'execute', status: 'pending' })
+    await until('step', () => ev.messages.some((m) => m.parts.some((p) => p.type === 'tool_use')))
+    const step = () => ev.messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_use').at(-1) as { input: { command?: string; commandPending?: boolean } }
+    expect(step().input.commandPending).toBe(true)
+    expect(step().input.command).toBeUndefined()
+    const pending = a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: '1:Bash_0', title: 'Bash' } })
+    await until('card', () => ev.permissions.length === 1)
+    expect(ev.permissions[0]).toMatchObject({ tool: 'Bash', allowAlways: false, input: { commandPending: true } })
+    a.reply({ sessionUpdate: 'tool_call_update', toolCallId: '1:Bash_0', title: 'Running: pwd', kind: 'execute', status: 'in_progress', rawInput: { command: 'pwd' } })
+    await until('command', () => ev.permissions.length === 2)
+    expect(step().input).toMatchObject({ command: 'pwd' })
+    expect(ev.permissions[1]).toMatchObject({ id: ev.permissions[0]!.id, allowAlways: true, input: { command: 'pwd' } })
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'always' })
+    // IDX keeps Always for this chat and answers the CLI once (Kimi's allow-always would be its own list).
+    expect(await pending).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } })
+    // A second shell call is not covered by that Always: the remembered key is `pwd`, not `Bash`.
+    const again = a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: '2', title: 'Bash', kind: 'execute' } })
+    await until('second', () => ev.permissions.length === 3)
+    expect(ev.permissions[2]).toMatchObject({ allowAlways: false, input: { commandPending: true } })
+    d.answerPermission(ev.permissions[2]!.id, { decision: 'deny' })
+    expect(await again).toEqual({ outcome: { outcome: 'selected', optionId: 'reject' } })
+    const same = a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: '3', title: 'Running: pwd', kind: 'execute', rawInput: { command: 'pwd' } } })
+    expect(await same).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } })
+    expect(ev.permissions).toHaveLength(3)
+  })
+
+  it('IDX-1002: OpenCode shell with only a cwd is the same placeholder, and the command on the next update is what Always remembers', async () => {
+    const a = agent()
+    const options = [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }, { optionId: 'always', kind: 'allow_always', name: 'Always allow' }]
+    a.on('session/prompt', () => undefined)
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'pwd' })
+    a.reply({ sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'shell', kind: 'execute', status: 'pending', rawInput: { cwd: '/tmp' } })
+    a.reply({ sessionUpdate: 'tool_call_update', toolCallId: 'call_1', title: 'pwd', kind: 'execute', status: 'in_progress', rawInput: { command: 'pwd', cwd: '/tmp' } })
+    const asked = a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: 'call_1', title: 'pwd', kind: 'execute', rawInput: { command: 'pwd' } } })
+    await until('card', () => ev.permissions.length === 1)
+    expect(ev.permissions[0]).toMatchObject({ allowAlways: true, input: { command: 'pwd' } })
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'always' })
+    expect(await asked).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } })
+  })
+
   it('the kind of a permission request comes from the earlier tool_call (Kimi sends none on the request)', async () => {
     const a = agent()
     a.on('session/prompt', () => { a.reply({ sessionUpdate: 'tool_call', toolCallId: 'e1', title: 'Edit', kind: 'edit', status: 'pending' }); return undefined })
@@ -272,6 +336,54 @@ describe('AcpHarnessDriver', () => {
     const { d, ev } = make(a, { ...SAMPLE, capabilities: { ...SAMPLE.capabilities, resume: 'none' } })
     await expect(d.resume({ cwd: '/tmp', mode: 'ask', profileEnv: {}, providerSessionId: 'x' })).rejects.toThrow(/cannot be resumed/)
     expect(ev.failures[0]?.code).toBe('unsupported')
+  })
+
+  it('a relative edit path is snapshotted and recorded as the same absolute path', async () => {
+    const a = agent()
+    a.on('session/prompt', () => {
+      a.reply({ sessionUpdate: 'tool_call', toolCallId: 'e1', title: 'Edit', kind: 'edit', status: 'completed', content: [{ type: 'diff', path: 'src/a.ts', oldText: 'a\n', newText: 'b\n' }] })
+      return { stopReason: 'end_turn' }
+    })
+    const { d, ev } = make(a)
+    const will: string[] = []
+    d.events.on('fileWillChange', (f) => will.push(f.path))
+    await d.start({ cwd: '/proj', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'go' })
+    await until('done', () => d.status === 'done')
+    expect(will).toEqual(['/proj/src/a.ts'])
+    const files = ev.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed') as { files: Array<{ path: string }> }
+    expect(files.files.map((f) => f.path)).toEqual(['/proj/src/a.ts'])
+  })
+
+  it('Stop ends the turn when the CLI ignores session/cancel', async () => {
+    const a = agent()
+    a.on('session/prompt', () => undefined)
+    const d = new AcpHarnessDriver('s1', SAMPLE, { binaryPath: () => '/bin/sample', spawn: a.spawn, quietHintMs: 60_000, handshakeTimeoutMs: 2000, cancelGraceMs: 40 })
+    const statuses: string[] = []
+    d.events.on('status', (s) => statuses.push(s.status))
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'go' })
+    await until('working', () => d.status === 'working')
+    await d.interrupt()
+    expect(a.sent.some((m) => m.method === 'session/cancel')).toBe(true)
+    await until('idle', () => d.status === 'idle', 1000)
+    expect(statuses.at(-1)).toBe('idle')
+  })
+
+  it('a picture the CLI cannot take stays on the message and is said out loud', async () => {
+    const a = agent()
+    a.on('session/prompt', () => ({ stopReason: 'end_turn' }))
+    const cfg: AcpHarnessConfig = { ...SAMPLE, capabilities: { ...SAMPLE.capabilities, images: false } }
+    const { d, ev } = make(a, cfg)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'see', imagePaths: ['/tmp/pic.png'] })
+    await until('done', () => d.status === 'done')
+    const user = ev.messages.find((m) => m.role === 'user')!
+    expect(user.parts.some((p) => p.type === 'image')).toBe(true)
+    expect(user.parts.some((p) => p.type === 'notice' && p.title.includes('pic.png') && p.title.includes('cannot take'))).toBe(true)
+    expect(ev.statuses.some((s) => (s.detail ?? '').includes('cannot take pictures'))).toBe(false)
+    const prompt = a.sent.find((m) => m.method === 'session/prompt')!
+    expect(JSON.stringify(prompt.params)).not.toContain('image')
   })
 
   it('the queue flag follows the capability', () => {

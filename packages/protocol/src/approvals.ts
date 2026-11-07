@@ -347,6 +347,7 @@ export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext)
   const input = isObj(rawInput) ? rawInput : {};
   const tool = APPROVALS.toolAlias[rawTool] ?? rawTool;
   if ((APPROVALS.contentTools as readonly string[]).includes(tool)) return j('serious', 'content.needs-you', 'A question or plan for you');
+  if (tool === 'Bash' && input.commandPending === true && typeof input.command !== 'string') return j('caution', 'bash.pending', 'The command is not shown yet');
   if (tool === 'Bash') return typeof input.command === 'string' ? judgeBash(input.command, ctx) : j('caution', 'bash.unknown', 'No command to read');
   if ((APPROVALS.readTools as readonly string[]).includes(tool)) {
     let out = j('safe', 'read.safe', 'Only reads');

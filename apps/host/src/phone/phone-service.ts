@@ -1,4 +1,5 @@
-import { networkInterfaces } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { encode } from 'uqr';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -43,17 +44,58 @@ export interface PhoneServiceDeps {
   push: Omit<PhonePushDeps, 'store' | 'now' | 'log'>;
 }
 
-/** IPv4 addresses a phone on the same Wi-Fi can reach (not loopback, not Tailscale's 100.64/10). */
-export function lanAddresses(): string[] {
-  const out: string[] = [];
-  for (const list of Object.values(networkInterfaces())) {
+let routeCache: { at: number; name: string | null } | null = null;
+
+/** The interface that owns the default route (`en0` on a Mac). Null when `route` is missing or slow. */
+export function defaultRouteInterface(now = Date.now()): string | null {
+  if (routeCache && now - routeCache.at < 30_000) return routeCache.name;
+  let name: string | null = null;
+  if (process.platform === 'darwin' || process.platform === 'linux') {
+    try {
+      const out = execFileSync('route', ['-n', 'get', 'default'], { encoding: 'utf8', timeout: 500 });
+      name = /^interface:\s+(\S+)/m.exec(out)?.[1] ?? null;
+    } catch { name = null; }
+  }
+  routeCache = { at: now, name };
+  return name;
+}
+
+/**
+ * IPv4 addresses a phone on the same Wi-Fi can reach (not loopback, not Tailscale's 100.64/10).
+ * Addresses on the default-route interface come first: that is the Wi-Fi the QR code should name.
+ */
+export function lanAddresses(opts?: { interfaces?: NodeJS.Dict<NetworkInterfaceInfo[]>; defaultInterface?: string | null }): string[] {
+  const ifaces = opts?.interfaces ?? networkInterfaces();
+  const preferred = opts && 'defaultInterface' in opts ? opts.defaultInterface : defaultRouteInterface();
+  const first: string[] = [];
+  const rest: string[] = [];
+  for (const [name, list] of Object.entries(ifaces)) {
     for (const a of list ?? []) {
-      if (a.family !== 'IPv4' || a.internal) continue;
+      if (a.family !== 'IPv4' && a.family !== 4) continue;
+      if (a.internal) continue;
       if (isTailscaleIPv4(a.address)) continue;
-      out.push(a.address);
+      const bucket = name === preferred ? first : rest;
+      bucket.push(a.address);
     }
   }
-  return out;
+  // A phone on Wi-Fi can open a private address. A public or VPN address on the default route is a worse QR target.
+  const privateEnough = (ip: string): boolean => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(ip);
+  const ordered = [...first, ...rest];
+  return [...ordered.filter(privateEnough), ...ordered.filter((ip) => !privateEnough(ip))];
+}
+
+/** The address a pairing QR opens. HTTPS Tailscale only when `serve` is already forwarding that port. */
+export function pairingBase(
+  s: { port: number; lanUrls: readonly string[]; tailscale: { running: boolean; dnsName?: string | undefined; serving?: boolean | undefined } },
+  via: 'tailscale' | 'lan',
+  loopback: boolean,
+): string | undefined {
+  if (via === 'tailscale') {
+    if (s.tailscale.running && s.tailscale.serving === true && s.tailscale.dnsName) return `https://${s.tailscale.dnsName}`;
+    if (loopback) return `http://${PHONE_REMOTE.loopbackHost}:${s.port}`;
+    return undefined;
+  }
+  return s.lanUrls[0];
 }
 
 /**
@@ -198,13 +240,7 @@ export class PhoneService {
   async startPairing(via: 'tailscale' | 'lan'): Promise<PhonePairing> {
     const s = await this.status(true);
     if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
-    let base: string | undefined;
-    if (via === 'tailscale') {
-      if (s.tailscale.running && s.tailscale.dnsName) base = `https://${s.tailscale.dnsName}`;
-      else if (this.deps.loopbackPairing) base = `http://${PHONE_REMOTE.loopbackHost}:${s.port}`;
-    } else {
-      base = s.lanUrls[0];
-    }
+    const base = pairingBase(s, via, this.deps.loopbackPairing === true);
     if (!base) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.pairNeedsAddress);
     const { code, expiresAt } = this.pairing.issue();
     this.changed(); // a new code clears a pairing lockout: Settings drops the warning

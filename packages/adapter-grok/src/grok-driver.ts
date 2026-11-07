@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
-import { dirname, extname, isAbsolute } from 'node:path'
-import { GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
+import { dirname, extname } from 'node:path'
+import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
+import { unreadablePictures } from '@idx/protocol'
+import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -179,9 +181,10 @@ export class GrokDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     const images = input.imagePaths ?? []
-    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
     const prompt = await this.#promptBlocks(input.text, images)
-    if (input.context) prompt.unshift({ type: 'text', text: input.context })
+    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
+    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
+    if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     // IDX-505: a turn is still running (or Grok just started the next queued one): Grok queues this prompt itself and runs it after.
     const queued = this.#turn !== null
@@ -199,7 +202,7 @@ export class GrokDriver implements SessionDriver {
       this.#setStatus('working')
       this.#armQuiet(turn)
     }
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
     ).finally(finish)
@@ -492,23 +495,17 @@ export class GrokDriver implements SessionDriver {
     if ((before === 'plan') !== (this.#mode === 'plan')) await this.#setPlan(this.#mode === 'plan')
   }
 
-  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+  async #promptBlocks(text: string, images: string[]): Promise<{ blocks: AcpContentBlock[]; unread: string[] }> {
     const isFile = this.#d.isFile ?? defaultIsFile
-    const links: AcpContentBlock[] = []
-    let body = text
-    for (const m of [...text.matchAll(/(^|\s)@(\/\S+)/g)]) {
-      const path = m[2]!
-      if (isAbsolute(path) && await isFile(path)) {
-        links.push({ type: 'resource_link', uri: `file://${path}`, name: path.split('/').pop() ?? path })
-        body = body.replace(`@${path}`, '')
-      }
-    }
+    const { body, mentions } = await takeFileMentions(text, isFile)
+    const links: AcpContentBlock[] = mentions.map((h) => ({ type: 'resource_link', uri: h.uri, name: h.name }))
     const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
     const read = this.#d.readImage ?? defaultReadImage
+    const unread: string[] = []
     for (const p of images) {
-      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { unread.push(p) }
     }
-    return blocks
+    return { blocks, unread }
   }
 
   // ---- agent → client ----
@@ -643,6 +640,11 @@ export class GrokDriver implements SessionDriver {
     }
     turn.tools.set(t.toolCallId, t)
     turn.toolCount += 1
+    if (t.kind === 'edit' || t.kind === 'delete' || t.kind === 'move') {
+      const diff = t.content?.find((c) => c.type === 'diff')
+      const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
+      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
+    }
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `grok-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
@@ -713,6 +715,8 @@ export class GrokDriver implements SessionDriver {
     if (typeof lastCall === 'number' && Number.isFinite(lastCall) && typeof windowMax === 'number' && windowMax > 0) {
       parts.push({ type: 'context', usedTokens: lastCall, maxTokens: windowMax, percentage: (lastCall / windowMax) * 100 })
     }
+    const continuing = err === undefined && result?.stopReason !== 'refusal' && this.#waiting.length > 0
+    if (!continuing && err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     // IDX-505: Grok goes on with its own queue after a finished or cancelled turn (docs/user-guide 03: "the rest of the queue keeps running"): the next

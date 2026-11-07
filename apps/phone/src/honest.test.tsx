@@ -26,8 +26,9 @@ import { useV2 } from './v2';
 /** IDX-922: the phone web app never claims "nothing" before the Mac said so, shows risky commands whole, and one odd answer breaks one screen. */
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
-const project = { id: 'p1', name: 'App', path: '/x', kind: 'folder', archived: false, pinned: false, lastOpenedAt: 1 } as unknown as Project;
-const session = (id: string, over: Partial<Session> = {}): Session => ({ id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: Date.now() - 60_000, pinned: false, archived: false, ...over } as Session);
+const PID = '11111111-1111-4111-8111-111111111111';
+const project = { id: PID, name: 'App', path: '/x', kind: 'repo', archived: false, pinned: false, createdAt: 1, lastOpenedAt: 1 } as unknown as Project;
+const session = (id: string, over: Partial<Session> = {}): Session => ({ id, projectId: PID, profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: Date.now() - 60_000, pinned: false, archived: false, ...over } as Session);
 const reset = (over: Partial<ReturnType<typeof usePhone.getState>> = {}) => usePhone.setState({
   conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, fromCache: false, lastOnlineAt: null, waiting: {}, ...over,
 });
@@ -73,7 +74,7 @@ describe('Inbox: only the Mac can say "nothing needs you"', () => {
   });
 
   it('lists kept from an earlier visit show while offline, with their time, and empty groups stay unsaid', () => {
-    keepLists({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 1 }], profiles: [] }, Date.now() - 12 * 60_000);
+    keepLists({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: PID, kind: 'permission', since: 1 }], profiles: [] }, Date.now() - 12 * 60_000);
     reset({ conn: 'offline' });
     expect(restoreLists()).toBe(true);
     expect(usePhone.getState().fromCache).toBe(true);
@@ -103,7 +104,7 @@ describe('Inbox: only the Mac can say "nothing needs you"', () => {
     expect(screen.getByTestId('skeleton')).toBeInTheDocument();
     unmount();
     reset({ conn: 'online' });
-    setHome({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 1 }], profiles: [] });
+    setHome({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: PID, kind: 'permission', since: 1 }], profiles: [] });
     withConn(<ProjectsScreen />);
     expect(screen.getByTestId('projects').textContent).toContain(W.projectFacts.needs(1));
   });
@@ -173,7 +174,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
 });
 
 describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
-  const row = (kind: 'permission' | 'question' | 'error' = 'permission') => ({ session: session('a', { status: 'needs_you' }), project, item: { sessionId: 'a', projectId: 'p1', kind, since: Date.now() - 60_000 } });
+  const row = (kind: 'permission' | 'question' | 'error' = 'permission') => ({ session: session('a', { status: 'needs_you' }), project, item: { sessionId: 'a', projectId: PID, kind, since: Date.now() - 60_000 } });
   const perm = (over: Partial<Permission>): Permission => ({ id: 'r1', sessionId: 'a', tool: 'Bash', ts: 1, title: 'Run the tests', input: { command: 'pnpm test' }, ...over } as Permission);
 
   it('medium risk: the command, Later · Deny · Allow; Allow asks once more with the whole command; Later snoozes until it replies', async () => {
@@ -193,7 +194,8 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
-    expect(screen.getByText(W.needs.seriousHint)).toBeInTheDocument();
+    expect(screen.getByText('Deletes files')).toBeInTheDocument();
+    expect(screen.queryByText(W.needs.seriousHint)).toBeNull();
     await userEvent.click(screen.getByTestId('review'));
     expect(window.location.hash).toBe('#/c/a');
   });
@@ -269,11 +271,12 @@ describe('chat: live work, long output and code', () => {
 describe('app shell', () => {
   it('a tab shows the labelled tab bar with the Needs-you count; a pushed screen has none', async () => {
     reset({ conn: 'online' });
-    setHome({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 1 }], profiles: [] });
+    setHome({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: PID, kind: 'permission', since: 1 }], profiles: [] });
     const c = { ...conn(), start: vi.fn(), stop: vi.fn(), resume: vi.fn(), on: () => () => undefined, onState: () => () => undefined, onOnline: () => () => undefined } as unknown as Connection;
     render(<App conn={c} />);
     expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe(`${W.tabs.inbox}, 1`);
-    expect(screen.getByTestId('tab-usage')).toBeInTheDocument();
+    expect(screen.queryByTestId('tab-usage')).toBeNull();
+    expect(screen.getByTestId('tab-projects')).toBeInTheDocument();
     expect(screen.getByTestId('open-settings').getAttribute('href')).toBe('#/settings');
     act(() => { window.location.hash = '#/c/a'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await waitFor(() => expect(screen.queryByTestId('tabbar')).toBeNull());

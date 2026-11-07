@@ -24,6 +24,8 @@ describe('IDX-221: "Stopped by you"', () => {
   it('shows the quiet row without the raw text, keeps the tool step, and Continue / Retry act in the same session', async () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, cliNote]) });
     expect(screen.getByText('Stopped by you')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.getByRole('status')).not.toHaveAttribute('data-settle');
     expect(screen.queryByText(/Request interrupted/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'Continue', attachments: [] } });
@@ -34,12 +36,20 @@ describe('IDX-221: "Stopped by you"', () => {
     const later = makeMessage({ id: 'u9', sessionId: 's1', role: 'user', ts: 9, parts: [textPart('next thing')] });
     const a = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours, later]) });
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText('Everything done so far is kept above.')).toBeNull();
     a.unmount();
     const b = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours], 'working') });
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     b.unmount();
     renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours]) });
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+    expect(screen.getByText('Everything done so far is kept above.')).toBeInTheDocument();
     act(() => undefined);
+  });
+  it('keeps Continue when the only later message is which files changed', () => {
+    const files = makeMessage({ id: 'f1', sessionId: 's1', role: 'system', ts: 5, parts: [{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }] }] });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours, files]) });
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   });
 });

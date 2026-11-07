@@ -19,6 +19,7 @@ export function SettingsScreen() {
   const state = usePhone((s) => s.conn);
   const host = useV2((s) => s.host);
   const theme = useV2((s) => s.theme);
+  const more = useV2((s) => s.on || !s.checked);
   const [alerts, setAlerts] = useState<boolean | null>(null);
   useEffect(() => {
     if (state !== 'online') return;
@@ -31,11 +32,11 @@ export function SettingsScreen() {
       <Section title={S.macs}>
         <ul className="list">
           <li className="row row-column" data-testid="settings-mac">
-            <span className="row-title">{S.mac}</span>
-            <dl className="facts">
-              <dt>{S.status}</dt><dd data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</dd>
-              <dt>{S.version}</dt><dd data-testid="mac-version">{host?.version ?? S.unknownValue}</dd>
-            </dl>
+            <span className="row-main">
+              <span className="row-title">{S.mac}</span>
+              <span className="row-summary" data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</span>
+              <span className="row-meta"><span data-testid="mac-version">{host?.version ?? S.unknownValue}</span></span>
+            </span>
             {/* IDX-922: the address and protocol number are for fixing a connection, not for every visit. */}
             <details className="fold" data-testid="mac-details">
               <summary>{PHONE_WEB.copy.settings.details}</summary>
@@ -51,6 +52,7 @@ export function SettingsScreen() {
       <Section title={S.thisPhone}>
         <ul className="list">
           <li><a className="row" href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><span className="row-main"><span className="row-title">{S.alerts}</span></span><span className="row-value">{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</span><Icon name="chevron" className="chev" /></a></li>
+          {more ? <li><a className="row" href={hrefOf({ name: 'usage' })} data-testid="settings-usage"><span className="row-main"><span className="row-title">{PHONE_WEB.copy.tabs.usage}</span></span><Icon name="chevron" className="chev" /></a></li> : null}
         </ul>
         <p className="notice">{S.alertsFootnote}</p>
       </Section>

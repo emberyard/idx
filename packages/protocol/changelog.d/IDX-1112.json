@@ -1,0 +1,3 @@
+{
+  "behind": ["The integrated dev build keeps one hairline on the message box. A thread with messages keeps the box on the floor. A queued message stays readable. An approval shows one rail and hides its shortcut keys until the card is in use. A queued line hides Edit and Cancel until you point at it."]
+}

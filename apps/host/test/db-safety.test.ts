@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { migrations, openDatabase } from '../src/db/database.js';
 import {
-  backupFileName, listAsides, listBackups, moveAside, parseBackupName, pruneBackups, readBackupKeep, readMarker, restoreBackup, startFresh, writeAck, writeBackupKeep, writeMarker,
+  backupFileName, listAsides, listBackups, moveAside, parseBackupName, pruneBackups, readBackupKeep, readBackupPrefs, readMarker, restoreBackup, startFresh, writeAck, writeBackupKeep, writeMarker, writeShortenDays,
   writeRestoreRequest,
 } from '../src/db/recovery-files.js';
 import { BackupService, DbProblemError, backupBeforeMigration, backupDatabase, inspectDatabaseFile, preflightDatabase, problemFromOpenError, recordCleanState } from '../src/db/safety.js';
@@ -218,7 +218,9 @@ describe('backups', () => {
     expect(writeBackupKeep(dir, 2)).toBe(2);
     expect(readBackupKeep(dir)).toBe(2);
     expect(writeBackupKeep(dir, 9999)).toBe(DB_SAFETY.keep.max);
+    expect(writeShortenDays(dir, 45)).toBe(45);
     expect(writeBackupKeep(dir, null)).toBe(DB_SAFETY.keep.default);
+    expect(readBackupPrefs(dir).shortenDays).toBe(45);
     pruneBackups(dir, 1);
     expect(listBackups(dir)).toHaveLength(1);
     expect(existsSync(file)).toBe(true); // pruning never touches the database
@@ -365,7 +367,8 @@ describe('recovery actions never delete', () => {
     const now = new Database(file, { readonly: true });
     expect(now.prepare("SELECT count(*) AS n FROM messages WHERE id = 'later'").get()).toEqual({ n: 0 });
     now.close();
-    expect(listBackups(dir)).toHaveLength(1); // the backup stays
+    const names = listBackups(dir);
+    expect(names.map((b) => b.reason).sort()).toEqual(['before-restore', 'manual']); // the chosen backup stays, plus a copy taken first
     expect(() => restoreBackup(dir, '../../etc/passwd', 1)).toThrow();
     expect(() => restoreBackup(dir, 'idx-20200101T000000000Z-daily-v1.db', 1)).toThrow(/no longer/);
   });

@@ -24,6 +24,7 @@ export function DataPrivacy() {
   const actions = useActions();
   return (
     <div className="flex flex-col gap-4">
+      <BackupsCard />
       <Card>
         <Row label="Archive" description={ARCHIVE_PAGE.settingsIntro}>
           <Button variant="outline" onClick={() => actions.openArchive()}><ArchiveIcon aria-hidden />Open the Archive</Button>
@@ -36,7 +37,6 @@ export function DataPrivacy() {
       <SearchIndexCard />
       <PastChatsIndexCard />
       <CopiesCard />
-      <BackupsCard />
       <YantraDataCard />
       <Card>
         <Row label={`Not part of ${PRODUCT_NAME} data`} description={`Claude Code's own files (~/.claude), your project folders, sandboxes you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} never touches them.`}>{null}</Row>

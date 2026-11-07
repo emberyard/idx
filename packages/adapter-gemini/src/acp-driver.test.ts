@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
 import { MODELS } from '@idx/protocol/config'
@@ -89,7 +90,7 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     await until(() => last(t.statuses) === 'done', 'turn 3 done')
     const prompt3 = t.r.sent.find((m) => m.method === 'session/prompt' && JSON.stringify(m).includes('plan mode')) as { params: { prompt: unknown[] } }
     // IDX-357: the context goes ahead of the prompt as its own block; the chat's message holds only what was typed.
-    expect(prompt3.params.prompt).toEqual([{ type: 'text', text: '<system-reminder>ctx</system-reminder>' }, { type: 'text', text: 'WRITE in plan mode' }, { type: 'resource_link', uri: `file://${CWD}/a.txt`, name: 'a.txt' }])
+    expect(prompt3.params.prompt).toEqual([{ type: 'text', text: '<system-reminder>ctx</system-reminder>' }, { type: 'text', text: 'WRITE in plan mode' }, { type: 'resource_link', uri: pathToFileURL(`${CWD}/a.txt`).href, name: 'a.txt' }])
     expect(JSON.stringify([...t.messages.values()].filter((m) => m.role === 'user'))).not.toContain('ctx</system-reminder>')
     expect(t.driver.acceptsContext).toBe(true)
     expect(JSON.stringify([...t.messages.values()])).not.toContain('MODE_UPDATE')

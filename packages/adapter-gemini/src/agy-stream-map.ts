@@ -1,3 +1,4 @@
+import { resolvedChangePath } from '@idx/protocol'
 import type { IdxPermissionMode } from '@idx/protocol/driver'
 
 /**
@@ -113,7 +114,7 @@ export function presentAgyTool(step: AgyStepUpdate, cwd: string): { name: string
   const name = CLAUDE_NAME[raw] ?? raw
   const params = toolParams(step.tool_info)
   const rel = pick(params, ['file_path', 'TargetFile', 'AbsolutePath', 'path', 'target_file', 'SearchPath', 'DirectoryPath'])
-  const path = rel === undefined ? undefined : rel.startsWith('/') ? rel : `${cwd.replace(/\/$/, '')}/${rel}`
+  const path = rel === undefined || rel === '' ? undefined : resolvedChangePath(cwd, rel)
   const input: Record<string, unknown> = { ...params }
   if (path !== undefined && (name === 'Read' || name === 'Write' || name === 'Edit')) input.file_path = path
   const cmd = pick(params, ['command', 'CommandLine', 'cmd'])

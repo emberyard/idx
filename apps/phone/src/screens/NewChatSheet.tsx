@@ -7,6 +7,7 @@ import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
 import { BypassSheet } from '../parts/ui';
+import { takeShareDraft } from '../share';
 import { accountFor, agentsOf } from './NewChat';
 
 const A = PHONE_REMOTE.app;
@@ -38,9 +39,9 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const models = useV2((s) => (account ? s.models[account.id] : undefined));
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
   const touched = useRef(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'bypass');
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => takeShareDraft());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -113,6 +114,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
             {agents.map((k) => <button key={k} type="button" className="chip chip-big" aria-pressed={agent === k} data-testid={`sheet-cli-${k}`} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</button>)}
           </fieldset>
         )}
+        <details className="fold">
+          <summary>{PHONE_WEB.copy.howItRuns}</summary>
         <label className="pick-row"><span className="pick-label">{N.model}</span>
           <select className="field select" data-testid="sheet-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={!account}>
             <option value="">{N.modelDefault}</option>
@@ -129,6 +132,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           ))}
           <small className="notice pick-note" data-testid="mode-note">{permissionModeInfo(mode).description}</small>
         </fieldset>
+        </details>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
       <div className="dock">
