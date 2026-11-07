@@ -62,9 +62,9 @@ export function ProjectsScreen() {
         <section className="section">
           {all.length === 0 && quick.length === 0 ? (known ? <div className="quiet-cta"><p className="empty empty-lead" data-testid="no-projects">{W.projectsEmpty}</p><button type="button" className="btn btn-primary" onClick={() => go({ name: 'new-project' })}>{A.newProject}</button></div> : null) : (
             <ul className="list" data-testid="projects">
-              {all.map((r) => (
+              {all.map((r, i) => (
                 <li key={r.project.id}>
-                  <a className="row row-two" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined}>
+                  <a className="row row-two" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined} data-open={wide && i === 0 ? '' : undefined}>
                     <span className="row-main">
                       <span dir="auto" className="row-title">{r.project.name}</span>
                       <Facts row={r} fresh={freshOf(r.project.id)} />

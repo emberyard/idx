@@ -168,7 +168,7 @@ export function Home() {
         {v2On && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       {state === 'online' ? null : <MacCard />}
-      {nothingYet || (!query && (inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
+      {nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <div className="search" role="search">
           <Icon name="search" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
@@ -195,9 +195,9 @@ export function Home() {
           {inbox.running.length > 0 ? (
             inbox.running.length === 1 ? (
             <ul className="list list-solo" data-testid="running" aria-label={PHONE_V2.copy.running}>
-              {running.map(({ session, project }) => (
+              {running.map(({ session, project }, i) => (
                 <li key={session.id}>
-                  <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                  <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
                     <span className="row-dot dot-working" aria-hidden />
                     <span className="row-main">
                       <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
@@ -216,9 +216,9 @@ export function Home() {
             ) : (
             <Section title={PHONE_V2.copy.running} count={inbox.running.length} tone="quiet">
               <ul className="list" data-testid="running">
-                {running.map(({ session, project }) => (
+                {running.map(({ session, project }, i) => (
                   <li key={session.id}>
-                    <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                    <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
                       <span className="row-dot dot-working" aria-hidden />
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
@@ -314,7 +314,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
   const results = useMemo(() => resultsOf(messages), [messages]);
   const kicker = need
     ? [need.project && !need.project.quick ? need.project.name : null, when(need.item.since, Date.now())].filter(Boolean).join(' · ')
-    : run ? PHONE_V2.copy.running : '';
+    : run ? [run.project && !run.project.quick ? run.project.name : null, when(run.session.lastEventAt, Date.now())].filter(Boolean).join(' · ') : '';
   return (
     <aside className="desk-stage" data-testid="desk-stage">
       {focus ? (
