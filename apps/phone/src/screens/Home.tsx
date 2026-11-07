@@ -299,7 +299,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
       <div className="desk-read">
         {need ? (
           <>
-            <p className="desk-kicker">{need.session.title || GLOSSARY.newChat}</p>
+            <p className="desk-kicker">{[need.project && !need.project.quick ? need.project.name : null, when(need.item.since, Date.now())].filter(Boolean).join(' · ')}</p>
             {ask ? <h2 dir="auto">{ask}</h2> : null}
             {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
             {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
