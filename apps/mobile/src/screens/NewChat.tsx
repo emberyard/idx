@@ -23,6 +23,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const projects = useApp((x) => x.projects);
   const profiles = useApp((x) => x.profiles);
   const safety = useApp((x) => x.safety);
+  const online = useApp((x) => x.conn === 'online');
   const choices = useMemo(() => projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 12), [projects]);
   const agents = useMemo(() => PHONE_REMOTE.kinds.filter((k) => accountFor(profiles, k) !== undefined), [profiles]);
   const [projectId, setProjectId] = useState<string | null>(initialProject ?? null);
@@ -50,7 +51,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   }, [conn, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async () => {
-    if (!pid || !agent || !text.trim()) return;
+    if (!online || !pid || !agent || !text.trim()) return;
     setBusy(true);
     setError(null);
     try {

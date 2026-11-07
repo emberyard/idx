@@ -20,8 +20,8 @@ function Facts({ row, fresh }: { row: ProjectRow; fresh: number }) {
       {row.needs > 0 ? <span className="word word-needs">{F.needs(row.needs)}</span> : null}
       {row.running > 0 ? <span>{F.running(row.running)}</span> : null}
       {fresh > 0 ? <span className="word word-new" data-testid="project-unread">{A.unreadCount(fresh)}</span> : null}
-      <span>{F.chats(row.chats)}</span>
-      <span>{when(row.lastAt)}</span>
+      {row.chats > 0 ? <span>{F.chats(row.chats)}</span> : null}
+      {row.chats > 0 ? <span>{when(row.lastAt)}</span> : null}
     </span>
   );
 }

@@ -3,7 +3,7 @@ import { ScrollView } from 'react-native';
 import { activityOf, usageGlanceMeter } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { go, useApp } from '../store';
+import { go, goTab, useApp } from '../store';
 import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, UsageGlance, ago, useCompactHeader } from '../ui';
 
 const V = PHONE_V2.copy;

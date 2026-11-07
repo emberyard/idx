@@ -26,6 +26,8 @@ export interface PhoneState {
   safety: BypassFacts;
   /** IDX-674 P0: each open chat's latest finished answer (null = none yet, or a turn is running). */
   results: Record<string, ChatResult | null>;
+  /** The last read of that answer threw. Distinct from a Mac that has no summary. */
+  resultFailed: Record<string, boolean>;
   /** IDX-674 P0: what finished since you last cleared the catch-up list, newest first. */
   catchUp: ChatResult[];
   /**
@@ -47,20 +49,27 @@ export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {},
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, loadFailed: null, fromCache: false, lastOnlineAt: null, waiting: {} }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, resultFailed: {}, catchUp: [], loadedAt: null, loadFailed: null, fromCache: false, lastOnlineAt: null, waiting: {} }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 
 export interface Lists { projects: Project[]; sessions: Session[]; attention: Attention[]; profiles: Profile[] }
 
 export function setHome(data: Lists, now = Date.now()): void {
-  usePhone.setState({
-    projects: data.projects,
-    sessions: Object.fromEntries(data.sessions.map((x) => [x.id, x])),
-    attention: data.attention,
-    profiles: data.profiles,
-    loadedAt: now,
-    fromCache: false,
+  usePhone.setState((s) => {
+    // The list from the Mac is the source of truth. A request kept from an earlier event
+    // must leave the inbox when that chat is no longer waiting.
+    const live = new Set(data.attention.filter((a) => (URGENT_ATTENTION_KINDS as readonly string[]).includes(a.kind)).map((a) => a.sessionId));
+    const waiting = Object.fromEntries(Object.entries(s.waiting).filter(([id]) => live.has(id)));
+    return {
+      projects: data.projects,
+      sessions: Object.fromEntries(data.sessions.map((x) => [x.id, x])),
+      attention: data.attention,
+      profiles: data.profiles,
+      loadedAt: now,
+      fromCache: false,
+      waiting,
+    };
   });
   keepLists(data, now);
 }
@@ -122,7 +131,8 @@ export function prependChat(id: string, older: Message[]): void {
   usePhone.setState((s) => {
     const c = chatOf(s, id);
     const have = new Set(c.messages.map((m) => m.id));
-    return { chats: { ...s.chats, [id]: { ...c, messages: [...older.filter((m) => !have.has(m.id)), ...c.messages] } } };
+    const messages = [...older.filter((m) => !have.has(m.id)), ...c.messages].sort((a, b) => a.ts - b.ts);
+    return { chats: { ...s.chats, [id]: { ...c, messages } } };
   });
 }
 
@@ -166,7 +176,10 @@ export function onSessionEvent(sessionId: string, e: SessionEvent): void {
     // IDX-922: the Inbox card follows the request live (answered on the Mac = gone from the card).
     if (e.type !== 'permission') return next;
     const { [sessionId]: _old, ...rest } = s.waiting;
-    return { ...next, waiting: e.permission.resolvedAs ? rest : { ...rest, [sessionId]: s.waiting[sessionId] && s.waiting[sessionId]!.ts < e.permission.ts ? s.waiting[sessionId]! : e.permission } };
+    const pending = (next.chats?.[sessionId] ?? s.chats[sessionId])?.pending ?? [];
+    const open = pending.filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts);
+    const head = open[0];
+    return { ...next, waiting: head ? { ...rest, [sessionId]: head } : rest };
   });
 }
 

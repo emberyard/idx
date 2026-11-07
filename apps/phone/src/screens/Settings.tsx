@@ -51,10 +51,10 @@ export function SettingsScreen() {
       </Section>
       <Section title={S.thisPhone}>
         <ul className="list">
+          <li><a className="row" href={hrefOf({ name: 'usage' })} data-testid="settings-usage"><span className="row-main"><span className="row-title">{PHONE_WEB.copy.tabs.usage}</span></span><Icon name="chevron" className="chev" /></a></li>
           <li><a className="row" href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><span className="row-main"><span className="row-title">{S.alerts}</span></span><span className="row-value">{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</span><Icon name="chevron" className="chev" /></a></li>
           {more ? <li><a className="row" href={hrefOf({ name: 'usage' })} data-testid="settings-usage"><span className="row-main"><span className="row-title">{PHONE_WEB.copy.tabs.usage}</span></span><Icon name="chevron" className="chev" /></a></li> : null}
         </ul>
-        <p className="notice">{S.alertsFootnote}</p>
       </Section>
       <Section title={S.appearance}>
         <ul className="list">

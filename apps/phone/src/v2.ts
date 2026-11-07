@@ -96,8 +96,9 @@ export function usageRows(profiles: readonly Profile[], usage: readonly AccountU
   });
 }
 
-/** "2 h 10 min", "45 min", "3 days": the time left until a reset. */
-export function untilText(at: number, now: number): string {
+/** "2 h 10 min", "45 min", "3 days", or null once that moment has passed. */
+export function untilText(at: number, now: number): string | null {
+  if (!(at > now)) return null;
   const min = Math.max(1, Math.round((at - now) / UNITS.minuteMs));
   if (min < 60) return `${min} min`;
   if (min < 24 * 60) { const h = Math.floor(min / 60); const m = min % 60; return m === 0 ? `${h} h` : `${h} h ${m} min`; }

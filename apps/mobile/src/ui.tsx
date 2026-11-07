@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE, UNITS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { BrandMark, isBrandIcon } from './BrandMark';
@@ -240,11 +240,11 @@ export function btnColors(kind: Kind, c: Palette): { bg: string; fg: string } {
 }
 
 /** A selectable capsule (New chat: project, agent, mode). Selected = ink edge and a soft fill, plus a check for VoiceOver's sake. */
-export function Chip({ label, on, onPress, testID, mark }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string }) {
+export function Chip({ label, on, onPress, testID, mark, disabled }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; disabled?: boolean }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on, disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID}
+      style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE, opacity: disabled ? 0.38 : 1 }, pressed && !disabled ? s.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
       <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
     </Pressable>
@@ -479,7 +479,7 @@ export function statusWord(st: Session['status']): string | null {
   return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? A.failed : null;
 }
 
-const SEC = 1000;
+const SEC = UNITS.secondMs;
 const MIN = 60;
 const HOUR = 3600;
 const DAY = 86400;

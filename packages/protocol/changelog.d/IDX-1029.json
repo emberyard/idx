@@ -1,0 +1,22 @@
+{
+  "fixed": [
+    "On the phone, answering one request in a chat leaves the next request on the inbox card.",
+    "When the Mac sends a fresh list, a request it is no longer waiting on leaves the inbox.",
+    "Usage says the limit resets now once that time has passed.",
+    "A failed send on the phone is a plain sentence, with the raw words behind Details.",
+    "A summary the phone could not read says so and can be tried again. The last good card stays on screen.",
+    "A failed new chat, new project, or alert on the phone is a plain sentence, with the raw words behind Details.",
+    "The inbox says how many chats need you in a sentence. A dangerous command offers Deny as the filled action. Activity is not a tab.",
+    "A short chat keeps the message and the decision together in the middle of the screen. Allow and Deny are the size of their words. On a phone the command and the reason come first, then the answer. An empty inbox is one sentence in the middle. Usage opens as its own screen, with a way back.",
+    "On the iPhone, a dangerous request offers Deny as the filled action and Review as plain text. The reason is a sentence, not a red block.",
+    "Send stays hidden until there is a message, on the phone and the iPhone.",
+    "A project with no chats is just its name. An empty Projects tab is one sentence in the middle.",
+    "The calm empty line stays in the middle only when the inbox has nothing else. A running chat is the list, with no extra sentence above it. The iPhone hides an empty Done section.",
+    "Escape closes the allow sheet and the Bypass sheet. Alerts says when the Mac has not answered yet. A new project or a new chat waits until the Mac can take it. Another request in the same chat is described as in this chat. Command-Enter sends the message. Search says when it is still looking. A summary that could not be read can be tried again.",
+    "On the phone, a message still waiting in the queue no longer hides what the running turn is doing.",
+    "Loading earlier messages on the phone shows the reason when that page fails.",
+    "On the phone and the iPhone, Allow is the one filled action and Deny sits under it. While that request is open, the message box stays hidden until you add a follow-up, and the reason sits in the open. A follow-up typed during a turn waits its turn. A plan approves the same way. Working is a still mark. The older iPhone chat keeps the oldest request above the box. A usage meter stays inside its track. A connected Mac no longer takes a row on the inbox. Search clears with Escape. Appearance moves with the arrow keys.",
+    "A failed command's log is only the lines that failed, with Copy on that log. A running chat says it is working, and the company mark stays off that row on the phone and the iPhone. The iPhone Running heading has no count. The usual permission mode is quiet text, and a changed mode stays a chip.",
+    "On a wide window the chat sits beside the list, and the live chat is already open. Projects opens that project's chat when it has one. A short thread sits with the message box, not in an empty band and not across a blank field. The open row says it is working once. New chat sits under the title. On that wide window the inbox row is only the title and the risk, and the command is answered once, in the chat. A phone stays one column and still shows the full card. The iPhone inbox card no longer leads with the company mark. An empty wide window offers a new chat beside the list. On a wide window the chat column sits against the list, and the inbox heading does not repeat the tab count."
+  ]
+}

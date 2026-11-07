@@ -4,6 +4,7 @@ import { BrandIcon } from '../parts/ui';
 import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
+import { RpcNote } from '../parts/RpcNote';
 import { BypassSheet, Header } from '../parts/ui';
 import { useV2 } from '../v2';
 import { NewChatSheet } from './NewChatSheet';
@@ -38,6 +39,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const known = useListsKnown();
   const project = usePhone((s) => s.projects.find((p) => p.id === projectId));
   const profiles = usePhone((s) => s.profiles);
+  const online = usePhone((s) => s.conn === 'online');
   const agents = useMemo(() => agentsOf(profiles), [profiles]);
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const safety = usePhone((s) => s.safety);
@@ -55,12 +57,14 @@ function NewChatV1({ projectId }: { projectId: string }) {
   };
   const [text, setText] = useState(takeShareDraft);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const agent = kind ?? agents[0] ?? null;
 
   const start = async () => {
-    if (!agent || !text.trim()) return;
+    if (!online || !agent || !text.trim() || busyRef.current) return;
     const account = accountFor(profiles, agent);
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -70,6 +74,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
       go({ name: 'chat', id: session.id }, true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -77,9 +82,10 @@ function NewChatV1({ projectId }: { projectId: string }) {
   return (
     <main className="screen screen-form">
       <Header back title={GLOSSARY.newChat} subtitle={project?.name} />
-      <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
-        <textarea className="field field-tall field-prompt" aria-label={A.firstMessagePlaceholder} placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
-          onChange={(e) => setText(e.target.value)} autoFocus />
+      <form id="new-chat" className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+        <textarea className="field field-tall field-prompt" aria-label={A.firstMessagePlaceholder} aria-keyshortcuts="Control+Enter Meta+Enter" placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
+          onChange={(e) => setText(e.target.value)} autoFocus
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && online && !busy && agent && text.trim()) { e.preventDefault(); void start(); } }} />
         {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : <p className="empty">{PHONE_WEB.copy.newChatEmpty.unknownYet}</p>) : (
           <fieldset className="pick pick-row-chips">
             <legend>{A.agent}</legend>
@@ -97,10 +103,10 @@ function NewChatV1({ projectId }: { projectId: string }) {
           ))}
           <small className="notice pick-note">{permissionModeInfo(mode).description}</small>
         </fieldset>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
       </form>
       <div className="dock">
-        <button type="button" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={busy || !agent || !text.trim()} onClick={() => void start()}>{busy ? A.starting : A.start}</button>
+        <button type="submit" form="new-chat" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={!online || busy || !agent || !text.trim()}>{busy ? A.starting : A.start}</button>
       </div>
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setConfirmed(true); setMode('bypass'); }} /> : null}
     </main>

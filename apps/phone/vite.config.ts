@@ -51,6 +51,8 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base: '/',
+  // Hash routes do not need a single-page fallback, and the capture page lives at /shots/index.html.
+  appType: 'mpa',
   plugins: [react(), homeScreen(), serviceWorker()],
   // Workspace packages resolve to their TS sources via the `@idx/source` condition.
   resolve: { conditions: ['@idx/source', ...defaultClientConditions] },

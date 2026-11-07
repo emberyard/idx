@@ -37,6 +37,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const online = useApp((x) => x.conn === 'online');
   const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
   const [text, setText] = useState('');
+  const [follow, setFollow] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const box = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -86,6 +89,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   })();
   const pending = chat?.pending ?? [];
   const first = pending[0];
+  const pendingId = first?.id ?? '';
+  useEffect(() => { setFollow(false); }, [pendingId]);
+  useEffect(() => { if (follow) box.current?.focus(); }, [follow]);
   // A request was waiting in this chat while it was open: once it is answered, "next waiting" may show.
   const answeredHere = useRef(false);
   if (first) answeredHere.current = true;
@@ -103,7 +109,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     setSending(true);
     setError(null);
     try {
-      await conn.call('session.send', { id, input: { text: t } });
+      const hold = working || pending.length > 0;
+      await conn.call('session.send', { id, input: { text: t, ...(hold ? { delivery: 'queue' } : {}) } });
       return true;
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
@@ -131,10 +138,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     flushing.current = true;
     setQueued((q) => q.slice(1));
     void submit(next).finally(() => { flushing.current = false; });
-    // submit is recreated each render; the queue length is the trigger.
+    // submit is recreated each render. The queue length, the turn, and the open request are the triggers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, queued.length]);
-  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+  }, [online, queued.length, working, pendingId]);
+  const stop = () => {
+    if (stopping) return;
+    setStopping(true);
+    void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setStopping(false));
+  };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);
     try {
@@ -192,6 +203,12 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
           {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
+          {first && online && !follow && text.length === 0 && !working ? (
+            <Pressable accessibilityRole="button" testID="add-follow-up" onPress={() => setFollow(true)}
+              style={({ pressed }) => [{ minHeight: HIT, alignItems: 'center', justifyContent: 'center' }, pressed ? s.pressed : null]}>
+              <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.composer.followUp}</T>
+            </Pressable>
+          ) : (
           <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
             <TextInput style={[st.input, TYPE.body, { color: c.foreground }]} multiline value={text} onChangeText={setText}
               maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['muted-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
@@ -213,7 +230,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                   <Icon name="stop" color={c.foreground} size={SPACE.xl} />
                 </Pressable>
               ) : null}
-              {!working || text.trim() !== '' ? (
+              {text.trim() !== '' ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={offline ? CN.offline : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
                   style={({ pressed }) => [st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
@@ -222,9 +239,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               ) : null}
             </View>
           </View>
+          )}
         </View>
       </KeyboardAvoidingView>
-      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working}
+      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working} online={online}
         modelName={label.full}
         onMode={(m, ok) => void setMode(m, ok)} onStop={() => { stop(); setSettings(false); }} onContinue={() => { setSettings(false); void submit(C.continueText); }} error={sheetError} />
     </Screen>
@@ -256,7 +274,7 @@ const ThreadRow = memo(function ThreadRow({ item, continueKey, busy, onContinue,
   if (item.kind === 'working') {
     return (
       <View style={st.working} testID="chat-working">
-        <ActivityIndicator size="small" color={c['muted-foreground']} />
+        <View style={[st.mark, { backgroundColor: c['attn-running'] }]} />
         <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{A.working}</T>
       </View>
     );

@@ -1,4 +1,4 @@
-import { ANSWER_MARKUP, PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { ANSWER_MARKUP, PHONE_CHAT_V2, UNITS } from '@idx/protocol/config';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { parseInline } from '@idx/phone-core';
 
@@ -156,6 +156,11 @@ function Items({ items, ordered }: { items: Item[]; ordered: boolean }) {
  */
 function CodeFence({ lang, text }: { lang: string; text: string }) {
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const t = setTimeout(() => setCopied(false), UNITS.secondMs * 2);
+    return () => clearTimeout(t);
+  }, [copied]);
   const [all, setAll] = useState(false);
   useEffect(() => {
     if (!copied) return;

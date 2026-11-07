@@ -2,12 +2,18 @@ import { useEffect, useMemo } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useConn } from '../app';
 import { usePhone } from '../store';
-import { Section, ago } from '../parts/ui';
+import { Header, Section, ago } from '../parts/ui';
 import { loadUsage, untilText, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
 
 const U = PHONE_REMOTE.v2.usage;
+
+function resetLine(at: number | undefined, now: number): string {
+  if (at === undefined) return '';
+  const left = untilText(at, now);
+  return left ? U.resetsIn(left) : U.resetsOn(U.dueNow);
+}
 
 function Meters({ row }: { row: UsageRow }) {
   const now = Date.now();

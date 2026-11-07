@@ -31,11 +31,11 @@ export function FailedOutput({ output }: { output: string }) {
   const total = t.lines.length + t.hidden;
   return (
     <div className="output output-failed" data-testid="failed-output">
-      <pre><code>{all ? output.replace(/\s+$/, '') : t.lines.join('\n')}</code></pre>
-      <div className="output-bar">
-        {t.hidden > 0 ? <button type="button" className="btn btn-small btn-quiet" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</button> : <span />}
-        <button type="button" className="btn btn-small btn-quiet" onClick={() => { copyText(output); setCopied(true); }}>{copied ? O.copied : O.copy}</button>
+      <div className="output-acts">
+        {t.hidden > 0 ? <button type="button" className="output-act" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</button> : null}
+        <button type="button" className="output-act" onClick={() => { copyText(output); setCopied(true); }}>{copied ? O.copied : O.copy}</button>
       </div>
+      <pre><code>{all ? output.replace(/\s+$/, '') : t.lines.join('\n')}</code></pre>
     </div>
   );
 }

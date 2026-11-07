@@ -35,6 +35,10 @@ export const PHONE_WEB = {
   textScaleBase: 17,
   copy: {
     title: 'Inbox',
+    /** Wide window, no chat open: the pane beside the list. */
+    chooseChat: 'Choose a chat',
+    /** The inbox section, as a sentence. Not a tracked label. */
+    needCount: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`),
     /** Under ten seconds ago. */
     now: 'now',
     /** Bottom tabs, in order (ids are routes). */
@@ -99,6 +103,7 @@ export const PHONE_WEB = {
       holding: PHONE_NATIVE.approval.holding,
       holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
+      why: 'Why',
     },
     composer: {
       send: 'Send',
@@ -147,7 +152,7 @@ export const PHONE_WEB = {
     },
     settings: { details: 'Connection details' },
     /** The Inbox search: chat titles and projects on this phone (message text is searched on the iPhone app's Search tab). */
-    search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}` },
+    search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', clear: 'Clear', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}`, more: (shown: number, total: number): string => `Showing ${shown} of ${total}` },
     /** A finished turn that stopped with an error: the next step is to say how to go on, never "answer its question". */
     result: { nextFailed: 'Next: it stopped with an error. Tell it how to go on, or open it on your Mac.', actionFailed: 'Reply' },
     newChatEmpty: { noProjectsYet: 'No projects yet. Add one, then start a chat in it.', unknownYet: 'Projects and agents show once your Mac answers.' },

@@ -56,6 +56,8 @@ export function workingLine(messages: readonly Message[], now: number): string {
         if (part.type === 'tool_use') step = stepTitle(part.name, part.input);
       }
     }
+    // A line still waiting in the queue is not the turn that is running.
+    if (m.role === 'user' && m.queued) continue;
     if (m.role === 'user') { since = m.ts; break; }
   }
   return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
@@ -79,6 +81,9 @@ export function ChatScreen({ id }: { id: string }) {
   const ear = useRef<SpeechRec | null>(null);
   const canDictate = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
   const [more, setMore] = useState(true);
+  const [earlier, setEarlier] = useState(false);
+  const [follow, setFollow] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(false);
   const [pickingModel, setPickingModel] = useState(false);
@@ -99,6 +104,7 @@ export function ChatScreen({ id }: { id: string }) {
     }
   };
   const chooseMode = (mode: string) => {
+    if (!online) return;
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
   };
@@ -114,7 +120,19 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const modelName = session?.model ? (modelList?.models.find((m) => m.value === session.model)?.displayName || session.model) : PHONE_REMOTE.v2.newChat.modelDefault;
   const list = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
+  useEffect(() => {
+    if (!picking && !confirming) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setPicking(false);
+      setConfirming(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picking, confirming]);
+  useEffect(() => { if (follow) box.current?.focus(); }, [follow]);
 
   useEffect(() => {
     if (!online) return;
@@ -124,11 +142,13 @@ export function ChatScreen({ id }: { id: string }) {
   // IDX-674 P0: the result card follows the chat: read again whenever a turn ends (status leaves working) or the socket comes back.
   const status = session?.status;
   const result = usePhone((s) => s.results?.[id] ?? null);
+  const resultFailed = usePhone((s) => s.resultFailed?.[id] ?? false);
+  const [resultTry, setResultTry] = useState(0);
   const v2On = useV2((s) => s.on);
   useEffect(() => {
     if (!online || status === 'working') return;
     void loadResult(conn, id, v2On);
-  }, [conn, id, online, status, v2On]);
+  }, [conn, id, online, status, v2On, resultTry]);
 
   // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac (the same attention item).
   const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done'));
@@ -161,6 +181,12 @@ export function ChatScreen({ id }: { id: string }) {
   let streamChars = 0;
   for (const part of streaming) streamChars += part.length;
   const pending = chat?.pending ?? [];
+  const openPending = [...pending].filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts);
+  const headPending = openPending[0];
+  const restPending = openPending.slice(1);
+  // A new request (or none) is the decision again. Typed text still keeps the box open.
+  const pendingId = headPending?.id ?? '';
+  useEffect(() => { setFollow(false); }, [pendingId]);
 
   useLayoutEffect(() => {
     const el = list.current;
@@ -171,11 +197,18 @@ export function ChatScreen({ id }: { id: string }) {
 
   const loadEarlier = async () => {
     const oldest = messages[0];
-    if (!oldest) return;
-    const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
-    if (page.messages.length < A.pageSize) setMore(false);
-    stick.current = false;
-    prependChat(id, page.messages);
+    if (!oldest || earlier) return;
+    setEarlier(true);
+    try {
+      const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
+      if (page.messages.length < A.pageSize) setMore(false);
+      stick.current = false;
+      prependChat(id, page.messages);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setEarlier(false);
+    }
   };
 
   const remember = (next: readonly string[]) => {
@@ -244,7 +277,11 @@ export function ChatScreen({ id }: { id: string }) {
     setHearing(true);
     try { rec.start(); } catch { ear.current = null; setHearing(false); }
   };
-  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+  const stop = () => {
+    if (stopping) return;
+    setStopping(true);
+    void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setStopping(false));
+  };
 
   const working = session?.status === 'working';
   const wide = useWide();
@@ -269,7 +306,7 @@ export function ChatScreen({ id }: { id: string }) {
           <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>
             <legend>{A.mode}</legend>
             {PHONE_REMOTE.modes.map((m) => (
-              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
+              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} disabled={!online} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
                 <span>{permissionModeInfo(m).label}</span><small>{permissionModeInfo(m).description}</small>
               </button>
             ))}
@@ -314,6 +351,7 @@ export function ChatScreen({ id }: { id: string }) {
           {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
           {text.trim() || sending ? <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={sending}><Icon name="up" /></button> : null}
         </div>
+        )}
       </form>
       </div>
     </main>

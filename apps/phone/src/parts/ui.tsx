@@ -1,5 +1,5 @@
-import { useId, type ReactNode } from 'react';
-import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, UNITS, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CLI_MARK, SNOOZE, type AgentChoice } from '@idx/protocol/config';
@@ -60,6 +60,13 @@ export function startOf(facts: ReturnType<typeof usePhone.getState>['safety'], p
 /** IDX-679: the desktop's one Bypass confirmation (same words), as a bottom sheet with Cancel as the default. */
 export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { onCancel(): void; onConfirm(): void; scope?: keyof typeof DANGER_DIALOGS.bypass.scope }) {
   const C = DANGER_DIALOGS;
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); cancelRef.current(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <div className="sheet-back" role="presentation" onClick={onCancel}>
       <section className="sheet card-serious" role="alertdialog" aria-modal="true" aria-labelledby="bypass-title" data-testid="bypass-confirm" onClick={(e) => e.stopPropagation()}>
@@ -76,11 +83,11 @@ export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { on
 
 /** IDX-922: a time on its own in a row ("now", "5m"): under ten seconds is "now", since "0s" reads like a glitch. */
 export function when(ms: number, now = Date.now()): string {
-  return now - ms < 10_000 ? PHONE_WEB.copy.now : ago(ms, now);
+  return now - ms < UNITS.secondMs * 10 ? PHONE_WEB.copy.now : ago(ms, now);
 }
 
 export function ago(ms: number, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - ms) / 1000));
+  const s = Math.max(0, Math.round((now - ms) / UNITS.secondMs));
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.round(s / 60)}m`;
   if (s < 86400) return `${Math.round(s / 3600)}h`;

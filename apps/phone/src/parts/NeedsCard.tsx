@@ -35,7 +35,6 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
     <article className={`needs-card needs-${tone}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
       <div className="needs-top">
         <span className="row-meta">
-          <CliMark session={row.session} />
           {project ? <span className="shrink">{project}</span> : null}
           <span>{when(row.item.since, now)}</span>
         </span>

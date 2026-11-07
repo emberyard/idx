@@ -87,7 +87,6 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
     <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.separator : c['warning-border'] }, serious || error ? { borderLeftColor: c.error, borderLeftWidth: 3 } : null]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
         <View style={st.meta}>
-          <CliMark kind={r.session.kind} />
           <T style={[TYPE.footnote, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
         </View>
         <T style={[TYPE.headline, { color: error ? c['error-foreground'] : c['foreground-strong'] }]} numberOfLines={4}>{what}</T>
@@ -240,7 +239,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
               );
             })}
           </Group>
-        )}
+        ) : null}
         {inbox.doneMore > 0 && !more ? <View style={st.link}><Btn kind="plain" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
         <Pressable accessibilityRole="button" onPress={() => go({ name: 'results' })} testID="open-results" style={({ pressed }) => [st.resultsLink, { backgroundColor: c.card }, pressed ? s.pressed : null]}>
           <T style={[TYPE.body, s.grow, { color: c.foreground }]}>{I.seeResults}</T>
@@ -266,6 +265,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
       <LargeHeader quiet compact={compact.compact} title={N.inbox} {...(inbox.needsYou.length > 1 || inbox.running.length > 1 ? { detail: PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) } : {})} action={(
         <View style={st.head}>
+          <Btn kind="plain" label={PHONE_V2.tabs.find((t) => t.id === 'activity')?.label ?? 'Activity'} onPress={() => goTab('activity')} testID="open-activity" />
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
           {!(online && loaded && total === 0) ? <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" /> : null}
         </View>
