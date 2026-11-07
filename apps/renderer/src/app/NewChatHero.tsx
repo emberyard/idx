@@ -32,6 +32,10 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const chatId = useChatSessionId();
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
   const title = existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`;
+  const firstChat = useIdx((s) => {
+    if (!project) return true;
+    return Object.values(s.sessions).filter((sess) => sess.projectId === project.id).length <= 1;
+  });
   return (
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">
       <div className="flex w-full items-center justify-center gap-1">
