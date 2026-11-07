@@ -246,7 +246,7 @@ export function ChatScreen({ id }: { id: string }) {
       {wide ? (
         <>
           <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2>
-          {rail.length > 1 ? <p className="desk-kicker">{[project?.name, agent, word].filter(Boolean).join(' · ')}</p> : null}
+          {rail.length > 1 && (project?.name || agent || word) ? <p className="desk-kicker">{[project?.name, agent, word].filter(Boolean).join(' · ')}</p> : null}
         </>
       ) : null}
       <div className="thread" ref={list} data-testid="thread"
