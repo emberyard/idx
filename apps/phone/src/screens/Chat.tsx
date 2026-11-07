@@ -217,11 +217,12 @@ export function ChatScreen({ id }: { id: string }) {
   const sessions = usePhone((s) => s.sessions);
   const waiting = usePhone((s) => s.waiting);
   const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
+  const desk = wide && rail.length > 1;
   return (
-    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${wide ? ' is-desk' : ''}`}>
+    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back title={wide && rail.length > 1 ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={wide && rail.length > 1 ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')} />
-      {wide && rail.length > 1 ? (
+      <Header back title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')} />
+      {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
           {rail.map((s) => {
             const line = waiting[s.id]?.title || s.preview || statusWord(s.status);
@@ -246,10 +247,10 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="chat-body">
-      {wide ? (
+      {desk ? (
         <>
           <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2>
-          {rail.length > 1 && (project?.name || agent || word) ? <p className="desk-kicker">{[project?.name, agent, word].filter(Boolean).join(' · ')}</p> : null}
+          {project?.name || agent || word ? <p className="desk-kicker">{[project?.name, agent, word].filter(Boolean).join(' · ')}</p> : null}
         </>
       ) : null}
       <div className="thread" ref={list} data-testid="thread"
