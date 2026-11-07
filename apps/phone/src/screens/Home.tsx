@@ -340,6 +340,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
               </div>
             </div>
           ) : null}
+          </div>
           {messages.length > 0 ? (
             <div className="desk-thread" data-testid="desk-thread">
               {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}

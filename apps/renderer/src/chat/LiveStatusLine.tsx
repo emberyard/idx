@@ -123,7 +123,7 @@ function itemsSig(items: readonly TimelineItem[]): string {
   return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}`;
 }
 
-export function LiveStatusLine({ sessionId, items }: { sessionId: string; items: readonly TimelineItem[] }) {
+export function LiveStatusLine({ sessionId, items, besideClock = false }: { sessionId: string; items: readonly TimelineItem[]; besideClock?: boolean }) {
   const sig = itemsSig(items);
   const held = useRef({ sig, items });
   if (held.current.sig !== sig) held.current = { sig, items };

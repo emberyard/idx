@@ -227,7 +227,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             </div>
           ))}
           {/* Same follow state as the open work fold, so this line stays off while that fold already names the step. */}
-          <LiveStatusLine sessionId={sessionId} items={items} />
+          <LiveStatusLine sessionId={sessionId} items={items} besideClock={windowKind !== 'view'} />
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
