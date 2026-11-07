@@ -408,7 +408,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       ) : null}
       <span className="flex-1" />
       <StepFact call={call} />
-      {status === 'error' && !unrun && !blocked ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
+      {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
       {status === 'running' ? (
         <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>

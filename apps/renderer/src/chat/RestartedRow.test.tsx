@@ -28,7 +28,7 @@ describe('ticket 422: "Interrupted by restart"', () => {
   it('while its request is still open the row has no Continue: the request is asked again, nothing is answered for you', () => {
     const open = { id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf x' }, ts: 3 };
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base('waiting'), permissions: { s1: [open] } } });
-    expect(screen.getByText('Interrupted by restart')).toBeInTheDocument();
+    expect(screen.queryByText('Interrupted by restart')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
   });
   it('once the resume has closed the request there is nothing to answer: Continue is offered', () => {

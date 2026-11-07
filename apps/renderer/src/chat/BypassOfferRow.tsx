@@ -26,7 +26,7 @@ export function BypassOfferRow({ part, sessionId, messageId }: { part: NoticePar
       {offer.answer === undefined ? (
         <>
           <span className="min-w-0" title={C.offerHint}>{C.offer(offer.label, offer.project)}</span>
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => answer(true)}>{C.offerYes}</Button>
+          <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => answer(true)}>{C.offerYes}</Button>
           <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => answer(false)}>{C.offerNo}</Button>
         </>
       ) : <span data-bypass-offer-answer={offer.answer} className="min-w-0">{offer.answer === 'yes' ? C.offerDoneYes(offer.label) : C.offerDoneNo}</span>}

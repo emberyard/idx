@@ -39,6 +39,14 @@ import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } fr
 /** Keys come from the shortcut table (Settings ▸ Shortcuts lists the same ones). */
 const keyOf = (id: 'permission.allow' | 'permission.always' | 'permission.deny'): string => shortcutInfo(id).keys[0] ?? '';
 const KEYS = { allow: keyOf('permission.allow'), always: keyOf('permission.always'), deny: keyOf('permission.deny') } as const;
+/**
+ * The card focuses itself when it arrives, so focus-within would keep the chips up the whole time it waits.
+ * They show when the pointer is on the card, or when keyboard focus is on that decision.
+ */
+const keyReveal = 'focus-visible:[&_[data-key-hint]]:opacity-100';
+function KeyHint({ keys, tone = 'default' }: { keys: string; tone?: 'default' | 'on-primary' }) {
+  return <span data-key-hint className="opacity-0 transition-quick group-hover/permit:opacity-100"><Kbd keys={keys} tone={tone} /></span>;
+}
 const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
 /** The same three keys, by position, for the plan card's choices and a question's options. */
 const ORDINAL_KEYS: readonly string[] = [KEYS.allow, KEYS.always, KEYS.deny];
@@ -271,6 +279,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const isCommand = (t: string): boolean => bare(t) === toolSummary(permission.tool, permission.input).trim() || (command !== null && bare(t) === command.trim());
   const ownTitle = permission.title && !isCommand(permission.title) ? permission.title : null;
   const title = steps ? commandHeadline(steps, agent, heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
+  // One short step already shows its tag and the command. The sentence "wants to run a command that…" says both again.
+  const oneLine = !!(steps && command && heldSteps.length === 0 && steps.steps.length === 1 && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars);
   // A description that only repeats what the body shows (WebFetch's URL, a title that is the command) is dropped.
   const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
   const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
@@ -279,10 +289,10 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   return (
     <section role="group" aria-label="Permission request" data-permission-card={permission.sessionId} {...(risk ? { 'data-risk': risk } : {})}
       data-accent={danger ? 'danger' : 'needs'} tabIndex={-1}
-      className={cn('transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
+      className={cn('group/permit transcript-card relative border-border bg-card py-3 pr-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring', enter && 'animate-message-in')}>
       <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
-      <header className="flex items-start gap-2">
-        <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
+      <header className={cn('flex items-start gap-2', oneLine && 'sr-only')}>
+        {oneLine ? null : <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />}
         <h3 data-headline className="min-w-0 text-base font-medium text-foreground">{title}</h3>
       </header>
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
@@ -298,30 +308,30 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
           review ? (
             <>
               <HoldAllow ref={allowRef} armed={armed} disabled={resuming} onDone={() => answer('allow')} />
-              <Button size="sm" variant="secondary" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
+              <Button size="sm" variant="secondary" className={keyReveal} disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <KeyHint keys={KEYS.deny} /></Button>
               <Button size="sm" variant="ghost-muted" data-review-close onClick={() => { setReview(false); refocusCard(allowRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button>
             </>
           ) : (
             <>
-              <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} tone="on-primary" /></Button>
-              <Button size="sm" variant="outline" data-review className="border-error/70 text-error-foreground hover:bg-error-surface" onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} /></Button>
+              <Button ref={allowRef} size="sm" className={keyReveal} disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <KeyHint keys={KEYS.deny} tone="on-primary" /></Button>
+              <Button size="sm" variant="outline" data-review className={cn('border-error/70 text-error-foreground hover:bg-error-surface', keyReveal)} onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <KeyHint keys={KEYS.allow} /></Button>
             </>
           )
         ) : outbound ? (
           <>
-            <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} tone="on-primary" /></Button>
-            <Button size="sm" variant="outline" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} /></Button>
+            <Button ref={allowRef} size="sm" className={keyReveal} disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <KeyHint keys={KEYS.deny} tone="on-primary" /></Button>
+            <Button size="sm" variant="outline" className={keyReveal} disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <KeyHint keys={KEYS.allow} /></Button>
           </>
         ) : (
           <>
-            <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
+            <Button ref={allowRef} size="sm" className={keyReveal} disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <KeyHint keys={KEYS.allow} tone="on-primary" /></Button>
             {allowAlways ? (
               <Button size="sm" variant="outline" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
-                className="max-w-full" onClick={guardKeyboard(armed, () => answer('always'))}>
-                <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} />
+                className={cn('max-w-full', keyReveal)} onClick={guardKeyboard(armed, () => answer('always'))}>
+                <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <KeyHint keys={KEYS.always} />
               </Button>
             ) : null}
-            <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
+            <Button size="sm" variant="ghost" className={keyReveal} disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <KeyHint keys={KEYS.deny} /></Button>
           </>
         )}
         {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
