@@ -60,7 +60,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
       <div className="flex min-w-0 items-start gap-2">
       <button type="button" data-detail-chip={`${ref.kind}:${ref.id}`} data-chat={sessionId} data-active={active || undefined} aria-pressed={active} onClick={onClick} onKeyDown={onKeyDown}
         title={`${active ? 'Close' : DETAILS.copy.open} ${type} in Details${tokens ? `\n${tokens}` : ''}`}
-        className="group/chip flex min-h-control-sm min-w-0 flex-1 flex-col justify-center rounded-lg px-2 py-1 text-left text-foreground/85 transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="group/chip flex min-h-control-sm min-w-0 flex-1 flex-col justify-center rounded-lg px-2 py-1 text-left text-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="flex min-w-0 items-center gap-2">
           <Bot aria-hidden className="size-icon shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-medium">{type}</span>
@@ -69,7 +69,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
             <StatusGlyph kind={state.glyph} label={state.label} />
             <span>{state.label}</span>
             {stats.map((s, i) => <span key={i} className="flex items-center gap-1.5"><span aria-hidden>·</span>{s}</span>)}
-            <span aria-hidden className="flex items-center gap-0.5 pl-1 text-foreground/70">{DETAILS.copy.open}<ChevronRight className="size-icon-sm" /></span>
+            <span aria-hidden className="flex items-center gap-0.5 pl-1 text-muted-foreground">{DETAILS.copy.open}<ChevronRight className="size-icon-sm" /></span>
           </span>
         </span>
         {showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} title={stripInlineMarkdown(result)} className={cn('truncate pl-7 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span> : null}

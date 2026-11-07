@@ -63,7 +63,7 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
               return (
                 <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
                   <span className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="truncate text-foreground/90">{label}</span>
+                    <span className="truncate text-foreground">{label}</span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">{shownWindow !== undefined ? `${shownWindow}% used` : stands ? 'Limit reached' : 'Reported'}</span>
                   </span>
                   <span role="meter" aria-label={`${label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} className="relative h-1 overflow-hidden rounded-full bg-muted">

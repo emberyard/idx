@@ -33,7 +33,7 @@ export function LayersView({ projectId, sessionId }: { projectId: string; sessio
         <ul className="flex flex-col">
           {data.rows.map((row) => (
             <li key={row.id} data-layer={row.source} data-conflict={row.conflict || undefined} data-newest={row.newest || undefined} data-stale={row.stale || undefined} className="flex flex-col gap-0.5 border-b border-border py-1.5">
-              <span className="min-w-0 truncate text-sm text-foreground/90" title={row.claim}>{row.claim}</span>
+              <span className="min-w-0 truncate text-sm text-foreground" title={row.claim}>{row.claim}</span>
               <span className="min-w-0 truncate text-xs text-muted-foreground">
                 {[
                   C.sources[row.source],

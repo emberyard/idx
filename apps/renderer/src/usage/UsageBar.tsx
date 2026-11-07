@@ -46,7 +46,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
     if (absent !== undefined) {
       return (
         <span data-bar-account={a.id} data-testid="usage-bar-absent" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+          <span className="max-w-24 truncate text-foreground">{a.label}</span>
           <span>{USAGE_ABSENT.notReported}</span>
         </span>
       );
@@ -54,7 +54,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
     if (!failed && a.planWindows) {
       return (
         <span data-bar-account={a.id} data-testid="usage-bar-waiting" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+          <span className="max-w-24 truncate text-foreground">{a.label}</span>
           <span>{C.notChecked}</span>
         </span>
       );
@@ -62,7 +62,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
     if (!failed) return null;
     return (
       <span data-bar-account={a.id} data-testid="usage-bar-unavailable" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-        <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+        <span className="max-w-24 truncate text-foreground">{a.label}</span>
         <span>{C.unavailableShort}</span>
       </span>
     );
@@ -70,7 +70,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
   const reset = resetText(w.resetsAt, now);
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
-      <span className="max-w-24 truncate text-foreground/90" title={a.label}>{a.label}</span>
+      <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
       <span className="text-muted-foreground">{w.short}</span>
       <Bar w={w} className="w-9 flex-none" />
       <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
@@ -187,7 +187,7 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
           {noFiveHour(a) ? <li data-testid="usage-no-five-hour" className="text-xs text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
           {a.windows.map((w) => (
             <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-              <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90" title={w.tooltip}>{w.label}</span>
+              <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground" title={w.tooltip}>{w.label}</span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? S.used(w.percent) : S.notReported}</span></span>
               <Bar w={w} />
               {w.applies ? <span className="text-xs text-muted-foreground">{w.applies}</span> : null}

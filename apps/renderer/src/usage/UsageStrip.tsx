@@ -109,7 +109,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
                 <ul className="flex flex-col gap-2">
                   {a.windows.map((w) => (
                     <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-                      <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90">{w.label}</span>
+                      <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground">{w.label}</span>
                         <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? C.used(w.percent) : C.notReported}</span></span>
                       <Bar w={w} />
                       <span className="text-xs text-muted-foreground">

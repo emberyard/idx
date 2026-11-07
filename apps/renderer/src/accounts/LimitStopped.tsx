@@ -39,7 +39,7 @@ export function LimitStoppedRow({ part, sessionId }: { part: NoticePart; session
   return (
     <div data-notice="limit" data-limit-stopped className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <CircleStop aria-hidden className="size-icon-sm shrink-0" />
-      <span className="font-medium text-foreground/90">{C.stopped(nameFromText(part.title))}</span>
+      <span className="font-medium text-foreground">{C.stopped(nameFromText(part.title))}</span>
       {newest && sessionId && !stillOn ? <LimitResume sessionId={sessionId} /> : null}
     </div>
   );
