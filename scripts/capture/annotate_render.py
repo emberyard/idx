@@ -183,7 +183,9 @@ def _usable(lines: list[str]) -> list[str]:
         words = line.split()
         if words and len(words[0]) == 1:
             words = words[1:]
-            line = " ".join(words)
+        if words and len(words[-1]) < 3:
+            words = words[:-1]
+        line = " ".join(words)
         if len(words) >= 3:
             kept.append(line)
     return kept
