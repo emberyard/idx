@@ -250,7 +250,7 @@ export function UsagePage() {
           <span className="text-xs text-muted-foreground">{USAGE_PAGE.ranges.find((r) => r.id === USAGE_PAGE.defaultRange)?.label}</span>
         </div>
         {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
-            <div className="max-w-full overflow-x-auto rounded-xl border border-border">
+            <div className="max-w-full overflow-x-auto border-b border-border">
               <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:align-bottom">
                 <thead><tr className="text-left text-xs text-muted-foreground">
                   <th className="sticky left-0 z-10 w-[24%] whitespace-normal break-words bg-background px-3 py-2 font-normal">{C.colChat}</th>

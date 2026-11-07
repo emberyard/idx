@@ -63,6 +63,11 @@ const tokenText = (n: number | null): string => (n === null ? C.notReported : fo
 const num = (text: string, extra?: string): string => cn('whitespace-nowrap px-3 py-2 text-right tabular-nums', text === C.notReported && 'text-muted-foreground', extra);
 const costText = (t: Pick<ActivityTotals, 'costCliUsd'>): string => (t.costCliUsd === null ? C.notReported : formatUsd(t.costCliUsd));
 const timeText = (t: Pick<ActivityTotals, 'durationMs'>): string => (t.durationMs === null ? C.notReported : formatDuration(t.durationMs));
+/** A missing figure is a dash. The words stay for the screen reader and for tests. */
+function Figure({ text }: { text: string }) {
+  if (text !== C.notReported) return text;
+  return <><span aria-hidden>—</span><span className="sr-only">{C.notReported}</span></>;
+}
 
 function changeText(cur: number | null, prev: number | null, hasPrev: boolean): string | undefined {
   if (!hasPrev) return C.noPrevious;
@@ -337,7 +342,7 @@ export function ActivityPanel() {
           ) : (
             <>
               {group === 'chat' ? <ChatRows rows={shown} onOpen={open} now={now} /> : (
-                <div className="overflow-x-auto rounded-xl border border-border" data-activity-table={group}>
+                <div className="overflow-x-auto border-b border-border" data-activity-table={group}>
                   <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
                     <thead><tr className="text-left text-xs text-muted-foreground">{columnsFor(group).map((c) => <SortHead key={c.key} col={c} sort={sort} onSort={onSort} />)}</tr></thead>
                     <tbody>
@@ -351,10 +356,10 @@ export function ActivityPanel() {
                                 className="whitespace-normal break-words rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
                             </td>
                             <td className={num('x')}>{nf(r.turns)}</td>
-                            <td className={num(tokenText(r.out))}>{tokenText(r.out)}</td>
-                            <td className={num(tokenText(r.inTotal))}>{tokenText(r.inTotal)}</td>
-                            <td className={num(costText(r))} title={costText(r) === C.notReported ? C.notReported : r.unpricedTurns > 0 && r.costCliUsd !== null ? C.costNote(r.unpricedTurns) : undefined}>{costText(r) === C.notReported ? <><span aria-hidden>—</span><span className="sr-only">{C.notReported}</span></> : <>{costText(r)}{r.unpricedTurns > 0 && r.costCliUsd !== null ? '*' : ''}</>}</td>
-                            <td className={num(timeText(r))}>{timeText(r)}</td>
+                            <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>
+                            <td className={num(tokenText(r.inTotal))}><Figure text={tokenText(r.inTotal)} /></td>
+                            <td className={num(costText(r))} title={costText(r) === C.notReported ? C.notReported : r.unpricedTurns > 0 && r.costCliUsd !== null ? C.costNote(r.unpricedTurns) : undefined}>{costText(r) === C.notReported ? <Figure text={costText(r)} /> : <>{costText(r)}{r.unpricedTurns > 0 && r.costCliUsd !== null ? '*' : ''}</>}</td>
+                            <td className={num(timeText(r))}><Figure text={timeText(r)} /></td>
                             {group !== 'day' ? <td className={num('x', 'text-muted-foreground')}>{relativeAge(now - r.lastTs)}</td> : null}
                           </tr>
                         );
