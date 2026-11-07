@@ -16,8 +16,8 @@ export function assertCopyStable(source: string, dest: string): { source: string
   if (from === to || from.startsWith(to + sep) || to.startsWith(from + sep)) {
     throw new CopyStableError('Source and destination must be separate folders');
   }
-  if (!from.endsWith(`${sep}${stableName}`)) throw new CopyStableError('Source must be the stable data folder');
-  if (!to.endsWith(`${sep}${nightlyName}`)) throw new CopyStableError('Destination must be the nightly data folder');
+  if (!from.endsWith(`${sep}${stableName}`)) throw new CopyStableError(`Source must be the ${stableName} folder`);
+  if (!to.endsWith(`${sep}${nightlyName}`)) throw new CopyStableError(`Destination must be the ${nightlyName} folder`);
   if (!existsSync(from)) throw new CopyStableError('Stable data folder does not exist');
   return { source: from, dest: to };
 }

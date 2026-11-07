@@ -33,6 +33,6 @@ describe('copy stable data into nightly (IDX-1113)', () => {
     expect(copyStableData(source, dest, true).copied).toEqual(['idx.db']);
     expect(readFileSync(join(source, 'idx.db'), 'utf8')).toBe('new');
     expect(() => copyStableData(source, source)).toThrow(CopyStableError);
-    expect(() => copyStableData(source, join(home, appIdentity('dev').dataDirName))).toThrow(CopyStableError);
+    expect(() => copyStableData(source, join(home, appIdentity('dev').dataDirName))).toThrow(appIdentity('nightly').dataDirName);
   });
 });

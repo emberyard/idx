@@ -33,7 +33,7 @@ The rules are `scripts/ci/classify-changes.mjs`. Tests: `packages/protocol/test/
 | Data folder | `~/Library/Application Support/IDX` | `~/Library/Application Support/IDX-nightly` |
 | Update channel | `latest` (default) | `nightly` prereleases |
 | Window title | unchanged | prefixed `Nightly ·` |
-| Sidebar | none | none. An empty chat names both data folders. Settings, About, names the nightly folder. |
+| Sidebar | none | none. The first chat in a project names the nightly, stable and dev folders. Settings, About, shows the nightly folder. |
 
 Identity lives in `appIdentity('nightly')` (`packages/protocol/src/config.ts`). Packaging: `pnpm --filter @idx/desktop package:nightly` (`--publish never` on that script). The Dock glyph is the existing non-prod icon. A second painted icon was rejected because it would commit about 4 MB to say what the name already says.
 

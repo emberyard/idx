@@ -37,7 +37,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
       <div className="flex w-full items-center justify-center gap-1">
       <h1 className="max-w-full text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick ? 'Start a chat. No project needed.' : !project ? 'Start a chat' : isSandbox(project) ? `Start a chat in ${projectLabel(project)}. ${PRODUCT_NAME} keeps this folder.` : `Start a chat in ${projectLabel(project)}`}</h1>
       </div>
-      {nightlyFlavor() ? <p data-testid="nightly-empty-line" className="text-sm text-muted-foreground">{nightlyStatusLine()}</p> : null}
+      {nightlyFlavor() && firstChat ? <p data-testid="nightly-empty-line" className="text-sm text-muted-foreground">{nightlyStatusLine()}</p> : null}
     </div>
   );
 }

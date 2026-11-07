@@ -90,6 +90,7 @@ describe('app identity per build flavour (IDX-41)', () => {
     expect(n.updateChannel).toBe('nightly');
     expect(nightlyStatusLine()).toContain(n.dataDirName);
     expect(nightlyStatusLine()).toContain(prod.dataDirName);
+    expect(nightlyStatusLine()).toContain(appIdentity('dev').dataDirName);
     expect(nightlyStatusLine().startsWith('Chats stay in')).toBe(true);
     expect(n.dataDirName).not.toBe(prod.dataDirName);
     expect(n.dataDirName.startsWith(prod.dataDirName) && n.dataDirName !== prod.dataDirName).toBe(true);
