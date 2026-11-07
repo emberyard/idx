@@ -147,7 +147,7 @@ function SortHead({ col, sort, onSort }: { col: Col; sort: SortState | null; onS
 
 function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen: (r: ActivityRow) => void; now: number }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-border" data-activity-chats>
+    <div className="overflow-x-auto border-b border-border" data-activity-chats>
       <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border">
         <thead><tr className="text-left text-xs text-muted-foreground">
           <th scope="col" className="sticky left-0 bg-background px-3 py-2 font-normal">{C.colName.chat}</th><th scope="col" className="px-3 py-2 font-normal">{C.colState}</th>
@@ -166,9 +166,9 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
                 </td>
                 <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
-                <td className={num(tokenText(r.out))}>{tokenText(r.out)}</td>
-                <td className={num(costText(r))}>{costText(r)}</td>
-                <td className={num(timeText(r))}>{timeText(r)}</td>
+                <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>
+                <td className={num(costText(r))}><Figure text={costText(r)} /></td>
+                <td className={num(timeText(r))}><Figure text={timeText(r)} /></td>
                 <td className={num('x', 'text-muted-foreground')}>{relativeAge(now - r.lastTs)}</td>
                 <td className="px-3 py-2 text-right">
                   <Button size="xs" variant="outline" disabled={gone || !r.projectId} aria-label={C.openLabel(name)} onClick={() => onOpen(r)}>{C.open}</Button>
