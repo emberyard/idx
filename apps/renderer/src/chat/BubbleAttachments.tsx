@@ -12,7 +12,7 @@ export function BubbleAttachments({ paths, names, held = false }: { paths: strin
   const nameOf = (p: string) => names?.[paths.indexOf(p)] ?? basename(p);
   if (paths.length === 0) return null;
   return (
-    <ul aria-label="Attached images" data-held={held || undefined} className="flex flex-wrap gap-2">
+    <ul aria-label={held ? 'Not sent' : 'Attached images'} data-held={held || undefined} className="flex flex-wrap justify-end gap-2">
       {paths.map((p) => (
         <li key={p} className="min-w-0"><ImageChip path={p} name={nameOf(p)} showName mark={held ? ACP_TURN.pictureMark : undefined} /></li>
       ))}
