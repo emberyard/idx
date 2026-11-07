@@ -50,7 +50,7 @@ describe('Composer toolbar structure', () => {
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
     }
-    expect(toolbar.querySelector('[data-picker="profile"]')).toBeNull();
+    expect(toolbar.querySelector('[data-picker="profile"]')).not.toBeNull();
   });
   it('a running turn keeps Stop in the send slot and does not put the mid-turn hint in the row', () => {
     renderWithIdx(<Composer />, { state });
@@ -111,7 +111,7 @@ describe('Composer toolbar at a narrow width (IDX-484)', () => {
     renderWithIdx(<Composer />, { state });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['model', 'mode']);
+    expect(order).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');

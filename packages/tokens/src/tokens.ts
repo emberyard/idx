@@ -50,7 +50,7 @@ export type ColorRole = (typeof COLOR_ROLES)[number];
  */
 const onWellDark = {
   'well-foreground': n(0.92, 0.008), 'well-muted': n(0.72, 0.011),
-  'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.045),
+  'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.09),
   'diff-add': oklch(0.74, 0.14, 152), 'diff-add-surface': tint('diff-add', 15),
   'diff-del': oklch(0.7, 0.16, 18), 'diff-del-surface': tint('diff-del', 15),
   /* Keyword is sea-teal (h 195), not violet: sits between string green (150) and function blue (240). */
@@ -65,7 +65,7 @@ const onWellDark = {
 /** Light: the same hues, deepened to ink weight so each clears 4.5:1 on the near-white well. */
 const onWellLight = {
   'well-foreground': n(0.27, 0.0075), 'well-muted': n(0.5, 0.012),
-  'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.42, 0.015, 0.22),
+  'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.3, 0.02, 0.05),
   'diff-add': oklch(0.56, 0.13, 152), 'diff-add-surface': tint('diff-add', 16),
   'diff-del': oklch(0.56, 0.17, 22), 'diff-del-surface': tint('diff-del', 14),
   'syntax-keyword': oklch(0.48, 0.085, 200),

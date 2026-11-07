@@ -3796,6 +3796,20 @@ export const LONG_CHAT = {
   showEarlier: 'Show earlier',
 } as const;
 
+/** Clock and window used by the capture harness. Durations stay here so component source has no numeric literals. */
+export const CAPTURE_FIXTURE = {
+  dayMs: 86_400_000,
+  hourMs: 3_600_000,
+  minuteMs: 60_000,
+  twoMinMs: 120_000,
+  fortyFiveSecMs: 45_000,
+  fortySecMs: 40_000,
+  twentySecMs: 20_000,
+  tenSecMs: 10_000,
+  width: 1440,
+  height: 900,
+} as const;
+
 /**
  * IDX-687: a background job that is "Possibly stuck". Two signs, never an auto-kill: (1) it ran past a cap with no change in its output,
  * (2) it is a polling loop (`until`/`while` + `sleep`) that waits on `pgrep -f <pattern>` where the pattern also matches the loop's own

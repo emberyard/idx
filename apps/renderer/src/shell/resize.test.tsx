@@ -46,10 +46,10 @@ describe('resizable shell', () => {
     fireEvent.pointerUp(h, { pointerId: 1 });
     expect(pm().persistWindow).toHaveBeenCalledTimes(before + 1);
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({
-      layout: expect.objectContaining({ sizes: { ...DEFAULT_SIZES, sidebar: 216 } }),
+      layout: expect.objectContaining({ sizes: { ...DEFAULT_SIZES, sidebar: next } }),
     }));
-    expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: '216px' });
-    drag(h, 'x', 216, 0);
+    expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: `${next}px` });
+    drag(h, 'x', next, 0);
     expect(store.getState().sizes.sidebar).toBe(LAYOUT.sidebar.min);
   });
 

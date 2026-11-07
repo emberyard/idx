@@ -31,6 +31,7 @@ import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { CliMark } from '../ui/CliMark';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
 import { lastAnswerMarkdown, transcriptMarkdown } from './transcriptMarkdown';
@@ -300,6 +301,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             </button>
           </Tooltip>
         )}
+        {session && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} always words size="md" surface="panel" className={noDrag ?? ''} /> : null}
         {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
         {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
         {session && headerAgent && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} agent={headerAgent} always words size="md" surface="panel" {...(noDrag ? { className: noDrag } : {})} /> : null}

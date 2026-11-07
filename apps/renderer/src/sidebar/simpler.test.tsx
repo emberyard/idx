@@ -162,7 +162,8 @@ describe('one attention vocabulary', () => {
   const info = (turn: 'you' | 'ai' | 'idle' | 'unknown', cause = 'approval') => ({ turn, cause, text: 'x', basis: 'exact', flagged: false, remindAt: null, reminderDue: false }) as unknown as Parameters<typeof TurnTag>[0]['info'];
   it('the header says Needs you (never Your turn); an unfocused column says Working, Not sure, and nothing for idle', () => {
     const { container, rerender } = render(<TurnTag info={info('you')} variant="header" now={now} />);
-    expect(container.textContent).toBe('Needs you');
+    // The open chat already shows the request. The header does not repeat Needs you.
+    expect(container.textContent).toBe('');
     rerender(<TurnTag info={info('unknown', 'none')} variant="header" now={now} column />);
     expect(container.textContent).toBe('Not sure');
     rerender(<TurnTag info={info('idle', 'none')} variant="header" now={now} column />);

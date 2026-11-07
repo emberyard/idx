@@ -49,7 +49,8 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   // ticket 925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
   // its sidebar row still shows the error mark, so a blank header was the one surface saying nothing. Calm tone; Needs you stays for blockers.
   const ended = variant === 'header' && info.cause === 'error';
-  const shown = variant === 'row' ? false : ended || (!column ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler));
+  // The open chat already shows the request. A second "Needs you" chip repeats the sidebar list.
+  const shown = variant === 'row' ? false : ended || (column && (info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler)));
   const title = turnTitle(info, now);
   if (working) {
     return (
