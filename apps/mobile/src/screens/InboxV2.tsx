@@ -221,10 +221,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
         {inbox.running.length > 0 ? (
           <>
-            <SectionTitle title={V.running} count={inbox.running.length} />
+            <SectionTitle title={V.running} />
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
-                <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
+                <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
                   title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })} />
               ))}
             </Group>
