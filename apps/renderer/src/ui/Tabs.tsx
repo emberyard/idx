@@ -62,7 +62,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
                   // A risky option is amber only while it is the choice; unpicked it looks like its neighbours (its icon marks it).
                   t.danger && selected
                     ? 'bg-warning-surface text-warning-foreground'
-                    : selected ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
+                    : selected ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')
                 : cn('idx-tab h-control-sm rounded-control px-2.5 text-sm', selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'),
             )}
           >
