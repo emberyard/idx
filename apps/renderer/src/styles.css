@@ -411,27 +411,28 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-color: var(--idx-border);
   box-shadow: none;
 }
+/* A routine ask is a sentence. The shield stays for a destructive command, which already has the rail. */
+[data-permission-card]:not(:has([data-accent-rail])) > header > svg { display: none; }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
 /* The open chat is a rail, the way a list marks the current row. A filled pill fought the project name. */
 nav[aria-label='Sidebar'] .bg-sidebar-row-active {
   background-color: transparent;
   box-shadow: inset var(--idx-size-focus-ring) 0 0 var(--idx-ring);
 }
-/* Composer chips are one quiet strip. Four equal buttons read as a form. */
+/* Composer chips are one segmented control. Equal loose buttons read as a form. */
 [data-pickers] { gap: 0; }
 [data-pickers] button { color: var(--idx-muted-foreground); font-weight: 450; }
+[data-pickers] button + button { box-shadow: inset var(--idx-size-hairline) 0 0 var(--idx-border); }
 /* Brand marks on the bar were four accents. The send button is the one filled action. */
 [data-pickers] :is(svg, img) { color: var(--idx-muted-foreground); filter: grayscale(1); }
 nav[aria-label='Sidebar'] { padding-top: var(--idx-size-spacing); }
 [data-settings-layout] { padding-top: var(--idx-size-control-sm); }
-/* An empty chat is one block: the composer, then the quiet line under it, centred together.
-   The transcript column must not keep growing, or justify-end parks the title at the bottom of the window. */
-[data-placement='center'] { justify-content: center; }
+/* An empty chat is a block near the top of the column. Dead-centre leaves a canyon above a one-line title. */
+[data-placement='center'] { justify-content: flex-start; padding-top: calc(var(--idx-size-control) * 4); }
 [data-placement='center'] > .relative { flex: 0 1 auto; }
 [data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; min-height: min-content; justify-content: flex-start; }
-/* A short thread sits with the composer. A long one still scrolls from the top (auto margin is zero once it overflows). */
+/* A thread is a document. The first line starts at the top. Pinning a short chat to the composer leaves a canyon. */
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
-[data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: auto; }
 [data-placement='center'] [data-testid='composer-slot'] { margin-top: 0; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */

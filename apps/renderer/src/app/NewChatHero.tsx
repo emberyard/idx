@@ -34,9 +34,10 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-start gap-1 px-gutter pb-2 text-left">
       {/* An existing chat already has its hint. A new one needs the one line, or the page is only a box. */}
-      <h1 className={existing ? 'sr-only' : 'text-sm font-medium text-foreground'}>{title}</h1>
+      <h1 className={existing ? 'sr-only' : 'text-base font-medium tracking-tight text-foreground'}>{title}</h1>
       {existing ? <p className="text-sm text-muted-foreground">{START_OVER.copy.emptyChatHint}</p> : quick ? <p className="text-sm text-muted-foreground">No project needed. Move it to a project any time.</p>
-        : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Move it to a project to put it somewhere of yours.</p> : null}
+        : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Move it to a project to put it somewhere of yours.</p>
+        : <p className="text-sm text-muted-foreground">The reply stays with this project.</p>}
     </div>
   );
 }
