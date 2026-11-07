@@ -182,7 +182,7 @@ try {
   // ---------- 4. one real blocker = one amber place ----------
   const ask = before[2];
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'needs_you' } }, attention: [{ sessionId: ${JSON.stringify(ask)}, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
-  await sleep(1500);
+  await until('needs-you mark', () => C.eval(`(() => { const g = document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph'); return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null; })()`), 8000);
   const b = await C.eval(AMBER);
   // IDX-955: #736 (one mark per blocked row): the row shows its dot only, no cause-word tag and no rail; the Needs you list says what it needs.
   const dot = await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null`);

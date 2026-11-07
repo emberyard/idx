@@ -140,7 +140,7 @@ try {
   const opened = await until('draft file opened', async () => (await run.main.eval('globalThis.__idxOpenedPaths')).find((p) => p.includes('draft-edit')), 8000);
   check('8 Ctrl+G writes the draft to a file in the data folder and opens it in the chosen editor', opened.startsWith(join(DIR, 'data', 'draft-edit')) && readFileSync(opened, 'utf8') === 'write this in my editor', { opened });
   check('8 the box says where the draft is being edited', /Editing in System default/.test(await M.eval(`document.querySelector('[data-testid=editing-note]')?.innerText ?? ''`)));
-  await sleep(1200);
+  await hold('the edit note stays up while the watcher attaches', async () => /Editing in System default/.test(await M.eval(`document.querySelector('[data-testid=editing-note]')?.innerText ?? ''`)), 1200);
   writeFileSync(opened, 'rewritten in the editor\n');
   await until('text back', async () => (await val()) === 'rewritten in the editor', 8000).catch(() => null);
   check('8 saving the file brings the text back into the box', (await val()) === 'rewritten in the editor', await val());

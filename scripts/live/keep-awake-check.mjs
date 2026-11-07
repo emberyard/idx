@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-keepawake-'));
 mkdirSync(OUT, { recursive: true });
@@ -81,7 +81,7 @@ try {
   check('6 two chats working hold ONE blocker (one start so far)', st.holding && st.starts === 1 && st.started, st);
   await stop(a);
   await until('a stopped', async () => (await hostStatus(a)) !== 'working', 15000);
-  await sleep(7000);
+  check('6 one chat still working: the hold stays the whole grace', await hold('still held', async () => { const s = await state(); return s.holding && s.started && s.chats === 1; }, 7000));
   st = await state();
   check('6 one chat still working: still held', st.holding && st.started && st.chats === 1, st);
 
@@ -100,7 +100,7 @@ try {
   const c = await chat();
   await send(c, '!long:60000 never');
   await until('c working', async () => (await hostStatus(c)) === 'working', 15000);
-  await sleep(4000);
+  check('4 choice Never: nothing is taken during the first seconds', await hold('never stays idle', async () => { const s = await state(); return !s.holding && s.mode === 'never' && !s.started; }, 4000));
   st = await state();
   check('4 choice Never: a working chat holds nothing', !st.holding && st.mode === 'never' && st.chats === 1 && !st.started, st);
   await setMode('always');
@@ -128,7 +128,7 @@ try {
   await run.main.eval('__idxKeepAwake.dispose()');
   st = await state();
   check('7 the quit path (the dispose the will-quit handler calls) releases the real blocker', !st.holding && !st.started, st);
-  await sleep(1000);
+  check('7 dispose stays released until the next host report', await hold('still released', async () => { const s = await state(); return !s.holding && !s.started; }, 1000));
   await run.main.eval('__idxKeepAwake.setBattery(false)');
   st = await waitState('held again by the next host report', (s) => s.holding && s.started, 20000);
 

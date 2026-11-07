@@ -100,8 +100,8 @@ try {
   let changeMs = null;
   if (!baseline) {
     const tChange = Date.now();
-    for (let i = 0; i < 45 && changeMs === null; i++) {
-      writeFileSync(join(root, 'top000', 'mid000', `new${i}.txt`), 'x'); await sleep(1000);
+    for (let i = 0; i < 180 && changeMs === null; i++) {
+      writeFileSync(join(root, 'top000', 'mid000', `new${i}.txt`), 'x'); await sleep(250);
       if (events.some((e) => e.method === 'files.changed' && e.params.changes.some((c) => c.path.startsWith('top000/mid000/')))) changeMs = Date.now() - tChange;
     }
     log(changeMs === null ? 'no change event within 45 s' : `change event after ${changeMs} ms`);

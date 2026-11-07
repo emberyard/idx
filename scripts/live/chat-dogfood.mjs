@@ -50,7 +50,10 @@ try {
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await sleep(500);
-  const openChat = async (re) => { await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => ${re}.test(b.innerText))?.click()`); await sleep(1200); };
+  const openChat = async (re) => {
+    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => ${re}.test(b.innerText))?.click()`);
+    await until('that chat', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => ${re}.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 8000);
+  };
   const theme = (t) => M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
   const dpr = (d) => M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: d, mobile: false });
   const scrollerJs = `document.querySelector('[data-transcript-scroller]')`;
@@ -144,16 +147,17 @@ try {
   await toBottom();
   await M.eval(`(() => { const p = [...document.querySelectorAll('[role=log] p')].at(-1); const r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r); window.__selText = getSelection().toString(); })()`);
   await host.call('session.send', { id: 'long', input: { text: 'selection probe', attachments: [] } });
-  await sleep(1200);
+  await until('selection probe landed', () => M.eval(`/selection probe/.test(document.querySelector('[role=log]')?.innerText ?? '')`), 8000);
   note('glitch.selectionKept', await M.eval(`({ before: window.__selText.slice(0, 30), after: getSelection().toString().slice(0, 30) })`));
   note('glitch.afterSend', await state());
   await toTop(1500); await sleep(300);
   const before = await state();
   await host.call('session.send', { id: 'long', input: { text: 'arrives while reading', attachments: [] } });
-  await sleep(1200);
+  await until('arrival painted', () => M.eval(`/arrives while reading/.test(document.querySelector('[role=log]')?.innerText ?? '')`), 8000);
   const after = await state();
   note('glitch.scrolledUpArrival', { before: before.top, after: after.top, main: await M.eval(`/Latest|New message|Jump/i.test(document.querySelector('main')?.innerText ?? '')`) });
-  await focusBox(); await typeText(M, 'send from up'); await pressNamed(M, 'Enter'); await sleep(1200);
+  await focusBox(); await typeText(M, 'send from up'); await pressNamed(M, 'Enter');
+  await until('send from up painted', () => M.eval(`/send from up/.test(document.querySelector('[role=log]')?.innerText ?? '')`), 8000);
   note('glitch.sendWhileScrolledUp', await state());
 
   // ---------- D. perf at 500 messages ----------

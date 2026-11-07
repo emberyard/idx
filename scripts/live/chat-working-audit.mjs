@@ -11,7 +11,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-working-'));
 const LABEL = process.argv[3] ?? 'audit';
@@ -108,7 +108,7 @@ try {
   check('5 one running count: the Background work list says "2 running"; the header chip is hidden while the list is on screen, or says the same', /^2 running\b/.test(w.bgHeader ?? '') && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });
 
   await until('settled', async () => (await hostStatus()) !== 'working', 90000);
-  await sleep(1200);
+  await hold('stays settled', async () => (await hostStatus()) !== 'working', 1200);
   await openBg();
   await sleep(200);
   facts.after = await read();

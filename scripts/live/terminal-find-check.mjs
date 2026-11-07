@@ -214,7 +214,7 @@ try {
 
   // RIGHT-CLICK MENU (IDX-323): Copy, Paste, Select all, Find…, Clear terminal, Copy output… over the text; Paste goes to the program, Find opens the bar.
   await addTab('menu-cat', '', '/bin/cat', []);
-  await sleep(1200);
+  await until('cat terminal painted', () => W.eval(`!![...document.querySelectorAll('[data-testid=terminal-view] .xterm-screen')].find((e) => e.offsetParent !== null)`), 8000);
   await W.eval(`navigator.clipboard.readText = () => Promise.resolve('pasted-text-42')`);
   const catBox = await W.eval(`(() => { const r = [...document.querySelectorAll('[data-testid=terminal-view] .xterm-screen')].find((e) => e.offsetParent !== null).getBoundingClientRect(); return { x: r.x + 80, y: r.y + 40 }; })()`);
   await mouse('mouseMoved', catBox);
@@ -263,19 +263,19 @@ try {
   const c0 = await colsOf('menu-cat');
   const bigAccel = await menuItem('Terminal Text Bigger');
   await menuItem('Terminal Text Bigger');
-  await sleep(800);
+  await until('bigger terminal text', async () => (await colsOf('menu-cat')) < c0 ? true : null, 5000);
   const c1 = await colsOf('menu-cat');
   check('Terminal Text Bigger (⌃⌘=) shrinks the columns that fit: the text is bigger', /^Ctrl\+Cmd\+=$/.test(bigAccel) && c1 < c0, { bigAccel, c0, c1 });
   await menuItem('Terminal Text Normal Size');
-  await sleep(800);
+  await until('terminal text back', async () => (await colsOf('menu-cat')) === c0 ? true : null, 5000);
   const c2 = await colsOf('menu-cat');
   check('Terminal Text Normal Size (⌃⌘0) puts it back', c2 === c0, { c0, c2 });
   await menuItem('Zoom In');
-  await sleep(1200);
+  await until('display zoom shrinks columns', async () => (await colsOf('menu-cat')) < c0 ? true : null, 5000);
   const c3 = await colsOf('menu-cat');
   check('Display size bigger (⌘+) scales the terminal text with the window', c3 < c0, { c0, c3 });
   await menuItem('Actual Size');
-  await sleep(1000);
+  await until('display size back', async () => (await colsOf('menu-cat')) === c0 ? true : null, 5000);
   host.close();
 } catch (e) {
   log('ERROR', e.stack ?? e);

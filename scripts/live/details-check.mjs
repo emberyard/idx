@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, step, until, untilGone, openAllProjects, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, step, until, untilGone, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-details-'));
 mkdirSync(OUT, { recursive: true });
@@ -277,7 +277,7 @@ try {
     return M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`);
   }, 6000, 100).catch(() => false);
   check('5 a double click keeps the tab (pinned)', pinned);
-  await sleep(1200); // the layout and the open items are written after a short delay
+  await hold('the pin stays while the layout is saved', () => M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`), 1200);
   await run.close();
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   run = undefined;

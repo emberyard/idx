@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-sidebar-shots');
@@ -373,8 +373,8 @@ try {
     await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     await C.eval(`document.documentElement.dataset.theme = 'dark'`);
 
-    // 6. remembered after a relaunch (the window's layout)
-    await sleep(1500);
+    // 6. remembered after a relaunch (the window's layout). The save is debounced; the wait is the assertion that the order holds.
+    await hold('order holds until the window saves it', async () => JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:recent`)) === JSON.stringify(sideBefore), 1500);
     await C.eval(`window.dispatchEvent(new Event('pagehide'))`);
     await run.close(); run = undefined;
     await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
