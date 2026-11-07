@@ -89,6 +89,7 @@ export function continuePieceKey(items: readonly ThreadItem[], ready: boolean): 
   for (let i = last.pieces.length - 1; i >= 0; i--) {
     const p = last.pieces[i]!;
     if (p.kind === 'note' && p.stopped) return p.key;
+    if (p.kind !== 'note') return null;
   }
   return null;
 }

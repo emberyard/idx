@@ -90,5 +90,7 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(agent && agent.kind === 'agent' ? continuePieceKey(items, true) : null).toBe(agent && agent.kind === 'agent' ? agent.pieces[0]!.key : null);
     expect(continuePieceKey(items, false)).toBeNull();
     expect(continuePieceKey([...items, { key: 'u2', kind: 'user', text: 'next' }], true)).toBeNull();
+    const answered = threadItems([user, msg('b', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }, { type: 'text', text: 'More after the stop.' }])], new Map(), [], false);
+    expect(continuePieceKey(answered, true)).toBeNull();
   });
 });
