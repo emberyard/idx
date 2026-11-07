@@ -1,7 +1,7 @@
-import { COCKPIT } from '@idx/protocol/config-cockpit';
+import { COCKPIT, COCKPIT_TIME } from '@idx/protocol/config-cockpit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useIdx } from '../store/context';
-import { boardRows, defaultScope, handoffText, isGenericStatus, summaryText, visibleRows, type BoardRow, type Scope } from './model';
+import { boardRows, changedLine, defaultScope, handoffText, isGenericStatus, summaryText, visibleRows, type BoardRow, type Scope } from './model';
 
 function liveNote(act: { kind: string; text?: string } | undefined): string | null {
   if (!act || act.kind === 'none') return null;
@@ -107,15 +107,15 @@ export function CockpitPage() {
   };
   const nextJump = jump();
   const wide = useWideBoard();
+  const column = wide ? 'mx-auto w-full max-w-3xl' : 'w-full';
 
   const head = (
-    <header className="flex w-full flex-col items-start gap-2 border-b border-border px-5 py-3">
-      <h1 className="text-sm font-medium">{COCKPIT.title}</h1>
-      <div role="tablist" aria-label={COCKPIT.title} className="flex flex-wrap gap-1">
+    <header className="flex w-full items-end border-b border-border">
+      <div role="tablist" aria-label={COCKPIT.title} className={`flex flex-wrap px-2 ${column}`}>
         {SCOPES.map((s) => (
           <button key={s.id} type="button" role="tab" aria-selected={active === s.id} aria-keyshortcuts={s.key} onClick={() => { setScope(s.id); setCursor(0); }}
-            className={`rounded-md px-2 py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === s.id ? 'bg-card text-foreground' : 'text-muted-foreground hover:bg-hover'}`}>
-            {COCKPIT.scopes[s.id]} <span className={`ml-1 tabular-nums ${active === s.id ? 'text-muted-foreground' : 'text-subtle-foreground'}`}>{counts[s.id]}</span>
+            className={`-mb-px border-b-2 px-2.5 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${active === s.id ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            {COCKPIT.scopes[s.id]} <span className={`ml-1 tabular-nums ${active === s.id ? 'text-foreground' : 'text-muted-foreground'}`}>{counts[s.id]}</span>
           </button>
         ))}
       </div>
@@ -125,48 +125,45 @@ export function CockpitPage() {
   return (
     <div data-cockpit aria-keyshortcuts="j k Enter h 1 2 3 0 Escape" className="flex h-full min-h-0 flex-col bg-background text-foreground">
       {head}
-    <div className="flex min-h-0 flex-1">
-    <div className={`flex min-h-0 w-full flex-col ${wide ? 'max-w-xl' : 'max-w-3xl'}`}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {rows.length === 0 ? (
-        <div className="flex flex-1 flex-col items-start justify-center px-5 pb-16">
+        <div className={`flex flex-col items-start px-5 pt-8 ${column}`}>
           <p className="max-w-sm text-sm text-muted-foreground">No chats yet. Start one in a project and it will show up here while it works or waits.</p>
           <button type="button" className="mt-4 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.newChat()}>{COCKPIT.start}</button>
         </div>
       ) : list.length === 0 ? (
-        <div className="flex flex-1 flex-col items-start justify-center px-5 pb-16">
-          <div className="max-w-sm">
-            <h2 className="text-sm font-medium">{active === 'needs' ? COCKPIT.caughtUp : active === 'all' ? COCKPIT.caughtUp : COCKPIT.empty[active]}</h2>
-            {nextJump ? (
-              <button type="button" className="mt-6 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setScope(nextJump.to); setCursor(0); }}>
-                {nextJump.label}
-              </button>
-            ) : null}
-          </div>
+        <div className={`flex flex-col items-start px-5 pt-8 ${column}`}>
+          <h2 className="text-sm font-medium">{active === 'needs' ? COCKPIT.caughtUp : active === 'all' ? COCKPIT.caughtUp : COCKPIT.empty[active]}</h2>
+          {nextJump ? (
+            <button type="button" className="mt-4 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setScope(nextJump.to); setCursor(0); }}>
+              {nextJump.label}
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
-          <div className="flex w-full flex-col pb-8" role="list" aria-label={COCKPIT.scopes[active]}>
+          <div className={`flex flex-col pb-8 ${column}`} role="list" aria-label={COCKPIT.scopes[active]}>
             {list.map((r, i) => {
               const on = r.id === row?.id;
-              const line = statusLine(r, activity[r.id]);
-              const letter = handoffText(r);
-              const showLine = !isGenericStatus(r, line) && !(on && letter.includes(line));
+              const ask = statusLine(r, activity[r.id]);
+              const showAsk = !isGenericStatus(r, ask);
+              const meta = [r.project, r.cli].filter(Boolean).join(' · ');
               const mixed = list.some((item) => item.lane !== list[0]?.lane);
               const group = mixed && (i === 0 || list[i - 1]?.lane !== r.lane);
+              const closed = on || !showAsk ? '' : r.error ? `Error — ${ask}` : ask;
               return (
                 <div key={r.id} role="listitem">
-                  {group ? <p className="px-5 pb-1 pt-3 text-xs text-muted-foreground">{COCKPIT.scopes[r.lane]}</p> : null}
-                  <div className={`${i < list.length - 1 || on ? 'border-b border-border' : ''} ${on ? 'bg-card' : ''}`}>
-                  <RowButton row={r} on={on} index={i} total={list.length} snippet={on && !wide ? '' : showLine ? line : ''} onPick={() => setCursor(i)} />
-                  {on && !wide ? (
-                    <div className="flex flex-col gap-2 pb-3 pl-9 pr-5">
-                      {showLine ? <p className="text-sm text-foreground">{line}</p> : null}
-                      <p className="text-base leading-relaxed">{letter}</p>
+                  {group ? <p className={`px-3 pb-1 text-xs font-medium text-foreground ${i === 0 ? 'pt-2' : 'pt-5'}`}>{COCKPIT.scopes[r.lane]}</p> : null}
+                  <div className={`border-l-2 ${on ? 'border-foreground' : 'border-transparent'} ${i < list.length - 1 || on ? 'border-b border-border' : ''}`}>
+                  <RowButton row={r} on={on} index={i} total={list.length} snippet={closed} onPick={() => setCursor(i)} />
+                  {on ? (
+                    <div className="flex flex-col items-start gap-2 pb-3 pl-7 pr-5">
+                      {showAsk ? <p className="max-w-prose text-base leading-7">{ask}</p> : null}
+                      {changedLine(r) && r.lane === 'needs' ? <p className="text-xs text-muted-foreground">{changedLine(r)}</p> : null}
+                      <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(r.projectId, r.id)}>{COCKPIT.open}</button>
+                      {meta ? <p className="text-xs text-muted-foreground">{meta}</p> : null}
+                      {copied ? <span aria-live="polite" className="text-xs text-muted-foreground">{copied === 'ok' ? COCKPIT.handoffDone : COCKPIT.handoffFail}</span> : null}
                       {tokens?.inputTokens || tokens?.outputTokens ? <p className="text-xs tabular-nums text-muted-foreground">{tokens.inputTokens ?? 0} in, {tokens.outputTokens ?? 0} out this turn</p> : null}
-                      <div className="flex items-center gap-3">
-                        <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(r.projectId, r.id)}>{COCKPIT.open}</button>
-                        <span aria-live="polite" className="text-xs text-muted-foreground">{copied === 'ok' ? COCKPIT.handoffDone : copied === 'fail' ? COCKPIT.handoffFail : ''}</span>
-                      </div>
                     </div>
                   ) : null}
                   </div>
@@ -176,18 +173,6 @@ export function CockpitPage() {
           </div>
         </div>
       )}
-    </div>
-    {wide && row ? (
-      <aside aria-label={row.title} className="flex min-h-0 w-full max-w-2xl flex-col gap-3 overflow-y-auto px-8 py-6">
-        <h2 className="text-lg font-medium">{row.title}</h2>
-        <p className="text-xs text-muted-foreground">{[row.project, row.error ? 'Error' : '', row.cli].filter(Boolean).join(' · ')}</p>
-        <p className="max-w-prose text-base leading-relaxed">{handoffText(row)}</p>
-        <div className="flex items-center gap-3">
-          <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(row.projectId, row.id)}>{COCKPIT.open}</button>
-          <span aria-live="polite" className="text-xs text-muted-foreground">{copied === 'ok' ? COCKPIT.handoffDone : copied === 'fail' ? COCKPIT.handoffFail : ''}</span>
-        </div>
-      </aside>
-    ) : null}
     </div>
     </div>
   );
@@ -200,17 +185,17 @@ function RowButton({ row, on, index, total, snippet, onPick }: { row: BoardRow; 
     ref.current?.scrollIntoView({ block: 'nearest' });
     ref.current?.focus({ preventScroll: true });
   }, [on]);
-  const where = [row.project, row.error ? 'Error' : '', row.cli].filter(Boolean).join(' · ');
+  const detail = snippet;
   return (
     <button ref={ref} type="button" aria-current={on || undefined} aria-expanded={on} aria-posinset={index + 1} aria-setsize={total} onClick={onPick}
-      className={`flex w-full items-start gap-2 px-5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${on ? '' : 'hover:bg-hover'}`}>
+      className={`flex w-full items-start gap-2 py-1.5 pl-3 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${on ? '' : 'hover:bg-hover'}`}>
       <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${row.error ? 'bg-status-error' : row.lane === 'needs' ? 'bg-attn-needs' : row.lane === 'working' ? 'bg-status-working' : 'bg-status-idle'}`} aria-hidden />
-      <span className="min-w-0 w-full">
-        <span className="flex items-baseline gap-2">
-          <span className={`min-w-0 flex-1 truncate text-sm ${on ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>{row.title}</span>
-          <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{row.age}</span>
+      <span className="min-w-0">
+        <span className="inline-flex max-w-full items-baseline gap-2">
+          <span className={`min-w-0 truncate text-sm ${on ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>{row.title}</span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{row.age}</span>
         </span>
-        <span className="block truncate text-xs text-muted-foreground">{where}{snippet ? ` — ${snippet}` : ''}</span>
+        {detail ? <span className="block text-xs text-muted-foreground line-clamp-2">{detail}</span> : null}
       </span>
     </button>
   );

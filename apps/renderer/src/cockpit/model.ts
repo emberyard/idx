@@ -1,3 +1,4 @@
+import { COCKPIT_TIME } from '@idx/protocol/config-cockpit';
 import type { Session, SessionStatus } from '@idx/protocol/schemas';
 import { CLI_MARK, DEV_MARKER } from '#config';
 import { COCKPIT } from '@idx/protocol/config-cockpit';
@@ -124,6 +125,12 @@ export function summaryText(row: BoardRow): string {
   if (row.error && row.preview && row.preview !== row.title) return row.preview;
   if (row.lane === 'needs') return row.reason && row.reason !== row.title ? row.reason : `Waiting on you in ${row.project}.`;
   if (row.lane === 'working') return `${row.cli} is still on this.`;
-  if (row.files) return `${row.files} ${row.files === 1 ? 'file' : 'files'} changed (+${row.add} −${row.del}).`;
+  if (row.files) return changedLine(row);
   return `Last movement ${row.age}.`;
+}
+
+/** File movement, when there is any. Empty when the chat has not touched files. */
+export function changedLine(row: BoardRow): string {
+  if (!row.files) return '';
+  return `${row.files} ${row.files === 1 ? 'file' : 'files'} changed (+${row.add} −${row.del}).`;
 }

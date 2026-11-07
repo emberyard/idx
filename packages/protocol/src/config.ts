@@ -2150,8 +2150,8 @@ export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
 // ---- Layout sizes (IDX-13). Pixel values; components read these, never literals. ----
 
 export const LAYOUT = {
-  /** Left sidebar width. Default matches the `sidebar` size token. IDX-962: 220, a calmer list (Cursor / Notion), not a 256 px card column. */
-  sidebar: { min: 200, max: 420, default: 220 },
+  /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
+  sidebar: { min: 200, max: 420, default: 256 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,
