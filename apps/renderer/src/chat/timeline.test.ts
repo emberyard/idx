@@ -51,6 +51,24 @@ it('replacing the streaming message keeps the closed turn the same objects', () 
   expect(second.map((i) => i.kind)).toEqual(first.map((i) => i.kind));
 });
 
+it('IDX-1143: a background sub-agent updated inside a finished turn shows its new state, not the cached one', () => {
+  const agentCall: Part = { type: 'tool_use', id: 'toolu_x', name: 'Agent', input: { subagent_type: 'explorer', description: 'Look', run_in_background: true } };
+  const task = (status: 'running' | 'completed', summary: string): Part => ({ type: 'task', taskId: 'x', toolUseId: 'toolu_x', taskType: 'local_agent', description: 'Look', status, background: true, startedAt: 2, summary } as Part);
+  const u1 = makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 });
+  const a1 = makeMessage({ id: 'a1', role: 'assistant', parts: [agentCall], ts: 2 });
+  const r1 = makeMessage({ id: 'r1', role: 'tool', parts: [{ type: 'tool_result', id: 'toolu_x', output: 'Async agent launched successfully. agentId: x', isError: false }], ts: 2 });
+  const t1 = makeMessage({ id: 'task:x', role: 'system', parts: [task('running', 'step 1')], ts: 2 });
+  const a2 = makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('started')], ts: 3 });
+  const end = makeMessage({ id: 'turn:1', role: 'system', parts: [{ type: 'worked', durationMs: 10, toolCount: 1 }], ts: 4 });
+  const note = makeMessage({ id: 'n1', role: 'system', parts: [{ type: 'notice', kind: 'info', title: 'later' }], ts: 5 });
+  const agentOf = (items: TimelineItem[]) => items.find((i): i is Extract<TimelineItem, { kind: 'agent' }> => i.kind === 'agent');
+  expect(agentOf(buildTimeline([u1, a1, r1, t1, a2, end, note], false))?.task?.status).toBe('running');
+  const t2 = makeMessage({ id: 'task:x', role: 'system', parts: [task('completed', 'done: nothing to fix')], ts: 2 });
+  const after = agentOf(buildTimeline([u1, a1, r1, t2, a2, end, note], false));
+  expect(after?.task?.status).toBe('completed');
+  expect(after?.task?.summary).toBe('done: nothing to fix');
+});
+
 it('reuses the item objects of turns whose messages did not change (rows can skip re-rendering)', () => {
   const m = [
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 }),

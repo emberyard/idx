@@ -752,8 +752,11 @@ export class WindowManager {
   }
 
   private afterChange(windowId: string, structural = false): void {
-    this.schedule(windowId, structural);
+    // IDX-1143: push first. A structural save snapshots at once, so saving first stamped the record with the PREVIOUS push number (none
+    // at all before a window's first push). That host echo arrived after the newer pushes and, unnumbered, was taken as a real move: it
+    // put back the tab list from before a Bring Here. Numbered with this push, it is a duplicate the window drops.
     this.push(windowId);
+    this.schedule(windowId, structural);
   }
 
   /** The row plus the push number and renderer rev this save includes (IDX-576). Zero means "not numbered yet". */

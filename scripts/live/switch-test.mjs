@@ -499,8 +499,11 @@ try {
     const st5 = await wins();
     check('placement: Move to Window and Bring Here MOVE (one holder each); the emptied-and-left window stays open',
       r5.here === false && (await holders(pd.id)).join() === first.id && (await holders(pc.id)).join() === w3 && Object.keys(st5).includes(w3), st5);
-    await until('brought tab', async () => (await tabNames(M)).some((n) => /place-d/.test(n)) ? true : null, 4000);
-    check('placement: the group window now shows the brought tab', (await tabNames(M)).some((n) => /place-d/.test(n)), await tabNames(M));
+    await until('brought tab', async () => (await tabNames(M)).some((n) => /place-d/.test(n)) ? true : null, 4000).catch(() => null);
+    const brought = (await tabNames(M)).some((n) => /place-d/.test(n));
+    const why = { pd: pd.id, push: await W(`__idxWindows.pushNumbers(${JSON.stringify(first.id)})`), main: (await wins())[first.id]?.projectIds, tabs: await tabNames(M), store: await M.eval(`(() => { const s = __idxTest.getState(); return { windowProjectIds: s.windowProjectIds, active: s.activeProjectId, known: !!s.projects[${JSON.stringify(pd.id)}], echo: __idxTest.windowEcho?.() ?? null }; })()`) };
+    if (!brought) log('brought tab missing', JSON.stringify(why));
+    check('placement: the group window now shows the brought tab', brought, why);
     // 6. lock the window that holds place-c; everything is recorded for the relaunch check.
     await W(`__idxWindows.setLocked(${JSON.stringify(w3)}, true)`);
     placementExpected = Object.fromEntries(Object.entries(await wins()).map(([id, w]) => [id, { projects: w.projectIds, locked: w.locked }]));
