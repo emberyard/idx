@@ -1311,7 +1311,7 @@ export const HostSettings = z.object({
   /** IDX-660: retired by IDX-916 (the secret kind's Bypass row decides); kept so an old stored value still parses. Never read. */
   approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-916 (was ticket 838): the kinds set to "Hold and ask" in Bypass (default: BYPASS_HELD.defaultHeld, none: every kind runs and is reported). */
-  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'])).max(10).optional(),
+  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download'])).max(11).optional(),
   /** IDX-916: where Bypass emails what it ran (absent or empty = no email), the sender, and an optional file holding RESEND_API_KEY. */
   bypassNoticeEmail: z.string().max(200).optional(),
   bypassNoticeEmailFrom: z.string().max(200).optional(),

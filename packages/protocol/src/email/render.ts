@@ -115,6 +115,7 @@ export function headlineOf(a: Pick<BypassAction, 'command' | 'kinds'>): string {
     case 'guardrail': return 'Changed a safeguard';
     case 'write-outside': return 'Wrote outside your home folder';
     case 'pipe-to-shell': return 'Ran a downloaded script';
+    case 'download': return 'Downloaded a model';
     default: return 'Ran a kind you asked to be told about';
   }
 }

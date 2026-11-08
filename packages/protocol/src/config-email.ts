@@ -56,7 +56,7 @@ export const EMAIL = {
    */
   tierOf: {
     secret: 'urgent', 'force-push': 'urgent', spend: 'urgent', 'delete-outside': 'urgent', 'remote-delete': 'urgent', publish: 'urgent',
-    system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', 'always-ask': 'notable',
+    system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', download: 'notable', 'always-ask': 'notable',
   } as Readonly<Record<HeldCategory, 'urgent' | 'notable'>>,
   /** Where the host remembers which version's release email it handled last (in its data folder). */
   releaseSeenFile: 'email-release-seen.txt',

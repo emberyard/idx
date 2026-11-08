@@ -7452,6 +7452,12 @@ export const STOP_ERROR = {
   } as Readonly<Record<number, string>>,
   network: 'The network connection to the model service failed.',
   networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed)\b/i,
+  /** A local model server that is not running (Ollama on localhost, a gateway that refused the socket). */
+  serverDown: 'The model server is not running. Start it, then try again.',
+  serverDownPattern: /\b(ECONNREFUSED|connection refused)\b/i,
+  /** The name is saved on the account but the server has not pulled that model. */
+  modelMissing: 'That model is not on this machine. Pull it, then try again.',
+  modelMissingPattern: /model ['"]?[\w.:/-]+['"]? (?:not found|does not exist)|try pulling|unknown model|invalid model/i,
   /** Used when the CLI said nothing more useful than "stopped". */
   fallback: 'The CLI stopped before it finished.',
 } as const;
@@ -7463,6 +7469,8 @@ export function describeStopError(raw: string): { reason: string; detail: string
   const status = api ? Number(api[1]) : null;
   const known = status !== null ? STOP_ERROR.statuses[status] : undefined;
   if (known) return { reason: known, detail: text, status };
+  if (STOP_ERROR.modelMissingPattern.test(text)) return { reason: STOP_ERROR.modelMissing, detail: text, status };
+  if (STOP_ERROR.serverDownPattern.test(text)) return { reason: STOP_ERROR.serverDown, detail: text, status };
   if (STOP_ERROR.networkPattern.test(text)) return { reason: STOP_ERROR.network, detail: text, status };
   if (!text) return { reason: STOP_ERROR.fallback, detail: null, status };
   const first = text.split('\n')[0]!;
@@ -9405,6 +9413,7 @@ export const ACCOUNTS = {
       baseUrlHint: 'ANTHROPIC_BASE_URL: an Anthropic-compatible (Messages API) address.',
       modelsPlaceholder: 'qwen3-coder, gpt-oss:20b',
       localNote: 'Free while the base URL is on this Mac or your network.',
+      contextWarning: 'Use a model with at least 32K context. A smaller one fails mid-chat.',
       localRule: 'Local counts only for a local address (localhost, 127.0.0.1, your network); any other URL follows the metered rules.',
       modes: [
         ['local', 'Local (free)', 'A server on this Mac or your network. Never marked metered.'],

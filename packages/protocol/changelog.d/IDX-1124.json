@@ -1,0 +1,8 @@
+{
+  "fixed": [
+    "A local model no longer shows a pay-per-token usage line.",
+    "When the model server is down or the model is not pulled, the chat says so in plain words.",
+    "Checking a local model server keeps looking when the first list is empty, and says a model needs a large context.",
+    "In Bypass, ollama pull is reported as a download and ollama rm as a delete. ollama run and ollama serve stay quiet."
+  ]
+}

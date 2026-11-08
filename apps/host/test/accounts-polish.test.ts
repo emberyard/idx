@@ -326,6 +326,7 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     const c = await profiles.create('claude-custom', 'Ollama', { baseUrl: 'http://localhost:11434', authToken: 'ollama', models: 'm', endpointMode: 'local' });
     const r = await accounts.checkEndpoint({ id: c.id });
     expect(r).toMatchObject({ ok: true, models: ['qwen3-coder:latest', 'gpt-oss:20b'], url: 'http://localhost:11434/api/tags' });
+    expect(r.detail).toContain('32K');
     expect(seen.map((s) => s.url)).toEqual(['http://localhost:11434/v1/models', 'http://localhost:11434/api/tags']);
     expect(seen.every((s) => s.headers.authorization === 'Bearer ollama' && s.redirect === 'manual')).toBe(true);
     seen.length = 0;

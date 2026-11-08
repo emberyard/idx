@@ -9,6 +9,8 @@ describe('IDX-926 describeStopError', () => {
   });
   it('network failures, start prefixes, empty and short texts', () => {
     expect(describeStopError('Send failed: fetch failed (ECONNRESET)').reason).toBe(STOP_ERROR.network);
+    expect(describeStopError('connect ECONNREFUSED 127.0.0.1:11434').reason).toBe(STOP_ERROR.serverDown);
+    expect(describeStopError('model "qwen3-coder" not found, try pulling it first').reason).toBe(STOP_ERROR.modelMissing);
     expect(describeStopError('  ')).toEqual({ reason: STOP_ERROR.fallback, detail: null, status: null });
     expect(describeStopError('Resume failed: the session file is missing')).toEqual({ reason: 'the session file is missing.', detail: null, status: null });
     const long = `Error: ${'x'.repeat(300)}\n  at y`;

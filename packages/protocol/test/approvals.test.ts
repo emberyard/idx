@@ -100,7 +100,7 @@ describe('secret.send (IDX-660)', () => {
     expect(APPROVALS.gitValueFlags).toEqual(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
     expect(APPROVALS.dockerReadSubs).toEqual(['ps', 'images', 'inspect', 'logs', 'version', 'info', 'top', 'stats', 'port', 'history', 'ls', 'list', 'diff']);
     expect(APPROVALS.versionFlags).toEqual(['-v', '-V', '--version']);
-    expect(Object.keys(BYPASS_HELD.categories)).toEqual(['publish', 'spend', 'secret', 'force-push', 'delete-outside', 'remote-delete', 'write-outside', 'system', 'guardrail', 'pipe-to-shell', 'always-ask']);
+    expect(Object.keys(BYPASS_HELD.categories)).toEqual(['publish', 'spend', 'secret', 'force-push', 'delete-outside', 'remote-delete', 'write-outside', 'system', 'guardrail', 'pipe-to-shell', 'download', 'always-ask']);
     expect(bash('docker ps')).toMatchObject({ level: 'safe', ruleId: 'docker.read' });
     expect(bash('docker exec box ls')).toMatchObject({ level: 'caution', ruleId: 'docker.mutate' });
     expect(bash('git -C /Users/me/proj status')).toMatchObject({ level: 'safe', ruleId: 'git.local' });

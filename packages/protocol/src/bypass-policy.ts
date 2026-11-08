@@ -594,6 +594,14 @@ function segmentVerdict(seg: Segment, ctx: WalkContext, depth: number): BypassVe
   const runner = runnerTarget(cmd, rest);
   if (runner) return segmentVerdict({ words: runner, redirects: [] }, ctx, depth + 1);
 
+  if (cmd === 'ollama') {
+    const sub = (pos[0] ?? '').toLowerCase();
+    if (sub === 'pull') return held('download', 'ollama pull', 'ollama pull: downloads a model onto this Mac', { ruleId: 'ollama.pull', level: 'caution' });
+    if (sub === 'rm' || sub === 'rm-model') return held('delete-outside', `ollama ${sub}${pos[1] ? ` ${pos[1]}` : ''}`, `Deletes a local model${pos[1] ? `: ${pos[1]}` : ''}. The weights live outside this project.`, { ruleId: 'delete.outside', level: 'serious' });
+    if (sub === 'run' || sub === 'serve' || sub === 'list' || sub === 'ls' || sub === 'ps' || sub === 'show' || sub === 'stop' || sub === 'help' || sub === 'version' || sub === '') {
+      return allowed({ level: 'caution', ruleId: 'ollama.local', reason: `ollama ${sub || 'command'}: stays on this Mac` });
+    }
+  }
   if (cmd === 'git') { const g = gitVerdict(rest, j); if (g) return g; }
   // IDX-916: `make release`, `npm run deploy`, `pnpm release`: a script named for publishing (IDX cannot see inside it).
   const script = releaseScript(cmd, pos);

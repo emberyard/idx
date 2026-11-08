@@ -10,7 +10,7 @@ import { renderWithIdx } from '../test/render';
 import { openGroup } from '../test/chatMenu';
 import { SessionHeader } from '../chat/SessionHeader';
 import { ContinueWithAccount } from './ContinueWithAccount';
-import { capabilityViews, switchLines, viewOf } from './capabilities';
+import { capabilitiesOf, capabilityViews, switchLines, viewOf } from './capabilities';
 
 const provider = (k: AccountKindId) => (k.startsWith('claude') ? 'claude' as const : 'gemini' as const);
 const acct = (kind: AccountKindId, label: string = kind) => makeProfile({ id: kind, label, kind, provider: provider(kind) });
@@ -78,6 +78,14 @@ describe('IDX-278 the account row adapts (fake accounts per kind)', () => {
     const style = row.querySelector('[data-testid="usage-style-note"]');
     if (kind === 'claude-subscription') expect(style).toBeNull();
     else expect(style?.getAttribute('data-usage-style')).toBe(kind.startsWith('gemini') ? 'none' : 'tokens-cost');
+  });
+});
+
+describe('IDX-1124 a local model is not pay-per-token', () => {
+  it('a local custom endpoint reports no usage meter', () => {
+    const local = makeProfile({ id: 'o', label: 'Ollama', kind: 'claude-custom', config: { endpointMode: 'local', baseUrl: 'http://localhost:11434' } });
+    expect(capabilitiesOf(local).usageStyle).toBe('none');
+    expect(capabilitiesOf(makeProfile({ id: 'g', label: 'GW', kind: 'claude-custom', config: { endpointMode: 'gateway' } })).usageStyle).toBe('tokens-cost');
   });
 });
 

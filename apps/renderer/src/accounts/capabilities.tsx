@@ -10,7 +10,12 @@ import { accountKind } from './parts';
  * checks an account's kind for a feature. Controls that do not apply are greyed with a one-line reason, never hidden; a cell the
  * docs do not state stays enabled and says "Not confirmed for this account".
  */
-export const capabilitiesOf = (p: Pick<Profile, 'kind' | 'provider'>): AccountCapabilities => ACCOUNT_CAPABILITIES[accountKind(p)];
+export const capabilitiesOf = (p: Pick<Profile, 'kind' | 'provider'> & { config?: { endpointMode?: string | undefined } | null | undefined }): AccountCapabilities => {
+  const caps = ACCOUNT_CAPABILITIES[accountKind(p)];
+  // A local model is free. The tokens-cost line would show a pay-per-token meter that does not apply.
+  if (accountKind(p) === 'claude-custom' && p.config?.endpointMode === 'local') return { ...caps, usageStyle: 'none' };
+  return caps;
+};
 
 export interface CapabilityView { id: CapabilityId; label: string; hint: string; enabled: boolean; cell: CapabilityCell; note: string | undefined }
 

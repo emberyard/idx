@@ -8,7 +8,7 @@
  */
 
 /** What a held request is, in one word. `learnable` = "Stop asking for this in this project" may be offered after enough Allows. */
-export type HeldCategory = 'publish' | 'secret' | 'spend' | 'force-push' | 'delete-outside' | 'remote-delete' | 'system' | 'guardrail' | 'write-outside' | 'pipe-to-shell' | 'always-ask';
+export type HeldCategory = 'publish' | 'secret' | 'spend' | 'force-push' | 'delete-outside' | 'remote-delete' | 'system' | 'guardrail' | 'write-outside' | 'pipe-to-shell' | 'download' | 'always-ask';
 
 /** The kinds the setting `approvalBypassHeld` can switch ("always ask" is the person's own list and is always held). */
 export type SettableHeld = Exclude<HeldCategory, 'always-ask'>;
@@ -26,6 +26,7 @@ export const BYPASS_HELD = {
     system: { label: 'Admin rights and system settings', examples: 'sudo, system settings, or shutdown. A kill by number is allowed.', learnable: true },
     guardrail: { label: 'Change a safeguard', examples: 'hooks, agent files, or a shell start-up file', learnable: true },
     'pipe-to-shell': { label: 'Run a downloaded script', examples: 'a download piped into a shell', learnable: true },
+    download: { label: 'Download a model', examples: 'ollama pull', learnable: true },
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
@@ -34,7 +35,7 @@ export const BYPASS_HELD = {
    */
   defaultHeld: [] as readonly SettableHeld[],
   /** IDX-916: the order of the per-kind rows in Settings ▸ Trust & permissions ▸ Bypass (the five that cost the most first). */
-  rowOrder: ['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'] as readonly SettableHeld[],
+  rowOrder: ['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download'] as readonly SettableHeld[],
   /** IDX-916: how to undo each kind after it ran, in plain words (the notice and the email say it). Empty = nothing IDX can suggest. */
   undo: {
     publish: 'If it was a mistake, unpublish or deprecate the version (npm unpublish / npm deprecate, gh release delete).',
@@ -48,6 +49,7 @@ export const BYPASS_HELD = {
     guardrail: 'Settings ▸ Files changed lists the safeguard files IDX saw change.',
     'write-outside': '',
     'pipe-to-shell': '',
+    download: 'Delete the model if you did not want it (ollama rm <name>).',
     'always-ask': '',
   } as Readonly<Record<HeldCategory, string>>,
   /** IDX-916: how notices are batched so a busy chat never floods the phone or the inbox. */
