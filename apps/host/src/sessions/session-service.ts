@@ -1,6 +1,8 @@
 import { channelFor } from '@idx/protocol/working-rules';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { ChatLabeler } from './chat-labeler.js';
+import { SmartTitles } from './smart-title.js';
+import { completeFor } from './smart-engines.js';
 import { stripTicketPrefix } from './chat-labels.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
@@ -479,6 +481,8 @@ export class SessionService {
   readonly jobs: BackgroundJobs;
   /** IDX-702: rule-based chat labels (ticket, branch, area, PR, did line). Failure-safe, off the send path. */
   private readonly labeler: ChatLabeler;
+  /** IDX-1132: rolling smart titles. Off until Settings chooses an engine. Never on the send path. */
+  private readonly smartTitles: SmartTitles;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
@@ -499,6 +503,21 @@ export class SessionService {
       },
       branch: deps.labelBranch,
       log: deps.log,
+    });
+    this.smartTitles = new SmartTitles({
+      now: () => this.deps.now(),
+      engine: () => this.deps.settings?.get().smartTitles ?? 'off',
+      complete: (input) => completeFor(this.deps.settings?.get().smartTitles ?? 'off', input),
+      getSession: (id) => this.store.getSession(id),
+      messagesSince: (id, after) => this.store.messagesSince(id, after),
+      save: (id, smart) => {
+        const session = this.store.updateSession(id, { smart });
+        this.emit(id, { type: 'session', session });
+        return session;
+      },
+      index: (id, text, ts) => this.store.search.indexSmart(id, text, ts),
+      dailyCount: (since) => (this.deps.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE json_extract(smart, '$.updatedAt') >= ?").get(since) as { n: number }).n,
+      log: (msg) => this.deps.log(msg),
     });
     this.shellRuns = new ShellRuns({
       store: this.store,
@@ -690,6 +709,11 @@ export class SessionService {
       await this.deps.projects.discardSandbox(project.id).catch((e: unknown) => this.deps.log(`quick start rollback failed for ${project.id}`, e));
       throw err;
     }
+  }
+
+  smartSummarise(id: string): Promise<{ status: 'ok' | 'off' | 'failed' | 'capped' | 'busy' | 'empty'; session?: Session }> {
+    this.get(id);
+    return this.smartTitles.summarise(id);
   }
 
   rename(id: string, title: string): Session {
@@ -2768,6 +2792,7 @@ export class SessionService {
     this.lifecycleTimer = null;
     this.jobs.dispose();
     this.labeler.dispose();
+    this.smartTitles.dispose();
   }
 
   /** IDX-275: an Antigravity chat has no prompt to name it from (IDX never reads the terminal): folder name and time instead. */
@@ -3242,7 +3267,7 @@ export class SessionService {
     this.emit(sessionId, { type: 'message', message: out });
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
     if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
-    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); this.labeler.schedule(sessionId); }
+    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); this.labeler.schedule(sessionId); this.smartTitles.note(sessionId); }
     if (!m.partial && !m.queued && out.parts.some((p) => p.type === 'notice' && p.kind === 'compact')) {
       try { this.deps.contextChanges?.schedule(sessionId, 'compaction'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
     }

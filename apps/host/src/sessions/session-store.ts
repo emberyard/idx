@@ -3,8 +3,8 @@ import type {
   ChatOptions, Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
 import { parseColumn } from '../util/tolerant.js';
-import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, Part } from '@idx/protocol/schemas';
-import { ACCOUNTS, LISTS, PROMPT_HISTORY, SCHEDULED_WORK } from '@idx/protocol/config';
+import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatSmart as ChatSmartSchema, Part } from '@idx/protocol/schemas';
+import { ACCOUNTS, LISTS, PROMPT_HISTORY, SCHEDULED_WORK, SMART_TITLES } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
@@ -15,7 +15,7 @@ interface SessionRow {
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; last_activity_at?: number | null; pinned: number; archived: number;
   archived_at?: number | null; archived_reason?: ArchiveReason | null;
-  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null; restart_interrupt?: string | null; origin_project_name?: string | null; labels?: string | null;
+  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null; restart_interrupt?: string | null; origin_project_name?: string | null; labels?: string | null; smart?: string | null;
 }
 const parseChatOptions = (raw: string | null | undefined): ChatOptions | undefined => {
   if (!raw) return undefined;
@@ -49,6 +49,15 @@ const parseRestartInterrupt = (raw: string | null | undefined): Session['restart
   }
 };
 /** IDX-702: stored labels; a value that no longer fits the schema reads as none (the next read rewrites it). */
+const parseSmart = (raw: string | null | undefined): Session['smart'] => {
+  if (!raw) return undefined;
+  try {
+    const r = ChatSmartSchema.safeParse(JSON.parse(raw));
+    return r.success ? r.data : undefined;
+  } catch {
+    return undefined;
+  }
+};
 const parseLabels = (raw: string | null | undefined): Session['labels'] => {
   if (!raw) return undefined;
   try {
@@ -89,7 +98,7 @@ function permissionMeta(p: Permission): PermissionMeta | null {
 const COLUMNS = {
   title: 'title', titleSource: 'title_source', titleFull: 'title_full', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
   permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at', lastActivityAt: 'last_activity_at',
-  chatOptions: 'chat_options', pinned: 'pinned', archived: 'archived', archivedAt: 'archived_at', archivedReason: 'archived_reason', profileId: 'profile_id', phoneAccess: 'phone_access', labels: 'labels',
+  chatOptions: 'chat_options', pinned: 'pinned', archived: 'archived', archivedAt: 'archived_at', archivedReason: 'archived_reason', profileId: 'profile_id', phoneAccess: 'phone_access', labels: 'labels', smart: 'smart',
 } as const;
 
 export type SessionPatch = { [K in keyof typeof COLUMNS]?: Session[K] | undefined };
@@ -118,6 +127,7 @@ function toSession(r: SessionRow): Session {
     ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),
     ...(parseRestartInterrupt(r.restart_interrupt) ? { restartInterrupt: parseRestartInterrupt(r.restart_interrupt)! } : {}),
     ...(parseLabels(r.labels) ? { labels: parseLabels(r.labels)! } : {}),
+    ...(parseSmart(r.smart) ? { smart: parseSmart(r.smart)! } : {}),
   };
 }
 
@@ -330,6 +340,13 @@ export class SessionStore {
   }
 
   /** IDX-702: what the label rules read: the first `first` messages and the newest `last`, oldest first, each once. Bounded, so a huge chat costs the same as a big one. */
+  /** IDX-1132: turns after the last smart update, oldest first, capped. */
+  messagesSince(sessionId: string, afterTs: number): Message[] {
+    const rows = this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM messages
+      WHERE session_id = ? AND ts > ? ORDER BY ts ASC, rowid ASC LIMIT ?`).all(sessionId, afterTs, SMART_TITLES.maxNewTurns) as MessageRow[];
+    return rows.map(toMessage);
+  }
+
   messagesForLabels(sessionId: string, first: number, last: number): Message[] {
     const head = this.stmt('SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM messages WHERE session_id = ? ORDER BY ts ASC, rowid ASC LIMIT ?').all(sessionId, first) as MessageRow[];
     const tail = this.listMessages(sessionId, { limit: last });

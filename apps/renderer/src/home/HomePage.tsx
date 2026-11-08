@@ -82,7 +82,7 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
   return (
     <li>
       <button type="button" data-home-row={r.session.id} data-home-kind={r.kind} onClick={() => void actions.openChat(r.projectId, r.session.id)}
-        title={[title, [source, place].filter(Boolean).join(' · ')].join('\n')}
+        title={[title, r.session.smart?.summary, [source, place].filter(Boolean).join(' · ')].filter(Boolean).join('\n')}
         className="relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {look.rail ? <span aria-hidden className={cn('absolute inset-y-1 left-0 w-0.5 rounded-full', look.rail)} /> : null}
         <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={look.glyph} label={source || title} /></span>

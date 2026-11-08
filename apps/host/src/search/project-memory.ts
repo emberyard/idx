@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import ignore from 'ignore';
+import { smartDisplayTitle } from '@idx/protocol/config';
 import { PROJECT_MEMORY as M } from '@idx/protocol/config-control';
 import type { Db } from '../db/database.js';
 import { ControlError } from '../cli-bridge/guard.js';
@@ -14,9 +15,11 @@ interface SessionRow {
   project_id: string;
   kind: string;
   title: string;
+  title_source: string | null;
   status: string;
   last_event_at: number;
   archived: number;
+  smart: string | null;
 }
 
 /**
@@ -59,7 +62,7 @@ export class ProjectMemory {
     const limit = this.limit(a.limit);
     const cli = typeof a.cli === 'string' ? a.cli : '';
     const archived = a.includeArchived === true ? 1 : 0;
-    const rows = this.d.db.prepare(`SELECT id, project_id, kind, title, status, last_event_at, archived FROM sessions
+    const rows = this.d.db.prepare(`SELECT id, project_id, kind, title, title_source, status, last_event_at, archived, smart FROM sessions
       WHERE project_id = ? AND (? = 1 OR archived = 0) AND (? = '' OR kind = ?)
       ORDER BY last_event_at DESC LIMIT ?`).all(project.id, archived, cli, cli, limit) as SessionRow[];
     return { projectId: project.id, name: project.name, chats: rows.map(chatRow) };
@@ -69,7 +72,7 @@ export class ProjectMemory {
     this.needOn(settings);
     const project = this.projectOf(caller);
     const chatId = String(a.chatId);
-    const row = this.d.db.prepare('SELECT id, project_id, kind, title, status, last_event_at, archived FROM sessions WHERE id = ?').get(chatId) as SessionRow | undefined;
+    const row = this.d.db.prepare('SELECT id, project_id, kind, title, title_source, status, last_event_at, archived, smart FROM sessions WHERE id = ?').get(chatId) as SessionRow | undefined;
     if (!row) throw new ControlError('not_found', `No chat with id "${chatId.slice(0, M.snippetChars)}".`);
     if (row.project_id !== project.id) throw new ControlError('not_allowed', M.copy.otherProject);
     const from = typeof a.from === 'number' ? a.from : 0;
@@ -95,7 +98,7 @@ export class ProjectMemory {
     this.needOn(settings);
     const project = this.projectOf(caller);
     const counts = this.d.db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN archived = 1 THEN 1 ELSE 0 END) AS archived FROM sessions WHERE project_id = ?`).get(project.id) as { n: number; archived: number | null };
-    const recent = (this.d.db.prepare(`SELECT id, project_id, kind, title, status, last_event_at, archived FROM sessions WHERE project_id = ? ORDER BY last_event_at DESC LIMIT ?`).all(project.id, M.listDefault) as SessionRow[]).map(chatRow);
+    const recent = (this.d.db.prepare(`SELECT id, project_id, kind, title, title_source, status, last_event_at, archived, smart FROM sessions WHERE project_id = ? ORDER BY last_event_at DESC LIMIT ?`).all(project.id, M.listDefault) as SessionRow[]).map(chatRow);
     return { projectId: project.id, name: project.name, path: project.path, chats: counts.n, archived: counts.archived ?? 0, recent };
   }
 
@@ -180,7 +183,28 @@ export class ProjectMemory {
 }
 
 function chatRow(r: SessionRow): Data {
-  return { chatId: r.id, cli: r.kind, title: r.title, status: r.status, lastEventAt: r.last_event_at, archived: r.archived === 1 };
+  const smart = readSmart(r.smart);
+  const title = smartDisplayTitle({ title: r.title, titleSource: r.title_source ?? undefined, smart });
+  return {
+    chatId: r.id, cli: r.kind, title, status: r.status, lastEventAt: r.last_event_at, archived: r.archived === 1,
+    ...(smart?.summary ? { summary: smart.summary } : {}),
+    ...(smart?.tags ? { tags: smart.tags } : {}),
+  };
+}
+
+function readSmart(raw: string | null): { title?: string; summary?: string; tags?: string[] } | undefined {
+  if (!raw) return undefined;
+  try {
+    const v = JSON.parse(raw) as { title?: unknown; summary?: unknown; tags?: unknown };
+    const tags = Array.isArray(v.tags) ? v.tags.filter((t): t is string => typeof t === 'string') : undefined;
+    return {
+      ...(typeof v.title === 'string' ? { title: v.title } : {}),
+      ...(typeof v.summary === 'string' ? { summary: v.summary } : {}),
+      ...(tags && tags.length > 0 ? { tags } : {}),
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 function textOf(parts: string): string {

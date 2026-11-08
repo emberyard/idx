@@ -110,6 +110,8 @@ export interface ChatActionOps {
   expectTime?(minutes: number): void;
   expectCost?(usd: number): void;
   clearExpect?(): void;
+  /** Summarise this chat now. */
+  summarise?(): void;
 }
 
 export interface ChatAction {
@@ -235,6 +237,10 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   // ticket 232: frees this chat's memory and keeps it in the list; a busy chat asks first.
   add('stop', ops.stop, { disabled: !f.live, ...(f.live ? {} : { reason: CHAT_STOP.copy.menuAlready }) });
   add('archive', ops.archive);
+  if (ops.summarise) {
+    const ready = f.hasMessages || f.started;
+    add('summarise', ops.summarise, { disabled: !ready, ...(ready ? {} : { reason: R.nothingToSummarise }) });
+  }
   // ticket 7: one window per chat. In its window or popped out: Dock back; else Pop out.
   if (f.inViewWindow || f.poppedViewId !== null) {
     if (f.poppedViewId !== null && ops.goToWindow) add('goToWindow', () => ops.goToWindow?.(f.poppedViewId!));

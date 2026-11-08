@@ -1,4 +1,4 @@
-import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
+import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, RESTART_RESUME, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -39,6 +39,7 @@ import { useQuietMark } from '../chat/quietMotion';
 import { ObserverMark } from './ObserverMark';
 import { SubagentTree } from '../subagents/SubagentTree';
 import { useTurn } from '../store/useTurn';
+import { setSmartTag, useSmartTag } from './smartTag';
 import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement, labelsMeta, rowLineParts, withLabelTicket } from './aboutLine';
@@ -147,6 +148,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   );
   const modelBit = !slim && showModel ? quietModelName(session.model, models) : null;
   const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode);
+  const activeTag = useSmartTag();
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -180,9 +182,10 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const showLine = simpler ? rowLine !== '' : meta.length > 0 && showMeta;
   // ticket 617: the row shows title, a quiet age and a mark only when it needs you; the CLI mark, the second line and the mode badge are
   // Settings ▸ General ▸ Sidebar switches (CLI mark and second line off by default). Whatever is hidden is in the row's hover text.
+  const smartHover = [session.smart?.summary, session.smart ? `${SMART_TITLES.copy.updatedWhen}` : ''].filter(Boolean).join(' · ');
   const hoverText = simpler
-    ? [named, cliName, modelBit ?? '', ...meta.filter((m) => m !== rowLine)].filter(Boolean).join(' \u00b7 ')
-    : [named, cliName, ...(showMeta ? [] : meta), modelBit ?? ''].filter(Boolean).join(' \u00b7 ');
+    ? [named, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== rowLine)].filter(Boolean).join(' \u00b7 ')
+    : [named, smartHover, cliName, ...(showMeta ? [] : meta), modelBit ?? ''].filter(Boolean).join(' \u00b7 ');
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
       <button
@@ -236,6 +239,20 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
             ) : (
               <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && attn.state === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-muted-foreground')} />
             )}
+          </span>
+        ) : null}
+        {session.smart && session.smart.tags.length > 0 ? (
+          <span data-smart-tags className="flex min-w-0 flex-wrap items-center gap-1 pl-5">
+            {session.smart.tags.map((tag) => (
+              <span key={tag} role="button" tabIndex={0} data-smart-tag={tag} aria-pressed={activeTag === tag} title={SMART_TITLES.copy.filterTag(tag)}
+                onClick={(e) => { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); } }}
+                className="rounded-full bg-sidebar-row-hover px-1.5 text-xs text-sidebar-muted-foreground hover:text-sidebar-foreground">
+                {tag}
+              </span>
+            ))}
+            <span className="text-xs text-sidebar-subtle-foreground">{SMART_TITLES.copy.updatedWhen}</span>
+            <Age at={session.smart.updatedAt} now={now} />
           </span>
         ) : null}
       </button>

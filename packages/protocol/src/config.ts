@@ -2053,6 +2053,8 @@ export const CHAT_ACTIONS = {
   /** IDX-737 (Simpler IDX): the ONE lifecycle verb pair, replacing the eight rows above (park, unpark, snoozeChat, wakeChat, comeBack, clearComeBack, markHandled, snooze/expect). Words: `PUT_AWAY`. */
   putAway: { label: 'Put away', on: ['header', 'sidebar', 'palette'] },
   bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-1132: one chat, on demand, even if it has been idle. */
+  summarise: { label: 'Summarise this chat', on: ['header', 'sidebar', 'palette'] },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
@@ -2066,6 +2068,7 @@ export const CHAT_ACTIONS = {
     notWaiting: 'Nothing is waiting on you here',
     answerFirst: 'Answer the request first',
     noShellBlock: 'No shell command in the last answer',
+    nothingToSummarise: 'Nothing said yet',
   },
 } as const satisfies Record<string, unknown>;
 export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;
@@ -3467,6 +3470,88 @@ export function labelsMatch(l: { ticket?: string | undefined; branch?: string | 
   if (!f.tickets.every((t) => l.ticket?.toLowerCase().startsWith(t) === true)) return false;
   const words = [l.ticket, l.branch, ...(l.areas ?? []), l.cli, l.model, l.pr === undefined ? undefined : `pr${l.pr}`, l.pr === undefined ? undefined : String(l.pr)].filter((x): x is string => !!x).map((x) => x.toLowerCase());
   return f.labels.every((q) => words.some((w) => w.includes(q)));
+}
+
+/**
+ * IDX-1132: a short title, a few lines on where the chat is, and topic tags, for a chat that is being worked in.
+ * Off until Settings > Chats chooses a local model or Gemini Flash. Idle chats are never read. A title the person
+ * wrote is never replaced. Numbers here are the only copy of the caps.
+ */
+export const SMART_TITLES = {
+  engines: ['off', 'local', 'gemini'] as const,
+  defaultEngine: 'off' as const,
+  /** A chat counts as active when it is in front, working, waiting, or had a turn inside this window. */
+  activeWindowMs: 15 * 60 * 1000,
+  /** Automatic update after this many new assistant replies since the last summary. */
+  turnsBeforeUpdate: 4,
+  /** Or after the chat has been quiet this long, if anything new was said. */
+  quietPauseMs: 2 * 60 * 1000,
+  /** At most one automatic update per chat inside this window. */
+  minIntervalMs: 60 * 1000,
+  /** Automatic and on-demand updates share this cap per UTC day. */
+  dailyCap: 40,
+  dayMs: 24 * 60 * 60 * 1000,
+  titleMax: 60,
+  /** A title shorter than this, or one on the generic list, does not replace a better one. */
+  titleMin: 12,
+  summaryMax: 360,
+  tagMax: 32,
+  tagsMin: 2,
+  tagsMax: 4,
+  historyKeep: 5,
+  /** Rolling input: previous summary plus only the new turns, clipped. About 1–3k tokens. */
+  maxInputChars: 12_000,
+  turnClip: 700,
+  toolLine: 80,
+  maxNewTurns: 24,
+  outPredict: 160,
+  requestTimeoutMs: 20_000,
+  ollamaBase: 'http://127.0.0.1:11434',
+  ollamaTagsPath: '/api/tags',
+  ollamaChatPath: '/api/chat',
+  /** Prefer a small instruct model already pulled. Never download one. */
+  localPrefer: ['qwen2.5', 'llama3.2', 'gemma2', 'phi3', 'smollm', 'instruct'] as readonly string[],
+  /** Path pieces under the home folder of the IDX Gemini worker. No key lives here. */
+  geminiScript: ['.config', 'idx-workers', 'gemini-worker.sh'] as const,
+  geminiModelEnv: 'IDX_GEMINI_MODEL',
+  geminiModel: 'flash',
+  /** Google list price for Gemini 2.5 Flash, per million tokens, read 8 Nov 2026. */
+  usdInPerMillion: 0.3,
+  usdOutPerMillion: 2.5,
+  typicalInTokens: 2000,
+  typicalOutTokens: 150,
+  genericTitles: ['fix bug', 'fix the bug', 'bug fix', 'update', 'updates', 'chat', 'help', 'changes', 'work', 'task', 'misc', 'stuff', 'new chat'] as readonly string[],
+  copy: {
+    settingsLabel: 'Smart titles',
+    settingsHelp: 'A short title, a short description and a few topic tags for a chat you are working in. Idle chats are left alone. A name you typed stays.',
+    off: 'Off',
+    local: 'Local model',
+    gemini: 'Gemini Flash',
+    caps: (daily: number) => `At most one update a minute per chat, and ${daily} a day.`,
+    costNote: (usdIn: number, usdOut: number, inn: number, out: number) =>
+      `A local model is free when it is already installed. Nothing is downloaded. Gemini Flash is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
+    summarise: 'Summarise this chat',
+    summarising: 'Summarising this chat',
+    updated: 'Updated the title and description',
+    failed: 'Could not update this chat',
+    capped: 'The daily limit for smart titles is reached',
+    offNow: 'Smart titles are off. Turn them on in Settings, Chats.',
+    busy: 'Already summarising a chat',
+    nothingYet: 'Nothing said yet',
+    updatedWhen: 'Updated',
+    tagsLabel: 'Topics',
+    filterTag: (tag: string) => `Show chats tagged ${tag}`,
+    clearFilter: 'Show every chat',
+    promptAsk: 'Reply with one JSON object only, keys title, summary, tags. title is at most 60 characters, specific, plain words. summary is 2 or 3 short lines: what the chat is about, where it is now, the last decision. tags is 2 to 4 short topic words. Do not invent files or decisions.',
+  },
+} as const;
+export type SmartTitleEngine = (typeof SMART_TITLES.engines)[number];
+
+/** The name on a row. A title the person typed always wins. Otherwise the smart title, then the stored title. */
+export function smartDisplayTitle(s: { title: string; titleSource?: string | undefined; smart?: { title?: string | undefined } | undefined }): string {
+  if (s.titleSource === 'user') return s.title;
+  const t = s.smart?.title?.trim();
+  return t ? t : s.title;
 }
 
 export const resolveAboutChars = (raw: number | null | undefined): number =>

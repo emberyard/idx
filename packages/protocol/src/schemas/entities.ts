@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
 import { SPEND_ALERTS } from '../config-spend.js';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES, SMART_TITLES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -376,6 +376,23 @@ export const ChatLabels = z.object({
   did: z.object({ files: z.number().int().nonnegative(), add: z.number().int().nonnegative(), del: z.number().int().nonnegative() }).optional(),
 });
 export type ChatLabels = z.infer<typeof ChatLabels>;
+/** IDX-1132: one saved smart pass, plus the few versions before it. */
+export const ChatSmartVersion = z.object({
+  title: z.string().max(SMART_TITLES.titleMax).optional(),
+  summary: z.string().max(SMART_TITLES.summaryMax),
+  tags: z.array(z.string().max(SMART_TITLES.tagMax)).max(SMART_TITLES.tagsMax),
+  at: Timestamp,
+});
+export const ChatSmart = z.object({
+  title: z.string().max(SMART_TITLES.titleMax).optional(),
+  summary: z.string().max(SMART_TITLES.summaryMax),
+  tags: z.array(z.string().max(SMART_TITLES.tagMax)).max(SMART_TITLES.tagsMax),
+  updatedAt: Timestamp,
+  /** Newest message time included in this pass. The next pass reads only later turns. */
+  throughTs: Timestamp,
+  history: z.array(ChatSmartVersion).max(SMART_TITLES.historyKeep).optional(),
+});
+export type ChatSmart = z.infer<typeof ChatSmart>;
 export const Session = z.object({
   id: Id,
   projectId: ProjectId,
@@ -424,6 +441,8 @@ export const Session = z.object({
   restartInterrupt: z.object({ at: Timestamp, was: z.enum(['working', 'waiting']) }).optional(),
   /** IDX-702: facts the host read from this chat by rules (no model). Absent = not read yet or nothing found. */
   labels: ChatLabels.optional(),
+  /** IDX-1132: model title, description and tags. Absent until a smart update succeeds. A user title still wins on screen. */
+  smart: ChatSmart.optional(),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -1282,6 +1301,8 @@ export const HostSettings = z.object({
   recallTools: z.boolean().optional(),
   /** IDX-1127: a chat may search and read its own project's chats and text files. Absent = on. */
   projectMemory: z.boolean().optional(),
+  /** IDX-1132: smart titles. Absent = off. */
+  smartTitles: z.enum(SMART_TITLES.engines).optional(),
   /** ticket 458: Grok chats also load the user's Claude Code MCP servers, skills and hooks. Absent / false = lean (the default). */
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */

@@ -992,4 +992,8 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
   `,
+  // v53 (IDX-1132): smart title, description, tags and a short history, as one JSON object. Null until a chat is summarised.
+  `
+  ALTER TABLE sessions ADD COLUMN smart TEXT;
+  `,
 ];
