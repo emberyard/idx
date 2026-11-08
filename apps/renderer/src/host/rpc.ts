@@ -377,6 +377,8 @@ export interface RpcMap {
   'session.chatOptionsInfo': { params: { sessionId: string }; result: { outputStyle?: string; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on'; fastModeDisabledReason?: string } };
   'session.setMode': { params: { sessionId: string; mode: PermissionMode }; result: void };
   'session.rename': { params: { sessionId: string; title: string }; result: Session };
+  /** IDX-1132: summarise one chat now. The host does not throw when the engine is off or fails. */
+  'session.smartSummarise': { params: { id: string }; result: { status: 'ok' | 'off' | 'failed' | 'capped' | 'busy' | 'empty'; session?: Session } };
   /** Stops the driver and hides the session (history is kept). */
   'session.archive': { params: { sessionId: string }; result: Session };
   /** Brings a stopped session back (ticket 46: "Try again" after Claude Code was installed or its path set). */

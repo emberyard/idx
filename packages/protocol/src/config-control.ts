@@ -4,7 +4,7 @@
  * Browser-safe: no node built-ins.
  */
 import { BYPASS_HELD } from './config-bypass.js';
-import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS } from './config.js';
+import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS, SMART_TITLES } from './config.js';
 
 /**
  * Who may do what. Each group is one switch in Settings > Connections (a host setting); the Labs switch for the whole server sits above them.
@@ -145,6 +145,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },
   projectMemory: { access: 'change', default: PROJECT_MEMORY.defaultOn, help: PROJECT_MEMORY.copy.help },
+  smartTitles: { access: 'change', default: SMART_TITLES.defaultEngine, help: SMART_TITLES.copy.settingsHelp },
   grokUseClaudeSetup: { access: 'change', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
   readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
   readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
