@@ -152,10 +152,17 @@ try {
   step('the other ways');
   const before = (await editorCalls()).length;
   await click(sel(FOLDER));
-  let calls = await editorCalls();
-  check('click on a folder: it opens in Finder (the default app, recorded)', calls.length === before + 1 && calls.at(-1) === FOLDER, calls.slice(-2));
+  // The open is recorded after the click returns. Under load the record arrives a moment later; the next click used to collect it.
+  const folderOpened = await until('folder opened in the default app', async () => {
+    const calls = await editorCalls();
+    return calls.length >= before + 1 && calls[before] === FOLDER ? calls : null;
+  }, 8000).then((calls) => calls, () => null);
+  check('click on a folder: it opens in Finder (the default app, recorded)', !!folderOpened, (folderOpened ?? await editorCalls()).slice(-2));
   await click(sel(TILDE), { modifiers: MODS.meta });
-  calls = await editorCalls();
+  const calls = await until('tilde path opened in the default app', async () => {
+    const next = await editorCalls();
+    return next.length >= before + 2 && next.at(-1) === TILDE ? next : null;
+  }, 8000).then((next) => next, async () => editorCalls());
   check('⌘-click on the ~ path: the default app (recorded), with ~ expanded', calls.length === before + 2 && calls.at(-1) === TILDE, calls.slice(-2));
   await click(sel(GROK, '[data-code-link]'), { button: 'right' });
   const menu = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((i) => i.innerText.replace(/\\s+/g, ' ').trim())`);
