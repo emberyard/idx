@@ -171,6 +171,17 @@ export class ChatSearchIndex {
     })();
   }
 
+  /** IDX-1132: one row per chat for its summary and tags, replaced on each update. */
+  indexSmart(sessionId: string, text: string, ts: number): void {
+    const mid = `smart:${sessionId}`;
+    this.db.prepare('DELETE FROM chat_fts WHERE rowid IN (SELECT doc FROM chat_fts_map WHERE message_id = ?)').run(mid);
+    this.db.prepare('DELETE FROM chat_fts_map WHERE message_id = ?').run(mid);
+    const body = text.trim();
+    if (!body || !this.enabled()) return;
+    const r = this.db.prepare('INSERT INTO chat_fts (text, message_id, session_id, role, ts) VALUES (?, ?, ?, ?, ?)').run(body, mid, sessionId, 'assistant', ts);
+    this.db.prepare('INSERT OR REPLACE INTO chat_fts_map (message_id, doc) VALUES (?, ?)').run(mid, Number(r.lastInsertRowid));
+  }
+
   dropOutside(key: string): void {
     this.db.transaction(() => { this.dropOutsideRows(key); })();
   }

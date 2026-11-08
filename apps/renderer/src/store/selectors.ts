@@ -1,4 +1,4 @@
-import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, WINDOW_TITLE } from '#config';
+import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, WINDOW_TITLE, smartDisplayTitle } from '#config';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -107,8 +107,8 @@ export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => 
   return t && t !== DEFAULT_SESSION_TITLE ? t : projectLabel(row.project) || DEFAULT_SESSION_TITLE;
 };
 /** ticket 66: a chat's title on screen. A pre-rename default ("New session") or a blank title reads "New chat". */
-export const sessionLabel = (x: Pick<Session, 'title'>): string => {
-  const t = x.title.trim();
+export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'>): string => {
+  const t = smartDisplayTitle(x).trim();
   return !t || LEGACY_DEFAULT_SESSION_TITLES.includes(t) ? DEFAULT_SESSION_TITLE : t;
 };
 

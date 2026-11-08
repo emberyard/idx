@@ -21,6 +21,7 @@ import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
+import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
@@ -80,7 +81,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const attention = useIdx((s) => s.attention);
   const permissions = useIdx((s) => s.permissions);
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
-  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id) : []), [expanded, sessions, pending, project.id]);
+  const tag = useSmartTag();
+  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)) : []), [expanded, sessions, pending, project.id, tag]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);

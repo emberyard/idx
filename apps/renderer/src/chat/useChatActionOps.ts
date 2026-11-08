@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { preload } from '../host/preload';
 import { useRewind } from '../rewind/rewindStore';
-import { useActions, useIdxStore } from '../store/context';
+import { useActions, useClient, useIdxStore } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import type { ChatActionOps } from './chatActions';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
@@ -14,6 +14,8 @@ import { parkWithUndo, unparkChats } from '../sidebar/park';
 import { useSnoozeOps } from '../store/useSnooze';
 import { usePutAwayOps } from '../store/putAway';
 import { useForkTo } from './ForkToCli';
+import { SMART_TITLES } from '@idx/protocol/config';
+import { toast } from '../ui';
 
 /**
  * ticket 529: what the chat actions DO, once, for every surface (header, sidebar row, palette, menu bar). A surface adds only what is
@@ -22,6 +24,7 @@ import { useForkTo } from './ForkToCli';
  */
 export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTerminalConfirm>, 'confirm'>): (sessionId: string, own: Pick<ChatActionOps, 'rename'> & Partial<ChatActionOps>) => ChatActionOps {
   const actions = useActions();
+  const client = useClient();
   const sa = useSessionActions();
   const stopChat = useStopChat();
   const store = useIdxStore();
@@ -41,6 +44,14 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       rewind: () => useRewind.getState().open(sessionId),
       stop: () => void stopChat(sessionId),
       archive: () => void sa.archiveSession(sessionId),
+      summarise: () => {
+        const C = SMART_TITLES.copy;
+        toast({ title: C.summarising });
+        void client.call('session.smartSummarise', { id: sessionId }).then((r) => {
+          const title = r.status === 'ok' ? C.updated : r.status === 'off' ? C.offNow : r.status === 'capped' ? C.capped : r.status === 'busy' ? C.busy : r.status === 'empty' ? C.nothingYet : C.failed;
+          toast({ title, tone: r.status === 'ok' ? 'success' : 'error' });
+        }, () => toast({ title: C.failed, tone: 'error' }));
+      },
       popOut: () => { const s = session(); if (s) void actions.popOut({ kind: 'session', projectId: s.projectId, ref: { sessionId } }); },
       dockBack: (viewId) => void (viewId ? actions.dockBack(viewId) : actions.dockBack()),
       goToWindow: (viewId) => void preload().views.focus(viewId),
@@ -74,5 +85,5 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       runShell: () => runLastShell(session()?.projectId ?? null, lastAnswerMarkdown(store.getState().messages[sessionId] ?? [])),
       ...own,
     };
-  }, [actions, confirm, marks, watch, snooze, putAway, sa, stopChat, store]);
+  }, [actions, client, confirm, marks, watch, snooze, putAway, sa, stopChat, store]);
 }

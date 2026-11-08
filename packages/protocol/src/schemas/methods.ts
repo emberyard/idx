@@ -714,6 +714,11 @@ export const methods = {
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
   'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
   'session.rename': { params: z.object({ id: Id, title: z.string().min(1) }), result: Session },
+  /** IDX-1132: summarise one chat now. Does not throw when the engine is off or fails. */
+  'session.smartSummarise': {
+    params: z.object({ id: Id }),
+    result: z.object({ status: z.enum(['ok', 'off', 'failed', 'capped', 'busy', 'empty']), session: Session.optional() }),
+  },
   'session.archive': { params: ById, result: Session },
   /** IDX addition (Settings ▸ Archive): back in the sidebar, not live (the next send resumes it); its project is un-archived too. */
   'session.unarchive': { params: ById, result: Session },
