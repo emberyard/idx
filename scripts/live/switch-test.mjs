@@ -15,6 +15,7 @@
 //      Home; ⌘⇧T reopens each. New chat for a project open in another window starts there (IDX-104).
 //   5. relaunch: the pop-out comes back on its chat, survives a move/resize, Go there and Dock back still work.
 // Exit 0 only when every check passes. Results (JSON) and CDP captures go to outDir (default: a temp folder).
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -218,6 +219,12 @@ try {
     await clickButton(M, '^New terminal tab$');
     await until('two terminals', async () => (await termTabs(M)) === 2, 8000);
     await until('shell ready', () => focusTerm(M), 4000);
+    // Type only once the shell shows its prompt (a loaded Mac starts zsh late; keys sent before that are not what the shell reads).
+    const termLines = (id) => M.eval(`window.__idxTerm?.inspect(${JSON.stringify(id)})?.lines?.filter((l) => l.trim()) ?? []`);
+    // The tab in front: the terminal whose own tabpanel is not hidden (the Panel's outer Terminal tabpanel holds every tab's panel).
+    const currentTerm = () => M.eval(`[...document.querySelectorAll('aside[aria-label=Panel] [data-terminal-id]')].find((e) => !e.closest('[role=tabpanel]')?.hidden)?.getAttribute('data-terminal-id') ?? null`);
+    await until('shell prompt', async () => { const id = await currentTerm(); const l = id ? await termLines(id) : []; return /[%$#] ?$/.test(l.at(-1) ?? '') ? l : null; }, 15000);
+    await focusTerm(M);
     await M.send('Input.insertText', { text: 'sleep 30' });
     await key(M, 'Enter', 'Enter', 13, 0, '\r');
     await until('command on screen', () => M.eval(`(() => {
@@ -226,6 +233,21 @@ try {
       const screen = lines.join('\\n') + '\\n' + (document.body.innerText || '');
       return screen.includes('sleep 30') ? true : null;
     })()`), 8000);
+    // The echo is on screen before the shell has forked the command (a loaded Mac takes a moment): ⌘W asks only once the
+    // host sees `sleep` in the tty's foreground, the same question the panel asks, so wait for that state, not for time.
+    let look = null;
+    await until('sleep in the foreground', async () => {
+      const termId = await currentTerm();
+      const r = termId ? await host.call('terminal.foreground', { terminalId: termId }).catch((e) => ({ error: String(e) })) : null;
+      look = { termId, r };
+      return /sleep/.test(r?.command ?? '') ? r.command : null;
+    }, 8000).catch(async (e) => {
+      const ids = await M.eval(`[...document.querySelectorAll('[data-terminal-id]')].map((e) => e.getAttribute('data-terminal-id'))`);
+      const screens = {};
+      for (const id of ids) screens[id] = await termLines(id);
+      const ps = execFileSync('ps', ['-axo', 'pid=,ppid=,tpgid=,pgid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => /sleep 30/.test(l)).slice(0, 6);
+      throw new Error(`${e.message}; last look ${JSON.stringify({ ...look, screens, ps })}`);
+    });
     await focusTerm(M);
     await cmdW(M);
     const ask = await until('close terminal confirm', () => dialogText(M), 6000).catch(() => null);

@@ -35,6 +35,8 @@ const IDLE_MS = opt('--idle-ms', 20_000);
 const CAP = opt('--cap', AUTO ? 10 : 6); // auto: what the budget below computes (4000 MB x 25% / 100 MB)
 const CHECK_MS = 2000;
 const FAKE_MB = 60;
+// The host's own bound for a startup probe (model list, catalog, usage): a probe still up after it is a leak, not a slow probe.
+const PROBE_MS = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `import * as c from ${JSON.stringify(join(ROOT, 'packages/protocol/dist/config.js'))}; console.log(JSON.stringify(c.MODELS?.probeTimeoutMs ?? null));`], { encoding: 'utf8' }).trim() || 'null') ?? 20_000;
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-lifecycle-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
@@ -114,10 +116,34 @@ try {
   run = await launch(DIR, PORTS, ENV);
   host = await rpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20_000);
-  await until('probes exited', () => (liveChatGroups().length === 0 ? true : null), 8000).catch(() => {});
   log('host pid', await run.main.eval('__idxWindows.hostPid()').catch((e) => String(e)));
+  // Startup probes (`--version`, `auth status`, the promptless model-list and usage reads, the Gemini catalog probe) run under
+  // the data root and exit; a chat CLI runs in a project and stays. Judged by that state for as long as the host itself allows
+  // a probe, never by a fixed wait (a loaded Mac starts the probes late): a leader whose folder is not under the data root is
+  // a chat, and the check holds only once every probe has gone and stayed gone for a check interval.
+  const DATA = join(DIR, 'data');
+  const probeByArgs = (cmd) => cmd.includes('--version') || cmd.includes('auth status') || cmd.includes('--no-session-persistence');
+  const loggedCwds = () => {
+    const m = new Map();
+    for (const e of readLog(CLAUDE_LOG)) if (e.event === 'start') m.set(e.pid, e.cwd);
+    for (const e of readLog(GEMINI_LOG)) if (e.event === 'parent') m.set(e.pid, e.cwd);
+    return m;
+  };
+  const chatsAtLaunch = new Map();
+  let probesLeft = [];
+  let quietSince = null;
+  for (const t = Date.now(); Date.now() - t < PROBE_MS + CHECK_MS * 2 && chatsAtLaunch.size === 0; await sleep(250)) {
+    const cwds = loggedCwds();
+    probesLeft = cliProcesses().filter((r) => r.command.includes(`${BIN}/`));
+    for (const r of probesLeft) {
+      const cwd = cwds.get(r.pid);
+      if (r.pid === r.pgid && !probeByArgs(r.command) && typeof cwd === 'string' && !cwd.startsWith(`${DATA}/`)) chatsAtLaunch.set(r.pid, { cwd, command: r.command.slice(0, 160) });
+    }
+    if (probesLeft.length === 0) { quietSince ??= Date.now(); if (Date.now() - quietSince >= CHECK_MS) break; } else quietSince = null;
+  }
   const atLaunch = await sample('atLaunch', run);
-  check('launch: no chat CLI runs at launch (only a probe may, and it exits)', liveChatGroups().length === 0, atLaunch);
+  check('launch: no chat CLI runs at launch (only a probe may, and it exits)', chatsAtLaunch.size === 0 && probesLeft.length === 0,
+    { ...atLaunch, chats: [...chatsAtLaunch.values()], probesLeft: probesLeft.map((r) => r.command.slice(0, 160)) });
 
   // ================= 2. open N chats =================
   const proj = join(DIR, 'projects', 'alpha');
