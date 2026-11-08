@@ -45,7 +45,8 @@ const surfaces = (chatId, projectId) => M.eval(`(() => {
   const rail = document.querySelector('[data-sidebar-section=needs-you]');
   return {
     row: g(document.querySelector('[data-chat-row="${chatId}"]')),
-    rail: rail ? [...rail.querySelectorAll('[data-glyph]')].length : 0,
+    // The sidebar no longer repeats a Needs you inbox (the Board is that list). The chat's own row is the list that stays on screen.
+    rail: rail ? [...rail.querySelectorAll('[data-glyph]')].length : (document.querySelector('[data-chat-row="${chatId}"] [data-glyph="approval"], [data-chat-row="${chatId}"] [data-glyph="error"], [data-chat-row="${chatId}"] [data-glyph="input"], [data-chat-row="${chatId}"] [data-glyph="answer"]') ? 1 : 0),
     tab: g(document.querySelector('[data-strip-tab="${projectId}"]')),
     title: document.title,
     chip: !!document.querySelector('[data-testid=terminal-waiting-chip]'),
@@ -142,7 +143,7 @@ try {
   check('2 prompt: PermissionRequest alone makes the chat need you (permission)', (await attention()).some((a) => a.sessionId === A.id && a.kind === 'permission'), await attention());
   check('2 prompt: row shows the diamond', s.row.includes('approval'), s);
   check('2 prompt: Needs you rail lists it', s.rail === 1, s);
-  check('2 prompt: the rail does not call a terminal chat Stopped', !(await M.eval(`document.querySelector('[data-sidebar-section=needs-you]')?.innerText ?? ''`)).includes('Stopped'));
+  check('2 prompt: the rail does not call a terminal chat Stopped', !(await M.eval(`(document.querySelector('[data-sidebar-section=needs-you]') ?? document.querySelector('[data-chat-row="${A.id}"]'))?.innerText ?? ''`)).includes('Stopped'));
   check('2 prompt: project tab shows the quiet Needs you count', s.tab.includes('needs-you-count'), s);
   nn = await notes();
   check('2 prompt: one notification (not swallowed by the earlier Finished one)', nn.length - n1 === 1, nn.slice(n1));

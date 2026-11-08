@@ -60,7 +60,8 @@ try {
   const readRec = () => M.eval(`(() => { const r = window.__rec; r.stop = true; const g = r.gaps.slice(2).sort((a, b) => a - b); const q = (p) => +g[Math.min(g.length - 1, Math.floor(g.length * p))].toFixed(1);
     return { frames: r.frames, gapMedian: q(0.5), gapP95: q(0.95), gapMax: +g.at(-1).toFixed(1), over33: g.filter((x) => x > 33).length, over50: g.filter((x) => x > 50).length, maxBottomGap: Math.max(...r.bottomGap), firstGaps: r.bottomGap.slice(0, 40).map(Math.round), over8: r.bottomGap.filter((x) => x > 8).length, anchorShifts: r.shifts, maxAnchorShift: +r.maxShift.toFixed(1) }; })()`);
   // Stop is data-stop (its name is the button text). A text stream says "Writing the answer" on the live line.
-  const streaming = () => M.eval(`!!document.querySelector('[data-stop], [aria-label*="Stop"], [data-testid=stop-button], [data-turn-working], [data-testid=live-status]') || /Working|Thinking|Writing the answer/.test(document.body.innerText)`);
+  // Main's selectors stay: aria-label Stop, the old test id, the turn mark, the live line, Working and Thinking.
+  const streaming = () => M.eval(`!!document.querySelector('[data-stop], [aria-label*="Stop"], [data-testid=stop-button], [data-turn-working], [data-testid=live-status]') || /Working|Thinking|Writing the answer/.test((document.querySelector('main')?.innerText ?? '') + document.body.innerText)`);
   const send = async (text) => { await M.eval(`${box}.focus()`); await typeText(M, text); await pressNamed(M, 'Enter'); };
   // A long finished reply keeps its tail under "Rest of reply". The sentence is still the end of the answer; open that fold to read it.
   const waitDone = async () => {

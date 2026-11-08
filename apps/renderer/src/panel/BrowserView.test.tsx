@@ -156,6 +156,15 @@ describe('BrowserView', () => {
     expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:8080');
   });
 
+  it('IDX-1139: the device toolbar re-measures the page box in the same commit', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab()])));
+    vi.mocked(pm().browser.setBounds).mockClear();
+    rect = { x: 600, y: 160, width: 500, height: 660 };
+    act(() => push(state([tab({ device: { id: 'iphone', width: 390, height: 844, dpr: 3, mobile: true, touch: true, rotated: false } })])));
+    expect(pm().browser.setBounds).toHaveBeenCalledWith('p1', { x: 600, y: 160, width: 500, height: 660 });
+  });
+
   it('places the native view only while the page shows; hides under a window-wide overlay (no still to show) and on unmount', async () => {
     const { unmount } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab()])));

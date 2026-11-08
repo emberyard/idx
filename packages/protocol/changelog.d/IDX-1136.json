@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "A release stays a draft until its live check has passed. A check that is still running or that failed does not go out to users."
+  ]
+}

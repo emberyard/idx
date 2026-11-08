@@ -494,7 +494,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
       ) : null}
       <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
-        {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} place={place} snapshot={() => api.snapshot(active.id)} /> : null}
+        {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} layoutKey={active.device ? `${active.device.width}x${active.device.height}${active.device.rotated ? 'r' : ''}` : ''} place={place} snapshot={() => api.snapshot(active.id)} /> : null}
         {!active || !page ? (
           <BrowserStartPage projectId={projectId} servers={servers} recent={state.recent} onOpen={open} onClearRecent={() => api.clearRecent(projectId)} />
         ) : failure && !popped ? (

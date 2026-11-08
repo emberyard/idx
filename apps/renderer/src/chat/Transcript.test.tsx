@@ -39,19 +39,24 @@ describe('Transcript', () => {
   it('populated: bubble, folded work, prose, changed files → Open diff', async () => {
     const messages = [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('add farewell')], ts: 1 }),
-      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'greet.js' } }], ts: 2 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'greet.js', old_string: 'a', new_string: 'b' } }], ts: 2 }),
       makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('Added it.'), { type: 'worked', durationMs: 11_000, toolCount: 1 }, { type: 'files_changed', files: [{ path: 'greet.js', add: 4, del: 0 }], diff: true }], ts: 3 }),
     ];
     const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, {
-      state: { ...base, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } },
+      state: { ...base, activeSessionByProject: { p1: 's1' }, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } },
     });
-    expect(screen.getByRole('log', { name: 'Transcript' })).toBeInTheDocument();
+    const log = screen.getByRole('log', { name: 'Transcript' });
+    // IDX-1139: rows start at the top. Bottom-packing walked every row up as the reply grew.
+    expect(log.className).toContain('justify-start');
+    expect(log.className).not.toContain('justify-end');
     expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
     const fold = screen.getByRole('button', { name: /Worked/ });
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('greet.js', { selector: '[data-tool-summary]' })).toBeNull();
     await user.click(fold);
     expect(screen.getByText('greet.js', { selector: '[data-tool-summary]' })).toBeInTheDocument();
+    const open = screen.getByRole('button', { name: 'Open in Details' });
+    expect(open.parentElement?.className ?? '').not.toContain('opacity-0');
     expect(screen.getByText('Added it.')).toBeInTheDocument();
     const changed = screen.getByRole('region', { name: 'Changed files' });
     expect(changed.closest('[data-fold]')).toBeNull();

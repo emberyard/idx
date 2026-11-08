@@ -16,7 +16,8 @@
 //   8b regression IDX-961: in the parallel order, right after the tag push, start scripts/release/regression.sh <version> in the background (scripts/release/regression-start.sh,
 //                 its own worktree at the merge commit). Log path printed; its one-line result is printed at the end. It never waives. --no-regression or IDX_RELEASE_REGRESSION=off skips it.
 //   8 tag         IDX-865 default: tag and push immediately. The build uploads a DRAFT while the post-merge `gate` runs. The live feed stays put until the gate is green.
-//                 --serial (or IDX_RELEASE_SERIAL=1): the old order, wait for `gate` on the merge commit (scripts/release-gate-status.sh), then tag.
+//                 --serial (or IDX_RELEASE_SERIAL=1): wait for `gate` on the merge commit (scripts/release-gate-status.sh), then tag.
+//                 IDX-1136: serial still starts the regression. Nothing publishes until release/regression is success.
 //   9 watch       scripts/release/release-watch.sh <version> [--parallel]. Parallel (default) promotes only after the gate is green, then the same feed checks.
 // IDX-845: at the end (also after a failure) it prints one `phase-time <phase> <seconds>s (<m>m<ss>s)` line per finished phase: checks-wait, merge, tag, build (the watch).
 //   The time ledger (IDX-847) reads those lines.
