@@ -211,7 +211,13 @@ try {
   await C.eval(`document.querySelector('${closeBtn(ids['billing-service'])}')?.click()`);
   await until('billing closed', async () => !(await stripIds(C)).includes(ids['billing-service']), 5000);
   await T(C, `const st = s.getState(); const x = st.sessions[${JSON.stringify(workingChat)}]; s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return 1`);
-  check('3 a chat that needs you in a closed project is in Needs you', await until('rail', () => C.eval(`/Run the tests/.test(document.querySelector('[data-sidebar-section=needs-you]')?.innerText ?? '')`), 5000).catch(() => false));
+  const waitTitle = await T(C, `return s.getState().sessions[${JSON.stringify(waitingChat)}]?.title ?? ''`);
+  await C.eval(`([...document.querySelectorAll('nav[aria-label=Sidebar] button')].find((b) => /^Board$/.test((b.innerText || '').trim())) || {}).click?.()`);
+  check('3 a chat that needs you in a closed project is on the Board, and the sidebar has no Needs you inbox', await until('board', () => C.eval(`(() => {
+    const inbox = [...document.querySelectorAll('[data-sidebar-section]')].some((e) => e.getAttribute('data-sidebar-section') === 'needs-you');
+    const listed = [...document.querySelectorAll('[role=listitem]')].some((e) => (e.innerText || '').includes(${JSON.stringify(String(waitTitle).slice(0, 24))}));
+    return !inbox && listed ? true : null;
+  })()`), 5000).catch(() => false));
   check('3 a chat working in a closed project is listed under Running in closed projects', await until('running', () => C.eval(`!!document.querySelector('[data-closed-running-row="${ids['billing-service']}"]')`), 5000).catch(() => false));
   if (SHOTS) {
     mkdirSync(OUT, { recursive: true });
@@ -233,9 +239,9 @@ try {
     await shoot('rest', 5120, 2880, 1);
     await shoot('rest', 1280, 800, 2);
   }
-  await C.eval(`document.querySelector('[data-sidebar-section=needs-you] button')?.click()`);
-  await clickBtn(C, '[data-sidebar-section=needs-you] button', 'Run the tests');
-  check('3 the Needs you row reopens the project and focuses that chat', await until('reopened', async () => (await winIds(C)).includes(ids.notes) && (await frontId(C)) === ids.notes && (await T(C, `return s.getState().activeSessionByProject[${JSON.stringify(ids.notes)}]`)) === waitingChat, 8000).catch(() => false), { win: await winIds(C), front: await frontId(C) });
+  await C.eval(`([...document.querySelectorAll('[role=listitem] button')].find((b) => (b.innerText || '').includes(${JSON.stringify(String(waitTitle).slice(0, 24))})) || {}).click?.()`);
+  await C.eval(`([...document.querySelectorAll('button')].find((b) => (b.innerText || '').trim() === 'Open chat') || {}).click?.()`);
+  check('3 opening that Board row reopens the project and focuses that chat', await until('reopened', async () => (await winIds(C)).includes(ids.notes) && (await frontId(C)) === ids.notes && (await T(C, `return s.getState().activeSessionByProject[${JSON.stringify(ids.notes)}]`)) === waitingChat, 8000).catch(() => false), { win: await winIds(C), front: await frontId(C) });
   await T(C, `s.setState({ attention: [] }); return 1`);
   await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
   await until('idx front', async () => (await frontId(C)) === ids.idx, 5000);

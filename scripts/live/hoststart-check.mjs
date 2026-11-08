@@ -25,15 +25,16 @@ const { list, check } = results();
 const Database = createRequire(join(ROOT, 'apps/host/package.json'))('better-sqlite3');
 const sqlite = (fn) => { const db = new Database(join(DATA, 'idx.db')); try { return fn(db); } finally { db.close(); } };
 
-let run; let host; let M;
+let run; let host; let M; let closed = false;
 const open = async (env = {}, { withHost = true } = {}) => {
   run = await launch(DIR, PORTS, env);
+  closed = false;
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], 60000);
   M = await rendererFor(PORTS, first.id);
   if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 40000); }
   return first;
 };
-const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; try { M?.close(); } catch { /* gone */ } await run.close().catch(() => {}); await settled(run); };
+const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; try { M?.close(); } catch { /* gone */ } if (run && !closed) { closed = true; await run.close().catch(() => {}); await settled(run); } };
 const errorsFile = () => join(DATA, 'diagnostics', 'errors.jsonl');
 const rowRecords = () => (existsSync(errorsFile()) ? readFileSync(errorsFile(), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.kind === 'row') : []);
 const shots = async (name) => {
@@ -123,7 +124,7 @@ try {
   check('the check ran to the end', false, String(err?.stack ?? err));
 } finally {
   try { host?.close(); } catch { /* gone */ }
-  await run?.close().catch(() => {});
+  if (run && !closed) { closed = true; await run.close().catch(() => {}); }
   writeFileSync(join(OUT, 'hoststart-results.json'), JSON.stringify(list, null, 2));
   const failed = list.filter((r) => !r.ok);
   log(failed.length === 0 ? `PASS ${list.length} checks` : `FAIL ${failed.length} of ${list.length} checks`);

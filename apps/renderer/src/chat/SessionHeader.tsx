@@ -302,36 +302,40 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
-      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-nowrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim shrink-0 flex-nowrap items-center gap-x-2 border-b border-border bg-background px-3 py-0.5'}>
+      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim min-w-0 max-w-full shrink-0 flex-wrap items-start gap-x-2 gap-y-0.5 border-b border-border bg-background px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
-      <div className="flex min-w-48 max-w-full flex-1 flex-nowrap items-center gap-1 text-sm">
-        {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
-        {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
-        {editing ? (
-          // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
-          <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
-        ) : (
-          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
-            {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
-            <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-xs min-w-12 max-w-full flex-1 items-center rounded-md px-1 font-medium text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
-              {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
-              <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
-            </button>
-          </Tooltip>
-        )}
-        {/* One CLI mark. A second copy without the agent name sat beside this one after a merge. */}
-        {session && headerAgent && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} agent={headerAgent} always words size="md" surface="panel" {...(noDrag ? { className: noDrag } : {})} /> : null}
-        {session ? <ModelChip session={session} className={noDrag} /> : null}
-        {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
-        {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
+      <div className="flex min-w-0 max-w-full flex-1 flex-col justify-center gap-0.5 overflow-hidden">
+        <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-1 text-sm">
+          {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
+          {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
+          {editing ? (
+            // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
+            <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
+          ) : (
+            <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0 flex-1">
+              {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
+              <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
+                className={cn('inline-flex h-control-xs min-w-12 max-w-full flex-1 items-center rounded-md px-1 font-medium text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+                {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
+                <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+        {/* The CLI chip stays visible, on its own line under the title, so it cannot cover Rename or run past the window. */}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+          {session && headerAgent && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} agent={headerAgent} always words size="md" surface="panel" {...(noDrag ? { className: cn('shrink-0', noDrag) } : { className: 'shrink-0' })} /> : null}
+          {session ? <ModelChip session={session} className={cn('shrink-0', noDrag)} /> : null}
+        </div>
       </div>
+      {sessionId && turn?.turn !== 'you' ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
+      {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={cn('shrink-0', noDrag)} /> : null}
+      {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
       {/* ticket 798: weekly, 5-hour and context left, after the title and its CLI. Hidden until a report exists. Ticket 954: its own item in the
           wrapping header, never inside the one-line title row (ticket 817), where a narrow window squeezed it until its segments spilled out. */}
       {/* While the turn is yours the header has one status. Context stays on the composer ring and in the chat menu. */}
-      {sessionId ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
@@ -383,7 +387,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {/* The header meter already draws the percent. This stays for the chat menu's Context window, with no second chip. */}
         <ContextMeter sessionId={sessionId} showChip={false} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
         {/* ticket 626: a quiet "cache warm ~Nm" / "cache cold" after a Claude turn, only when the CLI reported the cache lifetime. */}
-        <CacheWarmChip sessionId={sessionId} />
+        {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <CacheWarmChip sessionId={sessionId} /> : null}
       </span>
       {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}

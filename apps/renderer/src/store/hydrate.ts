@@ -362,6 +362,18 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
     }
     set((s) => ({ windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, s.activeProjectId) }));
+    // A window opened onto a project can list itself before the host has registered that project. The first
+    // window.list is then empty and would leave the title as the product name. Read once more before ready.
+    const again = await client.call('window.list', {}).catch(() => null);
+    const me2 = again?.find((w) => w.id === get().windowId);
+    if (me2 && me2.kind !== 'view' && me2.projectIds.length > 0 && get().windowProjectIds.length === 0) {
+      const ids = me2.projectIds.filter((id) => get().projects[id]);
+      const active = me2.activeProjectId && ids.includes(me2.activeProjectId) ? me2.activeProjectId : ids[0] ?? null;
+      if (ids.length > 0) {
+        set({ windowProjectIds: ids, activeProjectId: active, view: active ? 'chat' : get().view, openByWindow: { ...get().openByWindow, [me2.id]: [...me2.projectIds] } });
+        for (const id of ids) if (!get().sessionsLoad[id]) void loadSessions(client, store, id);
+      }
+    }
     set({ boot: READY });
     // ticket 199: messages typed before a crash or quit that never reached an agent are back in their chat's message box.
     if (get().windowKind !== 'view') void takeReturned(client, store);

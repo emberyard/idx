@@ -212,7 +212,7 @@ try {
   const sent = await sendHold('!hold build the thing').catch((e) => String(e));
   // A relaunched window lands on Home now (no 'Open' button on a project card): open the chat directly.
   await c.eval(`window.__idxTest.actions.openChat(${JSON.stringify(s1.projectId)}, ${JSON.stringify(s1.id)})`);
-  const working = await until('turn running', async () => c.eval(`!!document.querySelector('button[aria-label="Stop"]')`), 10000).catch(() => false);
+  const working = await until('turn running', async () => c.eval(`!!document.querySelector('button[data-stop], button[data-stop], button[aria-label="Stop"]')`), 10000).catch(() => false);
   check('(Esc) a held turn shows the Stop button', working, working ? undefined : JSON.stringify({ sent, body: (await c.eval(`document.body.innerText.slice(0, 600)`)) }));
   if (!working) await c.shot(join(OUT, 'no-stop.png'));
   if (working) {
@@ -222,7 +222,7 @@ try {
     await key(c, 'Escape', 'Escape', 27);
     let f = await until('confirm', async () => { const x = await focusInfo(); return x.confirm ? x : false; }, 3000).catch(() => null);
     check('(Esc) once opens the confirm; the Stop button owns the keyboard; the draft is untouched', !!f && f.choice === 'stop' && f.value === 'draft', f);
-    check('(Esc) the turn is still running while the confirm is open', await c.eval(`!!document.querySelector('button[aria-label="Stop"]')`));
+    check('(Esc) the turn is still running while the confirm is open', await c.eval(`!!document.querySelector('button[data-stop], button[data-stop], button[aria-label="Stop"]')`));
     await c.shot(join(OUT, 'stop-confirm.png'));
     await key(c, 'Escape', 'Escape', 27);
     await sleep(300);
@@ -234,7 +234,7 @@ try {
     await sleep(300);
     f = await focusInfo();
     check('(Esc) a typed key dismisses the confirm and lands in the box at the caret', !f.confirm && f.box && f.value === 'drxaft', f);
-    check('(Esc) nothing was stopped by any of that', await c.eval(`!!document.querySelector('button[aria-label="Stop"]')`));
+    check('(Esc) nothing was stopped by any of that', await c.eval(`!!document.querySelector('button[data-stop], button[aria-label="Stop"]')`));
     // Esc while the @ menu is open only closes the menu.
     await typeText(' @');
     await sleep(500);
@@ -257,7 +257,7 @@ try {
     // queued variant
     await c.eval(`${box}.focus(); true`);
     await sendHold('!hold second job');
-    await until('turn 2', async () => c.eval(`!!document.querySelector('button[aria-label="Stop"]')`), 10000);
+    await until('turn 2', async () => c.eval(`!!document.querySelector('button[data-stop], button[aria-label="Stop"]')`), 10000);
     await sendHold('then this one');
     await until('queued bubble', async () => c.eval(`!!document.querySelector('[data-queued]')`), 8000).catch(() => null);
     await c.eval(`${box}.focus(); true`);
