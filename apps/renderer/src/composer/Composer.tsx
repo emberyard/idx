@@ -1,4 +1,4 @@
-import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
@@ -44,6 +44,7 @@ import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
 import { searchPrompts } from './historySearch';
+import { latestContext } from '../chat/timeline';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { ContextRing } from './ContextRing';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
@@ -128,6 +129,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const messageCount = useIdx((s) => (sessionId ? s.messages[sessionId]?.length ?? 0 : 0));
   const promptSig = useIdx((s) => historySig(sessionId ? s.messages[sessionId] : undefined));
   const idxStoreForDraft = useIdxStore();
+  const contextPct = useIdx((s) => {
+    if (!sessionId) return null;
+    const ctx = latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES);
+    return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
+  });
+  // The header already shows the percent, so the ring steps aside. A window with no header keeps the ring until the warn level.
+  const ringYields = contextPct !== null && (headerShown || (contextPct >= AGENT_ACTIVITY.contextWarnPercent && windowKind !== 'view'));
   // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
   const client = useClient();
   const [projectPrompts, setProjectPrompts] = useState<readonly string[]>([]);
@@ -922,7 +930,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </Tooltip>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
           {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
-          {sessionId ? <ContextRing sessionId={sessionId} /> : null}
+          {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
           {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>

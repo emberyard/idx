@@ -6,7 +6,7 @@
     "The prompt rail appears once a long chat's prompts are on screen.",
     "Reading higher in a chat stays put while an answer streams.",
     "The status line counts agents down as each one finishes.",
-    "The composer keeps the context ring beside Send, including while the header shows the percent."
+    "The context ring steps aside while the header is showing, and a project brought into a window stays in that window's tabs."
   ],
   "behind": [
     "Live checks follow the new empty-chat wording, the two-line chat title, and a teardown that cannot sit for half an hour."

@@ -459,6 +459,15 @@ export class WindowManager {
       return kept ? toState(kept) : undefined;
     }
     patch = modelPatch;
+    // A Bring Here / move already pushed a newer tab list. This change was built before that push arrived, so its
+    // project ids are the list from before the move. Applying them would drop the tab the move just added.
+    const latestPush = this.pushSeq.get(windowId) ?? 0;
+    if (seenSeq !== undefined && seenSeq < latestPush) {
+      const { projectIds: _staleIds, ...rest } = patch;
+      const here = this.model.get(windowId);
+      if (rest.activeProjectId && here && !here.projectIds.includes(rest.activeProjectId)) delete rest.activeProjectId;
+      patch = rest;
+    }
     // IDX-7: a view window never claims projects (its renderer shows one project's view, it does not own it).
     if (this.isView(windowId)) patch = patch.layout === undefined ? {} : { layout: patch.layout };
     for (const p of patch.projectIds ?? []) {

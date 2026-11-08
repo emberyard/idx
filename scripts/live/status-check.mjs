@@ -68,8 +68,8 @@ try {
     }
     return samples;
   }
-  /** A line shown while the host says idle (or none while it says working) for more than one sample in a row is a lie. */
-  const wrong = (y) => (y.line?.kind === 'background' ? false : (['working', 'needs_you'].includes(y.status)) !== (y.line !== null));
+  /** A line shown while the host says idle is a lie. A missing line while working is the open work fold naming the step (ticket 793), not a lie. */
+  const wrong = (y) => (y.line?.kind === 'background' ? false : y.line !== null && !['working', 'needs_you'].includes(y.status));
   const lies = (samples) => samples.filter((x, i) => wrong(x) && samples[i + 1] && wrong(samples[i + 1]));
 
   // ---------- 1. a slow tool ----------
@@ -78,7 +78,9 @@ try {
   await send(a, '!long slow step');
   const s1 = await watch(a, async (x) => x.status !== 'working' && x.t > 3000, 30000);
   const tool = s1.filter((x) => x.line?.kind === 'tool');
-  check('1 slow tool: the line names the step in words and does not repeat the chat clock (ticket 755)', tool.length > 3 && tool[2].line.text === 'long step', tool[2]?.line);
+  const foldText = await M.eval(`document.querySelector('[role=log]')?.innerText ?? ''`);
+  // Ticket 793: an open work fold already names the step, so the status line stays away. Ticket 755: wherever the step is said, it is the words, not the chat clock.
+  check('1 slow tool: the step is named in words (the open fold, or the status line) and the status line does not repeat the chat clock (tickets 755, 793)', /long step/.test(foldText) && tool.every((t) => t.line.text === 'long step'), { samples: tool.length, line: tool[2]?.line });
   const sent = s1.find((x) => x.line?.kind === 'sent' || x.line?.kind === 'tool');
   check('1 slow tool: a line is on screen from the first samples after Send (never a blank wait)', !!sent && sent.t < 2500, sent?.t);
   await until('settled', async () => (await hostStatus(a)) !== 'working', 20000);
