@@ -307,7 +307,8 @@ function stringFor(s: JsonSchema): string {
   if (fmt === 'uri' || fmt === 'url') return 'https://example.com/';
   if (typeof s.pattern === 'string') {
     const made = stringMatching(s.pattern);
-    if (made !== undefined && (s.minLength === undefined || made.length >= s.minLength)) return made;
+    const minLen = typeof s.minLength === 'number' ? s.minLength : undefined;
+    if (made !== undefined && (minLen === undefined || made.length >= minLen)) return made;
   }
   const min = typeof s.minLength === 'number' ? s.minLength : 1;
   return 'x'.repeat(Math.max(1, min));
