@@ -45,7 +45,11 @@ export function workingLine(messages: readonly Message[], now: number): string {
       const last = [...m.parts].reverse().find((x) => x.type === 'tool_use');
       if (last && last.type === 'tool_use') step = stepTitle(last.name, last.input);
     }
-    if (m.role === 'user') { since = m.ts; break; }
+    if (m.role === 'user') {
+      if (m.queued) continue;
+      since = m.ts;
+      break;
+    }
   }
   return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
 }

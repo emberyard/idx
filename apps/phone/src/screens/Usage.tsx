@@ -17,7 +17,7 @@ function Meters({ row }: { row: UsageRow }) {
         <div key={m.id} className="meter-row" data-testid="usage-meter">
           <div className="meter-line"><span>{m.label}</span><b className={m.warn ? 'meter-warn' : ''}>{m.percent}%</b></div>
           <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${m.percent}%` }} /></div>
-          <small className="notice">{m.reached ? `${U.reached} · ` : ''}{m.resetsAt !== undefined ? U.resetsIn(untilText(m.resetsAt, now)) : ''}</small>
+          <small className="notice">{m.reached ? `${U.reached} · ` : ''}{m.resetsAt !== undefined && untilText(m.resetsAt, now) !== null ? U.resetsIn(untilText(m.resetsAt, now)!) : ''}</small>
         </div>
       ))}
     </>
