@@ -1,5 +1,0 @@
-{
-  "headline": "A board shows every chat that is working or waiting",
-  "improved": ["A working or settled chat shows what it last said. The open row names the branch, then a quiet Open chat on its own line. An error is the sentence in the error colour, without a second label."],
-  "new": ["The sidebar has a Board. It opens on the chats that are waiting. The selected chat shows what it is waiting on. J and K move, Return opens the chat, and H copies a brief for another CLI. Working, settled, and all chats are one key away. All groups chats as Waiting, Working, and Settled. The scopes are the header. The list is a reading column. On a wide window that column sits in the middle of the page. The time sits beside the title."]
-}

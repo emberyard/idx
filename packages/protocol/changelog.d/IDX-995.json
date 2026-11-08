@@ -1,3 +1,0 @@
-{
-  "fixed": ["The phone no longer applies the same update twice when it tries to connect again before the first try has finished."]
-}

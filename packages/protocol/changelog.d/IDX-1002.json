@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "A shell step that arrives before its command no longer becomes an always-allow for every shell command. Bypass still runs it without asking, says so, and updates the record when the command arrives. A destructive command is reported with the usual Bypass notice."
-  ]
-}
