@@ -75,18 +75,26 @@ export function FilesView({ projectId }: { projectId: string }) {
       note(await client.call('files.watch', { root, on: true, owner }));
       if (openDirsRef.current.length > 0) note(await client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }));
     })().catch(() => {});
-    let refreshTimer = 0;
     const off = client.on('files.changed', (e) => {
       if (e.root !== root) return;
       if (e.fallback) setFallback(e.fallback);
       if (e.changes.length === 0) return;
-      // A save that touches many files is one listing, not one refetch per path.
-      window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => setVersion((v) => v + 1), FILES_PANEL.watchDirsDebounceMs);
+      const { root: rootChanges, dirs } = splitChanges(e.changes);
+      // Root rows patch in place so a new file shows without a second listing. Nested paths refresh that folder.
+      if (rootChanges.length > 0 && listed.current) {
+        const patched = applyRootChanges(listed.current, rootChanges);
+        if (patched) setOverlay(patched);
+      }
+      if (dirs.length > 0) {
+        setDirTicks((t) => {
+          const n = { ...t };
+          for (const d of dirs) n[d] = (n[d] ?? 0) + 1;
+          return n;
+        });
+      }
     });
     return () => {
       live = false;
-      window.clearTimeout(refreshTimer);
       off();
       void client.call('files.watch', { root, on: false, owner }).catch(() => {});
     };
@@ -259,7 +267,7 @@ export function FilesView({ projectId }: { projectId: string }) {
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} /></div>}
             </>
           ) : (
-            <div className="flex flex-1 items-start justify-start p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>
+            <div className="flex flex-1 items-start justify-start p-4"><p className="text-xs text-muted-foreground">{FILES_PANEL.copy.previewEmpty}</p></div>
           )}
         </section>
       )}

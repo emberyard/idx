@@ -352,7 +352,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-accent', 'needs');
-    expect(rail(card)).toBeNull();
+    expect(rail(card)?.className).toMatch(/bg-attn-needs/);
     expect(card).toHaveTextContent('High risk: sudo: runs with admin rights');
   });
   it('read-only cloud calls are calm amber, never "High risk"', () => {
@@ -378,7 +378,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   it('a request with no verdict is the amber needs-you card, no reason line', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'nv', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } })} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(rail(card)).toBeNull();
+    expect(rail(card)?.className).toMatch(/bg-attn-needs/);
     expect(card.querySelector('[data-risk-reason]')).toBeNull();
   });
   it('a serious card still answers only by the safe keys and arming (keys unchanged)', () => {

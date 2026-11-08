@@ -33,7 +33,7 @@ export const DESKTOP_BROWSER = {
     off: 'Browser chat is off. Turn it on in Settings, under Labs.',
     needsPair: 'Pair this browser from Settings on your Mac first.',
     unavailable: 'Browser chat is not available.',
-    status: { needs_you: 'Needs you', working: 'Working', error: 'Error', idle: 'Idle', done: 'Done' } as Readonly<Record<string, string>>,
+    status: { needs_you: 'Needs you', working: 'Working', error: 'Error', idle: 'Ready', done: 'Done' } as Readonly<Record<string, string>>,
     keys: 'J and K move. Enter opens. A allows. D denies. Escape leaves the message box.',
   },
 } as const;

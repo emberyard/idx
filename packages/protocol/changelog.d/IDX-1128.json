@@ -1,0 +1,11 @@
+{
+  "fixed": [
+    "Appearance shows the colour scheme once.",
+    "The mode chip keeps its name on a narrow window.",
+    "A new file shows up in the file list without waiting for another refresh.",
+    "Dark sidebar and code sit a clear step off the window."
+  ],
+  "behind": [
+    "Tests follow the redesign where the new behaviour is the one we want."
+  ]
+}

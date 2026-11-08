@@ -53,9 +53,9 @@ describe('Transcript', () => {
     await user.click(fold);
     expect(screen.getByText('greet.js', { selector: '[data-tool-summary]' })).toBeInTheDocument();
     expect(screen.getByText('Added it.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /1 file/ })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Changed files' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Open diff' }));
+    const changed = screen.getByRole('region', { name: 'Changed files' });
+    expect(changed.closest('[data-fold]')).toBeNull();
+    await user.click(within(changed).getByRole('button', { name: 'Open diff' }));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
   });

@@ -673,7 +673,6 @@ function DisplaySize() {
             ) : null}
           </div>
         </Row>
-        <ColorScheme />
       </Card>
     </section>
   );
@@ -712,10 +711,10 @@ function ColorScheme() {
   const following = resolved === 'dark' ? 'Dark' : 'Light';
   const description = pref === 'system' ? `This window is the preview. System is ${following} on this Mac.` : 'This window is the preview.';
   return (
-    <section aria-label="Color scheme" className="flex flex-col gap-2">
+    <section aria-label="Colour scheme" className="flex flex-col gap-2">
       <Card>
-        <Row label="Color scheme" description="System follows this Mac.">
-          <Segmented label="Color scheme" value={pref} onValueChange={(v) => set(v)} options={SCHEMES} />
+        <Row label="Colour scheme" description="System follows this Mac.">
+          <Segmented label="Colour scheme" value={pref} onValueChange={(v) => set(v)} options={SCHEMES} />
         </Row>
       </Card>
     </section>

@@ -174,7 +174,6 @@ export function PhoneSettings() {
                 setBusy(false);
               })()}>{C.pairButton}</Button>
             </Row>
-            <Row label={C.devicesTitle} description={C.noDevices}><span /></Row>
           </>
         ) : null}
       </Card>
@@ -217,25 +216,6 @@ export function PhoneSettings() {
               </ol>
             </div>
           )}
-        </Card>
-      ) : null}
-
-      {!s.enabled && s.devices.length === 0 ? (
-        <Card>
-          <Row label={C.pairTitle} description={C.pairWhenOff}>
-            <Button size="sm" data-testid="phone-pair-off" disabled={busy} onClick={() => void (async () => {
-              setBusy(true);
-              try {
-                const next = await client.call('phone.configure', { enabled: true });
-                setStatus(next);
-                const via = next.tailscale.running && next.tailscale.serving === true && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
-                if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
-              } catch (e) {
-                toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
-              }
-              setBusy(false);
-            })()}>{C.pairButton}</Button>
-          </Row>
         </Card>
       ) : null}
 

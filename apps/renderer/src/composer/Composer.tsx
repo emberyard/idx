@@ -133,7 +133,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const ctx = latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES);
     return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
   });
-  const ringYields = contextPct !== null && contextPct >= AGENT_ACTIVITY.contextWarnPercent && (headerShown || windowKind !== 'view');
+  // The header already shows the percent, so the ring steps aside. A window with no header keeps the ring until the warn level.
+  const ringYields = contextPct !== null && (headerShown || (contextPct >= AGENT_ACTIVITY.contextWarnPercent && windowKind !== 'view'));
   // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
   const client = useClient();
   const [projectPrompts, setProjectPrompts] = useState<readonly string[]>([]);
@@ -913,7 +914,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1">
-            {/* IDX-1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
+            {/* ticket 1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
             <CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker />
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}

@@ -478,7 +478,7 @@ export function CommandPalette() {
           })} />
         )}
       </div>
-      <footer ref={footer} className="flex min-h-control shrink-0 flex-wrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+      <footer ref={footer} className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
         <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
         <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>

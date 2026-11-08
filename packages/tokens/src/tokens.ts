@@ -168,7 +168,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     warning: oklch(0.76, 0.13, 65), 'warning-foreground': oklch(0.85, 0.1, 70), 'warning-surface': tint('warning', 9),
     'warning-border': tint('warning', 32),
     info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
-    sidebar: n(0.19), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.74, 0.011), 'sidebar-subtle-foreground': n(0.68, 0.011),
+    sidebar: n(0.13), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
     'sidebar-border': n(0.95, 0.01, 0.09),
     /* IDX-424: hover was 1.06:1 (hard to see); selected a step higher so it reads as "raised", like the tab in front. */
     'sidebar-row-hover': n(0.24), 'sidebar-row-active': n(0.295), 'sidebar-row-selected': n(0.25),
@@ -180,7 +180,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'attn-needs': oklch(0.8, 0.14, 68), 'attn-needs-foreground': oklch(0.85, 0.1, 70),
     'attn-error': oklch(0.7, 0.16, 18), 'attn-error-foreground': oklch(0.78, 0.12, 18),
     'attn-new': n(0.975, 0.006), 'attn-running': n(0.6, 0.01), 'attn-info': n(0.8, 0.011),
-    well: n(0.18),
+    well: n(0.11),
     ...onWellDark,
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
     backdrop: n(0.13, 0.005, 0.55),

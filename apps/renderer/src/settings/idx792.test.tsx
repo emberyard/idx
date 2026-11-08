@@ -48,9 +48,8 @@ describe('IDX-792 settings round 2', () => {
     const text = `${'word '.repeat(80)}end`;
     renderWithIdx(<Row label="Long" description={text}><span>c</span></Row>);
     const line = screen.getByText(text);
-    expect(line).toHaveClass('line-clamp-2');
-    expect(line).toHaveAttribute('title', text);
-    expect(screen.queryByRole('button', { name: SIMPLER.copy.more })).toBeNull();
+    expect(line).toHaveClass('line-clamp-3');
+    expect(screen.getByRole('button', { name: SIMPLER.copy.more })).toBeInTheDocument();
   });
 
   it('S29: tool servers and Gemini modes do not show internal ids', () => {

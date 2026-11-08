@@ -7,7 +7,7 @@ export function devFlavor(): boolean {
   return productName() === appIdentity('dev').productName;
 }
 
-/** IDX-1113: true only when main reported the nightly product name. */
+/** ticket 1113: true only when main reported the nightly product name. */
 export function nightlyFlavor(): boolean {
   return productName() === appIdentity('nightly').productName;
 }

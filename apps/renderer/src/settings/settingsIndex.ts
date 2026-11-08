@@ -158,7 +158,7 @@ const ROWS: SettingEntry[] = [
   { id: 'long-answers', page: 'appearance', fold: ADV_LOOK, title: LONG_REPLY.setting.label, words: 'expand collapse fold rest of reply show all tables answer', value: (c) => onOff(c.prefs.showLongAnswersInFull) },
   { id: 'chat-columns', page: 'appearance', fold: ADV_LOOK, title: 'Chat columns', words: 'split side by side', value: (c) => onOff(c.prefs.chatColumns) },
   { id: 'project-tabs', page: 'appearance', fold: ADV_LOOK, title: 'Show project tabs at the top', words: 'project tabs tab bar top', value: (c) => onOff(c.prefs.showProjectTabs) },
-  { id: 'cli-mark-colour', page: 'appearance', title: 'CLI marks: colour', row: 'Colour', words: 'logos icons monochrome color', value: (c) => (c.prefs.cliMarkColour === false ? 'Monochrome' : 'Colour') },
+  { id: 'cli-mark-colour', page: 'appearance', title: 'CLI marks: colour', row: 'Company colours', words: 'logos icons monochrome color company colours', value: (c) => (c.prefs.cliMarkColour === false ? 'Monochrome' : 'Colour') },
   // Accounts & CLIs
   { id: 'cli-claude', page: 'profiles', title: 'Claude Code', words: 'cli path binary install' },
   { id: 'cli-gemini', page: 'profiles', title: 'Gemini CLI', words: 'cli path binary google' },
