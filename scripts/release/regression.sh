@@ -18,6 +18,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "$HERE/../.." &
 REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"
 GATE_CTX="${IDX_REGRESSION_CONTEXT:-release/regression}"; FULL_CTX="${IDX_REGRESSION_FULL_CONTEXT:-release/regression-full}"
 export LIVE_PRIORITY=release   # IDX-546: the release regression goes ahead of normal waiters in the live-lock slots
+# IDX-1147: six live slots drop clicks on a loaded Mac. Release runs use 3 unless the caller already set IDX_LIVE_SLOTS. Normal live-lock use stays at 6.
+if [ -z "${IDX_LIVE_SLOTS+x}" ]; then export IDX_LIVE_SLOTS=3; fi
 VERSION=""; TIER="both"; GATE_CMD=""; FULL_CMD_OVERRIDE=""; PROMOTE=1; DRY=0; WAIVE=""; RELATES=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -70,7 +72,7 @@ fi
 
 GATE_LIST="$(select_js --release-gate --base "${PREV:-origin/main}" --no-worktree --list 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
 [ -n "$GATE_CMD" ] || GATE_CMD="node scripts/live/select-suites.mjs --release-gate --base ${PREV:-origin/main} --no-worktree --run"
-say "previous release: ${PREV:-none}; gate = $(echo "$GATE_LIST" | tr ',' '\n' | grep -c .) suite(s)"
+say "previous release: ${PREV:-none}; gate = $(echo "$GATE_LIST" | tr ',' '\n' | grep -c .) suite(s); live slots: ${IDX_LIVE_SLOTS}"
 
 failed_suites() { grep -oE 'FAIL live:[A-Za-z0-9]+' "$1" | sed 's/FAIL live://' | sort -u | tr '\n' ',' | sed 's/,$//'; }
 run_cmd() { # logfile command...   (output also on screen)

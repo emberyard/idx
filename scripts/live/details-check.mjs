@@ -19,7 +19,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { DETAILS, RENDERER } from '../../packages/protocol/dist/config.js';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, step, until, untilGone, openAllProjects, livePorts } from './lib.mjs';
+
+// Drawer mount under load: slide-in settle, retried for the same bound a keyboard open uses before it gives up.
+const DRAWER_WAIT_MS = RENDERER.motionSettleMs * DETAILS.focusRetries;
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-details-'));
 mkdirSync(OUT, { recursive: true });
@@ -343,8 +347,14 @@ try {
   check('8 the To-do chip in the chat header opens the list at full size in Details and its small list closes', await M.eval(`!document.querySelector('[role=dialog][aria-label="Checklist of this chat"]')`), await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? null`));
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await setBounds(1000, 700); await sleep(500);
-  await mouseClick(outChip); await sleep(600);
-  const dw = await M.eval(PROBE);
+  await mouseClick(outChip);
+  // Under a loaded machine the panel answers after the click, and the drawer is still sliding when it first mounts. Wait until placement, the aside, and its right edge are observable, then judge them. A drawer that never opens, or a page that overflows, still fails.
+  let dw = null;
+  dw = await until('drawer at 1000 px', async () => {
+    const v = await M.eval(PROBE);
+    dw = v;
+    return v.placement && v.aside && v.aside.r <= v.vw + 1 ? v : null;
+  }, DRAWER_WAIT_MS).catch(() => dw);
   check('8 at 1000 px the output opens in the drawer without page overflow', dw.placement === 'drawer' && !dw.overflow && dw.aside && dw.aside.r <= dw.vw + 1, dw);
   await M.eval(`__idxTest.actions.closePanel()`);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
