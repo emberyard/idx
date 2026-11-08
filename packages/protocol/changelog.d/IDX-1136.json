@@ -1,5 +1,8 @@
 {
   "fixed": [
     "A release stays a draft until its live check has passed. A check that is still running or that failed does not go out to users."
+  ],
+  "behind": [
+    "Before a release is tagged, the live suites touched by everything merged since the last published release run once on main. A red suite stops the tag; --skip-pretag warns loudly."
   ]
 }

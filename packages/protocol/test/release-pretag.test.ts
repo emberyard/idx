@@ -1,0 +1,42 @@
+// IDX-1136: the pre-tag live check's pure parts (args, published-base pick, selector command, red-suite parse). No live run here.
+import { describe, expect, it } from 'vitest';
+
+const pretag = (await import(new URL('../../../scripts/release/pretag-check.mjs', import.meta.url).href)) as any;
+
+describe('pretag-check: args', () => {
+  it('defaults to origin/main, no base, run mode', () => {
+    expect(pretag.parsePretagArgs([])).toMatchObject({ base: '', head: 'origin/main', list: false, dry: false });
+  });
+  it('reads --base, --head, --list, --dry-run', () => {
+    expect(pretag.parsePretagArgs(['--base', 'v0.1.78', '--head', 'abc', '--list', '--dry-run'])).toMatchObject({ base: 'v0.1.78', head: 'abc', list: true, dry: true });
+  });
+  it('rejects an unknown option', () => {
+    expect(() => pretag.parsePretagArgs(['--bogus'])).toThrow(/unknown option/);
+  });
+});
+
+describe('pretag-check: published base', () => {
+  const merged = ['v0.1.79', 'v0.1.78', 'v0.1.77'];
+  it('uses the feed tag when it is a release tag reachable from the head', () => {
+    expect(pretag.publishedBase({ feedTag: 'v0.1.78\n', mergedTags: merged })).toBe('v0.1.78');
+  });
+  it('falls back to the newest merged tag when the feed is empty or unreachable', () => {
+    expect(pretag.publishedBase({ feedTag: '', mergedTags: merged })).toBe('v0.1.79');
+    expect(pretag.publishedBase({ feedTag: 'v9.9.9', mergedTags: merged })).toBe('v0.1.79');
+  });
+  it('never picks a helper tag', () => {
+    expect(pretag.publishedBase({ feedTag: 'release-base-local', mergedTags: ['release-base-local', 'v0.1.78'] })).toBe('v0.1.78');
+    expect(pretag.publishedBase({ feedTag: '', mergedTags: ['helper'] })).toBe('');
+  });
+});
+
+describe('pretag-check: selector and verdict', () => {
+  it('reuses select-suites --release-gate with the published base', () => {
+    expect(pretag.selectorCommand({ base: 'v0.1.78', list: true })).toEqual(['node', 'scripts/live/select-suites.mjs', '--release-gate', '--base', 'v0.1.78', '--no-worktree', '--list']);
+    expect(pretag.selectorCommand({ base: 'v0.1.78', list: false }).at(-1)).toBe('--run');
+  });
+  it('lists each red suite once', () => {
+    expect(pretag.redSuites('FAIL live:status\nok live:dock\nFAIL live:transcript\nFAIL live:status')).toEqual(['status', 'transcript']);
+    expect(pretag.redSuites('all green')).toEqual([]);
+  });
+});
