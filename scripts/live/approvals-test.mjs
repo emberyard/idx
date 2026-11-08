@@ -106,8 +106,13 @@ try {
   check('IDX-739 learning: after 3 Allows one offer row "Stop asking for … in this project?"', om?.parts?.[0]?.bypassOffer?.key === 'publish:vercel deploy' && /^Stop asking for/.test(om?.parts?.[0]?.title ?? ''), om?.parts?.[0]);
   if (om) check('IDX-739 learning: Yes is accepted', (await host.call('approvals.bypassOffer', { sessionId: deploy.id, messageId: om.id, accept: true })).ok === true);
   await host.call('session.send', { id: deploy.id, input: { text: '!cmd vercel deploy --prod' } });
-  await until('4th deploy has no card', async () => (await pending(deploy)) === 0, 8000);
-  check('IDX-739 learning: the 4th vercel deploy in this project runs with no card', (await pending(deploy)) === 0 && (await approvals()).entries.some((e) => e.outcome === 'allowed-bypass' && /stop asking/.test(e.reason)));
+  // pending is already 0 the moment send returns, before the CLI asks. Wait for the learned allow in the log (no card left).
+  const learnedRun = await until('4th deploy runs with no card', async () => {
+    const waiting = await pending(deploy);
+    const hit = (await approvals()).entries.some((e) => e.sessionId === deploy.id && e.outcome === 'allowed-bypass' && /stop asking/.test(e.reason));
+    return hit && waiting === 0 ? true : null;
+  }, 20000).then(() => true, async () => false);
+  check('IDX-739 learning: the 4th vercel deploy in this project runs with no card', learnedRun, { pending: await pending(deploy), reasons: (await approvals()).entries.filter((e) => e.sessionId === deploy.id).map((e) => `${e.outcome}:${e.reason}`) });
   const settingsNow = await host.call('settings.get', {});
   check('IDX-739 learning: stored per project in host settings', (settingsNow.approvalBypassAllowed?.[project.id] ?? []).includes('publish:vercel deploy'), settingsNow.approvalBypassAllowed);
   await host.call('settings.set', { approvalBypassAllowed: {} });
