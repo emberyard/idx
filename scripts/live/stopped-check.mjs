@@ -104,13 +104,13 @@ try {
   await until('resume enabled', async () => ((await btn('Resume and send answer'))?.disabled === false ? true : null), 4000);
   check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
   const rail = await q('[data-sidebar-section=needs-you]');
-  check('371: Needs you says "Stopped · question waiting" and does not add a second name for the approval', /Stopped · question waiting/.test(rail ?? '') && !/Needs your OK/.test(rail ?? ''), rail);
-  const railCount = await M.eval(`document.querySelector('[data-sidebar-section=needs-you] h2 + *')?.innerText ?? null`);
+  check('371: the sidebar has no second Needs you inbox; the card is where the stopped question is answered', rail === null && (await btn('Resume and send answer'))?.disabled === false, rail);
+  const railCount = null;
   if (!(await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat]')`))) await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`);
   const qHead = await q('[data-sidebar-section=quick-chats] button[aria-expanded]');
   // IDX-955: #737 (IDX-879) removed the quick-chats fold's separate "N waiting" badge: the waiting chat keeps its row and dot, the Needs you list counts it, once.
   const qDot = await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
-  check('371: the Needs you count (2) is the one count: the Chats fold carries no second "waiting" badge, and its waiting chat keeps its dot', railCount === '2' && !/waiting/.test(qHead ?? '') && !!qDot && !['idle', 'done'].includes(qDot), { railCount, qHead, qDot });
+  check('371: the Chats fold carries no second "waiting" badge, and its waiting chat keeps its dot', !/waiting/.test(qHead ?? '') && !!qDot && !['idle', 'done'].includes(qDot), { railCount, qHead, qDot });
   check('371: nothing resumed by itself (no new CLI start since the kill)', clog().filter((e) => e.event === 'start').length === starts0, clog().filter((e) => e.event === 'start').length - starts0);
   await shot('stopped-2-question-stopped-with-choice');
 

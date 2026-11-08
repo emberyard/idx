@@ -19,7 +19,6 @@ import { IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
-import { NeedsYouRail } from './NeedsYouRail';
 
 import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
@@ -127,8 +126,7 @@ export function Sidebar() {
         <SupervisorEngine />
         <FrecencyEngine />
         {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
-        {/* The sidebar list is where a blocked chat is named. The Board is the wider triage view. */}
-        <NeedsYouRail />
+        {/* The Board is the triage list. A blocked chat stays in its project list with its dot. */}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
