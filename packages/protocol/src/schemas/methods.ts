@@ -8,7 +8,7 @@ import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -610,6 +610,10 @@ export const methods = {
   'phone.alerts.unsubscribe': { params: z.object({ deviceId: Id, channel: PhonePushChannel.optional() }), result: PhoneAlerts },
   /** Sends one test alert to that phone now; `status` is the push service's answer (0 = not sent). */
   'phone.alerts.test': { params: z.object({ deviceId: Id }), result: z.object({ sent: z.boolean(), status: z.number().int() }) },
+  /** IDX-1134: Android (FCM via an Expo push token). Refused unless the phone advertised `alerts-fcm`. */
+  'phone.alerts.fcm.get': { params: z.object({ deviceId: Id }), result: PhoneFcmAlerts },
+  'phone.alerts.fcm.subscribe': { params: z.object({ deviceId: Id, subscription: PhoneFcmSubscription }), result: PhoneFcmAlerts },
+  'phone.alerts.fcm.unsubscribe': { params: z.object({ deviceId: Id }), result: PhoneFcmAlerts },
   /** IDX-662: what IDX measured for the whole chat (every turn in the database, not just the loaded page). */
   'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */

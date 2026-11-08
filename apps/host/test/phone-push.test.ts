@@ -103,6 +103,11 @@ describe('phone alert settings', () => {
     expect(() => c.accept({ endpoint: 'https://evil.example/x', keys: {} }, {})).toThrow();
     expect(alertState({ subscriptions: { webpush: t } })).toMatchObject({ subscribed: true, channels: ['webpush'] });
     expect(alertState({ subscriptions: { someday: {} } })).toMatchObject({ subscribed: false, channels: [] });
+    // IDX-1134: an fcm row keeps the phone subscribed for delivery, and is not a channel an older phone decodes.
+    expect(alertState({ subscriptions: { fcm: { token: 'ExponentPushToken[abcdefghij1234]', platform: 'android' } } })).toEqual(
+      expect.objectContaining({ subscribed: true, channels: [] }),
+    );
+    expect(alertState({ subscriptions: { webpush: t, fcm: { token: 'ExponentPushToken[abcdefghij1234]', platform: 'android' } } }).channels).toEqual(['webpush']);
   });
 
   it('the VAPID key is made once and kept', () => {

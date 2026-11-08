@@ -917,6 +917,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.subscribe', (p) => phone.alertsChanged(phone.push.subscribe(p.deviceId, p.channel, p.subscription, p.origin)));
   server.handle('phone.alerts.unsubscribe', (p) => phone.alertsChanged(phone.push.unsubscribe(p.deviceId, p.channel)));
   server.handle('phone.alerts.test', async (p) => phone.alertsChanged(await phone.push.test(p.deviceId)));
+  server.handle('phone.alerts.fcm.get', (p) => phone.push.fcmGet(p.deviceId));
+  server.handle('phone.alerts.fcm.subscribe', (p) => phone.alertsChanged(phone.push.fcmSubscribe(p.deviceId, p.subscription)));
+  server.handle('phone.alerts.fcm.unsubscribe', (p) => phone.alertsChanged(phone.push.fcmUnsubscribe(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
   const quietFiles = registerTrust(server, { projects, log, dataDir: paths.root, now, askFirst: () => settings.get().quietFilesAskFirst ?? QUIET_FILES.askFirstDefault, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept), bypassLog: () => bypassNotifier.entries() } });
   // IDX-736 Shared instructions: point the other CLIs at the person's own CLAUDE.md. status/preview write nothing; apply is one click per CLI.

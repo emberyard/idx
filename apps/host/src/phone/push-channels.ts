@@ -1,6 +1,6 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import { PhonePushSubscription, type PhonePushChannel } from '@idx/protocol/schemas';
+import { PhonePushSubscription } from '@idx/protocol/schemas';
 import { PushSender, type PushResponse, type PushTransport, type VapidKeys, endpointAllowed, fetchTransport, topicFor } from './web-push.js';
 
 const P = PHONE_REMOTE.push;
@@ -24,7 +24,7 @@ export interface ChannelAlert {
  * Everything else (when to alert, which phone wants what, unread, tap-to-open by chat id) is the same for every channel.
  */
 export interface PushChannel<T = unknown> {
-  readonly id: PhonePushChannel;
+  readonly id: string;
   /** The phone's subscription, checked and reduced to what is stored; throws Forbidden when it is not acceptable. */
   accept(raw: unknown, ctx: { origin?: string | undefined }): T;
   /** The stored target, parsed back (null = not this channel's shape any more: dropped). */

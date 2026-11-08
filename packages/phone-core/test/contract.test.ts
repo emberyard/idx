@@ -264,9 +264,4 @@ const KNOWN_STRICT_PHONE_ENUM_LIMITS: Array<{ phone: string; value: string; why:
   value,
   why: 'DeepSeek Harness is always listed. A phone from this release needs the app update to read a "dsh" chat or account.',
 }))),
-  ...['0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76', '0.1.77'].map((phone) => ({
-    phone,
-    value: 'fcm',
-    why: 'Android alerts use the fcm channel. A phone from this release only knows webpush, so it needs the app update to read that list.',
-  })),
 ];
