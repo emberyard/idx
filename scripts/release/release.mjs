@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
-//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
+//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
 // Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
 //   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a NEXT entry or changelog fragments exist
 //   2 branch      feat/IDX-n-release-v<version> off origin/main
@@ -224,7 +224,7 @@ export function formatPhaseTimes(phases) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function parseArgs(argv) {
-  const o = { dry: false, skipGate: false, localTests: false, parallel: true, serial: false, phone: !['off', '0', 'false'].includes(String(process.env.IDX_RELEASE_PHONE ?? '').toLowerCase()), regression: !['off', '0', 'false'].includes(String(process.env.IDX_RELEASE_REGRESSION ?? '').toLowerCase()), interval: 20, date: new Date().toISOString().slice(0, 10) };
+  const o = { dry: false, skipGate: false, localTests: false, parallel: true, serial: false, pretag: true, phone: !['off', '0', 'false'].includes(String(process.env.IDX_RELEASE_PHONE ?? '').toLowerCase()), regression: !['off', '0', 'false'].includes(String(process.env.IDX_RELEASE_REGRESSION ?? '').toLowerCase()), interval: 20, date: new Date().toISOString().slice(0, 10) };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') o.dry = true;
@@ -234,6 +234,7 @@ function parseArgs(argv) {
     else if (a === '--serial') o.serial = true;
     else if (a === '--no-phone') o.phone = false;
     else if (a === '--no-regression') o.regression = false;
+    else if (a === '--skip-pretag') o.pretag = false;
     else if (a === '--ticket') o.ticket = argv[++i];
     else if (a === '--date') o.date = argv[++i];
     else if (a === '--interval') o.interval = Number(argv[++i]);
@@ -249,7 +250,7 @@ export async function main(argv) {
   let o;
   try { o = parseArgs(argv); } catch (e) { console.error(`release: ${e.message}`); return 2; }
   if (o.help || !o.version || !o.ticket) {
-    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
+    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
     return o.help ? 0 : 2;
   }
   if (!SEMVER.test(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
@@ -371,6 +372,18 @@ export async function main(argv) {
           console.log(`${ph.stdout}${ph.stderr}`.trim());
         } catch (e) { console.error(`phone build did not start: ${e.message} (the release goes on)`); }
       }
+    }
+
+    step('7c', 'pre-tag live check on main (IDX-1136)');
+    timer.start('pretag');
+    if (o.pretag) {
+      say(`node scripts/release/pretag-check.mjs --head ${o.dry ? 'origin/main' : sha}   (affected live suites since the last published release; red = merged but NOT tagged)`);
+      if (!o.dry) {
+        const pt = spawnSync('node', ['scripts/release/pretag-check.mjs', '--head', sha], { cwd: root, stdio: 'inherit' });
+        if (pt.status !== 0) throw new Error(`pre-tag live check is red on ${sha}; merged but NOT tagged. Fix forward, or (only if you accept the risk): node scripts/release/release.mjs ... --skip-pretag`);
+      }
+    } else {
+      console.warn('\n!!! WARNING: --skip-pretag: the affected live suites are NOT run on main before the tag. Three green PRs broke the release twice this way. !!!\n');
     }
 
     step(8, `tag ${nm.tag}`);
