@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "A deploy you told Bypass to stop asking about still runs with no card, and a folder named in a chat still opens in Finder, even when the Mac is busy."
-  ]
-}
