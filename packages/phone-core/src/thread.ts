@@ -114,6 +114,8 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
   for (const m of messages) {
     if (m.role === 'tool') continue;
     if (m.role === 'user') {
+      const cached = userRow.get(m);
+      if (cached) { items.push(cached); continue; }
       // A picture the phone cannot show yet still says it is there (it used to vanish from the thread).
       const warning = m.parts.find((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
       const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
@@ -124,7 +126,11 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
         return [];
       }).join('\n').trim();
       const files = held ? m.parts.flatMap((p) => (p.type === 'image' ? [{ name: baseName(p.path), mark: ACP_TURN.pictureMark }] : [])) : [];
-      if (text || files.length > 0 || note?.type === 'notice') items.push({ key: m.id, kind: 'user', text, ...(files.length > 0 ? { files } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}) });
+      if (text || files.length > 0 || note?.type === 'notice') {
+        const item: ThreadItem = { key: m.id, kind: 'user', text, ...(files.length > 0 ? { files } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}) };
+        userRow.set(m, item);
+        items.push(item);
+      }
       continue;
     }
     const sig = cardSig(m.parts, cards);

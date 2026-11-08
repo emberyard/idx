@@ -258,9 +258,15 @@ const KNOWN_STRICT_PHONE_LIMITS: Array<{ phone: string; where: string; why: stri
  * the app". The account is always listed, so a phone that cannot read it fails to load that list until it is updated. Each row names the phone release, the value and why.
  */
 const KNOWN_STRICT_PHONE_ENUM_LIMITS: Array<{ phone: string; value: string; why: string }> = [
-  '0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76',
+  ...['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76',
 ].flatMap((phone) => ['dsh', 'dsh-default'].map((value) => ({
   phone,
   value,
   why: 'DeepSeek Harness is always listed. A phone from this release needs the app update to read a "dsh" chat or account.',
-})));
+}))),
+  ...['0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76', '0.1.77'].map((phone) => ({
+    phone,
+    value: 'fcm',
+    why: 'Android alerts use the fcm channel. A phone from this release only knows webpush, so it needs the app update to read that list.',
+  })),
+];
