@@ -8,7 +8,10 @@
     "The status line counts agents down as each one finishes.",
     "The context ring steps aside while the header is showing.",
     "A project brought into a window with Bring Here shows up in that window's tabs straight away.",
-    "A background sub-agent's row shows its progress, then finished or failed, instead of staying on \"Running in the background\"."
+    "A background sub-agent's row shows its progress, then finished or failed, instead of staying on \"Running in the background\".",
+    "The chat header shows the CLI right after the title on the same line, never under it or over it.",
+    "The plan meter stays in the chat header after a reply finishes.",
+    "Opening a chat no longer drops a \"New since you left\" line in a moment later, so a click on a sent file or picture lands on it and opens it in Details."
   ],
   "behind": [
     "Live checks follow the new empty-chat wording and the two-line chat title. The chat stream check closes its host link and exits on its own."

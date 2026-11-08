@@ -65,6 +65,16 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     expect(group).not.toHaveClass('flex-wrap');
     expect(title.querySelector('.truncate')).not.toBeNull();
   });
+  it('IDX-1143: the CLI mark sits right after the title on the same line, and the title sizes to its text (a growing title box ran over the mark)', () => {
+    renderWithIdx(<SessionHeader />, { state });
+    const title = screen.getByRole('button', { name: /^Rename chat:/ });
+    const row = title.closest('.text-sm')!;
+    const mark = row.querySelector('[data-cli-mark]');
+    expect(mark).not.toBeNull();
+    expect(title.compareDocumentPosition(mark!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(title).not.toHaveClass('flex-1');
+    expect(title.parentElement).not.toHaveClass('flex-1');
+  });
   it('IDX-954: the usage meter is its own item in the wrapping header, not squeezed inside the one-line title row (its segments spilled out at laptop widths)', () => {
     const gem = makeSession({ ...s1, kind: 'gemini', profileId: 'gemini', title: 'AVeryLongUnbrokenTitleWithoutAnySpacesThatKeepsGoingAndGoingAndGoingUntilItOverflowsEverything' });
     const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
@@ -78,6 +88,12 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
   });
   it('a finished chat still shows the plan meter (a turn that is yours does not hide it)', () => {
     const done = makeSession({ ...s1, status: 'idle' });
+    const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: done }, messages: withContext } });
+    expect(screen.getByTestId('chat-header-meter')).toBeInTheDocument();
+  });
+  it('IDX-1143: a reply that just finished (turn is yours, nothing blocks) keeps the plan meter', () => {
+    const done = makeSession({ ...s1, status: 'done' });
     const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: done }, messages: withContext } });
     expect(screen.getByTestId('chat-header-meter')).toBeInTheDocument();
