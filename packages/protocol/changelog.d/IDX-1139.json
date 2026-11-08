@@ -1,7 +1,0 @@
-{
-  "fixed": [
-    "A reply no longer shoves the conversation upward while it is being written.",
-    "The phone frame in the built-in browser lines up with the page behind it.",
-    "Open on a file change stays on the row, so a click reaches it."
-  ]
-}
