@@ -134,9 +134,11 @@ describe('IDX-960: the phone version is the release version', () => {
 });
 
 describe('IDX-961: the regression starts by itself after the tag', () => {
-  it('starts in the parallel order, not in the serial order, and the switch wins', () => {
+  it('starts in the parallel order and in the serial order, and the switch wins (IDX-1136)', () => {
     expect(policy.regressionStartDecision({}).start).toBe(true);
-    expect(policy.regressionStartDecision({ parallel: false }).start).toBe(false);
+    const serial = policy.regressionStartDecision({ parallel: false });
+    expect(serial.start).toBe(true);
+    expect(serial.reason).toContain('release/regression');
     const off = policy.regressionStartDecision({ enabled: false });
     expect(off.start).toBe(false);
     expect(off.reason).toContain('by hand');

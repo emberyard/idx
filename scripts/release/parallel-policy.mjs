@@ -30,6 +30,24 @@ export function mayPromote(verdict) {
   return verdict === 'green';
 }
 
+/**
+ * IDX-1136: a draft becomes public only when the CI gate is green AND release/regression is success.
+ * Pending or missing regression waits. Failure refuses. skipRegression is the hand-typed --skip-regression
+ * waiver (prints WAIVED, still needs a green gate). The coordinator never sets it.
+ * @returns {{ publish: boolean, kind: 'promote' | 'wait' | 'refused' | 'waived', reason: string }}
+ */
+export function publishDecision({ gate, regression, skipRegression = false } = {}) {
+  const g = gate === 'green' ? 'green' : gate === 'red' ? 'red' : 'pending';
+  const raw = String(regression ?? '').trim();
+  const reg = raw === 'success' ? 'success' : raw === 'failure' || raw === 'error' ? 'failure' : 'pending';
+  if (g === 'red') return { publish: false, kind: 'refused', reason: 'NOT PUBLISHED. CI gate is red' };
+  if (g !== 'green') return { publish: false, kind: 'wait', reason: 'NOT PUBLISHED. CI gate is not green yet' };
+  if (reg === 'success') return { publish: true, kind: 'promote', reason: 'gate green and release/regression is success' };
+  if (skipRegression) return { publish: true, kind: 'waived', reason: 'WAIVED: --skip-regression. release/regression is not success' };
+  if (reg === 'failure') return { publish: false, kind: 'refused', reason: 'NOT PUBLISHED. release/regression failed' };
+  return { publish: false, kind: 'wait', reason: 'NOT PUBLISHED. release/regression is still pending' };
+}
+
 /** IDX-865: parallel unless the caller asked for --serial or set IDX_RELEASE_SERIAL=1. An explicit --serial wins over --parallel. */
 export function resolveParallel({ serial = false, env = {} } = {}) {
   if (serial) return false;
@@ -43,7 +61,8 @@ export function resolveParallel({ serial = false, env = {} } = {}) {
  */
 export function regressionStartDecision({ enabled = true, parallel = true } = {}) {
   if (!enabled) return { start: false, reason: 'switched off (--no-regression or IDX_RELEASE_REGRESSION=off): run scripts/release/regression.sh <version> by hand, the draft is not published without it' };
-  if (!parallel) return { start: false, reason: 'serial order: the gate was waited for before the tag' };
+  // IDX-1136: --serial used to skip the regression and let the build publish on a green CI gate alone.
+  if (!parallel) return { start: true, reason: 'serial order still starts the regression: nothing publishes until release/regression is success' };
   return { start: true, reason: 'draft-then-publish order: the regression runs while the draft builds' };
 }
 
@@ -54,8 +73,8 @@ export function watchArguments(version, { parallel = false } = {}) {
 /** Both timelines, so a dry run shows what --parallel changes before anyone uses it. */
 export function formatTimelines() {
   return [
-    'timeline --serial: cheap checks, PR CI, squash-merge, wait for post-merge gate, tag, build, watch',
-    'timeline --parallel: cheap checks, PR CI, squash-merge, tag immediately, draft build overlaps the post-merge gate, promote only after gate is green, then feed sha512 size staple Gatekeeper signature',
+    'timeline --serial: cheap checks, PR CI, squash-merge, wait for post-merge gate, tag, build a draft, start the regression, publish only after release/regression is success and the gate is green, watch',
+    'timeline --parallel: cheap checks, PR CI, squash-merge, tag immediately, draft build overlaps the post-merge gate and the regression, publish only after release/regression is success and the gate is green, then feed sha512 size staple Gatekeeper signature',
   ].join('\n');
 }
 
@@ -66,6 +85,17 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.log(ok ? 'yes' : 'no');
     process.exit(ok ? 0 : 1);
   }
-  console.error('usage: parallel-policy.mjs may-promote <green|red|pending>');
+  if (cmd === 'may-publish') {
+    const regression = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : 'pending';
+    const decision = publishDecision({
+      gate: arg,
+      regression,
+      skipRegression: process.argv.includes('--skip-regression'),
+    });
+    console.log(decision.kind);
+    console.log(decision.reason);
+    process.exit(decision.publish ? 0 : decision.kind === 'wait' ? 10 : 1);
+  }
+  console.error('usage: parallel-policy.mjs may-promote <green|red|pending> | may-publish <gate> <regression> [--skip-regression]');
   process.exit(2);
 }

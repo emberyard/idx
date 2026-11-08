@@ -175,7 +175,9 @@ jobs:
       # stops; the regression runs at the same time on the Mac (scripts/release/regression.sh) and posts commit status "release/regression".
       # promote.yml flips draft -> Latest (what electron-updater reads) only when the draft has all 5 assets AND that status is success.
       # So release time is max(build, regression), and a failed regression means the release simply is never promoted.
-      # Any other value of RELEASE_PARALLEL (unset = off) keeps the previous behaviour: publish here. That is also the one-command rollback:
+      # Any other value of RELEASE_PARALLEL (unset = off) used to publish here. IDX-1136: that branch now
+      # publishes only when release/regression is already success AND the CI gate is green. Otherwise the
+      # draft stays invisible. Rollback of the parallel dispatch is still:
       #   gh variable set RELEASE_PARALLEL --repo emberyard/idx --body false
       - name: Upload assets (draft only when RELEASE_PARALLEL=true, else publish as before)
         if: github.event_name != 'workflow_dispatch'
@@ -184,6 +186,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           RELEASES_REPO: emberyard/idx-releases
           PARALLEL: ${{ vars.RELEASE_PARALLEL }}
+          STATUS_TOKEN: ${{ github.token }}
         run: |
           TAG="$GITHUB_REF_NAME"
           VERSION="${TAG#v}"
@@ -200,11 +203,17 @@ jobs:
             # Body only: draft stays true; promote.yml publishes after the regression is green.
             gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F body=@"$RUNNER_TEMP/release-notes.md" --jq '"draft \(.tag_name) ready: draft=\(.draft) assets=\(.assets | length)"'
           else
+            # IDX-1136: the build must not make the draft public unless this commit's regression passed.
+            # A pending or failed release/regression leaves the draft invisible (no waiver in CI).
+            REG="$(GH_TOKEN="$STATUS_TOKEN" gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/statuses?per_page=100" --jq '[.[] | select(.context == "release/regression")] | first | .state // "missing"')"
+            if [ "$REG" != "success" ]; then
+              echo "NOT PUBLISHED. release/regression is '${REG:-missing}' on $GITHUB_SHA. The draft stays invisible to users."
+              exit 0
+            fi
             # IDX-771: never flip the draft while the post-merge CI gate is still running or red.
-            # release-watch --parallel calls scripts/release/publish-draft.sh once that gate is green (same draft=false / make_latest).
             GATE="$(bash ../../scripts/release-gate-status.sh "$GITHUB_SHA" 0 | tail -n1)"
             if [ "$GATE" != "green" ]; then
-              echo "CI gate is not green ($GATE). NOT publishing. The draft stays invisible to users."
+              echo "NOT PUBLISHED. CI gate is not green ($GATE). The draft stays invisible to users."
               exit 0
             fi
             # Publish only when every file is attached, as a non-draft *latest* release (what electron-updater reads).

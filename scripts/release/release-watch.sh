@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # IDX-535: one script instead of 5-9 minute sleep loops. Watches a release from the tag push to a verified feed and prints ONE PASS/FAIL table.
-#   scripts/release/release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel]
+#   scripts/release/release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel] [--skip-regression]
 #   e.g.  scripts/release/release-watch.sh 0.1.42            (right after `git push origin v0.1.42`)
 #         scripts/release/release-watch.sh 0.1.42 --pr 320   (also waits for the bump PR to merge and its CI `gate` to go green first)
 # Read-only: it never pushes, tags, edits a release or touches the workflow. Polls GitHub every 15 s (a heartbeat line each time, so a stuck
@@ -11,7 +11,7 @@
 #   to a temp dir and deleted; it is never mounted or installed).
 # Exit 0 only when every row is PASS (WARN is not a failure); 1 on any FAIL or on timeout; 2 on bad usage.
 set -uo pipefail
-VERSION=""; PR=""; INTERVAL=15; MAX_MIN=60; DOWNLOAD=1; WAIT_GATE=0
+VERSION=""; PR=""; INTERVAL=15; MAX_MIN=60; DOWNLOAD=1; WAIT_GATE=0; SKIP_REG=0
 REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"; TEAM="83QS27FD9B"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -20,12 +20,13 @@ while [ $# -gt 0 ]; do
     --max-min) MAX_MIN="$2"; shift 2 ;;
     --no-download) DOWNLOAD=0; shift ;;
     --parallel) WAIT_GATE=1; shift ;;
+    --skip-regression) SKIP_REG=1; shift ;;
     -h|--help) sed -n 2,14p "$0"; exit 0 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
     *) VERSION="${1#v}"; shift ;;
   esac
 done
-[ -n "$VERSION" ] || { echo "usage: release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel]" >&2; exit 2; }
+[ -n "$VERSION" ] || { echo "usage: release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel] [--skip-regression]" >&2; exit 2; }
 TAG="v$VERSION"; DMG="IDX-$VERSION-arm64.dmg"; ZIP="IDX-$VERSION-arm64-mac.zip"
 FEED_URL="https://github.com/$FEED_REPO/releases/latest/download/latest-mac.yml"
 ASSET_BASE="https://github.com/$FEED_REPO/releases/download/$TAG"
@@ -104,16 +105,50 @@ for want in "Package, sign and notarize the app" "Notarize + staple the DMG" "Up
   if [ "$c" = success ]; then row PASS "step: $want" "success in ${d}s"; else row FAIL "step: $want" "$c"; fi
 done
 
-# 5. IDX-542: the build only uploads a DRAFT when RELEASE_PARALLEL=true. Wait for the regression verdict (commit status
-#    release/regression, posted by scripts/release/regression.sh) and for promote.yml to flip the draft to Latest.
+# 5. IDX-542 / IDX-1136: nothing makes the draft public until release/regression is success on this commit
+#    AND the CI gate is green. Pending waits (heartbeat) for a fresh --max-min window, then stops WITHOUT publishing.
+#    The "Ask promote.yml" step means parallel mode even when that step was skipped (gate not green yet). A missing
+#    step is the legacy build, which still must not publish here until the regression is success.
 CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
 BUILD_END=$(date +%s); REG_ST=""; REG_DESC=""
-# Parallel mode (repo variable RELEASE_PARALLEL=true) is visible in the run: the "Ask promote.yml" step ran. Otherwise the build published by itself.
-PARALLEL=0; echo "$STEPS" | grep -q '^success|Ask promote.yml' && PARALLEL=1
+PARALLEL=0; echo "$STEPS" | grep -q '|Ask promote.yml' && PARALLEL=1
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# IDX-771: --parallel tagged before the post-merge CI gate. Promote only after that gate is green. A red gate stops here.
-if [ "$WAIT_GATE" = 1 ]; then
-  hb "parallel: waiting for CI gate on ${HEADSHA:0:8} before any promote"
+REG_OK=0
+if [ "$SKIP_REG" = 1 ]; then
+  echo "WAIVED: --skip-regression was typed. The watch will not wait for $CONTEXT. The coordinator never uses this flag."
+  row WARN "regression gate ($CONTEXT)" "WAIVED by --skip-regression"
+  REG_OK=1
+elif [ "$CONCL" != success ]; then
+  row WARN "regression gate ($CONTEXT)" "not waited for: the build failed"
+else
+  REG_DEADLINE=$(( $(date +%s) + MAX_MIN * 60 ))
+  while :; do
+    REG="$(gh api "repos/$REPO/commits/$HEADSHA/statuses?per_page=100" --jq "[.[] | select(.context == \"$CONTEXT\")] | first | \"\(.state // \"missing\")|\(.description // \"\")\"" 2>/dev/null)"
+    REG_ST="${REG%%|*}"; REG_DESC="${REG#*|}"
+    hb "regression: ${REG_ST:-unreadable} on ${HEADSHA:0:8} (waiting $(( $(date +%s) - BUILD_END ))s since the build ended; cap ${MAX_MIN} min)"
+    case "$REG_ST" in success|failure|error) break ;; esac
+    [ "$(date +%s)" -ge "$REG_DEADLINE" ] && break
+    sleep "$INTERVAL"
+  done
+  case "$REG_ST" in
+    success) row PASS "regression gate ($CONTEXT)" "success: ${REG_DESC:-no description}"; REG_OK=1 ;;
+    failure|error)
+      row FAIL "regression gate ($CONTEXT)" "NOT PUBLISHED. $REG_ST: ${REG_DESC}. The draft stays invisible; users never see $TAG"
+      ;;
+    *)
+      row FAIL "regression gate ($CONTEXT)" "NOT PUBLISHED. '${REG_ST:-missing}' on ${HEADSHA:0:8} at the ${MAX_MIN} min cap. The draft was not published."
+      ;;
+  esac
+fi
+if [ "$REG_OK" != 1 ] && [ "$CONCL" = success ]; then
+  FV="$(curl -fsSL "$FEED_URL" 2>/dev/null | awk '/^version:/ {print $2; exit}')"
+  if [ "$FV" = "$VERSION" ]; then row FAIL "live feed untouched" "feed already serves $VERSION"; else row PASS "live feed untouched" "feed serves '${FV:-nothing}'"; fi
+  finish
+fi
+# IDX-771: --parallel tagged before the post-merge CI gate. Publish only after that gate is green too.
+if [ "$WAIT_GATE" = 1 ] && [ "$REG_OK" = 1 ] && [ "$CONCL" = success ]; then
+  hb "waiting for CI gate on ${HEADSHA:0:8} before any publish"
+  DEADLINE=$(( $(date +%s) + MAX_MIN * 60 ))
   GATE_V=pending; GATE_LINE=""
   while :; do
     GATE_LINE="$(gh api "repos/$REPO/commits/$HEADSHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "gate")] | sort_by(.started_at) | last | "\(.status) \(.conclusion)"' 2>/dev/null)"
@@ -126,42 +161,22 @@ if [ "$WAIT_GATE" = 1 ]; then
     sleep "$INTERVAL"
   done
   if ! node "$HERE/parallel-policy.mjs" may-promote "$GATE_V" >/dev/null; then
-    row FAIL "CI gate before promote" "NOT PROMOTED. Gate is '${GATE_LINE:-missing}' on ${HEADSHA:0:8}. The draft stays invisible. The live feed was not changed."
+    row FAIL "CI gate before promote" "NOT PUBLISHED. Gate is '${GATE_LINE:-missing}' on ${HEADSHA:0:8}. The draft stays invisible. The live feed was not changed."
     FV="$(curl -fsSL "$FEED_URL" 2>/dev/null | awk '/^version:/ {print $2; exit}')"
     if [ "$FV" = "$VERSION" ]; then row FAIL "live feed untouched" "feed already serves $VERSION"; else row PASS "live feed untouched" "feed serves '${FV:-nothing}'"; fi
     finish
   fi
   row PASS "CI gate before promote" "green on ${HEADSHA:0:8}"
-  if [ "$CONCL" != success ]; then
-    hb "gate is green but the Release run did not succeed; not promoting"
+  if [ "$SKIP_REG" = 1 ]; then
+    hb "WAIVED: publishing with --skip-regression (promote.sh has no waiver; the coordinator never uses this flag)"
+    bash "$HERE/publish-draft.sh" "$TAG" --skip-regression || true
   elif [ "$PARALLEL" = 1 ]; then
-    hb "gate green: asking promote.yml (it still requires release/regression)"
+    hb "gate green and release/regression success: asking promote.yml"
     gh workflow run promote.yml --repo "$REPO" -f tag="$TAG" || bash "$HERE/promote.sh" "$TAG" || true
   else
-    hb "gate green: publishing the draft with the same step as release.yml"
+    hb "gate green and release/regression success: publishing the draft (the build left it as a draft)"
     bash "$HERE/publish-draft.sh" "$TAG" || true
   fi
-fi
-if [ "$PARALLEL" = 0 ]; then
-  row WARN "regression gate ($CONTEXT)" "legacy mode (RELEASE_PARALLEL is not true): the build published by itself, regression is the agent's job"
-elif [ "$CONCL" = success ]; then
-  while :; do
-    LATEST="$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
-    REG="$(gh api "repos/$REPO/commits/$HEADSHA/statuses?per_page=100" --jq "[.[] | select(.context == \"$CONTEXT\")] | first | \"\(.state // \"missing\")|\(.description // \"\")\"" 2>/dev/null)"
-    REG_ST="${REG%%|*}"; REG_DESC="${REG#*|}"
-    hb "regression: ${REG_ST:-unreadable} · Latest: ${LATEST:-?} (waiting $(( $(date +%s) - BUILD_END ))s since the build ended)"
-    [ "$LATEST" = "$TAG" ] && break
-    case "$REG_ST" in failure|error) break ;; esac
-    timeout_hit && break
-    sleep "$INTERVAL"
-  done
-  case "$REG_ST" in
-    success) row PASS "regression gate ($CONTEXT)" "success: ${REG_DESC:-no description}" ;;
-    failure|error) row FAIL "regression gate ($CONTEXT)" "$REG_ST: ${REG_DESC}. The draft stays unpublished; users never see $TAG" ;;
-    *) row FAIL "regression gate ($CONTEXT)" "'${REG_ST:-missing}' on ${HEADSHA:0:8} at timeout; run scripts/release/regression.sh $VERSION in a checkout of that commit" ;;
-  esac
-else
-  row WARN "regression gate ($CONTEXT)" "not waited for: the build failed"
 fi
 REL="$(gh api "repos/$FEED_REPO/releases/tags/$TAG" --jq '"\(.draft) \(.prerelease) \(.assets | length)"' 2>/dev/null)"
 LATEST="$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
