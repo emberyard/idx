@@ -135,7 +135,7 @@ try {
   check('2 Recent chats: the other chats, last touched first', JSON.stringify(rows.pickUp) === JSON.stringify([CHAT.back, CHAT.older, CHAT.late, CHAT.long]), rows.pickUp);
   check('2 Unsaved work in old folders: the 200-day-old folder with an uncommitted edit (not the active project)', JSON.stringify(rows.unsaved) === JSON.stringify([oldId]), rows.unsaved);
   check('2 My tickets: the tickets the chats name', JSON.stringify(rows.tickets) === JSON.stringify(['IDX-702', 'IDX-9999']), rows.tickets);
-  const recap = await until('recap line', () => C.eval(`(() => { const t = document.querySelector('[data-home-row="${CHAT.back}"]')?.innerText ?? ''; return /You asked: now add them to the tab strip/.test(t) ? t : null; })()`), 15000).catch(() => null);
+  const recap = await until('recap line', () => C.eval(`(() => { const t = document.querySelector('[data-home-row="${CHAT.back}"]')?.innerText ?? ''; return /now add them to the tab strip/.test(t) ? t : null; })()`), 15000).catch(() => null);
   check('2 a Pick up row quotes the last ask (recap, no model)', !!recap, recap);
   const amber = await C.eval(`(() => { const page = document.querySelector('[data-home-page]'); const loud = [...page.querySelectorAll('.bg-attn-needs, .bg-attn-error, .text-attn-needs-foreground, .text-attn-error-foreground')]; return { n: loud.length, outside: loud.filter((e) => !e.closest('[data-home-section=needsYou]')).length }; })()`);
   check('2 no amber on Home (Needs you lives in the sidebar)', amber.n === 0, amber); // IDX-955: #737

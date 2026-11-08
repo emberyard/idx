@@ -152,7 +152,8 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:3840,height:2160})`);
   await sleep(900);
   await openPalette('certificate');
-  await until('message rows 4k', async () => (await messageRows()).length >= 3, 8000);
+  // IDX-935: a message whose chat is already under Chats has no third Messages row. Two rows is the whole list.
+  await until('message rows 4k', async () => (await messageRows()).length >= 2, 8000);
   await C.shot(join(OUT, 'palette-results-3840.png'));
   await C.eval('window.__idxTest.actions.setPaletteOpen(false)');
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);

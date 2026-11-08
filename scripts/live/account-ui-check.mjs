@@ -73,6 +73,7 @@ try {
   await M.eval('location.reload()');
   await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
   await openProject(M, project.id); // IDX-419: the reload drops the tab opened above
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await until('chat row after reload', () => M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button')`), 8000);
   await openChat(chat.id);
   const btn = `button[data-picker="profile"]`;

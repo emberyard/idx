@@ -25,6 +25,7 @@ import { SidebarHold, useSidebarHold } from './stableOrder';
 import { ThisProject } from './ThisProject';
 import { WindowsTip } from './WindowsTip';
 import { TurnFilter, TurnReminders } from './TurnFilter';
+import { NeedsYouRail } from './NeedsYouRail';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
@@ -126,10 +127,11 @@ export function Sidebar() {
         <SupervisorEngine />
         <FrecencyEngine />
         {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
-        {/* The Board is the only triage list. The sidebar does not repeat Needs you. */}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
+          {/* Needs you stays first in the sidebar: it is the list that opens a waiting chat. The Board is a second view of the same chats. */}
+          {turnFiltered ? null : <NeedsYouRail />}
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}

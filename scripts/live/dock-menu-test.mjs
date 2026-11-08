@@ -80,8 +80,9 @@ try {
   // Titles.
   const titles = await until('window titles', async () => {
     const list = await Promise.all((await main.eval('__idxWindows.list()')).map((w) => main.eval(`__idxWindows.title(${JSON.stringify(w.id)})`)));
-    return list.length > 0 && list.every((t) => t) ? list : null;
-  }, 4000).catch(() => []);
+    const ready = list.length > 1 && list.some((t) => /gamma$/.test(productWindowTitle(t)));
+    return ready ? list : null;
+  }, 8000).catch(async () => Promise.all((await main.eval('__idxWindows.list()')).map((w) => main.eval(`__idxWindows.title(${JSON.stringify(w.id)})`))));
   log(`window titles: ${JSON.stringify(titles)}`);
   // IDX-577 (PR #368): the title carries the GLOBAL waiting count ("(1) beta") on purpose, the same number as the Needs you rail, so the name is checked with the optional count in front.
   const named = (name) => titles.some((t) => new RegExp(`^(\\(\\d+\\) )?${name}$`).test(productWindowTitle(t)));
