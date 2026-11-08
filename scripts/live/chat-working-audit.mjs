@@ -57,7 +57,7 @@ try {
     return {
       live: live ? t(live) : null,
       work: t(document.querySelector('[data-work-label]')),
-      steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), reason: t(s.querySelector('[data-failure-reason]')), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
+      steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), summary: t(s.querySelector('[data-tool-summary]')), reason: t(s.querySelector('[data-failure-reason]')), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
       chips: [...document.querySelectorAll('[data-testid=running-badge], [data-testid=checklist-chip], [data-testid=context-meter]')].map((c) => ({ id: c.getAttribute('data-testid'), text: t(c), title: c.getAttribute('title') })),
       bgStrip: !!document.querySelector('[data-testid=background-work]'),
       bgHeader: t(document.querySelector('[data-testid=background-work] [data-bg-header]')),
@@ -83,7 +83,9 @@ try {
   await M.eval(`(() => { const ta = document.querySelector('textarea, [contenteditable=true]'); ta?.focus(); })()`);
   await host.call('session.send', { id: chat.id, input: { text: '!rahul I have few videos in here, upload them and make proxies' } });
   await until('working', async () => (await hostStatus()) === 'working', 15000);
-  await until('foreground wait', async () => /Wait for the proxy encode to finish/.test((await read()).live ?? '') ? true : null, 30000, 400);
+  // The open work fold names the running step. The status line stays off so it does not say the same sentence twice.
+  const stepNamed = (r) => /Wait for the proxy encode to finish/.test(`${r.live ?? ''} ${r.steps.map((s) => `${s.header} ${s.summary ?? ''}`).join(' ')}`);
+  await until('foreground wait', async () => stepNamed(await read()) ? true : null, 30000, 400);
   await expandAll();
   await sleep(500);
   await openSteps();
@@ -99,10 +101,10 @@ try {
   const failedStep = w.steps.find((s) => s.status === 'error' && s.tool === 'Bash');
   check('1 a failed step shows a one-line reason (what failed, not only exit 1)', !!failedStep && /Invalid data found/.test(failedStep.reason) && failedStep.reason.length < 160, failedStep?.reason || failedStep?.header);
   const retried = w.steps.find((s) => s.status === 'retried');
-  check('1 a retried step says what was retried and why', !!retried && /Read/.test(retried.header) && /bogus|unexpected parameter/i.test(retried.header + retried.detail), retried?.header);
+  check('1 a retried step says what was retried and why', !!retried && /Read/.test(`${retried.tool} ${retried.header}`) && /bogus|unexpected parameter/i.test(`${retried.header} ${retried.summary ?? ''} ${retried.detail}`), retried?.header);
   check('2 a Background work list names the upload and the encode while they run', w.bgStrip && w.bgRows.length === 2 && w.bgRows.some((r) => /Upload/.test(r)) && w.bgRows.some((r) => /Encode 720p/.test(r)), w.bgRows);
   check('2 the upload row carries its progress line', w.bgRows.some((r) => /15%/.test(r)), w.bgRows);
-  check('3 the live status line names the current step in words (the description), not a raw command', /Wait for the proxy encode to finish/.test(w.live ?? '') && !/pgrep|while /.test(w.live ?? ''), w.live);
+  check('3 the open step names the current work in words (the description), not a raw command', stepNamed(w) && !/pgrep|while /.test(`${w.live ?? ''} ${w.steps.map((s) => s.header).join(' ')}`), { live: w.live, steps: w.steps.map((s) => s.header) });
   // IDX-632 (H2): one count in one set of words. The header chip shows only while the Background work list is out of view, and then says the same number.
   const runChip = (x) => x.chips.find((c) => c.id === 'running-badge');
   check('5 one running count: the Background work list says "2 running"; the header chip is hidden while the list is on screen, or says the same', /^2 running\b/.test(w.bgHeader ?? '') && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });

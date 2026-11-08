@@ -18,7 +18,8 @@ const note = (k, v) => { obs[k] = v; log(k, JSON.stringify(v).slice(0, 220)); };
 const BIN = join(DIR, 'bin'); mkdirSync(BIN, { recursive: true });
 writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-md-stream.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
 chmodSync(join(BIN, 'claude'), 0o755);
-const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin`, FAKE_DELTAS: '165', FAKE_DELTA_EVERY_MS: '16', FAKE_CHUNK: '6', FAKE_FIRST_MS: '300' };
+// 180 chunks of 6 cover the whole markdown answer, including "Done. The tests pass." (165 stopped before that sentence).
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin`, FAKE_DELTAS: '180', FAKE_DELTA_EVERY_MS: '16', FAKE_CHUNK: '6', FAKE_FIRST_MS: '300' };
 
 let run;
 try {
@@ -58,9 +59,19 @@ try {
     requestAnimationFrame(step); window.__rec = rec; })()`;
   const readRec = () => M.eval(`(() => { const r = window.__rec; r.stop = true; const g = r.gaps.slice(2).sort((a, b) => a - b); const q = (p) => +g[Math.min(g.length - 1, Math.floor(g.length * p))].toFixed(1);
     return { frames: r.frames, gapMedian: q(0.5), gapP95: q(0.95), gapMax: +g.at(-1).toFixed(1), over33: g.filter((x) => x > 33).length, over50: g.filter((x) => x > 50).length, maxBottomGap: Math.max(...r.bottomGap), firstGaps: r.bottomGap.slice(0, 40).map(Math.round), over8: r.bottomGap.filter((x) => x > 8).length, anchorShifts: r.shifts, maxAnchorShift: +r.maxShift.toFixed(1) }; })()`);
-  const streaming = () => M.eval(`!!document.querySelector('[aria-label*="Stop"], [data-testid=stop-button], [data-turn-working], [data-testid=live-status]') || /Working|Thinking/.test(document.querySelector('main')?.innerText ?? '')`);
+  // Stop is data-stop (its name is the button text). A text stream says "Writing the answer" on the live line.
+  const streaming = () => M.eval(`!!document.querySelector('[data-stop], [aria-label*="Stop"], [data-testid=stop-button], [data-turn-working], [data-testid=live-status]') || /Working|Thinking|Writing the answer/.test(document.body.innerText)`);
   const send = async (text) => { await M.eval(`${box}.focus()`); await typeText(M, text); await pressNamed(M, 'Enter'); };
-  const waitDone = async () => { await until('turn done', () => M.eval(`(() => { const t = document.querySelector('[role=log]')?.innerText ?? ''; return /Done\\. The tests pass\\./.test(t); })()`), 20000); await sleep(600); };
+  // A long finished reply keeps its tail under "Rest of reply". The sentence is still the end of the answer; open that fold to read it.
+  const waitDone = async () => {
+    await until('turn done', () => M.eval(`(() => {
+      const log = document.querySelector('[role=log]');
+      if (/Done\\. The tests pass\\./.test(log?.innerText ?? '')) return true;
+      log?.querySelector('[data-long-reply=folded] button')?.click();
+      return false;
+    })()`), 20000);
+    await sleep(600);
+  };
 
   // 1. follow while streaming (idle at the bottom, send, watch)
   await toBottom(); await sleep(300);

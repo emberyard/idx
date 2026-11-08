@@ -127,6 +127,8 @@ try {
 
   // ---------- 2. Send now ----------
   const b = await chat();
+  // The partial is broadcast, not stored, until the reply finishes. It can only be on screen in this chat.
+  await openChat(b.id);
   await send(b, '!stream write a lot');
   await until('stream turn', () => cl(b).some((e) => e.event === 'turn'));
   // Words on screen: the reply is visible in the chat, or already stored. A partial may be on screen before the host keeps it.
@@ -152,9 +154,11 @@ try {
   // IDX-689: with the step moved to the background the agent may take it within milliseconds, before this read: then it is simply not queued any more.
   check('Send now during a tool: shown as "sending now" until the agent takes it', (qc.length === 1 && qc[0].queuedAs === 'now') || (qc.length === 0 && !!replayLog(c, 'now please')), qc);
   await until('taken', () => replayLog(c, 'now please'), 15000);
+  // The end line is written in the same turn, just after the replay line. A poll can see the replay before that line lands.
+  const endedDone = await until('same turn ended done', () => cl(c).find((e) => e.event === 'end')?.how === 'done' ? true : null, 8000).then(() => true, () => false);
   // IDX-689: sent as the person's own message (origin human), Send now moves the running shell command to the background (it keeps running
   // and reports when done) and the message is read at once in the same turn, instead of waiting for the command.
-  check('Send now during a tool: sent as the person\'s message (origin human); the tool is moved to the background, not killed; read at once in the same turn', userLog(c, 'now please')?.origin === 'human' && cl(c).some((e) => e.event === 'tool' && e.how === 'backgrounded') && !cl(c).some((e) => e.how === 'killed') && replayLog(c, 'now please').t - tc < 3000 && cl(c).find((e) => e.event === 'end')?.how === 'done', { took: replayLog(c, 'now please').t - tc });
+  check('Send now during a tool: sent as the person\'s message (origin human); the tool is moved to the background, not killed; read at once in the same turn', endedDone && userLog(c, 'now please')?.origin === 'human' && cl(c).some((e) => e.event === 'tool' && e.how === 'backgrounded') && !cl(c).some((e) => e.how === 'killed') && replayLog(c, 'now please').t - tc < 3000, { took: replayLog(c, 'now please').t - tc, endedDone, origin: userLog(c, 'now please')?.origin ?? null, how: cl(c).filter((e) => e.event === 'tool').map((e) => e.how) });
   await until('the backgrounded step still finishes', () => cl(c).some((e) => e.event === 'bg-done'), TOOL_MS + 5000).then(() => check('Send now during a tool: the step moved to the background still ran to its end', cl(c).some((e) => e.event === 'bg-done')), () => check('Send now during a tool: the step moved to the background still ran to its end', false));
   await calm(c);
 
@@ -311,8 +315,9 @@ try {
   await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: live.id });
   await openChat(live.id);
   await send(live, '!long step');
-  await until('working in the window', () => M.eval(`!!document.querySelector('[data-send-hint]')`), 10000);
-  check('window: while a turn runs the hint says what Enter and ⌘↵ really do (IDX-839)', await M.eval(`/↵ add to this turn · ⌘↵ stop and send/.test(document.querySelector('[data-send-hint]').innerText) && !/send now/.test(document.querySelector('[data-send-hint]').innerText)`), await M.eval(`document.querySelector('[data-send-hint]')?.innerText`));
+  // The mid-turn hint row was removed so the composer stays one line. Stop is the sign the turn is running. The next checks prove Enter and ⌃↵.
+  await until('working in the window', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop')`), 10000);
+  check('window: while a turn runs Stop stays in the composer and the old hint row is not repeated', await M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop') && !document.querySelector('[data-send-hint]')`));
   await typeInto('from the window');
   check('window: a Send now button appears with the typed text', await M.eval(`!!document.querySelector('button[aria-label="Send now"]') && !!document.querySelector('button[aria-label=Send]')`));
   await press('Enter', CTRL);
@@ -333,7 +338,8 @@ try {
   await press('Enter');
   await until('queued behind the card', () => userLog(ask, 'use staging'), 8000);
   check('window: a second Enter is "Send anyway": queued as next, the card still waits, nothing approved', userLog(ask, 'use staging').priority === 'next' && (await messages(ask)).pendingPermissions.length === 1 && !cl(ask).some((x) => x.event === 'asked'));
-  check('window: the queued message says it waits for the answer on the card', await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000).then((t) => /Queued · waiting for your answer on the card/.test(t), () => false));
+  // The row uses SENDING.state.waitingCard: the message stays queued until the card is answered.
+  check('window: the queued message says it waits for the answer on the card', await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000).then((t) => /Queued · Needs you on the card/.test(t), () => false));
   await host.call('session.answerPermission', { id: ask.id, permissionId: (await messages(ask)).pendingPermissions[0].id, decision: 'deny' });
   await calm(ask);
   check('window: after the answer the message is "Seen" and nothing is left queued', await until('seen', () => M.eval(`!!document.querySelector('[data-seen]')`), 8000).then(() => true, () => false) && (await queued(ask)).length === 0);
@@ -342,8 +348,8 @@ try {
     const gem = await chat('gemini', 'ask');
     await openChat(gem.id);
     await send(gem, '!hold another job');
-    await until('gemini hint', () => M.eval(`!!document.querySelector('[data-send-hint]')`), 10000);
-    check('window: the Gemini hint says it sends after this turn and ⌘↵ stops and sends; there is no Send now', await M.eval(`/↵ send after this turn · ⌘↵ stop and send/.test(document.querySelector('[data-send-hint]').innerText) && !/send now/.test(document.querySelector('[data-send-hint]').innerText) && !document.querySelector('button[aria-label="Send now"]')`));
+    await until('gemini turn in the window', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop')`), 10000);
+    check('window: Gemini shows Stop and no Send now while a turn runs', await M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop') && !document.querySelector('button[aria-label="Send now"]')`));
     await host.call('session.interrupt', { id: gem.id });
   }
 
