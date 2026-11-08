@@ -76,13 +76,13 @@ try {
   const a = await chat();
   await openChat(a.id);
   await send(a, '!long slow step');
-  const s1 = await watch(a, async (x) => x.status !== 'working' && x.t > 3000, 30000);
+  const s1 = await watch(a, async (x) => x.status !== 'working' && x.t > 3000, 30000, () => M.eval(`(/long step/.test(document.querySelector('[role=log]')?.innerText ?? ''))`));
   const tool = s1.filter((x) => x.line?.kind === 'tool');
   const foldText = await M.eval(`document.querySelector('[role=log]')?.innerText ?? ''`);
   // Ticket 793: an open work fold already names the step, so the status line stays away. Ticket 755: wherever the step is said, it is the words, not the chat clock.
   check('1 slow tool: the step is named in words (the open fold, or the status line) and the status line does not repeat the chat clock (tickets 755, 793)', /long step/.test(foldText) && tool.every((t) => t.line.text === 'long step'), { samples: tool.length, line: tool[2]?.line });
-  const sent = s1.find((x) => x.line?.kind === 'sent' || x.line?.kind === 'tool');
-  check('1 slow tool: a line is on screen from the first samples after Send (never a blank wait)', !!sent && sent.t < 2500, sent?.t);
+  const sent = s1.find((x) => x.extra === true || x.line?.kind === 'sent' || x.line?.kind === 'tool');
+  check('1 slow tool: a line is on screen from the first samples after Send (never a blank wait)', !!sent && sent.t < 2500, { t: sent?.t, via: sent?.line?.kind ?? (sent?.extra ? 'fold' : null) });
   await until('settled', async () => (await hostStatus(a)) !== 'working', 20000);
   await until('status line gone', async () => (await line()) === null ? true : null, 4000);
   check('1 the line is gone when the chat is idle, and was never shown while idle', (await line()) === null && lies(s1).length === 0, lies(s1).slice(0, 2));
