@@ -59,7 +59,9 @@ try {
   const project = await host.call('project.create', { path: proj });
 
   // ---- off until switched on
-  check('OpenCode is off by default: no OpenCode account is listed', !(await host.call('profile.list', {})).some((p) => p.provider === 'opencode'), {});
+  // Every new chat can pick any CLI. The built-in OpenCode account is listed without a Settings switch.
+  const listedOpen = (await host.call('profile.list', {})).find((p) => p.provider === 'opencode');
+  check('OpenCode is listed for every new chat, with no Settings switch', listedOpen?.id === 'opencode' && listedOpen.kind === 'opencode-default', listedOpen ?? {});
   await host.call('settings.set', { opencodeEnabled: true });
   const acct = (await host.call('profile.list', {})).find((p) => p.id === 'opencode');
   check('the switch adds the built-in OpenCode account (not billed per token, no folder)', acct?.provider === 'opencode' && acct.kind === 'opencode-default' && acct.metered === false, acct);

@@ -56,7 +56,9 @@ try {
   const project = await host.call('project.create', { path: proj });
 
   // ---- off by default, on with the switch
-  check('off by default: no Kimi account is listed', !(await host.call('profile.list', {})).some((p) => p.provider === 'kimi'), {});
+  // Every new chat can pick any CLI. The built-in Kimi account is listed without a Settings switch.
+  const listedKimi = (await host.call('profile.list', {})).find((p) => p.provider === 'kimi');
+  check('Kimi is listed for every new chat, with no Settings switch', listedKimi?.id === 'kimi' && listedKimi.kind === 'kimi-default', listedKimi ?? {});
   await host.call('settings.set', { kimiEnabled: true });
   const acct = (await host.call('profile.list', {})).find((p) => p.id === 'kimi');
   check('switch on: "Kimi (your setup)" exists, is not billed per token, has no folder', acct?.provider === 'kimi' && acct.kind === 'kimi-default' && acct.metered === false, acct);

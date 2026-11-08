@@ -102,7 +102,8 @@ try {
     const live = m.rows.filter((r) => !r.disabled);
     check(`${size.name}: search box is stuck to the top of the model menu`, m.search?.ph === 'Search models...' && m.search.top <= m.box.t + 8, m.search);
     check(`${size.name}: one list, newest first, no More models row, older rows still there`, m.labels.includes('Latest') && !live.some((r) => /^More models/.test(r.text)) && live.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)) && live.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), live.map((r) => r.text.slice(0, 40)));
-    check(`${size.name}: a model with no CLI description says so`, live.some((r) => /^fake-pro-5/.test(r.text) && /no description from Claude/.test(r.text)), live.find((r) => /^fake-pro-5/.test(r.text)));
+    // The row stays the model's own id. A missing CLI description is left blank (nothing invented, including the old "no description from Claude" line).
+    check(`${size.name}: a model with no CLI description stays the id, with nothing invented`, live.some((r) => /^fake-pro-5$/.test(r.text.trim())) && !live.some((r) => /no description from/.test(r.text)), live.find((r) => /^fake-pro-5/.test(r.text)));
     check(`${size.name}: the menu is inside the window and over its chip`, inside(m, c), { box: m.box, chip: c, vw: m.vw, vh: m.vh });
     await snap(`model-menu-latest-${size.name}.png`);
     await M.eval(`document.querySelector('[data-model-search]').focus()`);

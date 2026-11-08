@@ -169,6 +169,7 @@ try {
   await until('project screen', () => has('[data-testid=new-chat]'), 10000);
   await tap('[data-testid=new-chat]');
   await until('new chat', () => has('[data-testid=first-message]'), 10000);
+  await P.eval(`document.querySelector('details.fold')?.setAttribute('open', '')`);
   check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && /Bypass/.test(t) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
   // IDX-679: Bypass asks first (the desktop's wording); Cancel keeps the mode.
   await tap('[data-testid=mode-bypass]');
@@ -256,7 +257,7 @@ try {
   const sA = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Deploy check' });
   await host.call('session.send', { id: sA.id, input: { text: `!permission echo ${secret}` } });
   const appr = await until('approval alert', () => pushSvc.pushes.find((x) => x.payload.kind === 'approval' && x.payload.sessionId === sA.id), 15000).catch(() => null);
-  check('S2: a chat waiting for approval alerts the phone: "alpha" / "<chat> · Waiting for you"', !!appr && appr.payload.title === 'alpha' && /Waiting for you$/.test(appr.payload.body) && appr.headers.urgency === 'high', appr?.payload);
+  check('S2: a chat waiting for approval alerts the phone: "alpha" / "<chat> · Needs you"', !!appr && appr.payload.title === 'alpha' && /Needs you$/.test(appr.payload.body) && appr.headers.urgency === 'high', appr?.payload);
   check('S2: no alert holds message text', !JSON.stringify(pushSvc.pushes).includes(secret) && !JSON.stringify(pushSvc.pushes).includes('please run the tests'));
   // Answer it on the Mac: the turn finishes -> "Finished".
   const pendA = (await host.call('session.messages', { id: sA.id })).pendingPermissions[0];
@@ -389,7 +390,7 @@ try {
   await until('E answered', async () => !(await host.call('attention.list', {})).some((a) => a.sessionId === sE.id && a.kind === 'permission'), 10000);
   await presence(AWAY);
   const late = await until('held alert after stepping away', () => pushSvc.pushes.slice(quietFrom).find((x) => x.payload.kind === 'approval' && x.payload.sessionId === sD.id), 15000).catch(() => null);
-  check('P0: stepping away sends the held alert for the chat still waiting', !!late && /Waiting for you$/.test(late.payload.body), late?.payload ?? {
+  check('P0: stepping away sends the held alert for the chat still waiting', !!late && /Needs you$/.test(late.payload.body), late?.payload ?? {
     pushes: pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sD.id ? 'D' : x.payload.sessionId === sE.id ? 'E' : 'other'}`),
     attention: (await host.call('attention.list', {})).filter((x) => x.sessionId === sD.id).map((x) => x.kind), sample: await run.main.eval('__idxPresence.sample()'),
   });
