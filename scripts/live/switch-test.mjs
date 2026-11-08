@@ -597,6 +597,11 @@ try {
   if (restored) {
     const R = await rendererFor(PORTS, restored.id, LAUNCH_MS);
     await ready(R);
+    // Under load the restored window is ready before the chat title is in the transcript. Wait for that, then the move still has to keep it.
+    await until('restored pop-out shows Gamma chat four', async () => {
+      const st = await R.eval(STATE);
+      return chatShown(st, 'Gamma chat four') ? st : null;
+    }, 8000).catch(() => {});
     h = await holdsChat(R, 'Gamma chat four', moveAndResize(run.main, restored.id));
     check('relaunch: the restored pop-out shows its chat while moved and resized', h.ok, h.bad ?? h.last);
     await R.shot(join(OUT, 'popout-after-relaunch.png'));
