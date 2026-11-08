@@ -51,19 +51,22 @@ const holds = new Map();
 
 async function prompt(id, p) {
   const s = sessions.get(p.sessionId);
-  const text = p.prompt.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  const texts = p.prompt.filter((b) => b.type === 'text').map((b) => b.text);
+  const text = texts.join('\n');
+  // A later turn can carry a hidden measured line in an earlier block. The person's message is its own block.
+  const said = texts.find((t) => /^!(permission|edit|hold|empty|crash)/.test(t)) ?? text;
   log({ event: 'prompt', sessionId: p.sessionId, model: s.model, mode: s.mode, thinking: s.thinking, text: text.slice(0, 200), blocks: p.prompt.map((b) => b.type) });
   if (!signedIn) return err(id, -32000, 'Unauthenticated', 'signed out (assumed shape)');
-  if (/^!crash/.test(text)) process.exit(3);
-  if (/^!empty/.test(text) || (process.env.FAKE_KIMI_THINKING_OFF_EMPTY === '1' && s.thinking === 'off')) return out({ id, result: { stopReason: 'end_turn' } });
-  if (/^!hold/.test(text)) {
+  if (/^!crash/.test(said)) process.exit(3);
+  if (/^!empty/.test(said) || (process.env.FAKE_KIMI_THINKING_OFF_EMPTY === '1' && s.thinking === 'off')) return out({ id, result: { stopReason: 'end_turn' } });
+  if (/^!hold/.test(said)) {
     chunk(p.sessionId, 'agent_thought_chunk', 'Waiting');
     const cancelled = await new Promise((r) => { holds.set(p.sessionId, r); });
     return out({ id, result: { stopReason: cancelled ? 'cancelled' : 'end_turn' } });
   }
   if (s.thinking === 'on') for (const w of ['The', ' user', ' wants', ' a', ' reply', '.']) chunk(p.sessionId, 'agent_thought_chunk', w);
-  const perm = /^!permission (.+)$/s.exec(text);
-  const edit = /^!edit (\S+)$/.exec(text);
+  const perm = /^!permission (.+)$/s.exec(said);
+  const edit = /^!edit (\S+)$/.exec(said);
   if (perm || edit) {
     const tcid = `1:${perm ? 'Bash' : 'Edit'}_0_${randomUUID().slice(0, 8)}`;
     upd(p.sessionId, { sessionUpdate: 'tool_call', toolCallId: tcid, title: perm ? 'Bash' : 'Edit', kind: perm ? 'execute' : 'edit', status: 'pending', content: [{ type: 'content', content: { type: 'text', text: '' } }] });

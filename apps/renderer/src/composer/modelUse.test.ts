@@ -36,5 +36,17 @@ describe('model use', () => {
     expect(sections.map((s) => s.id)).toContain('recent');
     expect(sections.find((s) => s.id === 'pinned')?.rows[0]?.value).toBe('openrouter/anthropic/claude-sonnet');
     expect(sections.find((s) => s.id === 'custom')?.rows[0]?.value).toBe('local-only');
+    const flat = sections.flatMap((s) => s.rows.map((r) => r.value));
+    expect(flat.filter((id) => id === 'qwen3-coder:7b')).toEqual(['qwen3-coder:7b']);
+  });
+
+  it('lists a model once: Most used keeps it when that sort is on, Recent does not repeat it', () => {
+    const rows = [row('grok-4.7', 'Grok 4.7'), row('grok-4', 'Grok 4')];
+    const stats = new Map([['grok-4.7', { replies: 1, chats: 1, lastAt: 9, inProject: true }]]);
+    const most = modelSections(rows, 'Grok', stats, 'most', [], []);
+    const values = most.flatMap((s) => s.rows.map((r) => r.value));
+    expect(values.filter((id) => id === 'grok-4.7')).toEqual(['grok-4.7']);
+    expect(most.find((s) => s.id === 'most')?.rows.map((r) => r.value)).toEqual(['grok-4.7']);
+    expect(most.find((s) => s.id === 'recent-here')).toBeUndefined();
   });
 });

@@ -263,7 +263,7 @@ try {
   await until('4b working', async () => (await statusOf()) === 'working', 10000);
   // The finished Usage bar names every account (including Gemini). The hint itself must still be the queue line and must not name another CLI.
   check('4b: while Grok works the hint reads "↵ queue in Grok · ⌘↵ stop and send" and never names Gemini', await until('hint', async () => {
-    const hint = await M.eval(`document.querySelector('[data-send-hint]')?.innerText ?? ''`);
+    const hint = await M.eval(`document.querySelector('form[aria-label="Composer"]')?.getAttribute('title') ?? ''`);
     return hint.includes('↵ queue in Grok · ⌘↵ stop and send') && !/Gemini/.test(hint);
   }, 8000).then(() => true, () => false));
   const q2 = await host.call('session.send', { id: s.id, input: { text: 'queued second' } });
@@ -327,12 +327,12 @@ try {
     check('4c: the transcript shows the combined message once, never the three separately', users.at(-1) === combined && !users.slice(-3, -1).some((t) => /^!slow c-/.test(t ?? '')), users.slice(-3));
     check('4c: the extra Esc presses stopped nothing: no confirm, still working, no "Stopped by you"', !(await confirmShown()) && (await statusOf()) === 'working' && (await stops()) === stopsBefore, { status: await statusOf(), stops: await stops() });
     // Stop button: asks; Esc keeps going; Enter stops.
-    await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
+    await M.eval(`document.querySelector('[data-stop]')?.click()`);
     check('4c: the Stop button asks "Stop this turn?" and nothing is stopped yet', await until('confirm', () => confirmShown(), 5000).then(() => true, () => false) && (await statusOf()) === 'working');
     await pressNamed(M, 'Escape');
     await until('confirm gone', async () => !(await confirmShown()) ? true : null, 4000);
     check('4c: Esc on the question is Keep going (a second Esc never confirms a stop)', await hold('esc does not stop', async () => !(await confirmShown()) && (await statusOf()) === 'working', 400));
-    await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
+    await M.eval(`document.querySelector('[data-stop]')?.click()`);
     await until('confirm again', () => confirmShown(), 5000);
     await press(M, 'Enter', { vk: 13, text: '\r' }); // a real Enter (keydown with text) activates the focused Stop button
     await until('4c stopped', async () => (await statusOf()) === 'idle', 10000).catch(() => undefined);
@@ -344,7 +344,7 @@ try {
     await until('4c queued 1', async () => (await msgs()).filter((m) => m.queued).length === 1, 8000);
     // A person sees the queued row before reaching for Stop: wait for it in the window (the host has it a few ms earlier).
     await until('4c queued row shown', () => M.eval(`document.querySelectorAll('[data-queued]').length === 1`), 8000).catch(async (e) => { await evidence('no queued row'); throw e; });
-    await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
+    await M.eval(`document.querySelector('[data-stop]')?.click()`);
     await until('confirm 3', () => confirmShown(), 5000).catch(async (e) => { await evidence('no confirm'); throw e; });
     const askedQueued = await M.eval(`document.querySelector('[data-testid="stop-confirm"]')?.innerText ?? ''`);
     check('4c: with a message queued the question says it comes back to the box', /comes back to the box/.test(askedQueued), askedQueued);

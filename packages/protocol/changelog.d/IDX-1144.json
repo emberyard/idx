@@ -1,0 +1,6 @@
+{
+  "fixed": [
+    "Combining messages that Grok is holding no longer adds a Stopped by you line. A real Stop still does.",
+    "Each model is listed once in the model menu. It stays under Recent or Most used, matching the sort you picked, and a pinned model stays only under Pinned."
+  ]
+}
