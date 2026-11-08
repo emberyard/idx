@@ -129,7 +129,12 @@ try {
   const b = await chat();
   await send(b, '!stream write a lot');
   await until('stream turn', () => cl(b).some((e) => e.event === 'turn'));
-  await until('words on screen', async () => (await messages(b)).messages.some((m) => m.role === 'assistant' && textOf(m).length > 0) ? true : null, 8000);
+  // Words on screen: the reply is visible in the chat, or already stored. A partial may be on screen before the host keeps it.
+  await until('words on screen', async () => {
+    const stored = (await messages(b)).messages.some((m) => m.role === 'assistant' && textOf(m).length > 0);
+    const shown = await M.eval(`/a long wri|a long written/.test(document.body.innerText)`);
+    return stored || shown ? true : null;
+  }, 8000);
   const tb = Date.now();
   await send(b, 'change of plan', 'now');
   await until('cut in', () => replayLog(b, 'change of plan'), 6000);

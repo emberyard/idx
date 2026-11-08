@@ -38,6 +38,7 @@ import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ChatSettingsChip } from './ChatSettings';
 import { EffortPicker } from './ChatOptionsPickers';
+import { EmptyCliAction } from '../app/NewChatHero';
 import { CliPicker, ModelPicker, ModePicker } from './Pickers';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
@@ -915,7 +916,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1">
             {/* ticket 1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
-            <CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker />
+            <CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker /><EmptyCliAction />
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}

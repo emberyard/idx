@@ -83,11 +83,18 @@ try {
   const body = () => M.eval('document.body.innerText');
   const address = () => M.eval(`document.querySelector('[aria-label=Address]')?.value ?? null`);
 
-  // 1. a click follows the setting (Built-in by default): the Browser panel loads the fixture
+  // 1. a click follows the setting. The default is the Mac browser (the built-in panel is a choice, not the default).
   await click(PAGE);
-  await until('panel opens the page', async () => (await address())?.startsWith(FIX), 10000).catch(() => null);
-  check('1 default: a click opens the Browser panel with that page', (await address())?.startsWith(`${FIX}/page`), await address());
-  check('1 default: nothing went to the default browser', (await ext()).length === 0, await ext());
+  await until('default browser got the page', async () => (await ext()).some((u) => u.startsWith(`${FIX}/page`)), 8000).catch(() => null);
+  check('1 default: a click opens the default browser with that page', (await ext()).some((u) => u.startsWith(`${FIX}/page`)), await ext());
+  check('1 default: the built-in panel did not load it', !(await address())?.startsWith(FIX), await address());
+  // The rest of this suite is about the panel. Switch the setting, then the same click must open it and really fetch the page.
+  await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
+  await click(PAGE);
+  await until('panel opens the page', async () => (await address())?.startsWith(FIX) || (await address())?.startsWith(FIX.replace('http://', '')), 10000).catch(() => null);
+  const panelAddr = await address();
+  const panelTitle = await M.eval(`document.querySelector('[aria-label=Address]')?.title ?? ''`);
+  check('1 the built-in setting opens the Browser panel with that page', panelAddr?.includes('/page') || panelTitle.startsWith(FIX), { panelAddr, panelTitle });
   check('1 the fixture page was really fetched by the panel', await until('fixture hit', () => hits.some((h) => h.startsWith('/page')), 8000).catch(() => false));
   await M.shot(join(OUT, 'links-panel.png'));
 
@@ -134,7 +141,7 @@ try {
   await sleep(800);
   const strip = await M.eval(`(() => {
     const tabs = [...document.querySelectorAll('[data-browser-tab]')].map((e) => { const r = e.getBoundingClientRect(); const x = e.querySelector('[data-tab-close]'); const xr = x?.getBoundingClientRect(); return { w: r.width, left: r.left, right: r.right, xRight: xr?.right ?? null, xVisible: x ? getComputedStyle(x).visibility === 'visible' : null, active: !!e.querySelector('[aria-selected=true]') }; });
-    const more = [...document.querySelectorAll('[role=tablist] button')].find((b) => /more$|^All tabs/.test(b.innerText.trim()))?.innerText.trim() ?? null;
+    const more = (document.querySelector('[data-all-tabs]')?.innerText || [...document.querySelectorAll('button')].find((b) => /^All tabs/.test((b.innerText || '').trim()))?.innerText || '').trim() || null;
     return { tabs, more };
   })()`);
   check('1c tabs: with 10 tabs each tab in the strip keeps at least 96 px (the rest are in "All tabs N")', strip.tabs.length >= 1 && strip.tabs.length < 10 && strip.tabs.every((t) => t.w >= 95.5) && !!strip.more, strip);
@@ -174,22 +181,24 @@ try {
   await sleep(300);
 
   // 2. the Browser panel's own button
+  const nBeforePanelButton = (await ext()).length;
   await M.eval(`document.querySelector('button[aria-label="More browser actions"]')?.click()`);
   await sleep(200);
   await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((b) => (b.innerText || '').trim().startsWith('Open in my browser'))?.click()`);
-  await until('panel button', async () => (await ext()).length === 1, 5000).catch(() => null);
-  check('2 More in the Browser panel offers Open in my browser, and it hands the page to the default browser', (await ext())[0]?.startsWith(`${FIX}/page`), await ext());
+  await until('panel button', async () => (await ext()).length === nBeforePanelButton + 1, 5000).catch(() => null);
+  check('2 More in the Browser panel offers Open in my browser, and it hands the page to the default browser', (await ext()).at(-1)?.startsWith(`${FIX}/page`) && (await ext()).length === nBeforePanelButton + 1, await ext());
 
   // 3. ⌘-click = the other way; hover button = the other way
+  const n3 = (await ext()).length;
   await click(PAGE, true);
-  await until('cmd-click opened', async () => (await ext()).length === 2, 5000);
-  check('3 ⌘-click opens the other way (the default browser)', (await ext()).length === 2 && (await ext())[1] === PLAIN, await ext());
+  await until('cmd-click opened', async () => (await ext()).length === n3 + 1, 5000);
+  check('3 ⌘-click opens the other way (the default browser)', (await ext()).length === n3 + 1 && (await ext()).at(-1) === PLAIN, await ext());
   await M.eval(`${PAGE}.parentElement.querySelector('button[data-other-way]').click()`);
-  await until('hover button opened', async () => (await ext()).length === 3, 5000);
-  check('3 the hover "open the other way" button does the same', (await ext()).length === 3 && (await ext())[2] === PLAIN, await ext());
+  await until('hover button opened', async () => (await ext()).length === n3 + 2, 5000);
+  check('3 the hover "open the other way" button does the same', (await ext()).length === n3 + 2 && (await ext()).at(-1) === PLAIN, await ext());
   await M.eval(`(() => { const a = ${PAGE}; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); })()`);
-  await until('cmd-enter opened', async () => (await ext()).length === 4, 5000);
-  check('3 ⌘↵ on a focused link opens it the other way', (await ext()).length === 4 && (await ext())[3] === PLAIN, await ext());
+  await until('cmd-enter opened', async () => (await ext()).length === n3 + 3, 5000);
+  check('3 ⌘↵ on a focused link opens it the other way', (await ext()).length === n3 + 3 && (await ext()).at(-1) === PLAIN, await ext());
 
   // 4. a sign-in link goes to the browser by itself, with the one-line toast and without its query string
   const before = (await ext()).length;

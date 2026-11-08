@@ -70,13 +70,14 @@ try {
   const kind = await M.eval(`document.querySelector('[data-testid=recovery]').dataset.kind`);
   const btns = await texts();
   check('a half database shows the Recovery screen, kind corrupt', kind === 'corrupt', kind);
-  check('...with Restore latest backup, Start fresh, Open data folder, Copy details and Quit, and no Retry', ['Restore latest backup', 'Start fresh', 'Open data folder', 'Copy details', 'Quit'].every((t) => btns.includes(t)) && !btns.includes('Retry'), btns);
+  const picked = await M.eval(`document.querySelector('[data-testid=recovery-choose] [aria-pressed=true]')?.innerText ?? ''`);
+  check('...with Restore this one on the newest backup, Start fresh, Open data folder, Copy details and Quit, and no Retry', btns.includes('Restore this one') && ['Start fresh', 'Open data folder', 'Copy details', 'Quit'].every((t) => btns.includes(t)) && !btns.includes('Retry') && picked.length > 0, { btns, picked });
   check('...in plain words, naming the data folder, and the damaged file is untouched', /damaged/.test(await M.eval(`document.querySelector('[data-testid=recovery-title]').innerText`)) && (await M.eval(`document.body.innerText`)).includes(DATA) && statSync(db).size === cutSize, { size: statSync(db).size });
   check('the old "could not start" dialog never appeared', (await run.screenGuard()).allDialogs.length === 0, (await run.screenGuard()).allDialogs);
   await shots('recovery-corrupt');
 
   // 3. restore latest
-  await clickText('Restore latest backup');
+  await clickText('Restore this one');
   host = await hostRpc(DIR);
   await until('window ready after restore', () => M.eval(`!document.querySelector('[data-testid=recovery]') && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 40000);
   check('Restore latest backup: the app starts and the project is back', (await host.call('project.list', {})).length === before, before);

@@ -68,6 +68,7 @@ try {
   await sleep(500);
   await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /overlay chat/i.test(b.innerText))?.click()`);
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
+  await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
   const attached = () => run.main.eval(`__idxWindows.browserAttached(${JSON.stringify(first.id)}).length`);
   const pageBounds = () => run.main.eval(`__idxWindows.browserPages().find((p) => p.url.startsWith(${JSON.stringify(FIX)}))?.bounds ?? null`);

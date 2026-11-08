@@ -90,25 +90,29 @@ try {
   await M.send('Input.insertText', { text: 'keep this draft' });
   await sleep(300);
 
-  // 1. Plan only: Claude -> Grok
+  // 1. Each CLI keeps its own mode (ticket 1126). Claude's Plan only must not become Grok's mode.
   await pick(M, 'mode', 'Plan only');
   check('1. Claude draft is on Plan only', lc(await chip(M, 'mode')).includes('Plan only'), await chip(M, 'mode'));
   await pick(M, 'profile', `^${L.grok}`);
-  check('1. Grok keeps Plan only', lc(await chip(M, 'mode')).includes('Plan only'), await chip(M, 'mode'));
-  check('1. no switch note when nothing changed', (await noteText(M)) === null, await noteText(M));
+  check('1. Grok uses its own mode, not Claude Plan only', !lc(await chip(M, 'mode')).includes('Plan only'), await chip(M, 'mode'));
   check('1. typed text stays', (await boxText(M)) === 'keep this draft', await boxText(M));
+  await pick(M, 'mode', 'Plan only');
+  check('1. Grok can be set to Plan only on its own', lc(await chip(M, 'mode')).includes('Plan only'), await chip(M, 'mode'));
+  await pick(M, 'profile', `^${L.claude}`);
+  check('1. Claude is still Plan only after leaving Grok', lc(await chip(M, 'mode')).includes('Plan only'), await chip(M, 'mode'));
+  await pick(M, 'profile', `^${L.grok}`);
+  check('1. Grok still has the Plan only it was set to', lc(await chip(M, 'mode')).includes('Plan only'), await chip(M, 'mode'));
 
-  // 2. Auto: Claude -> Cursor
+  // 2. Auto stays on Claude. Cursor never inherits it (Auto is not a Cursor mode).
   await pick(M, 'profile', `^${L.claude}`);
   await pick(M, 'mode', '^Auto');
   check('2. Claude draft is on Auto', lc(await chip(M, 'mode')).includes('Auto'), await chip(M, 'mode'));
   await pick(M, 'profile', `^${L.cursor}`);
-  check('2. Cursor steps to Ask first', lc(await chip(M, 'mode')).includes('Ask first'), await chip(M, 'mode'));
-  const note = await noteText(M);
-  check('2. a one-line note says what changed', /Auto isn't available in Cursor: using Ask first\./.test(lc(note)), note);
+  check('2. Cursor does not inherit Auto', !lc(await chip(M, 'mode')).includes('Auto'), await chip(M, 'mode'));
   check('2. typed text stays', (await boxText(M)) === 'keep this draft', await boxText(M));
+  await pick(M, 'profile', `^${L.claude}`);
   await pick(M, 'mode', 'Accept edits');
-  check('2. the next pick clears the note', (await noteText(M)) === null, await noteText(M));
+  check('2. Claude can leave Auto for Accept edits', lc(await chip(M, 'mode')).includes('Accept edits'), await chip(M, 'mode'));
 
   // 3. Antigravity keeps the draft visible
   await pick(M, 'profile', `^${L.agy}`);

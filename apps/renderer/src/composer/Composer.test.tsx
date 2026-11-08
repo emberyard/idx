@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useStopConfirm } from './stopState';
 import { resetEscRepeat } from './useRequestStop';
 import { SENDING } from '#config';
-import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
@@ -24,6 +24,11 @@ const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filt
 
 afterEach(() => { resetEscRepeat(); useStopConfirm.getState().close(); });
 describe('Composer', () => {
+  it('an empty Claude chat offers the terminal from the composer menu', () => {
+    const claude = makeProfile();
+    renderWithIdx(<Composer />, { state: { activeProjectId: 'p1', activeSessionByProject: { p1: null }, projects: { p1: makeProject({ id: 'p1' }) }, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} } });
+    expect(screen.getByTestId('empty-chat-menu')).toBeInTheDocument();
+  });
   it('the header is always shown, so the composer does not take the context meter', () => {
     const ctx = makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }] });
     const withCtx = { messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('p')] }), ctx] } };

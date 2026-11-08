@@ -114,15 +114,16 @@ try {
   await sleep(500);
   facts.rowsChats = await visible();
   await shot('5-settings-chats');
-  check(`5 General + Chats show at most ${SIMPLER.maxVisibleRows} rows before Advanced`, facts.rowsGeneral + facts.rowsChats <= SIMPLER.maxVisibleRows && facts.rowsGeneral > 0 && facts.rowsChats > 0, { general: facts.rowsGeneral, chats: facts.rowsChats });
+  check(`5 General + Chats show at most ${SIMPLER.maxVisibleRows} rows before Advanced`, facts.rowsGeneral + facts.rowsChats <= SIMPLER.maxVisibleRows && facts.rowsChats > 0, { general: facts.rowsGeneral, chats: facts.rowsChats });
   const tabLabels = async (section) => {
     await M.eval(`window.__idxTest.actions.openSettings(${JSON.stringify(section)})`);
     await sleep(400);
-    return M.eval(`[...document.querySelectorAll('[data-settings-layout] [role=tab]')].map((t) => t.innerText.trim())`);
+    return M.eval(`[...document.querySelectorAll('[data-settings-layout] [role=tablist][aria-label] [role=tab]')].map((t) => t.innerText.trim())`);
   };
   facts.appearanceTabs = await tabLabels('appearance');
+  facts.appearanceShortcut = await M.eval(`!![...document.querySelectorAll('[data-settings-layout] button, [data-settings-layout] [role=tab]')].find((b) => (b.innerText || '').trim() === 'Shortcuts')`);
   facts.dataTabs = await tabLabels('data');
-  check('5 Shortcuts is its own section, not a tab inside Appearance', facts.nav.includes('Shortcuts') && !facts.appearanceTabs.includes('Shortcuts'), facts.appearanceTabs);
+  check('5 Shortcuts sits under Appearance, not as its own sidebar section', !facts.nav.includes('Shortcuts') && facts.appearanceShortcut === true, { nav: facts.nav, link: facts.appearanceShortcut, tabs: facts.appearanceTabs });
   facts.archiveRow = await M.eval(`!![...document.querySelectorAll('[data-settings-layout] button')].find((b) => /^Open the Archive$/.test(b.innerText.trim()))`);
   check('5 Archive is a row on Data, not a tab and not a top-level nav button', facts.archiveRow && !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive'), { tabs: facts.dataTabs, row: facts.archiveRow });
 

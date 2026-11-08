@@ -527,7 +527,7 @@ export const clickProjectNewChat = (c, id) => c.eval(`(() => {
 export const clickClaudeTerminalStart = (c) => c.eval(`(() => {
   const item = [...document.querySelectorAll('[role=menuitem]')].find((e) => /^Start in the Claude terminal instead$/.test((e.innerText || '').trim().split('\\n')[0]));
   if (item) { item.click(); return true; }
-  const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || '').trim() === 'Empty chat actions');
+  const b = document.querySelector('[data-testid=empty-chat-menu]') || [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || '').trim() === 'Empty chat actions');
   if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
   return false;
 })()`);

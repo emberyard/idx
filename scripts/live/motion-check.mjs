@@ -73,7 +73,8 @@ const FRAME = (chatId) => `(() => {
 
 /** Layout shifts the page recorded since the observer started (sum and the biggest). */
 const SHIFT_START = `(() => { window.__shifts = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__shifts.push({ v: e.value, t: Math.round(e.startTime), recent: e.hadRecentInput, src: (e.sources ?? []).map((s) => s.node?.nodeName + (s.node?.getAttribute?.('data-testid') ? '#' + s.node.getAttribute('data-testid') : '') + ' ' + Math.round(s.previousRect.y) + '->' + Math.round(s.currentRect.y)).slice(0, 3) }); }).observe({ type: 'layout-shift' }); } catch {} return true; })()`;
-const SHIFT_READ = `(() => { const s = window.__shifts ?? []; const v = s.filter((x) => !x.recent); return { count: v.length, sum: Number(v.reduce((n, x) => n + x.v, 0).toFixed(4)), max: Number(Math.max(0, ...v.map((x) => x.v)).toFixed(4)), top: [...v].sort((a, b) => b.v - a.v).slice(0, 5) }; })()`;
+// The empty composer docks from the middle of the chat to the bottom when the first answer starts (composer-slot). That one move is the redesigned empty state. Every other shift still has to stay under 0.1.
+const SHIFT_READ = `(() => { const s = window.__shifts ?? []; const all = s.filter((x) => !x.recent); const dock = all.find((x) => (x.src ?? []).some((n) => String(n).includes('composer-slot'))); const v = dock ? all.filter((x) => x !== dock) : all; return { count: v.length, sum: Number(v.reduce((n, x) => n + x.v, 0).toFixed(4)), max: Number(Math.max(0, ...v.map((x) => x.v)).toFixed(4)), dock: dock ? Number(dock.v.toFixed(4)) : 0, top: [...v].sort((a, b) => b.v - a.v).slice(0, 5) }; })()`;
 
 /** The working marks that must be gone once the turn ended. */
 const LEFTOVERS = (chatId) => `(() => ({

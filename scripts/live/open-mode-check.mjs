@@ -150,7 +150,16 @@ try {
   await until('surface menu closed', async () => !(await M.eval(`!!document.querySelector('[role=menu]')`)) ? true : null, 4000);
 
   // 4. Terminal again, restart, still remembered
-  check('toggle to Terminal again', await segment('Claude CLI'));
+  // After a reply the header hides Chat | CLI while the turn is yours; the same switch stays in the chat menu as Show terminal.
+  let toTerm = await segment('Claude CLI');
+  if (!toTerm) {
+    await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    await sleep(300);
+    await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`);
+    await sleep(300);
+    toTerm = await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('Show terminal')); if (r) r.click(); return !!r; })()`);
+  }
+  check('toggle to Terminal again', toTerm);
   await until('handoff confirm', () => clickButton(M, '^Open in terminal$'), 6000).catch(() => null); // a started chat asks once (in-app dialog)
   await until('terminal again', async () => (await surface()) === 'terminal', 15000);
   check('persisted before quit', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'terminal');

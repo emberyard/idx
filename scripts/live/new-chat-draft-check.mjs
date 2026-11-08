@@ -53,6 +53,7 @@ const open = async () => {
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showTurnUsage = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
   await M.send('Page.reload');
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
+  await until('dev hook', () => M.eval(`typeof window.__idxTest?.setState === 'function'`), 15000);
 };
 const quit = async () => { try { host?.close(); } catch { /* gone */ } M?.close(); await run.close().catch(() => {}); await appSettled(run); };
 const sessions = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
