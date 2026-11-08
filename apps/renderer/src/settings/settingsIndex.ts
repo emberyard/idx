@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, KEEP_AWAKE, LABS, LAST_USED, LONG_REPLY, NEW_CHAT_CLI, OPEN_MODE, PRODUCT_NAME, RECALL, SETTINGS_SEARCH, SIMPLER, type DisplaySizeId } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, KEEP_AWAKE, LABS, LAST_USED, LONG_REPLY, NEW_CHAT_CLI, OPEN_MODE, PRODUCT_NAME, RECALL, SETTINGS_SEARCH, SIMPLER, SMART_TITLES, type DisplaySizeId } from '#config';
 import { EMAIL } from '@idx/protocol/config-email';
 import type { HostSettings } from '../host/rpc';
 import { matchScore } from '../palette/palette';
@@ -125,6 +125,8 @@ const ROWS: SettingEntry[] = [
   { id: 'auto-continue-projects', page: 'general', fold: ADV, title: 'Auto-continue, per project', row: 'Per project', sometimes: true },
   // Chats
   { id: 'row-line', page: 'chats', title: SIMPLER.copy.rowLineLabel, words: 'sidebar subtitle preview second line' },
+  { id: 'smart-titles', page: 'chats', title: SMART_TITLES.copy.settingsLabel, words: 'summary description tags topics gemini local model',
+    value: host('smartTitles', SMART_TITLES.defaultEngine, (v) => (v === 'local' ? SMART_TITLES.copy.local : v === 'gemini' ? SMART_TITLES.copy.gemini : SMART_TITLES.copy.off)) },
   { id: 'mode-badge', page: 'chats', title: 'Mode badge on chat rows', words: 'sidebar bypass permission' },
   { id: 'recap', page: 'chats', title: 'Chat recap', words: 'summary catch up idle', value: (c) => onOff(c.prefs.recapOn) },
   { id: 'suggest', page: 'chats', title: 'Suggest matching chats in New chat', words: 'duplicates similar', value: (c) => onOff(c.prefs.newChatSuggest) },

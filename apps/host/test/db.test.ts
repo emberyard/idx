@@ -9,7 +9,7 @@ import { migrate, migrations, openDatabase } from '../src/db/database.js';
 const mode = (f: string): number => statSync(f).mode & 0o777;
 
 /** IDX-653 / IDX-702 / IDX-739: v28 adds sessions.last_activity_at, v31 sessions.labels and v34 messages.delivered; tests of older steps compare every row they had, without the column added later. */
-const withoutLater = <T,>(rows: T): T => JSON.parse(JSON.stringify(rows, (k, v) => (k === 'last_activity_at' || k === 'labels' || k === 'delivered' ? undefined : v))) as T;
+const withoutLater = <T,>(rows: T): T => JSON.parse(JSON.stringify(rows, (k, v) => (k === 'last_activity_at' || k === 'labels' || k === 'delivered' || k === 'smart' ? undefined : v))) as T;
 
 describe('database', () => {
   it('resolves @idx/protocol from source', () => {
@@ -192,7 +192,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(52); // v52 dsh kind; v51 OpenCode kind; v50 Kimi kind; v49 job process group; v48 chat copies; v47 lesson tags; v46 context_snapshots; IDX-566 v45 background_jobs; IDX-516 v44 page_annotations
+    expect(migrations.length).toBe(53); // v53 smart titles; v52 dsh kind; v51 OpenCode kind; v50 Kimi kind; v49 job process group; v48 chat copies
     expect(cols('time_spans')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'hb_ts', 'basis', 'cause', 'end_cause', 'closed_by_restart'])); // IDX-732 (v33)
     expect(cols('job_history')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'outcome', 'stuck', 'closed_by_restart'])); // IDX-732 P5 (v34)
     expect(cols('messages')).toContain('delivered'); // IDX-739 (v35)
