@@ -147,7 +147,7 @@ try {
 
   // ---- approval: Resume and allow / deny ----
   await openChat(appr.id);
-  await until('approval card stopped', () => q('[data-stopped-note]'), 15000);
+  await until('approval card stopped', async () => (await btn('Resume and deny')) || (await btn('^Review')) ? true : null, 15000);
   const allow = await btn('Resume and allow'); const deny = await btn('Resume and deny'); const always = await btn('Always allow');
   // IDX-955: #753 (IDX-937/916): this request (sudo rm -rf) is serious, so Deny leads (here "Resume and deny") and Allow sits behind Review + hold; there is no filled "Resume and allow".
   const review = await btn('^Review');

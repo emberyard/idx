@@ -1,7 +1,11 @@
 {
   "fixed": [
     "The header keeps the plan meter and the measured time after a turn finishes.",
-    "A quiet tool still says when it last produced output, even while the step list is open."
+    "A quiet tool still says when it last produced output, even while the step list is open.",
+    "A narrow sidebar ellipsizes a two-line chat title and keeps the full title on hover.",
+    "The prompt rail appears once a long chat's prompts are on screen.",
+    "Reading higher in a chat stays put while an answer streams.",
+    "The status line counts agents down as each one finishes."
   ],
   "behind": [
     "Live checks follow the new empty-chat wording, the two-line chat title, and a teardown that cannot sit for half an hour."

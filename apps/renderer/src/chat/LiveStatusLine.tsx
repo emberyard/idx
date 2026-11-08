@@ -116,11 +116,15 @@ const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { ses
 function itemsSig(items: readonly TimelineItem[]): string {
   const last = items[items.length - 1];
   let live = '';
+  let agents = 0;
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
-    if (it && it.kind === 'work' && it.live) { live = `${it.id}:${it.entries.length}`; break; }
+    if (!it) continue;
+    if (it.kind === 'agent' && it.live) agents += 1;
+    if (!live && it.kind === 'work' && it.live) live = `${it.id}:${it.entries.length}`;
   }
-  return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}`;
+  // A finished sub-agent does not add a row. The countdown still has to move from 3 to 2 to 1.
+  return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}:a${agents}`;
 }
 
 export function LiveStatusLine({ sessionId, items, besideClock = false }: { sessionId: string; items: readonly TimelineItem[]; besideClock?: boolean }) {
