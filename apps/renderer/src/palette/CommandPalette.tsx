@@ -131,9 +131,9 @@ export function CommandPalette() {
     const sessionItems = listed.map((x): PaletteItem => ({
       id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: activityAt(x), sessionId: x.id, ...(fre ? { frecency: fre.chat[x.id] ?? 0 } : {}),
       heading: isQuickChat(projects[x.projectId]) || !projects[x.projectId] ? PALETTE_MATCH.copy.chatsNoProject : PALETTE_MATCH.copy.chatsIn(projectLabel(projects[x.projectId]!)),
-      hint: distinctHint(sessionLabel(x), tellApart(x)),
-      loneHint: [placeOf(projects[x.projectId]), distinctHint(sessionLabel(x), tellApart(x))].filter(Boolean).join(' · '),
-      match: [placeOf(projects[x.projectId]), x.kind, x.model ?? ''].filter(Boolean).join(' '),
+      hint: distinctHint(sessionLabel(x), x.smart?.summary || tellApart(x)),
+      loneHint: [placeOf(projects[x.projectId]), distinctHint(sessionLabel(x), x.smart?.summary || tellApart(x))].filter(Boolean).join(' · '),
+      match: [placeOf(projects[x.projectId]), x.kind, x.model ?? '', x.smart?.summary, ...(x.smart?.tags ?? [])].filter(Boolean).join(' '),
       meta: <Age at={activityAt(x)} now={now} />,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {

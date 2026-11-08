@@ -38,6 +38,7 @@ import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { TuningSettings } from './TuningSettings';
 import { ChatListSettings } from './ChatListSettings';
+import { SmartTitleSettings } from './SmartTitleSettings';
 import { resetCliMemory } from '../composer/cliMemory';
 import { agentOf } from '../store/modes';
 import { SidebarSettings, SimplerSidebarRows } from './SidebarSettings';
@@ -545,6 +546,7 @@ function SimplerChats() {
   return (
     <Card>
       <SimplerSidebarRows part="main" />
+      <SmartTitleSettings />
       <Row label={RECAP.copy.settingLabel} description={RECAP.copy.settingHelp}>
         <Switch aria-label={RECAP.copy.settingLabel} data-setting="recap" checked={prefs.recapOn} onChange={(e) => prefs.update({ recapOn: e.target.checked })} />
       </Row>
