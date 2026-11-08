@@ -61,17 +61,19 @@ const holds = new Map();
 
 async function prompt(id, p) {
   const s = sessions.get(p.sessionId);
-  const text = p.prompt.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  const texts = p.prompt.filter((b) => b.type === 'text').map((b) => b.text);
+  const text = texts.join('\n');
+  const said = texts.find((t) => /^!(permission|edit|hold|empty|crash)/.test(t)) ?? text;
   log({ event: 'prompt', sessionId: p.sessionId, model: s.model, mode: s.mode, text: text.slice(0, 200), blocks: p.prompt.map((b) => b.type), permissionEnv: permissions });
   if (noKey && !s.model.startsWith('opencode/')) return err(id, -32000, `No API key found for provider ${s.model.split('/')[0]}`, 'no key (assumed shape)');
-  if (/^!crash/.test(text)) process.exit(3);
-  if (/^!empty/.test(text)) return out({ id, result: { stopReason: 'end_turn' } });
-  if (/^!hold/.test(text)) {
+  if (/^!crash/.test(said)) process.exit(3);
+  if (/^!empty/.test(said)) return out({ id, result: { stopReason: 'end_turn' } });
+  if (/^!hold/.test(said)) {
     const cancelled = await new Promise((r) => { holds.set(p.sessionId, r); });
     return out({ id, result: { stopReason: cancelled ? 'cancelled' : 'end_turn', _meta: {} } });
   }
-  const perm = /^!permission (.+)$/s.exec(text);
-  const edit = /^!edit (\S+)$/.exec(text);
+  const perm = /^!permission (.+)$/s.exec(said);
+  const edit = /^!edit (\S+)$/.exec(said);
   let reply = `Hello from fake OpenCode (${s.model.split('/').pop()}, ${s.mode}).`;
   if (perm || edit) {
     const tcid = `call_${randomUUID().replace(/-/g, '').slice(0, 24)}`;

@@ -85,7 +85,8 @@ try {
   check('Ask: one approval card for the shell command', pend.length === 1 && pend[0].tool === 'Bash', pend);
   await host.call('session.answerPermission', { id: s.id, permissionId: pend[0].id, decision: 'deny' });
   await statusIs(s.id, 'done');
-  await host.call('session.send', { id: s.id, input: { text: '!permission ls' } });
+  // ls is a safe command. With the chat unfocused, IDX allows it at once. Always has to be a command that still waits.
+  await host.call('session.send', { id: s.id, input: { text: '!permission rm -rf other-output' } });
   await statusIs(s.id, 'needs_you');
   const pend2 = (await host.call('session.messages', { id: s.id })).pendingPermissions;
   await host.call('session.answerPermission', { id: s.id, permissionId: pend2[0].id, decision: 'always' });
@@ -121,9 +122,9 @@ try {
   await statusIs(s.id, 'done');
   check('resume: the CLI restarts and loads the same session id with session/load', events().some((e) => e.event === 'session_load' && e.sessionId === kimiId), events().slice(-4));
 
-  // ---- the switch off hides the account again
+  // The Settings switch no longer hides Kimi. Writing it off keeps the account and the chat.
   await host.call('settings.set', { kimiEnabled: false });
-  check('switch off: the account is hidden again, the chat is kept', !(await host.call('profile.list', {})).some((p) => p.provider === 'kimi') && (await getSession(s.id)) !== undefined, {});
+  check('switch off: Kimi stays listed and the chat is kept', (await host.call('profile.list', {})).some((p) => p.id === 'kimi') && (await getSession(s.id)) !== undefined, {});
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {
