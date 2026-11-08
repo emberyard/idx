@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { Platform } from 'react-native';
-import { fcmSubscription } from '../src/pushDesign';
+import { FCM_ALERTS_SUBSCRIBE, fcmSubscription } from '../src/pushDesign';
 import { targetFromLink } from '../src/links';
 import { keyboardBehavior } from '../src/keyboard';
 import { secureStoreOptions } from '../src/secure';
@@ -17,6 +17,7 @@ describe('IDX-997 Android', () => {
 
   it('accepts only an Expo push token for Android', () => {
     const token = 'ExponentPushToken[abcdefghij1234]';
+    expect(FCM_ALERTS_SUBSCRIBE).toBe('phone.alerts.fcm.subscribe');
     expect(fcmSubscription(token)).toEqual({ channel: 'fcm', subscription: { token, platform: 'android' } });
     expect(fcmSubscription('fcm-secret-key')).toBeNull();
   });

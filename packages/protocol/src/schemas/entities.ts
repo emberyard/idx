@@ -478,9 +478,21 @@ export const PhoneUsageAccount = z.object({
 export type PhoneUsageAccount = z.infer<typeof PhoneUsageAccount>;
 export const PhoneUsage = z.object({ enabled: z.boolean(), accounts: z.array(PhoneUsageAccount) });
 export type PhoneUsage = z.infer<typeof PhoneUsage>;
-/** What `phone.alerts.*` answer: the state plus the VAPID public key (base64url) a phone subscribes with. */
+/** What `phone.alerts.*` answer: the state plus the VAPID public key (base64url) a phone subscribes with. `channels` stays webpush-only. */
 export const PhoneAlerts = PhoneAlertState.extend({ deviceId: Id, publicKey: z.string().min(1) });
 export type PhoneAlerts = z.infer<typeof PhoneAlerts>;
+/** IDX-1134: Android alerts. Only `phone.alerts.fcm.*` uses this. `channels` is `fcm` or empty, never `webpush`. */
+export const PhoneFcmSubscription = z.object({
+  token: z.string().regex(/^ExponentPushToken\[[A-Za-z0-9_-]{10,180}\]$/),
+  platform: z.literal('android'),
+});
+export type PhoneFcmSubscription = z.infer<typeof PhoneFcmSubscription>;
+export const PhoneFcmAlerts = z.object({
+  deviceId: Id,
+  subscribed: z.boolean(),
+  channels: z.array(z.enum([PHONE_REMOTE.push.fcmChannel])),
+});
+export type PhoneFcmAlerts = z.infer<typeof PhoneFcmAlerts>;
 /** IDX-624 S2: `PushSubscription.toJSON()` from the phone (p256dh = 65-byte P-256 point, auth = 16 bytes, both base64url). */
 export const PhonePushSubscription = z.object({
   endpoint: z.string().min(1).max(PHONE_REMOTE.push.maxEndpointChars),

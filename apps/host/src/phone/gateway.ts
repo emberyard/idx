@@ -7,7 +7,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
 import { DESKTOP_BROWSER } from '@idx/protocol/config-desktop-browser';
-import { PHONE_COMPAT, isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
+import { PHONE_COMPAT, featureOfMethod, isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
 import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeRequest } from '@idx/protocol/rpc';
 import type { Log } from '../context.js';
 import { eventAllowed, type GuardResult } from './guard.js';
@@ -381,6 +381,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const upstream = new WebSocket(deps.upstreamUrl());
     const waiting: string[] = [];
     let alive = true;
+    /** Feature ids this socket advertised in host.hello. Empty until then, so alerts-fcm stays closed. */
+    let advertised = new Set<string>();
     const toPhone = (frame: string): void => { if (ws.readyState === WebSocket.OPEN) ws.send(frame); };
     const toHost = (frame: string): void => {
       if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
@@ -434,10 +436,16 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         }
         if (method === 'host.hello') {
           // IDX-746: the phone's own version, for Settings ▸ Phone (versions only; the hello itself is answered by the host).
-          const a = g.params as { appVersion?: unknown; protocol?: unknown } | null;
+          const a = g.params as { appVersion?: unknown; protocol?: unknown; features?: unknown } | null;
           const v = isVersionString(a?.appVersion) ? a.appVersion : undefined;
           const pr = protocolOf(a?.protocol) ?? undefined;
           if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
+          advertised = new Set(Array.isArray(a?.features) ? a.features.filter((x): x is string => typeof x === 'string' && x.length <= PHONE_COMPAT.versionMaxChars) : []);
+        }
+        // IDX-1134: fcm answers exist only for a phone that advertised alerts-fcm on this socket.
+        const feat = featureOfMethod(method);
+        if (feat?.id === 'alerts-fcm' && !advertised.has(feat.id)) {
+          return toPhone(encodeError(id, new RpcError(PHONE_COMPAT.notSupportedCode, PHONE_COMPAT.copy.notSupported(feat.id, feat.since), { feature: feat.id, since: feat.since })));
         }
         if (method === 'session.interrupt') {
           const a = g.params as { id?: unknown };

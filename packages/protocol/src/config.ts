@@ -1151,6 +1151,8 @@ export const PHONE_REMOTE = {
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
     'session.setMode', 'safety.get',
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
+    // IDX-1134: Android alerts. A phone that does not advertise `alerts-fcm` is refused these and never sees `fcm` on phone.alerts.*.
+    'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
     // IDX-698: the phone shows snoozed chats and can Wake one. IDX-746: Later on a Needs-you row uses the same snooze (`wakeAt: null` = until it replies).
     'snooze.list', 'snooze.wake', 'snooze.set',
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
@@ -1162,7 +1164,7 @@ export const PHONE_REMOTE = {
     'project.cards', 'session.search', 'search.status',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
-  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
+  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
   /** Host events a phone receives. */
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
@@ -1181,8 +1183,14 @@ export const PHONE_REMOTE = {
   push: {
     /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished; supervisor (ticket 506) = the Supervisor flagged a working chat (stuck, failing, looping or over its budget); limit = a chat hit a usage limit; bypass (IDX-916) = a Bypass chat ran something risky without asking. */
     kinds: ['approval', 'finished', 'failed', 'stopped', 'supervisor', 'limit', 'bypass'] as const,
-    /** How an alert reaches a phone. One sender per channel (`apps/host/src/phone/push-channels.ts`); native apps add `apns` / `fcm`. */
-    channels: ['webpush', 'fcm'] as const,
+    /**
+     * How `phone.alerts.*` names a channel. Web Push only. Android's `fcm` channel is not in this list:
+     * a phone from 0.1.66 through 0.1.78 decodes this enum strictly and rejects any other value.
+     * FCM is `fcmChannel`, on `phone.alerts.fcm.*`, and only for a phone that advertises `alerts-fcm`.
+     */
+    channels: ['webpush'] as const,
+    /** Stored and returned only by `phone.alerts.fcm.*`. Never copied into `phone.alerts.*` answers. */
+    fcmChannel: 'fcm' as const,
     /** Defaults (Reset goes back to these): alerts on, every kind on. */
     defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, supervisor: true, limit: true, bypass: true } },
     /** Seconds a push service keeps an alert for a phone that is off; urgency per kind (RFC 8030 §5.3). */

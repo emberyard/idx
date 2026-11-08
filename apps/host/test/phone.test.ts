@@ -710,8 +710,29 @@ describe('phone gateway end to end', () => {
     expect(hello.features).toEqual(PHONE_COMPAT.features.map((f) => f.id));
     expect(hello.methods).toEqual([...PHONE_REMOTE.methods]);
     expect(hello.events).toEqual([...PHONE_REMOTE.events]);
+    // IDX-1134: this hello did not advertise alerts-fcm, so the Android methods stay closed.
+    const tokenFcm = 'ExponentPushToken[abcdefghij1234]';
+    await expect((c as unknown as { call: (m: string, p: unknown) => Promise<unknown> }).call('phone.alerts.fcm.subscribe', { deviceId: 'x', subscription: { token: tokenFcm, platform: 'android' } })).rejects.toMatchObject({ code: PHONE_COMPAT.notSupportedCode });
     // A malformed hello is a plain InvalidParams, not a crash.
     await expect((c as unknown as { call: (m: string, p: unknown) => Promise<unknown> }).call('host.hello', { client: 'toaster' })).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
+  });
+
+  it('IDX-1134: an fcm subscription is visible only to a phone that advertised alerts-fcm, and phone.alerts.get stays webpush', async () => {
+    const port = await enable();
+    const { token } = JSON.parse((await pairNative(port)).body) as { token: string };
+    const c = createRpcClient(nativeSocket(port, token));
+    await c.ready;
+    const call = (m: string, p: unknown): Promise<Record<string, unknown>> => (c as unknown as { call: (m: string, p: unknown) => Promise<Record<string, unknown>> }).call(m, p);
+    const subscription = { token: 'ExponentPushToken[abcdefghij1234]', platform: 'android' };
+    await call('host.hello', { client: 'native', appVersion: '0.1.79', protocol: PHONE_COMPAT.protocol, features: ['alerts-fcm'] });
+    const saved = await call('phone.alerts.fcm.subscribe', { deviceId: 'other', subscription });
+    expect(saved.channels).toEqual(['fcm']);
+    const classic = await call('phone.alerts.get', { deviceId: 'other' });
+    expect(classic.channels).toEqual([]);
+    expect(JSON.stringify(classic)).not.toContain('fcm');
+    expect(classic.subscribed).toBe(true);
+    const cleared = await call('phone.alerts.fcm.unsubscribe', { deviceId: 'other' });
+    expect(cleared).toMatchObject({ subscribed: false, channels: [] });
   });
 
   it('IDX-746: Settings knows each phone\'s version, flags one that is out of range, and a hello updates it', async () => {

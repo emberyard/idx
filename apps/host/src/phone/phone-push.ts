@@ -1,6 +1,6 @@
 import { PHONE_REMOTE, PHONE_USAGE, PRODUCT_NAME } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
+import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhoneFcmAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { PhoneStore, StoredAlerts, StoredDevice } from './phone-store.js';
 import { FcmChannel } from './fcm.js';
@@ -47,10 +47,12 @@ export function alertState(a: StoredAlerts | undefined): PhoneAlertState {
   const own = Object.fromEntries(Object.entries(a?.kinds ?? {}).filter(([, v]) => typeof v === 'boolean')) as Partial<PhoneAlertKinds>;
   const kinds: PhoneAlertKinds = { ...P.defaults.kinds, ...own };
   const enabled = a?.enabled ?? P.defaults.enabled;
+  // Web Push names only. An fcm row still counts as subscribed (Settings, delivery) but is not a channel value here.
   const channels = (P.channels as readonly string[]).filter((c) => a?.subscriptions?.[c] !== undefined) as PhonePushChannel[];
+  const fcm = a?.subscriptions?.[P.fcmChannel] !== undefined;
   const custom = enabled !== P.defaults.enabled || (Object.keys(kinds) as PhoneAlertKind[]).some((k) => kinds[k] !== P.defaults.kinds[k]);
   return {
-    subscribed: channels.length > 0, channels, enabled, kinds, custom,
+    subscribed: channels.length > 0 || fcm, channels, enabled, kinds, custom,
     ...(a?.problem !== undefined ? { problem: a.problem } : {}),
     ...(a?.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}),
   };
@@ -86,7 +88,7 @@ export class PhonePush {
   private readonly inflight = new Set<Promise<unknown>>();
   private readonly webpush: WebPushChannel;
   /** One sender per channel; a native channel (APNs, FCM) is one more entry. */
-  private readonly channels: ReadonlyMap<PhonePushChannel, PushChannel>;
+  private readonly channels: ReadonlyMap<string, PushChannel>;
 
   constructor(private readonly deps: PhonePushDeps) {
     for (const a of deps.initialAttention) this.attention.set(a.sessionId, a.kind);
@@ -94,7 +96,7 @@ export class PhonePush {
     this.webpush = new WebPushChannel({
       keys: () => (keys ??= deps.store.vapid(generateVapidKeys, vapidKeysValid)), now: deps.now, transport: deps.transport, testOrigin: deps.testOrigin,
     });
-    this.channels = new Map<PhonePushChannel, PushChannel>([
+    this.channels = new Map<string, PushChannel>([
       ['webpush', this.webpush as PushChannel],
       ['fcm', new FcmChannel()],
     ]);
@@ -106,9 +108,37 @@ export class PhonePush {
   }
 
   private channel(id: PhonePushChannel | undefined): PushChannel {
-    const c = this.channels.get(id ?? 'webpush');
+    const name = id ?? 'webpush';
+    // fcm is not a phone.alerts.subscribe channel. It has its own methods.
+    if (!(P.channels as readonly string[]).includes(name)) throw new RpcError(RpcErrorCode.InvalidParams, 'Unknown alert channel.');
+    const c = this.channels.get(name);
     if (!c) throw new RpcError(RpcErrorCode.InvalidParams, 'Unknown alert channel.');
     return c;
+  }
+
+  /** Android alerts for a phone that advertised alerts-fcm. Never mixed into phone.alerts.* answers. */
+  fcmGet(deviceId: string): PhoneFcmAlerts {
+    const on = this.device(deviceId).alerts?.subscriptions?.[P.fcmChannel] !== undefined;
+    return { deviceId, subscribed: on, channels: on ? [P.fcmChannel] : [] };
+  }
+
+  fcmSubscribe(deviceId: string, raw: unknown): PhoneFcmAlerts {
+    this.device(deviceId);
+    const c = this.channels.get(P.fcmChannel);
+    if (!c) throw new RpcError(RpcErrorCode.InternalError, 'Android alerts are not available.');
+    const target = c.accept(raw, {});
+    this.deps.store.updateAlerts(deviceId, (a) => ({ ...a, subscriptions: { ...(a.subscriptions ?? {}), [c.id]: target }, problem: undefined }));
+    this.deps.log(`phone alerts on (${deviceId}, ${c.id}, ${c.label(target)})`);
+    return this.fcmGet(deviceId);
+  }
+
+  fcmUnsubscribe(deviceId: string): PhoneFcmAlerts {
+    this.device(deviceId);
+    this.deps.store.updateAlerts(deviceId, (a) => {
+      const { [P.fcmChannel]: _gone, ...rest } = a.subscriptions ?? {};
+      return { ...a, subscriptions: rest, problem: undefined };
+    });
+    return this.fcmGet(deviceId);
   }
 
   private device(id: string): StoredDevice {
@@ -280,7 +310,7 @@ export class PhonePush {
   /** One alert to every channel this phone has; the push service's status per channel (0 = not sent). */
   private deliver(d: StoredDevice, payload: AlertPayload, kind: PhoneAlertKind | 'test'): Promise<number[]> {
     const runs = Object.entries(d.alerts?.subscriptions ?? {}).map(([id, stored]) => {
-      const c = this.channels.get(id as PhonePushChannel);
+      const c = this.channels.get(id);
       const target = c?.read(stored);
       if (!c || !target) return Promise.resolve(0);
       const run = (async () => {
