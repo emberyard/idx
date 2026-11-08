@@ -156,4 +156,18 @@ describe('IDX-802 divider in the transcript', () => {
     expect(await screen.findByText('New since you left')).toBeInTheDocument();
     expect(scroller.scrollTop).toBe(7);
   });
+  it('IDX-1143: a chat opened while its history is still loading in an unfocused window does not mark the whole history new when focus comes', async () => {
+    const loading = { ...state([]), messagesLoad: { s1: { status: 'loading' as const, error: null } } };
+    const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: loading });
+    await act(async () => { window.dispatchEvent(new Event('blur')); });
+    act(() => {
+      store.setState((s) => ({
+        messages: { ...s.messages, s1: [makeMessage({ id: 'm0', role: 'user', parts: [textPart('Make the files.')], ts: 1 }), makeMessage({ id: 'm1', role: 'assistant', parts: [textPart('Done.')], ts: 2 })] },
+        messagesLoad: { ...s.messagesLoad, s1: { status: 'ready' as const, error: null } },
+      }));
+    });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(await screen.findByText('Make the files.')).toBeInTheDocument();
+    expect(screen.queryByText('New since you left')).toBeNull();
+  });
 });

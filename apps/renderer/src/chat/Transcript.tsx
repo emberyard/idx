@@ -76,12 +76,15 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   messagesRef.current = messages;
   const present = focused && winFocus;
   const [mark, setMark] = useState<{ dividerId: string | null; scrolled: boolean } | null>(null);
+  // The watermark starts once the history is in. Taken while it was still loading, it read "nothing seen", and a window that
+  // gained focus a moment later marked the whole history as new: the divider dropped in and moved every row under the pointer.
+  const settled = load !== undefined && load.status !== 'loading';
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || !settled) return;
     const list = messagesRef.current;
     const next = leaveMemory(sessionId, present, list.map((m) => m.id));
     setMark({ dividerId: next.dividerId, scrolled: next.scrolled });
-  }, [sessionId, present, idSig]);
+  }, [sessionId, present, idSig, settled]);
   // The divider only marks the spot. Coming back never scrolls (it used to jump to the first new line, in the middle of a long chat).
   const logRef = useRef<HTMLDivElement>(null);
   // ticket 400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.
