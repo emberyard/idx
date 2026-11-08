@@ -49,7 +49,7 @@ const startFault = () => {
 if (!process.env.FAKE_GEMINI_CHILD) {
   if (startFault()) await new Promise(() => undefined);
   const child = spawn(process.execPath, ['--max-old-space-size=4096', fileURLToPath(import.meta.url), ...argv], { stdio: 'inherit', env: { ...process.env, FAKE_GEMINI_CHILD: '1' } });
-  log({ event: 'parent', childPid: child.pid });
+  log({ event: 'parent', childPid: child.pid, cwd: process.cwd() }); // cwd: a catalog probe runs under the data root, a chat in its project
   child.on('exit', (code) => process.exit(code ?? 0));
   // No SIGTERM forwarding (the worst case): the default action ends the parent and orphans the child.
 } else {
