@@ -44,7 +44,8 @@ describe('LABS registry (IDX-708)', () => {
       // IDX-516: Annotate ships On by the ticket's own words (a mode the person turns on; it writes only comments to the IDX database).
       // IDX-763: finished features ship On. Four stay Off: they act on their own or start a CLI.
       // Ticket 831: the CLI server lets another program change settings, so it stays Off.
-      const stayOff = new Set(['chats.auto-park', 'chats.gemini-terminal', 'settings.cli-bridge']);
+      // Project memory vectors only reorders search and stays off. Browser chat opens a page on this Mac, so it stays off until the person turns it on.
+      const stayOff = new Set(['chats.auto-park', 'chats.gemini-terminal', 'settings.cli-bridge', 'chats.memory-vectors', 'desktop.browser']);
       if (!f.retired && !stayOff.has(f.id)) expect(f.ships).toBe('on');
       if (stayOff.has(f.id) || f.retired) expect(f.ships).toBe('off');
       expect(f.id.startsWith('test.')).toBe(false);

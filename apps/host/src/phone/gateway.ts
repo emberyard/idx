@@ -346,9 +346,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     try {
-      const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
+      const url = new URL(req.url ?? '/', 'http://phone');
+      const pathname = url.pathname;
+      const desktopSocket = pathname === DESKTOP_BROWSER.wsPath;
       if (misdirected(req)) return reject(socket, '421 Misdirected Request');
-      if (pathname !== '/ws') return reject(socket, '404 Not Found');
+      if (pathname !== '/ws' && !desktopSocket) return reject(socket, '404 Not Found');
+      // Browser chat is a separate socket. It stays closed until its Labs switch is on.
+      if (desktopSocket && !deps.desktopEnabled?.()) return reject(socket, '404 Not Found');
+      // A token in the address is never a credential (it would land in logs). The cookie or the bearer header is the proof.
+      if (url.searchParams.has('token')) return reject(socket, '401 Unauthorized');
       if (!originOk(req, allowed(), readBearer(req) !== null)) return reject(socket, '403 Forbidden');
       const device = deviceOf(req);
       if (!device) return reject(socket, '401 Unauthorized');
@@ -358,7 +364,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.
         if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-        onPhone(ws, device, via, origin);
+        onPhone(ws, device, via, origin, desktopSocket ? 'desktop' : 'phone');
       });
     } catch {
       socket.destroy();
