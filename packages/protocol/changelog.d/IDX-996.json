@@ -1,8 +1,0 @@
-{
-  "behind": [
-    "The Mac app is unchanged while Linux and Windows builds are prepared.",
-    "Path, shell and shortcut helpers know Linux and Windows.",
-    "Package settings name Linux and Windows installers. Those builds are not published.",
-    "Extra checks can run on Linux and Windows without blocking a pull request."
-  ]
-}
