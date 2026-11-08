@@ -21,6 +21,7 @@ import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
 import { useItemShown } from './layout';
 import { rowDot } from './rowDot';
 import { usePreferredModel } from '../composer/modelPrefs';
+import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
@@ -104,7 +105,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const aboutOn = simpler ? rowLineOn : legacyAboutOn;
   const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
   // ticket 617: row details (Settings ▸ General ▸ Sidebar).
-  const showCli = useItemShown('cliMark');
+  const showModel = usePrefs((p) => p.showRowModel !== false);
   const showMeta = useItemShown('rowMeta');
   const showMode = useItemShown('modeBadge');
   const cliName = useIdx((s) => { const a = agentOfSession(session, s.profiles); return a ? cliMarkLabel(a, session, s.profiles, s.models) : ''; });
@@ -144,6 +145,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
     [slim, session, models, projectModel, profileModel],
   );
+  const modelBit = !slim && showModel ? quietModelName(session.model, models) : null;
   const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode);
   if (renaming) {
     return (
@@ -170,7 +172,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const beneath = about && (simpler || placement === 'beneath') ? distinctPreview(title, about) : '';
   // ticket 702: the "did" line and a ticket line 1 does not name (rules only, read by the host; off with the about line).
   const labelsText = aboutOn && wide && !slim ? labelsMeta(session, title) : '';
-  const meta = [...detail.map((d) => d.text), beneath, labelsText, said].filter(Boolean);
+  const meta = [modelBit && !detail.some((d) => d.text === modelBit) ? modelBit : '', ...detail.map((d) => d.text), beneath, labelsText, said].filter(Boolean);
   // ticket 737: the row line is the "did" line when the chat changed something, else the about line; everything else is hover text.
   // ticket 885: purpose first (what the chat is for), the did facts after it, smaller; the facts never replace the purpose.
   const line = rowLineParts(simpler ? beneath : '', simpler ? labelsText : '');
@@ -179,15 +181,15 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 617: the row shows title, a quiet age and a mark only when it needs you; the CLI mark, the second line and the mode badge are
   // Settings ▸ General ▸ Sidebar switches (CLI mark and second line off by default). Whatever is hidden is in the row's hover text.
   const hoverText = simpler
-    ? [named, !showCli && cliName ? cliName : '', ...meta.filter((m) => m !== rowLine)].filter(Boolean).join(' \u00b7 ')
-    : [named, !showCli && cliName ? cliName : '', ...(showMeta ? [] : meta)].filter(Boolean).join(' \u00b7 ');
+    ? [named, cliName, modelBit ?? '', ...meta.filter((m) => m !== rowLine)].filter(Boolean).join(' \u00b7 ')
+    : [named, cliName, ...(showMeta ? [] : meta), modelBit ?? ''].filter(Boolean).join(' \u00b7 ');
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
       <button
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
-        title={slim || (!simpler && showCli && showMeta) ? undefined : hoverText}
+        title={slim || (!simpler && showMeta) ? undefined : hoverText}
         // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
         onDoubleClick={() => setRenaming(true)}
         // ticket 66: drag the chat out of the window to open it in its own window.
@@ -219,7 +221,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
             {mode && showMode ? <span className="inline-flex"><ModeBadge info={mode} neutral /></span> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
-            {showCli ? <CliMark session={session} always={aboutOn && !slim} /> : null}
+            <CliMark session={session} always />
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             <span className="shrink-0"><Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} /></span>
           </span>

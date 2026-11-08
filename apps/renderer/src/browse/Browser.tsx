@@ -301,7 +301,10 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     const byStatus = status === 'all' ? all : all.filter((c) => (status === 'working' ? c.session?.status === 'working' : (c.session !== undefined && waitingIds.has(c.session.id))));
-    const hit = q ? byStatus.filter((c) => c.title.toLowerCase().includes(q) || previewOf(c.session).toLowerCase().includes(q)) : [...byStatus];
+    const hit = q ? byStatus.filter((c) => {
+      const blob = `${c.title} ${previewOf(c.session)} ${c.session?.kind ?? ''} ${c.session?.model ?? ''}`.toLowerCase();
+      return blob.includes(q);
+    }) : [...byStatus];
     const rank = (c: ChatItem) => ((c.session !== undefined && waitingIds.has(c.session.id)) ? 0 : c.session?.status === 'working' ? 1 : 2);
     return hit.sort(sort === 'name' ? (a, b) => a.title.localeCompare(b.title) || b.lastAt - a.lastAt
       : sort === 'status' ? (a, b) => rank(a) - rank(b) || b.lastAt - a.lastAt

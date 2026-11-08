@@ -1,0 +1,6 @@
+{
+  "improved": [
+    "Each chat shows which CLI it runs on, and a short model name when one is known.",
+    "Search finds a chat by its CLI or model. Settings can hide the model and keep the CLI mark."
+  ]
+}

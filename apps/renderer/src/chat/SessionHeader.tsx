@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
@@ -35,7 +35,8 @@ import { CliMark } from '../ui/CliMark';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
 import { lastAnswerMarkdown, transcriptMarkdown } from './transcriptMarkdown';
-import { hasCost, latestUsage, useMetered } from './usage';
+import { hasCost, latestUsage, modelsUsed, useMetered } from './usage';
+import { quietModelName } from '../composer/models';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
@@ -119,9 +120,21 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, handedOff: s.handoff !== undefined };
+  return s && { id: s.id, projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, handedOff: s.handoff !== undefined };
+}
+
+/** IDX-1131: the model this chat is on. Full id on hover; several models list them. */
+function ModelChip({ session, className }: { session: Pick<Session, 'id' | 'model'>; className?: string | undefined }) {
+  const models = useIdx((s) => s.models);
+  const messages = useIdx((s) => s.messages[session.id]);
+  const name = quietModelName(session.model, models);
+  if (!name) return null;
+  const used = messages ? modelsUsed(messages) : [];
+  const names = used.map((u) => quietModelName(u.model, models) ?? u.model);
+  const tip = [session.model ?? name, used.length > 1 ? CHAT_IDENTITY.copy.modelsUsed(used.length) : '', ...names].filter(Boolean).join('\n');
+  return <span data-model-chip title={tip} className={cn('min-w-0 max-w-1/4 shrink truncate text-xs text-muted-foreground', className)}>{name}</span>;
 }
 
 /** The turn tag owns the age clock, so a tick does not re-measure the title. */
@@ -310,6 +323,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         )}
         {/* One CLI mark. A second copy without the agent name sat beside this one after a merge. */}
         {session && headerAgent && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} agent={headerAgent} always words size="md" surface="panel" {...(noDrag ? { className: noDrag } : {})} /> : null}
+        {session ? <ModelChip session={session} className={noDrag} /> : null}
         {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
         {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
       </div>

@@ -133,7 +133,7 @@ export function CommandPalette() {
       heading: isQuickChat(projects[x.projectId]) || !projects[x.projectId] ? PALETTE_MATCH.copy.chatsNoProject : PALETTE_MATCH.copy.chatsIn(projectLabel(projects[x.projectId]!)),
       hint: distinctHint(sessionLabel(x), tellApart(x)),
       loneHint: [placeOf(projects[x.projectId]), distinctHint(sessionLabel(x), tellApart(x))].filter(Boolean).join(' · '),
-      match: placeOf(projects[x.projectId]),
+      match: [placeOf(projects[x.projectId]), x.kind, x.model ?? ''].filter(Boolean).join(' '),
       meta: <Age at={activityAt(x)} now={now} />,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
@@ -474,7 +474,7 @@ export function CommandPalette() {
             // Every chat row keeps the mark's place, so titles line up whether or not a row has a mark.
             const SettingIcon = r.settingIcon;
             const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
-            return { id: r.id, label: r.label, group: headingOf(r), ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...slot, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} surface="panel" /> } : {}) };
+            return { id: r.id, label: r.label, group: headingOf(r), ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...slot, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} always surface="panel" /> } : {}) };
           })} />
         )}
       </div>

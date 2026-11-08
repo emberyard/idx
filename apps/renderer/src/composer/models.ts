@@ -1,4 +1,4 @@
-import { ACCOUNTS, CURSOR_CLI, MODELS, MODEL_MENU, OPENCODE_CLI, parseModelIds, type EarlyModel } from '#config';
+import { ACCOUNTS, CHAT_IDENTITY, CURSOR_CLI, MODELS, MODEL_MENU, OPENCODE_CLI, parseModelIds, type EarlyModel } from '#config';
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -321,6 +321,22 @@ function humanModelId(model: string): string {
     out.push(/^[a-z]/.test(w) ? `${w[0]!.toUpperCase()}${w.slice(1)}` : w);
   }
   return out.join(' ');
+}
+
+/**
+ * IDX-1131: the short name on a chat row and the header chip. Nothing for a missing model, the default alias, or a label the app
+ * does not know (never the word "default"). A custom id the list cannot name is the last part of the id, cut to CHAT_IDENTITY.quietMax.
+ */
+export function quietModelName(model: string | null | undefined, models: readonly ModelInfo[]): string | null {
+  if (!model || model === MODELS.defaultAlias) return null;
+  if (!isUnresolvedModelId(model, models)) {
+    const label = modelLabel(model, models);
+    if (!label || label === MODELS.unknownLabel) return null;
+    return label.length > CHAT_IDENTITY.quietMax ? `${label.slice(0, CHAT_IDENTITY.quietMax - 1).trimEnd()}${CHAT_IDENTITY.ellipsis}` : label;
+  }
+  const tail = model.split('/').filter(Boolean).pop() ?? model;
+  if (!tail || tail === MODELS.defaultAlias) return null;
+  return tail.length > CHAT_IDENTITY.quietMax ? `${tail.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : tail;
 }
 
 export function modelLabel(model: string | null | undefined, models: readonly ModelInfo[]): string {

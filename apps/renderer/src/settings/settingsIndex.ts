@@ -159,6 +159,7 @@ const ROWS: SettingEntry[] = [
   { id: 'chat-columns', page: 'appearance', fold: ADV_LOOK, title: 'Chat columns', words: 'split side by side', value: (c) => onOff(c.prefs.chatColumns) },
   { id: 'project-tabs', page: 'appearance', fold: ADV_LOOK, title: 'Show project tabs at the top', words: 'project tabs tab bar top', value: (c) => onOff(c.prefs.showProjectTabs) },
   { id: 'cli-mark-colour', page: 'appearance', title: 'CLI marks: colour', row: 'Company colours', words: 'logos icons monochrome color company colours', value: (c) => (c.prefs.cliMarkColour === false ? 'Monochrome' : 'Colour') },
+  { id: 'row-model', page: 'appearance', title: 'Show model on chat rows', words: 'model name cli mark compact sonnet', value: (c) => (c.prefs.showRowModel === false ? 'Off' : 'On') },
   // Accounts & CLIs
   { id: 'cli-claude', page: 'profiles', title: 'Claude Code', words: 'cli path binary install' },
   { id: 'cli-gemini', page: 'profiles', title: 'Gemini CLI', words: 'cli path binary google' },

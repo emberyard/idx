@@ -14,7 +14,7 @@ import { ToolActions } from '../parts/Approve';
 import { NeedsCard } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { useV2 } from '../v2';
-import { CliMark, Section, SnoozedList, ago, statusWord, when } from '../parts/ui';
+import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -84,7 +84,7 @@ function SearchResults({ query, now }: { query: string; now: number }) {
             {hit.chats.slice(0, 50).map((c) => (
               <li key={c.id}><a className="row row-two" href={hrefOf({ name: 'chat', id: c.id })}>
                 <span className="row-main"><span dir="auto" className="row-title">{c.title || GLOSSARY.newChat}</span>
-                  <span className="row-meta"><CliMark session={c} /><span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></span></span>
+                  <span className="row-meta"><CliMark session={c} />{shortModel(c.model) ? <span>{shortModel(c.model)}</span> : null}<span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></span></span>
                 <Icon name="chevron" className="chev" /></a></li>
             ))}
           </ul>
@@ -207,6 +207,7 @@ export function Home() {
                       {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
                       <span className="row-meta">
                         <CliMark session={session} />
+                        {shortModel(session.model) ? <span>{shortModel(session.model)}</span> : null}
                         {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                         <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
                       </span>

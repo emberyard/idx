@@ -50,7 +50,7 @@ export function searchLocal(q: string, s: Pick<CoreState, 'projects' | 'sessions
   if (!q.trim()) return { chats: [], projects: [] };
   const waiting = waitingIds(s);
   const chats = Object.values(s.sessions).filter(live)
-    .filter((x) => matches(x.title, q) && (!f.cli || x.kind === f.cli) && (!f.projectId || x.projectId === f.projectId)
+    .filter((x) => (matches(x.title, q) || matches(x.kind, q) || matches(x.model, q) || matches(x.preview, q)) && (!f.cli || x.kind === f.cli) && (!f.projectId || x.projectId === f.projectId)
       && (!f.state || chatState(x, waiting) === f.state) && inDays(x.lastEventAt, f, now))
     .sort((a, b) => b.lastEventAt - a.lastEventAt);
   // A project has no CLI, state or date of its own: a CLI or state filter hides projects (they would not narrow anything), a project filter keeps that one.

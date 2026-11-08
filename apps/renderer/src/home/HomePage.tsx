@@ -20,6 +20,7 @@ import { Button, StatusGlyph, Truncate } from '../ui';
 import { Kbd } from '../ui/Kbd';
 import { ATTENTION_VISUAL, type AttentionLook, lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
+import { quietModelName } from '../composer/models';
 import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
 import { useRecapLine } from './recapLine';
 import { type TicketState, type HomeChat, type HomeSections, homeSections, holdSections, type HomeTicket, type HomeUnsaved } from './homeSections';
@@ -74,6 +75,9 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
   const look: AttentionLook = ended ? { glyph: 'error', ...(ATTENTION_VISUAL.reason.error.text ? { text: ATTENTION_VISUAL.reason.error.text } : {}) } : lookOf(stateOf(r));
   const source = ended ? ATTENTION_STATE.reasons.error.word : sourceOf(r);
   const place = quick || !project ? C.noProject : placeOf(project);
+  const models = useIdx((s) => s.models);
+  const showModel = usePrefs((p) => p.showRowModel !== false);
+  const modelBit = showModel ? quietModelName(r.session.model, models) : null;
   const title = sessionLabel(r.session);
   return (
     <li>
@@ -85,7 +89,8 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-2">
             <Truncate text={title} className="min-w-0 flex-1 text-sm text-foreground" />
-            <CliMark session={r.session} surface="panel" />
+            <CliMark session={r.session} always surface="panel" />
+            {modelBit ? <span data-model-chip className="shrink-0 text-xs text-muted-foreground" title={r.session.model}>{modelBit}</span> : null}
           </span>
           <span className="flex min-w-0 items-center gap-1 text-xs">
             {source ? <><span className={cn('shrink-0', look.text ?? 'text-muted-foreground')}>{source}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}

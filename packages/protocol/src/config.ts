@@ -3353,7 +3353,13 @@ export const CHAT_IDENTITY = {
     reset: 'Reset to default',
     on: 'On',
     off: 'Off',
+    /** IDX-1131: short model on a chat row and in the header. */
+    rowModel: 'Show model on chat rows',
+    rowModelHelp: 'A short model name on each chat. Off keeps the CLI mark only.',
+    modelsUsed: (n: number) => (n === 1 ? '1 model used' : `${n} models used`),
   },
+  /** How long a quiet model name may be before it is cut. */
+  quietMax: 22,
 } as const;
 /**
  * IDX-702 (C1): rule-based chat labels. The host reads what it already holds about a chat (title, first asks, the branch of its folder, the

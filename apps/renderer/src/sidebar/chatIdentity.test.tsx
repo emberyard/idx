@@ -136,13 +136,13 @@ describe('chat identity row (ticket 599)', () => {
     expect(r).toHaveFocus();
     expect(r).toHaveAccessibleName(/rerun the corpus dedupe/);
   });
-  it('Settings: turning the line under each chat off drops it (and the default CLI mark)', async () => {
+  it('Settings: turning the line under each chat off drops it and keeps the CLI mark', async () => {
     const { user } = renderWithIdx(<><Sidebar /><SimplerSidebarRows part="main" /></>, { state: state() });
     expect(rowOf(/fix the sidebar overflow/)).toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel }));
     expect(usePrefs.getState().rowLine).toBe(false);
     expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
-    expect(document.querySelector('[data-cli-mark="claude"]')).toBeNull();
+    expect(document.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
   });
   it('Recent keeps recency; a stored Your turn first order reads as Latest activity', () => {
     const view = renderWithIdx(<Sidebar />, { state: state() });
