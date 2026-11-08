@@ -516,7 +516,8 @@ try {
       await M.eval(`document.querySelector('[data-details-header]')?.focus()`);
       await key('Escape'); await sleep(300);
       const escClosed = await M.eval(`!document.querySelector('aside[aria-label=Panel]')`);
-      await clickChip('ag1'); await sleep(400);
+      await clickChip('ag1');
+      await until('drawer scrim', () => M.eval(`!!document.querySelector('[data-testid=details-scrim]')`), 4000).catch(() => false);
       await M.eval(`document.querySelector('[data-testid=details-scrim]')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await sleep(300);
       const scrimClosed = await M.eval(`!document.querySelector('aside[aria-label=Panel]')`);
       if (!escClosed || !scrimClosed) bad[`${w}x${h} drawer`] = { escClosed, scrimClosed };

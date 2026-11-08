@@ -52,7 +52,7 @@
 @font-face { font-family: "JetBrains Mono Bundled"; font-style: italic; font-weight: 100 800; font-display: block; src: url("./assets/fonts/jetbrains-mono/JetBrainsMono-Variable-Italic.woff2") format("woff2"); }
 
 @layer base {
-  html, body, #root { height: 100%; }
+  html, body, #root { height: 100%; max-height: 100dvh; overflow: hidden; }
   body {
     background: var(--idx-background);
     color: var(--idx-foreground);

@@ -206,14 +206,23 @@ try {
     check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat has no row badge (and never "Mode:" text)', JSON.stringify(rules.badges) === '[]' && !rules.modeText, rules);
     check('IDX-790 no per-project New chat row while the project has chats; every section header in one style; every time says what it counts', rules.newChatLines === 0 && rules.headers === 1 && rules.ages, rules);
 
-    // 2. Needs you
-    await T(C, `s.setState({ attention: [{ sessionId: '00000000-0000-4000-8000-000000000005', projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
-    check('Needs you appears first, with the chat waiting in another project', await until('needs you', async () => (await sections(C))[0] === 'needs-you', 5000).catch(() => false) && await C.eval(`/Run npm publish/.test(document.querySelector('[data-sidebar-section=needs-you]').innerText)`));
-    check('the Open projects line counts it', (await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="need you"], [data-project-row="${ids.beta}"] [aria-label$="needs you"]')?.innerText`)) === '1');
-    await clickText(C, '[data-sidebar-section=needs-you] button', 'Run npm publish');
-    check('a Needs you row opens that chat (its project comes to the front)', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
+    // 2. A waiting chat stays in its project list (the Board is the triage list; the sidebar does not mount a Needs you region).
+    const waitId = '00000000-0000-4000-8000-000000000005';
+    await T(C, `s.setState({ attention: [{ sessionId: ${JSON.stringify(waitId)}, projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
+    check('a waiting chat in another project is counted on that project line, with no Needs you inbox', await until('counted', async () => {
+      const badge = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="needs you"]')?.innerText ?? ''`);
+      const inbox = (await sections(C)).includes('needs-you');
+      return badge === '1' && !inbox ? true : null;
+    }, 5000).catch(() => false));
+    await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] button[aria-expanded="false"]')?.click()`);
+    check('expanding that project shows the waiting chat', await until('row', () => C.eval(`!!document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"]')`), 4000).catch(() => false));
+    await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"] button')?.click()`);
+    check('opening that chat brings its project to the front', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
     await T(C, `s.setState({ attention: [] }); return 1`);
-    check('Needs you goes away when nothing waits', await until('gone', async () => !(await sections(C)).includes('needs-you'), 5000).catch(() => false));
+    check('the count goes away when nothing waits', await until('gone', async () => {
+      const badge = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="needs you"]')`);
+      return badge == null && !(await sections(C)).includes('needs-you') ? true : null;
+    }, 5000).catch(() => false));
     await T(C, `return s.actions.openProject(${JSON.stringify(ids.alpha)})`);
     await until('alpha again', () => C.eval(`!!document.querySelector('[data-this-project="${ids.alpha}"]')`), 8000);
 

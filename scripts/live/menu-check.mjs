@@ -77,10 +77,11 @@ async function probe(C, ctx, name, { ref, open, loose = false, expect = true, op
       const t = ${ref};
       if (!t) return { missing: true };
       t.scrollIntoView?.({ block: 'nearest' });
+      const before = new Set(__mc.floats());
       const tr = __mc.R(t);
       ${open ?? 't.click();'}
       await new Promise((r) => setTimeout(r, ${wait}));
-      const fl = __mc.floats();
+      const fl = __mc.floats().filter((e) => !before.has(e));
       const f = fl.at(-1);
       return { t: tr, f: f ? __mc.R(f) : null, n: fl.length, vw: innerWidth, vh: innerHeight, role: f?.getAttribute('role') ?? null, label: f?.getAttribute('aria-label') ?? f?.innerText?.slice(0, 30) ?? null };
     })()`);
@@ -124,7 +125,7 @@ async function allTooltips(C, ctx, max = 40) {
   }
 }
 
-const rowContext = (sel, key) => ({ ref: `document.querySelector(${JSON.stringify(sel)})`, open: `t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${key?.x ?? 'tr.l + 20'}, clientY: ${key?.y ?? 'tr.t + 8'} ));`, loose: true });
+const rowContext = (sel, key) => ({ ref: `document.querySelector(${JSON.stringify(sel)})`, open: `t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${key?.x ?? 'tr.l + 20'}, clientY: ${key?.y ?? 'tr.t + 8'} }));`, loose: true });
 
 let run;
 try {
@@ -262,6 +263,8 @@ try {
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(800);
   if (await M.eval(`/Accounts/.test(document.body.innerText)`)) await allMenus(M, { tag: '[settings 1440x900]' });
+  await M.eval(`([...document.querySelectorAll('button')].find((b) => (b.innerText || '').trim() === 'Back to chats') || {}).click?.()`);
+  await sleep(500);
   await openChat(M, 'chat-a');
   // file tree row context menu
   await M.eval(`[...document.querySelectorAll('button, [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
