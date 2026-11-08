@@ -178,6 +178,8 @@ export interface RpcMap {
   'cursor.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'kimi.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'opencode.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
+  'opencode.providers': { params: Record<string, never>; result: { path: string; providers: Array<{ id: string; name: string; baseUrl: string; key: string; models: Array<{ id: string; name: string; context?: number }> }> } };
+  'opencode.saveProvider': { params: { id: string; name: string; baseUrl: string; modelId: string; modelName?: string; context?: number; keyEnv?: string }; result: { ok: boolean; path?: string; error?: string } };
   'dsh.check': { params: { ignoreSetting?: boolean }; result: DshCheck };
   /** The PATH (and its source) every child of the host gets; null before the host resolved it. */
   'shellEnv.status': { params: Empty; result: ShellEnvStatus | null };

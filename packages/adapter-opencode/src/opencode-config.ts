@@ -5,25 +5,27 @@ const VERSION = new RegExp(OPENCODE_CLI.versionPattern, 'm')
 /** `opencode --version` -> "2.2.5", or undefined when the output is not a version line. */
 export const parseOpenCodeVersion = (stdout: string): string | undefined => VERSION.exec(stdout)?.[1]
 
-const NOT_SIGNED_IN = /unauthenticated|not (logged|signed) in|please (log|sign) ?in|login required|\b401\b|invalid api key|api key (is )?(missing|invalid)|no (api )?key|credentials? (not found|missing)|provider.*not (configured|found)/i
+const NOT_SIGNED_IN = /unauthenticated|not (logged|signed) in|please (log|sign) ?in|login required|invalid api key|api key (is )?(missing|invalid|incorrect)|unauthorized|no (api )?key|credentials? (not found|missing)|provider.*not (configured|found)/i
+const MODEL_MISSING = /model.*(not found|unknown|does not exist)|unknown model|no such model|model_not_found/i
 const RATE = /rate.?limit|\b429\b|too many requests|quota|insufficient (balance|credit)/i
-const NETWORK = /enotfound|econnrefused|econnreset|etimedout|eai_again|fetch failed|network|socket hang up|getaddrinfo/i
+const NETWORK = /enotfound|econnrefused|econnreset|etimedout|eai_again|fetch failed|network|socket hang up|getaddrinfo|unreachable|connection refused/i
 
-export type OpenCodeErrorCode = 'not_signed_in' | 'rate_limit' | 'network'
+export type OpenCodeErrorCode = 'not_signed_in' | 'rate_limit' | 'network' | 'model_missing'
 export function classifyOpenCodeError(message: string): OpenCodeErrorCode | undefined {
+  if (MODEL_MISSING.test(message)) return 'model_missing'
   if (NOT_SIGNED_IN.test(message)) return 'not_signed_in'
   if (RATE.test(message)) return 'rate_limit'
   if (NETWORK.test(message)) return 'network'
   return undefined
 }
-export function openCodeFailureText(message: string, bin: string): { text: string; cause: OpenCodeErrorCode | undefined } {
+export function openCodeFailureText(message: string, _bin: string): { text: string; cause: OpenCodeErrorCode | undefined } {
   const cause = classifyOpenCodeError(message)
-  const tail = message.trim().slice(0, 300)
   switch (cause) {
-    case 'not_signed_in': return { text: OPENCODE_CLI.signInHint(bin), cause }
-    case 'rate_limit': return { text: `The model behind OpenCode is rate-limiting this account or has no balance left. Wait a minute or pick another model, then send again. (${tail})`, cause }
-    case 'network': return { text: `Couldn't reach OpenCode's model service. Check your connection and send again. (${tail})`, cause }
-    default: return { text: message, cause: undefined }
+    case 'not_signed_in': return { text: OPENCODE_CLI.errors.badKey, cause }
+    case 'model_missing': return { text: OPENCODE_CLI.errors.modelMissing, cause }
+    case 'rate_limit': return { text: 'The model behind OpenCode is rate-limiting this account or has no balance left. Wait a minute or pick another model, then send again.', cause }
+    case 'network': return { text: OPENCODE_CLI.errors.unreachable, cause }
+    default: return { text: message.replace(/sk-[A-Za-z0-9_-]+/g, '…').slice(0, 300), cause: undefined }
   }
 }
 
@@ -67,7 +69,9 @@ export const OPENCODE_HARNESS: AcpHarnessConfig = {
       if ((u as { sessionUpdate?: string }).sessionUpdate !== 'usage_update') return undefined
       const x = u as unknown as { used?: unknown; size?: unknown; cost?: { amount?: unknown; currency?: unknown } }
       const cost = x.cost && x.cost.currency === 'USD' ? num(x.cost.amount) : undefined
-      return { contextTokens: num(x.used), contextWindow: num(x.size), ...(cost !== undefined ? { costUsd: cost } : {}) }
+      const size = num(x.size)
+      // A missing or zero window is unknown. Leave it off so the meter stays blank rather than 0%.
+      return { contextTokens: num(x.used), ...(size !== undefined && size > 0 ? { contextWindow: size } : {}), ...(cost !== undefined && cost > 0 ? { costUsd: cost } : {}) }
     },
   },
   copy: {

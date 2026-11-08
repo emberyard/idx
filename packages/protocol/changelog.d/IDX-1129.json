@@ -1,0 +1,10 @@
+{
+  "improved": [
+    "OpenCode's model menu lists every model OpenCode reports, grouped by provider, and search matches the provider and the model id.",
+    "Settings can add an OpenAI-compatible provider to OpenCode's config. The key is the name of an environment variable. A backup is written first.",
+    "When OpenCode does not report a context window or a cost, the chat leaves that blank instead of showing zero."
+  ],
+  "fixed": [
+    "A failed OpenCode send says whether the server could not be reached, the model is missing, or the key was rejected."
+  ]
+}

@@ -6041,6 +6041,44 @@ export const OPENCODE_CLI = {
     pathLabel: 'OpenCode',
     pathHint: (cmd: string): string => `The ${cmd} command used for OpenCode chats. Leave empty to find it automatically.`,
   },
+  /**
+   * A custom OpenAI-compatible provider written into OpenCode's own config (`provider.<id>`, the shape opencode 1.19.5 reads).
+   * The key is an environment-variable name (`{env:NAME}`), never the secret itself.
+   */
+  custom: {
+    npm: '@ai-sdk/openai-compatible',
+    fileName: 'opencode.json',
+    dirName: 'opencode',
+    idMax: 64,
+    nameMax: 80,
+    urlMax: 300,
+    modelMax: 128,
+    envMax: 64,
+    heading: 'Custom models',
+    hint: 'Adds an OpenAI-compatible provider to OpenCode’s config. The key stays in an environment variable. A backup is written beside the file first.',
+    providerId: 'Provider id',
+    providerName: 'Name',
+    baseUrl: 'Base URL',
+    modelId: 'Model id',
+    modelName: 'Model name',
+    context: 'Context window (tokens)',
+    keyEnv: 'Key variable',
+    save: 'Save provider',
+    otherGroup: 'Other',
+    errors: {
+      id: 'Use a short provider id: letters, digits, . _ -',
+      url: 'Enter a base URL that starts with http:// or https://',
+      model: 'Enter the model id this server expects',
+      env: 'Name the environment variable that holds the key, or leave it empty',
+      comments: 'This config has comments, so it was left unchanged. Edit the file yourself.',
+      write: 'Could not update the OpenCode config. The previous file is still there.',
+    },
+  },
+  errors: {
+    modelMissing: 'OpenCode does not list that model. Pick another from the model menu, or add it under Settings, then send again.',
+    badKey: 'OpenCode rejected the key for this provider. Check the environment variable named in its config, then send again.',
+    unreachable: 'Could not reach the model server. Check the address and that it is running, then send again.',
+  },
   copy: {
     provider: 'OpenCode',
     modeKept: (mode: string): string => `OpenCode kept its ${mode} mode; IDX could not switch it.`,

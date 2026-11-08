@@ -21,6 +21,8 @@ import { BackupService, preflightDatabase, problemFromOpenError, recordCleanStat
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
+import { watchOpenCodeConfig } from '@idx/adapter-opencode';
+import { ACCOUNTS } from '@idx/protocol/config';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
@@ -468,9 +470,16 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.cursorProbe ? { cursorProbe: options.cursorProbe({ cursorCli, paths }) } : {}),
     ...(options.kimiProbe ? { kimiProbe: options.kimiProbe({ kimiCli, paths }) } : {}),
     ...(options.opencodeProbe ? { opencodeProbe: options.opencodeProbe({ opencodeCli, paths }) } : {}),
+    // A change to OpenCode's config (a new provider) drops the remembered list so the next picker ask reads it again.
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
+  if (options.opencodeProbe) {
+    watchOpenCodeConfig(() => {
+      accounts.forgetModels(ACCOUNTS.defaultIds.opencode);
+      void accounts.warm([ACCOUNTS.defaultIds.opencode]);
+    });
+  }
   const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };

@@ -120,7 +120,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     for (const e of base) {
       if (e.kind === 'separator') continue;
       if (e.kind === 'label') { section = e; sectionUsed = false; continue; }
-      const hay = `${e.label} ${e.description ?? ''}`.toLowerCase();
+      const hay = `${e.id} ${e.label} ${e.description ?? ''}`.toLowerCase();
       if (!hay.includes(q)) continue;
       if (section && !sectionUsed) { out.push(section); sectionUsed = true; }
       out.push(e);

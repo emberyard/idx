@@ -242,6 +242,7 @@ describe('opencode-config', () => {
     const res = JSON.parse(FIX('opencode-2.2.5-prompt-and-permission.jsonl').find((l) => l.includes('"stopReason":"end_turn"'))!.replace(/^< /, '')) as { result: Record<string, unknown> }
     expect(OPENCODE_HARNESS.usage!.fromPrompt!(res.result as never)).toMatchObject({ inputTokens: 7420, outputTokens: 42, cacheReadTokens: 3456 })
     const upd = JSON.parse(FIX('opencode-2.2.5-prompt-and-permission.jsonl').find((l) => l.includes('"usage_update"'))!.replace(/^< /, '')) as { params: { update: Record<string, unknown> } }
-    expect(OPENCODE_HARNESS.usage!.fromUpdate!(upd.params.update as never)).toEqual({ contextTokens: 5478, contextWindow: 200000, costUsd: 0 })
+    expect(OPENCODE_HARNESS.usage!.fromUpdate!(upd.params.update as never)).toEqual({ contextTokens: 5478, contextWindow: 200000 })
+    expect(OPENCODE_HARNESS.usage!.fromUpdate!({ sessionUpdate: 'usage_update', used: 10 } as never)).toEqual({ contextTokens: 10 })
   })
 })

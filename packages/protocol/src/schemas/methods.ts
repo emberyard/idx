@@ -911,6 +911,9 @@ export const methods = {
   'kimi.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: KimiCheck },
   /** IDX-970: OpenCode pre-flight (found? signed in?). Runs `opencode --version`; never a login. */
   'opencode.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: OpenCodeCheck },
+  /** Custom OpenAI-compatible providers in OpenCode's config. The key is an env name, never the secret. */
+  'opencode.providers': { params: z.object({}), result: z.object({ path: z.string(), providers: z.array(z.object({ id: z.string(), name: z.string(), baseUrl: z.string(), key: z.string(), models: z.array(z.object({ id: z.string(), name: z.string(), context: z.number().optional() })) })) }) },
+  'opencode.saveProvider': { params: z.object({ id: z.string(), name: z.string(), baseUrl: z.string(), modelId: z.string(), modelName: z.string().optional(), context: z.number().optional(), keyEnv: z.string().optional() }), result: z.object({ ok: z.boolean(), path: z.string().optional(), error: z.string().optional() }) },
   'cursor.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: CursorCheck },
   'dsh.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: DshCheck },
   'gemini.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: GeminiCheck },

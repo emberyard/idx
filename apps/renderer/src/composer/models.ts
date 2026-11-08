@@ -1,4 +1,4 @@
-import { ACCOUNTS, CURSOR_CLI, MODELS, MODEL_MENU, parseModelIds, type EarlyModel } from '#config';
+import { ACCOUNTS, CURSOR_CLI, MODELS, MODEL_MENU, OPENCODE_CLI, parseModelIds, type EarlyModel } from '#config';
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -174,6 +174,11 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
       return { value: m.value, label: m.displayName, ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
     const said = cliDescription(provider, m.description);
+    if (provider === 'opencode') {
+      const idBit = `\`${m.value}\``;
+      const description = said.unsourced ? idBit : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
+      return { value: m.value, label: m.displayName, ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
+    }
     return { value: m.value, label: m.displayName, ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
@@ -216,6 +221,20 @@ function geminiRows(list: readonly ModelInfo[]): ModelRow[] {
  * (never the first word), then `parseModelId` reads the rest, so `claude-opus-4-8-thinking-high-fast` is family `claude-opus` 4.8 and
  * `gemini-3.1-pro-preview-customtools` is `gemini-pro` 3.1. Words only; no model id is known here.
  */
+/** OpenCode ids are `provider/model`. Rows stay in the CLI's order, under one heading per provider. */
+export function opencodeProviderGroups(rows: readonly ModelRow[]): Array<{ id: string; label: string; rows: ModelRow[] }> {
+  const groups: Array<{ id: string; label: string; rows: ModelRow[] }> = [];
+  for (const row of rows) {
+    const slash = row.value.indexOf('/');
+    const id = slash > 0 ? row.value.slice(0, slash) : 'other';
+    const label = slash > 0 ? row.value.slice(0, slash) : OPENCODE_CLI.custom.otherGroup;
+    const last = groups[groups.length - 1];
+    if (last && last.id === id) last.rows.push(row);
+    else groups.push({ id, label, rows: [row] });
+  }
+  return groups;
+}
+
 export function modelFamily(id: string): Parsed {
   const clean = id.toLowerCase().replace(/\[[^\]]*\]$/, '');
   const words = clean.split('-');

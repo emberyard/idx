@@ -25,7 +25,7 @@ import { confirmBilledModel, needsBilledConfirm } from './billedModel';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { useUsedModelEntries } from '../chat/usedModels';
 import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPickers';
-import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
+import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, opencodeProviderGroups, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
 import { modeIcon } from './modeIcons';
 
 
@@ -169,6 +169,12 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
  * in the same list (search finds them; nothing is one level down). The chat's older model stays tagged Older.
  */
 function orderedModelEntries(menu: ModelMenu, current: string, pick: (value: string) => void, latestFirst: boolean): MenuEntry[] {
+  if (menu.provider === 'opencode') {
+    return opencodeProviderGroups(menu.rows).flatMap((g): MenuEntry[] => [
+      { kind: 'label', id: `oc-${g.id}`, label: g.label },
+      ...g.rows.map((r) => modelItem(menu, r, current, pick)),
+    ]);
+  }
   if (!latestFirst) return modelRowEntries(menu, current, pick);
   const { latest, more } = splitLatest(menu);
   if (more.length === 0) return modelRowEntries(menu, current, pick);
