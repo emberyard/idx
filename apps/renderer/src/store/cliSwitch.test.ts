@@ -167,18 +167,24 @@ describe('IDX-471: switching CLI in a blank chat (actions)', () => {
     });
     return { store, actions: createActions(createFakeHost({ 'session.create': () => makeSession() }), store) };
   };
-  it('Claude Plan only stays Plan only on Grok, and back; no note', () => {
-    const { store, actions } = setup('plan');
+  it('ticket 1126: switching CLI loads that CLI\'s remembered mode and model, not the one just left', () => {
+    const { store, actions } = setup('plan', 'opus');
+    rememberMode('p1', 'auto', 'grok');
+    rememberModel('p1', 'grok-4', 'grok');
     actions.setDraftProfile('grok');
-    expect(store.getState().draft).toMatchObject({ mode: 'plan', profileId: 'grok', switchNote: undefined });
+    expect(store.getState().draft).toMatchObject({ mode: 'auto', model: 'grok-4', profileId: 'grok' });
+    expect(store.getState().draft.switchNote).toContain('From last time');
+    rememberMode('p1', 'plan');
     actions.setDraftProfile('personal');
     expect(store.getState().draft.mode).toBe('plan');
   });
-  it("Claude Auto on Cursor: Ask first with the one-line note; picking a mode clears the note", async () => {
+  it('a CLI with no memory starts on its own default, and a vanished model falls back quietly', async () => {
     const { store, actions } = setup('auto', 'opus');
+    store.setState({ models: [{ value: 'sonnet', displayName: 'Sonnet' }] });
+    rememberModel('p1', 'gone-model', 'cursor');
     actions.setDraftProfile('cur');
-    expect(store.getState().draft).toMatchObject({ mode: 'ask', model: null, profileId: 'cur' });
-    expect(store.getState().draft.switchNote).toBe("Auto isn't available in Cursor: using Ask first. opus isn't available in Cursor: using its default model.");
+    expect(store.getState().draft.model).toBeNull();
+    expect(store.getState().draft.switchNote).toContain('no longer available');
     await actions.setMode('plan');
     expect(store.getState().draft.switchNote).toBeUndefined();
   });
@@ -189,8 +195,8 @@ describe('IDX-471: switching CLI in a blank chat (actions)', () => {
     actions.setDraftProfile('personal');
     expect(store.getState().draft).toMatchObject({ mode: 'plan', model: 'opus' });
     actions.setDraftProfile('agy');
-    actions.setDraftProfile('grok'); // the Claude model is still Claude's: it does not leak into Grok
-    expect(store.getState().draft).toMatchObject({ mode: 'plan', model: null, profileId: 'grok' });
+    actions.setDraftProfile('grok'); // Grok loads its own memory (none here), never Claude's plan or model
+    expect(store.getState().draft).toMatchObject({ mode: 'accept-edits', model: null, profileId: 'grok' });
   });
   it('a Grok pick does not preselect the Claude model on the way back', async () => {
     const { store, actions } = setup('ask', 'opus');

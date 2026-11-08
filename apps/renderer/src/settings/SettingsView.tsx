@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, BACKGROUND_REPLY, LONG_REPLY, RESTART_RESUME, SHELL_MODE, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, BACKGROUND_REPLY, LONG_REPLY, RESTART_RESUME, SHELL_MODE, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, LAST_USED, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
 import { CliMark } from '../ui/CliMark';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
@@ -38,6 +38,8 @@ import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { TuningSettings } from './TuningSettings';
 import { ChatListSettings } from './ChatListSettings';
+import { resetCliMemory } from '../composer/cliMemory';
+import { agentOf } from '../store/modes';
 import { SidebarSettings, SimplerSidebarRows } from './SidebarSettings';
 import { SpendSettings } from './SpendSettings';
 import { UsageStripSetting } from './UsageStripSetting';
@@ -353,11 +355,28 @@ function NewChatCli() {
   );
 }
 
+/** Ticket 1126: one reset per CLI. Clears what new chats remember for that CLI. */
+function CliMemoryReset() {
+  const ids = NEW_CHAT_CLI.ids.filter((id) => id !== 'last' && id !== 'antigravity');
+  return (
+    <Row wide label={LAST_USED.reset} description={LAST_USED.resetHint}>
+      <div className="flex flex-wrap gap-2">
+        {ids.map((id) => (
+          <Button key={id} variant="outline" size="sm" aria-label={`${LAST_USED.reset}: ${AGENT_CHOICE_LABEL[id]}`} onClick={() => resetCliMemory(agentOf(id))}>
+            {AGENT_CHOICE_LABEL[id]}
+          </Button>
+        ))}
+      </div>
+    </Row>
+  );
+}
+
 function General() {
   const prefs = usePrefs();
   return (
     <Card>
       <NewChatCli />
+      <CliMemoryReset />
       {/* ticket 115: a project can override this from its chat menu; ⌥⌘T always opens a terminal. */}
       <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
@@ -471,6 +490,7 @@ function SimplerGeneral() {
   return (
     <Card>
       <NewChatCli />
+      <CliMemoryReset />
       <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
           items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />

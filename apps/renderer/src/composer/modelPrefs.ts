@@ -69,6 +69,26 @@ export function rememberModel(projectId: string | null, model: string, provider?
   for (const cb of listeners) cb();
 }
 
+/** Ticket 1126: drop this CLI's remembered models (project and global). The next chat uses the CLI default. */
+export function forgetModels(provider?: string): void {
+  try {
+    const all = read();
+    for (const key of Object.keys(all)) {
+      const own = provider !== undefined && OWN_MEMORY.has(provider);
+      if (own ? key.endsWith(`#${provider}`) : !key.includes('#')) delete all[key];
+    }
+    localStorage.setItem(MODELS.prefsStorageKey, JSON.stringify(all));
+  } catch { /* storage unavailable */ }
+  for (const cb of listeners) cb();
+}
+
+/** A remembered id still on the account's list, else null (the CLI default). An empty list means the list is not known yet, so the id stays. */
+export function modelStillListed(model: string | null, listed: readonly { value: string; resolvedModel?: string | undefined }[]): { model: string | null; dropped: boolean } {
+  if (model === null || listed.length === 0) return { model, dropped: false };
+  const ok = listed.some((m) => m.value === model || m.resolvedModel === model);
+  return ok ? { model, dropped: false } : { model: null, dropped: true };
+}
+
 /** `preferredModel`, re-rendering when a pick is made here or in another window. */
 export function usePreferredModel(projectId: string | null): string | null {
   const project = useSyncExternalStore(subscribe, () => modelForProject(projectId));

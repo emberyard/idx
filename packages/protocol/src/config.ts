@@ -13389,4 +13389,11 @@ export const LAST_USED = {
   anyProjectKey: '*last',
   /** How long a new chat waits for the account's model list before it trusts the remembered model. */
   listWaitMs: 2500,
+  /** Quiet chip hint when a new chat opened on a remembered value. */
+  fromLastTime: 'From last time',
+  /** Settings ▸ General, one control per CLI. */
+  reset: 'Reset to defaults',
+  resetHint: 'Clears the model, mode, effort and account remembered for this CLI. The next new chat uses the built-in defaults.',
+  /** A remembered model or account is gone. Never an error. */
+  gone: 'That choice is no longer available, so the default is used.',
 } as const;
