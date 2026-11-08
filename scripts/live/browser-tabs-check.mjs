@@ -73,6 +73,7 @@ try {
   await sleep(500);
   await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /tabs chat/i.test(b.innerText))?.click()`);
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
+  await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   const clickLink = () => M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
   const PID = JSON.stringify(proj.id);
   const tabs = () => run.main.eval(`__idxWindows.browserState(${PID}).tabs`);
@@ -140,9 +141,10 @@ try {
   // IDX-658: the tab row holds the sites, so open three more and act on them; the ten reports stay open (they are the Reports list).
   for (let n = 1; n <= 3; n += 1) { await open(`${SITE}?n=${n}`); await sleep(150); }
   await until('14 tabs', async () => (await tabs()).length === 14, WAIT);
-  await until('sites row of 4', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length === 4`), 5000);
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`); // the first site: it has tabs to its right
   await until('first site in front', async () => (await activeTab())?.id === siteTab.id, 5000);
+  // The strip shows the tabs that fit (the active one always). The rest stay reachable from All tabs.
+  await until('active site tab in the strip', () => M.eval(`!!document.querySelector('[data-browser-tab=${JSON.stringify(siteTab.id)}]')`), 5000);
   const before = (await activeTab()).id;
   const orderBefore = (await tabs()).map((t) => t.url);
   await M.eval(`document.querySelector('[data-browser-tab="${before}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 1000, clientY: 150 }))`);

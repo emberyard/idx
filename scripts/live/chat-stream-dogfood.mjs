@@ -58,7 +58,7 @@ try {
     requestAnimationFrame(step); window.__rec = rec; })()`;
   const readRec = () => M.eval(`(() => { const r = window.__rec; r.stop = true; const g = r.gaps.slice(2).sort((a, b) => a - b); const q = (p) => +g[Math.min(g.length - 1, Math.floor(g.length * p))].toFixed(1);
     return { frames: r.frames, gapMedian: q(0.5), gapP95: q(0.95), gapMax: +g.at(-1).toFixed(1), over33: g.filter((x) => x > 33).length, over50: g.filter((x) => x > 50).length, maxBottomGap: Math.max(...r.bottomGap), firstGaps: r.bottomGap.slice(0, 40).map(Math.round), over8: r.bottomGap.filter((x) => x > 8).length, anchorShifts: r.shifts, maxAnchorShift: +r.maxShift.toFixed(1) }; })()`);
-  const streaming = () => M.eval(`!!document.querySelector('[aria-label*="Stop"], [data-testid=stop-button]') || /Working|Thinking/.test(document.querySelector('main')?.innerText ?? '')`);
+  const streaming = () => M.eval(`!!document.querySelector('[aria-label*="Stop"], [data-testid=stop-button], [data-turn-working], [data-testid=live-status]') || /Working|Thinking/.test(document.querySelector('main')?.innerText ?? '')`);
   const send = async (text) => { await M.eval(`${box}.focus()`); await typeText(M, text); await pressNamed(M, 'Enter'); };
   const waitDone = async () => { await until('turn done', () => M.eval(`(() => { const t = document.querySelector('[role=log]')?.innerText ?? ''; return /Done\\. The tests pass\\./.test(t); })()`), 20000); await sleep(600); };
 

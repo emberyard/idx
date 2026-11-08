@@ -72,6 +72,7 @@ try {
     await sleep(500);
     await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /annotate chat/i.test(b.innerText))?.click()`);
     await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
+    await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
     await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
     await until('panel opens the page', async () => (await M.eval(`document.querySelector('[aria-label=Address]')?.title ?? ''`)).startsWith(FIX), WAIT);
     await until('page has text', () => run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => (w.getURL() || '').startsWith(${JSON.stringify(FIX)})); return w ? w.executeJavaScript('document.body && document.body.innerText.trim().length > 40') : null; })()`), 8000);

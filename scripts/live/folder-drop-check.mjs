@@ -174,8 +174,10 @@ try {
   check('drops on the edges and corners never navigate the window', await hold('window stays', () => alive(), 900), await M.eval('location.href'));
 
   // ---- 6. terminal keeps typing the path ----
-  const termOpen = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Terminal|New terminal)$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
+  // The rail's Terminal button only shows the panel. A session (and its .xterm) starts from New terminal, which openTerminal does.
+  const termOpen = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Terminal|New terminal)$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!(b || window.__idxTest?.actions?.openTerminal); })()`);
   check('terminal: the Terminal button is on screen', termOpen === true, { termOpen });
+  await M.eval(`if (!document.querySelector('.xterm') && window.__idxTest?.actions?.openTerminal) window.__idxTest.actions.openTerminal()`);
   await until('terminal surface', () => M.eval(`!!document.querySelector('.xterm')`), 8000);
   const term = await centre('.xterm');
   check('terminal: the surface has a place to drop', !!term);

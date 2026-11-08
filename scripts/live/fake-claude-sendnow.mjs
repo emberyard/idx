@@ -167,6 +167,8 @@ function startTurn(m) {
     t.timer = setTimeout(() => { toolResult(id5, 'proxies/clip_0.mp4\nproxies/clip_1.mp4'); send({ type: 'system', subtype: 'task_notification', task_id: 'bg-enc', tool_use_id: id4, status: 'completed', summary: 'Encode 720p proxies finished', uuid: randomUUID(), session_id: sessionId }); assistant([{ type: 'text', text: 'Proxies are ready. The upload is still running.' }]); end('done', 'Proxies are ready.'); }, Number(process.env.FAKE_RAHUL_MS ?? 40000));
   } else if (prompt.startsWith('!stream')) {
     t.phase = 'stream';
+    // The reply is on screen while it is still being written, then finishes after STREAM_MS.
+    setTimeout(() => { if (turn === t) assistant([{ type: 'text', text: 'a long wri' }]); }, 400);
     t.timer = setTimeout(() => { assistant([{ type: 'text', text: 'a long written reply' }]); end('done', 'a long written reply'); }, STREAM_MS);
   } else if (prompt.startsWith('!ask')) {
     t.phase = 'ask';

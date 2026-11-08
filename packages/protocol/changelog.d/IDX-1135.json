@@ -1,0 +1,6 @@
+{
+  "fixed": [
+    "An empty Claude chat offers Start in the Claude terminal from the message toolbar again.",
+    "Release checks now match the redesigned app: a plain link opens in the Mac browser unless the built-in browser is chosen, recovery restores the newest backup from the list, and each CLI keeps its own mode."
+  ]
+}
