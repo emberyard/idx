@@ -1,7 +1,0 @@
-{
-  "fixed": [
-    "The chat header keeps its title, the CLI name, and the more button inside the window when the window is narrow.",
-    "A long Settings page scrolls inside the window instead of growing past it.",
-    "A new window shows the project name once that project is attached, instead of staying on the product name."
-  ]
-}

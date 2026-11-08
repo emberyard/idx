@@ -33,7 +33,10 @@ const REALDB = flag('realdb');
 const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-latency-'));
 mkdirSync(OUT, { recursive: true });
 const { list, check } = results();
-const LIMIT = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `import * as c from ${JSON.stringify(join(ROOT, 'packages/protocol/dist/config.js'))}; console.log(JSON.stringify(c.SEND_LATENCY ?? null));`], { encoding: 'utf8' }).trim() || 'null')?.firstVisualMs ?? 100;
+const CONFIG = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `import * as c from ${JSON.stringify(join(ROOT, 'packages/protocol/dist/config.js'))}; console.log(JSON.stringify({ latency: c.SEND_LATENCY ?? null, probeMs: c.MODELS?.probeTimeoutMs ?? null }));`], { encoding: 'utf8' }).trim() || '{}');
+const LIMIT = CONFIG.latency?.firstVisualMs ?? 100;
+// Startup probes (model lists, catalogs, usage) may take what the host allows them, and each fake holds `COLD` ms first.
+const PROBE_MS = (CONFIG.probeMs ?? 20000) + COLD * 2;
 const META = 4;
 const table = [];
 
@@ -141,8 +144,10 @@ try {
   await ready(M);
   const liveCli = () => { try { return execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(BIN)).length; } catch { return 0; } };
   const probeSeen = await until('a startup probe', () => liveCli() > 0 ? true : null, 2500).catch(() => false);
-  if (probeSeen) await until('startup probes exited', () => liveCli() === 0 ? true : null, 8000);
+  const probeT0 = Date.now();
+  if (probeSeen) await until('startup probes exited', () => liveCli() === 0 ? true : null, PROBE_MS);
   else await hold('no startup probe left', () => liveCli() === 0, 1500);
+  log('startup probes', probeSeen ? `gone after ${Date.now() - probeT0} ms` : 'none seen');
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });

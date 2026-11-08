@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "Older phones keep working when an Android phone turns on alerts. They only see the web alert channel they already understand."
-  ]
-}

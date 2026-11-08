@@ -14,6 +14,7 @@
     "Opening a chat no longer drops a \"New since you left\" line in a moment later, so a click on a sent file or picture lands on it and opens it in Details."
   ],
   "behind": [
-    "Live checks follow the new empty-chat wording and the two-line chat title. The chat stream check closes its host link and exits on its own."
+    "Live checks follow the new empty-chat wording and the two-line chat title. The chat stream check closes its host link and exits on its own.",
+    "The lifecycle, latency and switch live checks judge startup probes and a terminal's running command by state, not by a fixed wait, so a loaded Mac no longer fails them."
   ]
 }
