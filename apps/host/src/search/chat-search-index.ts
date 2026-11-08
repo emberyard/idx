@@ -209,7 +209,7 @@ export class ChatSearchIndex {
    * Ranked hits (bm25, best first), with a snippet around the match and every match inside it marked. Filters: `in:` (project
    * name contains) and `cli:` (chat kind). Archived chats are included (a thing you said is yours).
    */
-  search(rawQuery: string, opts: { limit: number }): SessionSearchHit[] {
+  search(rawQuery: string, opts: { limit: number; projectId?: string }): SessionSearchHit[] {
     const q = parseSearchQuery(rawQuery);
     const match = matchExpression(q.text);
     if (!match) return [];
@@ -220,6 +220,7 @@ export class ChatSearchIndex {
       where.push(`s.kind IN (${q.clis.map((_, i) => `@c${i}`).join(', ')})`);
       q.clis.forEach((c, i) => { args[`c${i}`] = c; });
     }
+    if (opts.projectId) { where.push('s.project_id = @projectId'); args.projectId = opts.projectId; }
     const rows = this.db.prepare(`SELECT chat_fts.message_id, chat_fts.session_id, chat_fts.role, chat_fts.ts, s.project_id, s.kind,
         snippet(chat_fts, 0, char(1), char(2), '…', @tokens) AS snip
       FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id

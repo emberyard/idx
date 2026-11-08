@@ -1,4 +1,5 @@
 import { CLI_BRIDGE } from '#config';
+import { PROJECT_MEMORY } from '@idx/protocol/config-control';
 import type { CliBridgeChange, CliBridgeState, HostSettings } from '@idx/protocol/schemas';
 import { useState } from 'react';
 import { relativeAge } from '../lib/format';
@@ -57,6 +58,9 @@ export function CliBridge() {
             ) : null}
           </div>
           <Card>
+            <Row label={PROJECT_MEMORY.copy.label} description={PROJECT_MEMORY.copy.help} compact>
+              <Switch aria-label={PROJECT_MEMORY.copy.label} data-project-memory checked={st.projectMemory !== false} onChange={(e) => { void client.call('settings.set', { projectMemory: e.target.checked }).then(refresh, () => toast({ title: C.saveFailed, tone: 'error' })); }} />
+            </Row>
             {groups.map((g) => (
               <Row key={g.id} label={g.label} compact
                 description={g.id === 'dangerous' ? <><span className="font-medium text-warning-foreground" data-cli-group-risk>{C.actsAsYou}</span> {g.help}</> : g.help}>

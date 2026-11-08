@@ -8,7 +8,9 @@ import {
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
+import { PROJECT_MEMORY } from '@idx/protocol/config-control';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService, realRun } from './claude/cli-service.js';
@@ -914,9 +916,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('instructions.preview', (p) => sharedInstructions.preview(p));
   server.handle('instructions.apply', (p) => sharedInstructions.apply(p));
   // Ticket 831: the CLI server's one door. The Labs switch, the three switches and the allow-list are all checked inside CliBridge.
+  const projectMemory = new ProjectMemory({ db, search: sessions.searchIndex(), embeddingsOn: () => labs.allows(PROJECT_MEMORY.labId) });
   const cliBridge = new CliBridge({
     db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
+    memory: projectMemory,
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
   });

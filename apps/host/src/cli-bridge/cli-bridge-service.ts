@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AGENT_CHOICE_LABEL, CLI_BRIDGE, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
 import {
-  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, controlChatState,
+  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, PROJECT_MEMORY, controlChatState,
   type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
@@ -11,6 +11,7 @@ import { HostSettings, type CliBridgeCallResult, type CliBridgeChange, type CliB
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 import { z } from 'zod';
 import type { Db } from '../db/database.js';
+import type { ProjectMemory } from '../search/project-memory.js';
 import { clip, ControlError, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
 
 type Json = boolean | number | string | null | Json[] | { [k: string]: Json };
@@ -41,6 +42,8 @@ export interface CliBridgeDeps {
   reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void) | undefined;
   /** IDX-920: the past-chat tools (they check their own switch, caps and secrets). */
   recall?: { toolSearch(args: Record<string, unknown>): { text: string; isError?: boolean | undefined }; toolRead(caller: string, args: Record<string, unknown>): { text: string; isError?: boolean | undefined } } | undefined;
+  /** IDX-1127: search and read the calling chat's project. */
+  memory?: ProjectMemory | undefined;
   /** idx_chat_wait's pause between looks (tests make it instant). */
   sleep?: ((ms: number) => Promise<void>) | undefined;
 }
@@ -83,7 +86,9 @@ export class CliBridge {
     const sw = this.switches();
     const stored = this.d.settings.get() as Record<string, unknown>;
     return {
-      on: this.d.allowed(), readTools: sw.read, writeSettings: sw.settings, readChats: sw.chatText, command: this.d.command(),
+      on: this.d.allowed(), readTools: sw.read, writeSettings: sw.settings, readChats: sw.chatText,
+      projectMemory: (this.d.settings.get() as { projectMemory?: boolean }).projectMemory !== false,
+      command: this.d.command(),
       groups: CONTROL_GROUP_IDS.map((g) => ({
         id: g, setting: CONTROL_GROUPS[g].setting, label: CONTROL_GROUPS[g].label, help: CONTROL_GROUPS[g].help, on: sw[g],
         isDefault: stored[CONTROL_GROUPS[g].setting] === undefined || stored[CONTROL_GROUPS[g].setting] === CONTROL_GROUPS[g].default,
@@ -200,8 +205,17 @@ export class CliBridge {
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), caller);
       case 'idx_approval_answer': return this.answer(a, caller);
       case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
+      case 'idx_search': return this.memoryCall((m) => m.search(caller, this.d.settings.get(), a));
+      case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
+      case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a));
+      case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
       default: throw new ControlError('not_found', CLI_BRIDGE.copy.unknownTool(def.name));
     }
+  }
+
+  private memoryCall(fn: (m: ProjectMemory) => unknown): Data {
+    if (!this.d.memory) throw new ControlError('failed', PROJECT_MEMORY.copy.notWired);
+    return JSON.parse(JSON.stringify(fn(this.d.memory))) as Data;
   }
 
   /** IDX-920: search past chats / read one. Its own switch (Settings > Connections > Chats can look up past chats) on top of Read. */

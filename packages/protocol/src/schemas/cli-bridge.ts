@@ -51,6 +51,8 @@ export const CliBridgeState = z.object({
   readTools: z.boolean(),
   writeSettings: z.boolean(),
   readChats: z.boolean(),
+  /** IDX-1127: project memory switch (absent on an older host). */
+  projectMemory: z.boolean().optional(),
   /** IDX-932: every group switch, on or off, and whether it is at its default. */
   groups: z.array(z.object({ id: z.string(), setting: z.string(), label: z.string(), help: z.string(), on: z.boolean(), isDefault: z.boolean() }).strict()).optional(),
   /** The exact line to run in a terminal to register the server with Claude Code. */
