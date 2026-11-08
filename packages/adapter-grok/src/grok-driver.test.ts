@@ -259,6 +259,7 @@ describe('GrokDriver over the fake CLI', () => {
     expect(announcedAfterTake).toEqual([])
     expect(t.d.status).toBe('done')
     expect(t.failures).toEqual([])
+    expect(t.messages.flatMap((m) => m.parts).filter((p) => p.type === 'notice' && p.kind === 'stopped')).toEqual([])
   })
 
   it('IDX-665: after a combined redirect and a Stop, the next turn is not cancelled by anything left over', async () => {

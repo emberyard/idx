@@ -82,6 +82,7 @@ try {
     await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await until('dialog', () => C.eval(`!!document.querySelector('[data-compare-start]')`), 10000)
       .then(async () => {
+        await until('earlier runs', () => C.eval(`document.querySelector('[data-compare-list]') ? true : null`), 8000).catch(() => undefined);
         check('the dialog opens with the start form and the earlier runs', await C.eval(`!!document.querySelector('[data-compare-list]') && document.querySelector('[data-compare-estimate]').innerText.includes('3 runs')`), null);
         await C.eval(`document.querySelector('[data-compare-run]').click()`);
         await until('columns', () => C.eval(`document.querySelectorAll('[data-compare-lane]').length >= 2`), 10000);

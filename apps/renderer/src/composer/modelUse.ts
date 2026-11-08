@@ -108,10 +108,19 @@ export function modelSections(
     return row ? [row] : [];
   });
   const pinnedRows = take(pinned);
+  const pinnedIds = new Set(pinnedRows.map((r) => r.value));
   const customRows = rows.filter((r) => r.custom);
   const customIds = new Set(customRows.map((r) => r.value));
-  const recentRows = take(recentIds(stats, recentExtra)).filter((r) => !customIds.has(r.value));
-  const mostRows = take(mostUsedIds(stats)).filter((r) => !customIds.has(r.value));
+  // A model is one row. Pinned wins. The active sort keeps Recent or Most used; the other section skips those ids.
+  let recentRows = take(recentIds(stats, recentExtra)).filter((r) => !customIds.has(r.value) && !pinnedIds.has(r.value));
+  let mostRows = take(mostUsedIds(stats)).filter((r) => !customIds.has(r.value) && !pinnedIds.has(r.value));
+  if (sort === 'most') {
+    const shown = new Set(mostRows.map((r) => r.value));
+    recentRows = recentRows.filter((r) => !shown.has(r.value));
+  } else {
+    const shown = new Set(recentRows.map((r) => r.value));
+    mostRows = mostRows.filter((r) => !shown.has(r.value));
+  }
   const used = new Set<string>([...pinnedRows, ...recentRows, ...mostRows, ...customRows].map((r) => r.value));
   const sections: ModelSection[] = [];
   const push = (id: string, label: string, list: ModelRow[]) => { if (list.length > 0) sections.push({ id, label, rows: list }); };

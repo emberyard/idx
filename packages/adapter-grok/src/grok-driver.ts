@@ -132,6 +132,8 @@ export class GrokDriver implements SessionDriver {
   #replaying = false
   #replayTimer: ReturnType<typeof setTimeout> | undefined
   #stopping = false
+  /** A redirect replaces the turn. Cancelling it is not "Stopped by you". */
+  #redirecting = false
   #totalTokens = 0
   #totalCost = 0
   /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
@@ -171,11 +173,17 @@ export class GrokDriver implements SessionDriver {
     this.#wakeSpans.length = 0
     if (this.#turn && input.redirect === true) {
       // IDX-665: the running turn is cancelled, and so is every prompt IDX took back from Grok's queue as Grok starts it; the redirect is sent after.
-      const first = this.#turn
-      while (this.#turn && (this.#turn === first || this.#turn.absorbed === true)) {
-        const running = this.#turn
-        if (!running.interrupted) await this.interrupt()
-        await running.done
+      // Those cancels are not a Stop: the transcript must not say "Stopped by you".
+      this.#redirecting = true
+      try {
+        const first = this.#turn
+        while (this.#turn && (this.#turn === first || this.#turn.absorbed === true)) {
+          const running = this.#turn
+          if (!running.interrupted) await this.interrupt()
+          await running.done
+        }
+      } finally {
+        this.#redirecting = false
       }
     }
     const now = this.#d.now ?? Date.now
@@ -716,7 +724,7 @@ export class GrokDriver implements SessionDriver {
       parts.push({ type: 'context', usedTokens: lastCall, maxTokens: windowMax, percentage: (lastCall / windowMax) * 100 })
     }
     const continuing = err === undefined && result?.stopReason !== 'refusal' && this.#waiting.length > 0
-    if (!continuing && err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    if (!this.#redirecting && !continuing && err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     // IDX-505: Grok goes on with its own queue after a finished or cancelled turn (docs/user-guide 03: "the rest of the queue keeps running"): the next

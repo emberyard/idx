@@ -117,7 +117,8 @@ try {
   }
 
   const chipBrand = await C.eval(`document.querySelector('[data-picker="model"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
-  check('composer: the model chip shows that chat\'s company mark', chipBrand === 'cursor', chipBrand);
+  // The company mark sits on the CLI chip and the chat header. The model chip names the model.
+  check('composer: the model chip names the model and does not carry a company mark', chipBrand === null, chipBrand);
   const accountBrand = await C.eval(`document.querySelector('[data-picker="profile"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
   check('composer: the account chip shows the account\'s company mark', accountBrand === 'claude', accountBrand);
 
@@ -127,7 +128,8 @@ try {
   await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=group][aria-label^=Chats]')`), 5000);
   await sleep(400);
   const pk = await marksIn(C, '[role=dialog] [role=group][aria-label^=Chats] [data-cli-mark]');
-  check('⌘K: the four non-default CLI chats carry their mark, Claude (the default) none', pk.length === 4 && ['gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)) && !pk.some((m) => m.agent === 'claude'), pk);
+  // Every CLI is choosable, so Claude carries its mark in ⌘K the same way the others do.
+  check('⌘K: each CLI chat carries its own company mark, Claude included', pk.length === 5 && ['claude', 'gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)), pk);
   if (SHOTS) for (const t of ['dark', 'light']) { await theme(C, t); await shot(C, `palette-1440-${t}`); }
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await T(C, 'return s.actions.setPaletteOpen(false)');
