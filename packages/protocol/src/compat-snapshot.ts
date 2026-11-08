@@ -255,12 +255,60 @@ export function snapshotDiff(old: ProtocolSnapshot, cur: ProtocolSnapshot, list:
 
 const ISO = '2026-01-01T00:00:00.000Z';
 
+/** One character from a JSON Schema class such as `A-Za-z0-9_-`. */
+function classChar(cls: string): string {
+  const range = cls.match(/([A-Za-z0-9])-([A-Za-z0-9])/);
+  if (range) return range[1]!;
+  const lit = cls.replace(/\\(.)/g, '$1').replace(/-/g, '');
+  return lit[0] ?? 'a';
+}
+
+/**
+ * A string that matches a zod `pattern` the snapshot recorded. Covers literals, escapes, and a character class with `{n}`, `{n,m}`,
+ * `+` or `*`. Returns undefined when the pattern is outside that subset, so the caller falls back to a plain string.
+ */
+export function stringMatching(pattern: string): string | undefined {
+  let p = pattern;
+  if (p.startsWith('^')) p = p.slice(1);
+  if (p.endsWith('$')) p = p.slice(0, -1);
+  let out = '';
+  for (let i = 0; i < p.length;) {
+    if (p[i] === '\\') {
+      if (i + 1 >= p.length) return undefined;
+      out += p[i + 1];
+      i += 2;
+      continue;
+    }
+    if (p[i] === '[') {
+      const end = p.indexOf(']', i + 1);
+      if (end < 0) return undefined;
+      const ch = classChar(p.slice(i + 1, end));
+      i = end + 1;
+      let n = 1;
+      const q = /^\{(\d+)(?:,(\d+))?\}/.exec(p.slice(i));
+      if (q) { n = Number(q[1]); i += q[0].length; }
+      else if (p[i] === '+') { n = 1; i += 1; }
+      else if (p[i] === '*') { n = 0; i += 1; }
+      out += ch.repeat(n);
+      continue;
+    }
+    if ('+*?{(.'.includes(p[i]!)) return undefined;
+    out += p[i];
+    i += 1;
+  }
+  return out;
+}
+
 function stringFor(s: JsonSchema): string {
   const fmt = s.format;
   if (fmt === 'date-time') return ISO;
   if (fmt === 'email') return 'a@example.com';
   if (fmt === 'uuid') return '00000000-0000-4000-8000-000000000000';
   if (fmt === 'uri' || fmt === 'url') return 'https://example.com/';
+  if (typeof s.pattern === 'string') {
+    const made = stringMatching(s.pattern);
+    if (made !== undefined && (s.minLength === undefined || made.length >= s.minLength)) return made;
+  }
   const min = typeof s.minLength === 'number' ? s.minLength : 1;
   return 'x'.repeat(Math.max(1, min));
 }

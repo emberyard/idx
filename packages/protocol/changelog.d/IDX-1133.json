@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "Registering a phone for alerts still matches the token shape the host expects."
+  ]
+}
