@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, settled, sleep, until } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, listLeftovers, livePorts, log, openProject, rendererFor, results, settled, sleep, until, untilGone } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS_ONLY = args.includes('--shots-only');
@@ -231,6 +231,9 @@ try {
   try { host?.close(); } catch { /* gone */ }
   try { await run?.close(); } catch (e) { realCheck('screen guard / clean close', false, String(e?.message ?? e)); }
   await settled(run);
+  // Loaded Mac: the fake grok/claude processes exit after the app. Wait until their command lines
+  // leave this scratch dir. A process still there when the wait ends is still a failure.
+  await untilGone('cli children of this run', () => listLeftovers(DIR).some((r) => !/crashpad-handler/.test(r.command)), 15000).catch(() => {});
   const left = killLeftovers(DIR);
   if (left.length > 0) realCheck('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'approval-card-results.json'), JSON.stringify(list, null, 2));
