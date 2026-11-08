@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "Chat and CLI stay on the chat header after a reply, for every CLI that can open in its own terminal. The switch hides only while the chat is waiting on you."
-  ]
-}
