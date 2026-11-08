@@ -1,6 +1,5 @@
 import { cleanup, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { sendingCopyFor } from '#config';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
@@ -43,29 +42,21 @@ describe('Composer toolbar structure', () => {
   it('shrink order and min label width are wired on the chips', () => {
     renderWithIdx(<Composer />, { state });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
-    expect(toolbar).toHaveClass('flex-wrap');
+    expect(toolbar).toHaveClass('flex-nowrap');
     expect(screen.getByRole('group', { name: 'Chat settings' })).toHaveClass('min-w-(--pickers-min)', 'flex-1');
-    const order = { profile: 'shrink-1000000!', model: 'shrink-1000!', mode: 'shrink!' };
+    const order = { model: 'shrink-1000!', mode: 'shrink!' };
     for (const [role, cls] of Object.entries(order)) {
       const c = toolbar.querySelector(`[data-picker="${role}"]`);
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
-      // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
-      expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
     }
-    cleanup();
-    renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
-    const label = screen.getByRole('button', { name: /^CLI:/ }).querySelector('[data-picker-label]');
-    expect(label).toHaveClass('truncate');
-    expect(label).toHaveTextContent('Claude');
+    expect(toolbar.querySelector('[data-picker="profile"]')).not.toBeNull();
   });
-  it('a running turn shows the hint (jsdom has no layout, so it counts as roomy) plus an invisible, text-free measuring probe', () => {
+  it('a running turn keeps Stop in the send slot and does not put the mid-turn hint in the row', () => {
     renderWithIdx(<Composer />, { state });
-    expect(screen.getByText(/stop and send/)).toBeInTheDocument();
-    const probe = document.querySelector('[data-hint-probe]');
-    expect(probe).toHaveAttribute('aria-hidden', 'true');
-    expect(probe).toHaveAttribute('data-text', sendingCopyFor('claude').hint);
-    expect(probe).toBeEmptyDOMElement();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(screen.queryByText(/stop and send/)).toBeNull();
+    expect(document.querySelector('[data-send-hint]')).toBeNull();
   });
 });
 
@@ -116,15 +107,15 @@ describe('fittedLabelMin: the picker group never outgrows its container', () => 
 });
 
 describe('Composer toolbar at a narrow width (IDX-484)', () => {
-  it('keeps every standard control in place and in order: CLI, Model, Effort (dimmed), Mode', () => {
+  it('keeps the bar to Model and Mode', () => {
     renderWithIdx(<Composer />, { state });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
+    expect(order).toEqual(['profile', 'model', 'mode']);
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');
-    expect(screen.getByRole('group', { name: 'Message options' })).toHaveClass('flex-wrap');
+    expect(screen.getByRole('group', { name: 'Message options' })).toHaveClass('flex-nowrap');
   });
 });
 

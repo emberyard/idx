@@ -21,7 +21,7 @@ export function quietMark(input: { working: boolean; liveKnown: boolean; live: b
 
 /** The hook form of `quietMark` for one chat. Ticks slowly, and only while the chat works (an idle row never re-renders for it). */
 export function useQuietMark(sessionId: string | undefined, working: boolean): boolean {
-  const now = useNow(working ? MOTION_RULES.quietCheckMs : MOTION_RULES.idleCheckMs);
+  const now = useNow(working ? MOTION_RULES.quietCheckMs : 0);
   const liveKnown = useIdxOr((s) => s.liveKnown, false);
   const live = useIdxOr((s) => (sessionId ? s.live[sessionId] === true : false), false);
   if (!sessionId) return false;

@@ -1,0 +1,4 @@
+{
+  "new": ["The phone app can be built for Android. Pairing still uses the code on your Mac. Android alerts can be registered and are not delivered yet."],
+  "behind": ["Android prebuild is a manual check. It does not run an emulator."]
+}

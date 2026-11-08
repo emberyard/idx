@@ -115,7 +115,12 @@ export const WINDOW_CASCADE_PX = 32;
  * IDX-7 view windows (one popped-out chat, terminal, diff or file): default size, opened beside the source window,
  * and their own smaller minimum (no sidebar or panel to fit). Slim chrome: the top bar is `TOP_BAR_HEIGHT_PX`.
  */
-export const VIEW_WINDOW = { defaultSize: { width: 760, height: 860 }, minSize: { width: 420, height: 320 } } as const;
+export const VIEW_WINDOW = {
+  defaultSize: { width: 760, height: 860 },
+  minSize: { width: 420, height: 320 },
+  /** A popped-out window is one chat. New chat is handed to the project window; this one does not switch. */
+  newChatStays: 'This window keeps the open chat. The new chat opens in the project window.',
+} as const;
 /** Child-process timeouts in main: `defaults read`, an editor CLI, Spotlight lookups. */
 export const SHELL_TIMEOUT_MS = { defaultsRead: 2_000, openEditor: 10_000, mdfind: 3_000, sips: 15_000 } as const;
 /** IDX-45: a re-encoded image still over COMPOSER.imageMaxBytes as PNG is written as JPEG at this quality (0–100). */

@@ -90,7 +90,7 @@ export function FoldChevron({ open, className }: { open: boolean; className?: st
 }
 
 /** Classes of a header button: the whole row, at least control-sm tall, left aligned. */
-export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center gap-1.5 text-left text-sm transition-quick disabled:cursor-default';
+export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center gap-1.5 text-left text-sm transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default';
 
 export interface FoldProps {
   /** Stable fold id (see foldMemory). Omit for local, forgotten state. */

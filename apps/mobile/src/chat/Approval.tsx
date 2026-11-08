@@ -131,14 +131,13 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation || (qs.length > 0 && !single);
   const off = busy || !online;
-  const edge = serious ? c.error : c['warning-border'];
+  const edge = c.separator;
   const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = (
     <View style={st.headRow}>
       <View style={[st.dot, { backgroundColor: serious ? c.error : c['attn-needs'] }]} />
       <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: serious ? c['error-foreground'] : c['attn-needs-foreground'] }]}>{P.needsYou}</T>
-      <RiskPill risk={risk} question={!!single || formOnMac} plan={isPlan} />
     </View>
   );
   // A title is a label, not the content: three lines at most here (the serious sheet shows it whole).
@@ -191,9 +190,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     body = (
       <>
         {serious && reason ? (
-          <View style={[st.warn, { backgroundColor: c['error-surface'] }]} testID="risk-reason">
-            <T style={[TYPE.subhead, SEMIBOLD, { color: c['error-foreground'] }]}>{reason}</T>
-          </View>
+          <T style={[TYPE.subhead, { color: c['error-foreground'] }]} testID="risk-reason">{reason}</T>
         ) : null}
         {detail ? <CommandWell text={detail} /> : null}
         {!serious && reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
@@ -203,17 +200,13 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
           <CommandWell text={command} full testID="allow-confirm-command" />
           {reason ? <T style={muted}>{reason}</T> : null}
-          <Btn big kind="primary" label={C.allow} disabled={off} onPress={sendAllow} testID="allow-confirm-send" />
-          <Btn big label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-confirm-cancel" />
+          <Btn big kind="primary" label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-confirm-cancel" />
+          <Btn big kind="quiet" label={C.allow} disabled={off} onPress={sendAllow} testID="allow-confirm-send" />
         </Sheet>
         <Sheet visible={confirm === 'serious'} tall onClose={() => setConfirm(null)} testID="allow-serious">
-          <View style={st.headRow}>
-            <View style={[st.dot, { backgroundColor: c.error }]} />
-            <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: c['error-foreground'] }]}>{C.labelHigh}</T>
-          </View>
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]} accessibilityRole="header">{P.seriousTitle}</T>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{title}</T>
-          {reason ? <View style={[st.warn, { backgroundColor: c['error-surface'] }]}><T style={[TYPE.body, SEMIBOLD, { color: c['error-foreground'] }]}>{reason}</T></View> : null}
+          {reason ? <T style={[TYPE.subhead, { color: c['error-foreground'] }]}>{reason}</T> : null}
           <CommandWell text={command} full testID="allow-serious-command" />
           <HoldButton label={P.hold} disabled={off} onDone={sendAllow} testID="allow-serious-hold" />
           <T style={[TYPE.footnote, s.center, { color: c['muted-foreground'] }]}>{P.holdHint}</T>
@@ -227,7 +220,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
       <>
         <View style={st.actions}>
           {serious
-            ? <Btn big kind="danger" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={st.answer} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
+            ? <Btn big kind="primary" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={st.answer} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
             : <Btn big kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" style={st.answer} />}
           <Btn big label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={st.answer} />
         </View>

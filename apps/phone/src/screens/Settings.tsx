@@ -19,6 +19,7 @@ export function SettingsScreen() {
   const state = usePhone((s) => s.conn);
   const host = useV2((s) => s.host);
   const theme = useV2((s) => s.theme);
+  const more = useV2((s) => s.on || !s.checked);
   const [alerts, setAlerts] = useState<boolean | null>(null);
   useEffect(() => {
     if (state !== 'online') return;
@@ -26,16 +27,16 @@ export function SettingsScreen() {
   }, [conn, state]);
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   return (
-    <main className="screen" data-testid="settings-screen">
+    <main className="screen screen-settings" data-testid="settings-screen">
       <Header back title={S.title} />
       <Section title={S.macs}>
         <ul className="list">
           <li className="row row-column" data-testid="settings-mac">
-            <span className="row-title">{S.mac}</span>
-            <dl className="facts">
-              <dt>{S.status}</dt><dd data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</dd>
-              <dt>{S.version}</dt><dd data-testid="mac-version">{host?.version ?? S.unknownValue}</dd>
-            </dl>
+            <span className="row-main">
+              <span className="row-title">{S.mac}</span>
+              <span className="row-summary" data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</span>
+              <span className="row-meta"><span data-testid="mac-version">{host?.version ?? S.unknownValue}</span></span>
+            </span>
             {/* IDX-922: the address and protocol number are for fixing a connection, not for every visit. */}
             <details className="fold" data-testid="mac-details">
               <summary>{PHONE_WEB.copy.settings.details}</summary>
@@ -51,10 +52,18 @@ export function SettingsScreen() {
       <Section title={S.thisPhone}>
         <ul className="list">
           <li><a className="row" href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><span className="row-main"><span className="row-title">{S.alerts}</span></span><span className="row-value">{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</span><Icon name="chevron" className="chev" /></a></li>
+          {more ? <li><a className="row" href={hrefOf({ name: 'usage' })} data-testid="settings-usage"><span className="row-main"><span className="row-title">{PHONE_WEB.copy.tabs.usage}</span></span><Icon name="chevron" className="chev" /></a></li> : null}
           <li className="row row-column">
             <span className="row-title">{S.appearance}</span>
             <div className="segmented" role="radiogroup" aria-label={S.appearance}>
-              {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{PHONE_WEB.copy.themes[t]}</button>)}
+              {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" tabIndex={theme === t ? 0 : -1} aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)} onKeyDown={(e) => {
+                const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                if (!step) return;
+                e.preventDefault();
+                const next = THEMES[(THEMES.indexOf(t) + step + THEMES.length) % THEMES.length]!;
+                setTheme(next);
+                queueMicrotask(() => document.querySelector<HTMLButtonElement>(`[data-testid="theme-${next}"]`)?.focus());
+              }}>{PHONE_WEB.copy.themes[t]}</button>)}
             </div>
           </li>
         </ul>

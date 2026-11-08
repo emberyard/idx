@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatlinks-'));
 mkdirSync(OUT, { recursive: true });
@@ -30,7 +30,6 @@ async function click(sel, { i = 0, modifiers = 0, button = 'left' } = {}) {
   await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, modifiers });
   await M.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button, buttons: button === 'left' ? 1 : 2, clickCount: 1, modifiers });
   await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button, buttons: 0, clickCount: 1, modifiers });
-  await sleep(600);
   return true;
 }
 const closeMenu = async () => { await M.eval(`(document.querySelector('[role=menu]') ?? document.activeElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await until('menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000).catch(() => null); };
@@ -99,13 +98,13 @@ try {
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
-  await sleep(2500);
-  M = await rendererFor(PORTS, first.id);
+  // The old page's CDP session dies on reload. rendererFor polls for the new one (IDX-1030: a fixed 2.5 s missed it under load).
+  M = await rendererFor(PORTS, first.id, 20000);
   await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:1000}); __idxWindows.focus(${JSON.stringify(first.id)})`);
-  await sleep(800);
+  await until('window laid out', () => M.eval(`document.documentElement.clientWidth >= 1400`), 8000);
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
+  await until('links chat row', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /Links check/i.test(b.innerText))`), 8000);
   await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /Links check/i.test(b.innerText))?.click()`);
   await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('openable urls')`), 15000);
   await until('links resolved', () => M.eval(`document.querySelectorAll('[role=log] a[data-file-link]').length >= 9`), 15000).catch(() => null);

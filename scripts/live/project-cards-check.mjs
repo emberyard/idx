@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-projectcards-shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-projectcards-scratch-'));
@@ -88,8 +88,7 @@ const open = async () => {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);
   await until('shell', () => C.eval(`!!document.querySelector('[role=tablist]') || !!document.querySelector('nav[aria-label=Sidebar]')`), 30000);
-  await sleep(1000);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   return { first, C };
 };
@@ -186,7 +185,7 @@ try {
   const archivedId = ids['charlie-old'];
   await C.eval(`document.querySelector('[data-project-suggest-archive="${archivedId}"]')?.click()`);
   await until('archived in IDX', () => C.eval(`window.__idxTest.getState().projects[${JSON.stringify(archivedId)}]?.archived === true`), 10000)
-    .then(() => check('clicking Suggest archive hides the project in IDX (archived flag), nothing else', true))
+    .then(async () => check('clicking Suggest archive hides the project in IDX (archived flag), nothing else', await C.eval(`window.__idxTest.getState().projects[${JSON.stringify(archivedId)}]?.archived === true`)))
     .catch((e) => check('clicking Suggest archive hides the project in IDX (archived flag), nothing else', false, String(e)));
   await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
 

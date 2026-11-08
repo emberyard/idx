@@ -66,7 +66,7 @@ function Turns({ d }: { d: TimeInsights }) {
       <Blurb>{C.turnsBlurb}</Blurb>
       {d.turns.length === 0 ? <p className="p-4 text-sm text-muted-foreground" data-diag-empty="turns">{C.turnsNone}</p> : (
         <table className="w-full text-sm" data-diag="turns">
-          <thead className="text-2xs text-subtle-foreground"><tr><Th>{C.turnCols.start}</Th><Th right>{C.turnCols.took}</Th><Th>{C.turnCols.end}</Th><Th>{C.turnCols.chat}</Th><Th>{C.turnCols.cli}</Th></tr></thead>
+          <thead className="text-xs text-muted-foreground"><tr><Th>{C.turnCols.start}</Th><Th right>{C.turnCols.took}</Th><Th>{C.turnCols.end}</Th><Th>{C.turnCols.chat}</Th><Th>{C.turnCols.cli}</Th></tr></thead>
           <tbody>
             {list.shown.map((t) => {
               const end = t.end === null ? C.turnsRunning : (C.turnEnd as Record<string, string>)[t.endCause ?? ''] ?? '';
@@ -96,7 +96,7 @@ function Jobs({ d }: { d: TimeInsights }) {
       <Blurb>{C.jobsBlurb}</Blurb>
       {d.jobs.length === 0 ? <p className="p-4 text-sm text-muted-foreground" data-diag-empty="jobs">{C.jobsNone}</p> : (
         <table className="w-full text-sm" data-diag="jobs">
-          <thead className="text-2xs text-subtle-foreground"><tr><Th>{C.jobCols.start}</Th><Th right>{C.jobCols.took}</Th><Th>{C.jobCols.outcome}</Th><Th>{C.turnCols.chat}</Th><Th>{C.jobCols.kind}</Th></tr></thead>
+          <thead className="text-xs text-muted-foreground"><tr><Th>{C.jobCols.start}</Th><Th right>{C.jobCols.took}</Th><Th>{C.jobCols.outcome}</Th><Th>{C.turnCols.chat}</Th><Th>{C.jobCols.kind}</Th></tr></thead>
           <tbody>
             {list.shown.map((j) => (
               <tr key={j.id} className="border-t border-border" data-job={j.id}>
@@ -133,7 +133,7 @@ function Waits({ d }: { d: TimeInsights }) {
       {w.total.n === 0 ? <p className="p-4 text-sm text-muted-foreground" data-diag-empty="waits">{C.waitsNone}</p> : (
         <>
           <table className="w-full text-sm" data-diag="waits">
-            <thead className="text-2xs text-subtle-foreground"><tr><Th>{C.waitsTitle}</Th><Th right>{C.waitsCount}</Th><Th right>{C.waitsMedian}</Th><Th right>{C.waitsP90}</Th></tr></thead>
+            <thead className="text-xs text-muted-foreground"><tr><Th>{C.waitsTitle}</Th><Th right>{C.waitsCount}</Th><Th right>{C.waitsMedian}</Th><Th right>{C.waitsP90}</Th></tr></thead>
             <tbody>
               <StatRow id="all" label="All" s={w.total} />
               <StatRow id="mac" label={W.mac} s={w.byWhere.mac} />
@@ -144,7 +144,7 @@ function Waits({ d }: { d: TimeInsights }) {
             </tbody>
           </table>
           <table className="w-full text-sm" data-diag="waits-by-day">
-            <thead className="text-2xs text-subtle-foreground"><tr><Th>{C.waitByDay}</Th><Th right>{C.waitsCount}</Th><Th right>{C.waitsMedian}</Th><Th right>{C.waitsP90}</Th></tr></thead>
+            <thead className="text-xs text-muted-foreground"><tr><Th>{C.waitByDay}</Th><Th right>{C.waitsCount}</Th><Th right>{C.waitsMedian}</Th><Th right>{C.waitsP90}</Th></tr></thead>
             <tbody>
               {w.byDay.slice(0, I.days).map((x) => <StatRow key={x.day} id={x.day} label={x.day} s={{ n: x.n, median: x.median, p90: x.p90 }} />)}
             </tbody>

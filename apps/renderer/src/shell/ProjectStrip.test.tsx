@@ -28,6 +28,18 @@ it('renders project tabs with active state; ticket 636: a working chat puts no s
   expect(screen.getByRole('tab', { name: /idx/ }).querySelector('[data-rollup="new_reply"] [data-glyph="unread"]')).not.toBeNull();
   expect(screen.getByRole('tab', { name: /sandbox-7/ }).querySelector('[data-glyph]')).toBeNull();
 });
+it('IDX-1000: one tab stop, and ArrowRight / End move which project is in front', () => {
+  const { store } = renderWithIdx(<ProjectStrip />, { state });
+  const idx = screen.getByRole('tab', { name: /idx/ });
+  const box = screen.getByRole('tab', { name: /sandbox-7/ });
+  expect(idx).toHaveAttribute('tabindex', '0');
+  expect(box).toHaveAttribute('tabindex', '-1');
+  idx.focus();
+  fireEvent.keyDown(idx, { key: 'ArrowRight' });
+  expect(store.getState().activeProjectId).toBe('p2');
+  fireEvent.keyDown(screen.getByRole('tab', { name: /sandbox-7/ }), { key: 'Home' });
+  expect(store.getState().activeProjectId).toBe('p1');
+});
 it('IDX-577: a tab whose project has chats waiting on you shows the number beside the diamond, never a bare diamond', () => {
   renderWithIdx(<ProjectStrip />, { state: { ...state, sessions: {
     a: makeSession({ id: 'a', projectId: 'p2', status: 'needs_you' as const }), b: makeSession({ id: 'b', projectId: 'p2', status: 'needs_you' as const }),

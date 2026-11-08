@@ -7,6 +7,21 @@ import { Check } from 'lucide-react';
 import { MENUS } from '#config';
 import { DropdownMenu, type MenuEntry, typeaheadMatch } from './DropdownMenu';
 
+it('Tab from an open menu moves to the next control after the button that opened it', async () => {
+  const user = userEvent.setup();
+  render(
+    <>
+      <DropdownMenu label="Session actions" entries={[{ kind: 'item', id: 'pin', label: 'Pin', onSelect: () => {} }]} trigger={(p) => <Button {...p}>More</Button>} />
+      <Button>After</Button>
+    </>,
+  );
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+  await user.keyboard('{Tab}');
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+});
+
 it('opens a keyboard-navigable menu and selects an item', async () => {
   const user = userEvent.setup();
   const pin = vi.fn();

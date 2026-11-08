@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "A new chat shows which CLI it will run on, and you can pick another before the first message. The model list follows that CLI. A chat that has already started keeps its CLI."
+  ]
+}

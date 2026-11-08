@@ -1,4 +1,4 @@
-import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, agyPermissionModes } from '#config';
+import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { openPageForChat } from '../openNow/helpers';
 import { finishedChats } from '../openNow/model';
@@ -15,13 +15,13 @@ import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
-import { agentOf, modeForProject, pickMode, rememberMode, type ModeAgent } from './modes';
+import { agentOf, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
-import { preferredModel, rememberModel } from '../composer/modelPrefs';
+import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
 import { focusAreaItem, noteNothing } from './focusAreaUi';
@@ -175,6 +175,8 @@ export interface Actions {
   openProjects(): void;
   /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
   openHome(): void;
+  /** ticket 1045: the command board. Nothing in front, the tabs stay. */
+  openCockpit(): void;
   /** ticket 697: Back (-1) / Forward (1) through the chats and projects this window opened. False when there is nowhere to go. Never reorders the sidebar. */
   historyStep(dir: -1 | 1): boolean;
   /** ticket 66: merge into this window's navigation state (persisted with the layout). */
@@ -400,7 +402,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const profileId = rec?.profileId ?? wanted;
     const profile = s.profiles.find((p) => p.id === profileId);
     const mode = rec?.mode && rec.mode !== 'bypass' && (PERMISSION_MODE_IDS as readonly string[]).includes(rec.mode) ? (rec.mode as PermissionMode) : modeForProject(projectId, agentOf(profile?.provider));
-    return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId, profile?.provider), model: preferredModel(projectId, profile?.provider), mode, modelAgent: undefined, switchNote: rec?.note };
+    const settled = modelStillListed(preferredModel(projectId, profile?.provider), s.models);
+    const rememberedId = profile ? usePrefs.getState().lastProfileByCli[agentChoiceOf(profile)] : undefined;
+    const accountGone = rememberedId !== undefined && !s.profiles.some((p) => p.id === rememberedId);
+    const switchNote = rec?.note ?? (settled.dropped || accountGone ? LAST_USED.gone : undefined);
+    return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId, profile?.provider), model: settled.model, mode, modelAgent: undefined, switchNote };
   };
 
   /** ticket 499: the options a new chat of this CLI is created with: Claude's three, Grok's effort only, none for the rest. */
@@ -600,7 +606,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       // ticket 476: a Grok / Cursor terminal start is remembered as the terminal CLI, not as the project's chat CLI (D4: no accidental default).
       if (inTerminal && kind !== 'claude') usePrefs.getState().update({ lastTerminalProfileId: session.profileId });
-      else { rememberProfile(session.projectId, session.profileId); if (inTerminal) usePrefs.getState().update({ lastTerminalProfileId: session.profileId }); }
+      else { rememberProfile(session.projectId, session.profileId, draftProfile ? agentChoiceOf(draftProfile) : agentOf(session.kind)); if (inTerminal) usePrefs.getState().update({ lastTerminalProfileId: session.profileId }); }
       // ticket 471: an Antigravity chat always starts in ask with no model: that is not a Gemini pick, so Gemini's memory is left alone.
       if (session.permissionMode && !agy) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
       if (session.model && !agy) rememberModel(session.projectId, session.model, session.kind);
@@ -674,7 +680,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         sessionsLoad: { ...st.sessionsLoad, [project.id]: { status: 'ready', error: null } },
         messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
       }));
-      rememberProfile(project.id, session.profileId);
+      const started = get().profiles.find((p) => p.id === session.profileId);
+      rememberProfile(project.id, session.profileId, started ? agentChoiceOf(started) : agentOf(session.kind));
       // ticket 68: a Home confirm covers this one quick chat (its own new project), never the next.
       set((st) => ({ draft: { ...st.draft, consentFor: null } }));
       if (session.permissionMode) rememberMode(project.id, session.permissionMode, agentOf(session.kind));
@@ -1037,7 +1044,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
   const openProjects = (tab: 'projects' | 'noProject' = 'projects') => {
-    if (focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
+    // A popped-out window is one view. The Projects page cannot stay there (the view is put back in front).
+    // The project switcher is what the Projects chord does in a project's own window.
+    if (get().windowKind === 'view' || focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
     set((s) => ({
       activeProjectId: null,
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
@@ -1253,7 +1262,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!pick) return;
       await newSession();
       set((st) => ({ draft: { ...st.draft, profileId: pick.id, model: null } }));
-      rememberProfile(get().activeProjectId, pick.id);
+      rememberProfile(get().activeProjectId, pick.id, 'antigravity');
     },
     openChatTerminal,
     newChat,
@@ -1786,6 +1795,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     })),
     openProjects: () => openProjects(),
     openHome,
+    openCockpit: () => set((s) => ({
+      activeProjectId: null,
+      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
+      view: 'cockpit', paletteOpen: false,
+    })),
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
       if (get().startingChat) return { sent: false, cliMissing: false };
@@ -2032,19 +2046,34 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const projectId = st.activeProjectId;
       const consent = st.draft.consentFor && st.draft.consentFor !== profileId ? { consentFor: null } : {};
       if (prev && next) {
-        // ticket 471 (D3): keep the mode (and effort) the new CLI has; else step to the nearest safer one, with a note. A model id belongs to one CLI.
-        const from = isAntigravity(prev) ? st.draft.modelAgent ?? 'gemini' : agentChoiceOf(prev); // an Antigravity draft holds the model and mode of the CLI it was switched from
+        // Ticket 1126: another CLI loads what that CLI was last used with (this project, else anywhere, else its default).
+        // Same CLI (another account) and Antigravity keep the draft (Antigravity is a pass-through).
+        const from = isAntigravity(prev) ? st.draft.modelAgent ?? 'gemini' : agentChoiceOf(prev);
         const to = agentChoiceOf(next);
-        const kept = carryOnSwitch({ from, to, mode: st.draft.mode, model: st.draft.model, targetModel: preferredModel(projectId, next.provider) });
-        // ticket 499: Grok has its own effort memory (its levels are not Claude's), so a switch into or out of Grok loads the target's.
-        const options = (prev.provider === 'grok') !== (next.provider === 'grok') ? { chatOptions: chatOptionsForProject(projectId, next.provider) } : {};
-        set((s) => ({ draft: { ...s.draft, profileId, ...consent, ...options, mode: kept.mode, model: kept.model, modelAgent: to === 'antigravity' ? from : to, switchNote: kept.note ?? undefined } }));
+        if (to !== 'antigravity' && from !== to) {
+          const agent = agentOf(next.provider);
+          const resolved = resolveMode(projectId, agent);
+          const settled = modelStillListed(preferredModel(projectId, next.provider), st.models);
+          const quiet = resolved.source === 'project' || resolved.source === 'last' ? LAST_USED.fromLastTime : undefined;
+          const gone = settled.dropped ? LAST_USED.gone : undefined;
+          set((s) => ({
+            draft: {
+              ...s.draft, profileId, ...consent, mode: resolved.mode, model: settled.model, modelAgent: to,
+              chatOptions: chatOptionsForProject(projectId, next.provider),
+              switchNote: [quiet, gone].filter(Boolean).join(' ') || undefined,
+            },
+          }));
+        } else {
+          const kept = carryOnSwitch({ from, to, mode: st.draft.mode, model: st.draft.model, targetModel: preferredModel(projectId, next.provider) });
+          const options = (prev.provider === 'grok') !== (next.provider === 'grok') ? { chatOptions: chatOptionsForProject(projectId, next.provider) } : {};
+          set((s) => ({ draft: { ...s.draft, profileId, ...consent, ...options, mode: kept.mode, model: kept.model, modelAgent: to === 'antigravity' ? from : to, switchNote: kept.note ?? undefined } }));
+        }
       } else {
         // No account to compare with: a model alias belongs to one CLI (no `--model opus` for gemini), so another provider starts clean.
         const provider = (p: Profile | undefined) => p?.provider;
         set((s) => ({ draft: { ...s.draft, profileId, ...consent, switchNote: undefined, ...(provider(prev) !== provider(next) ? { model: null, mode: modeForProject(projectId, agentOf(provider(next))) } : {}) } }));
       }
-      if (opts?.remember !== false) rememberProfile(projectId, profileId);
+      if (opts?.remember !== false && next) rememberProfile(projectId, profileId, agentChoiceOf(next));
     },
     async refreshProfiles() {
       const list = await client.call('profile.list', {}).catch(fail("Accounts didn't load"));

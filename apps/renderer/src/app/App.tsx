@@ -4,7 +4,7 @@ import { AutoParkEngine } from '../sidebar/AutoParkEngine';
 import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { CompareDialogHost } from '../compare/CompareDialog';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
 import { preload } from '../host/preload';
@@ -17,12 +17,17 @@ import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
-import { ArchivePage } from '../archive/ArchivePage';
+function RouteFallback() {
+  return <div role="status" aria-label="Loading" className="flex h-full items-center justify-center bg-background"><div className="h-4 w-24 animate-pulse rounded-full bg-muted" /></div>;
+}
+
+const ArchivePage = lazy(() => import('../archive/ArchivePage').then((m) => ({ default: m.ArchivePage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
-import { ChatsPage } from '../browse/Browser';
-import { TilesView } from '../shell/TilesView';
+const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default: m.ChatsPage })));
+const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { HomePage } from '../home/HomePage';
+import { CockpitPage } from '../cockpit/CockpitPage';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { DetailsView } from '../details/DetailsView';
@@ -31,7 +36,7 @@ import { RightPanel } from '../panel/RightPanel';
 import { TerminalDrawer } from '../panel/TerminalDrawer';
 import { TerminalPanel } from '../panel/TerminalPanel';
 import { SettingsNav } from '../settings/SettingsNav';
-import { SettingsView } from '../settings/SettingsView';
+const SettingsView = lazy(() => import('../settings/SettingsView').then((m) => ({ default: m.SettingsView })));
 import { AppShell } from '../shell/AppShell';
 import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
@@ -213,7 +218,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <SettingsView /> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : view === 'tiles' ? <TilesView /> : <><ChatColumns /><TerminalDrawer /></>}
+        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'cockpit' ? <Suspense fallback={<RouteFallback />}><CockpitPage /></Suspense> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'archive' ? <Suspense fallback={<RouteFallback />}><ArchivePage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (
@@ -229,7 +234,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         ) : null}
       />
       {reconnecting ? (
-        <div role="status" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-warning-surface px-3 py-1 text-xs text-warning-foreground">
+        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-warning-surface px-3 py-1 text-xs text-warning-foreground">
           Reconnecting to the host…
         </div>
       ) : null}

@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
+import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-reports-'));
 mkdirSync(OUT, { recursive: true });
@@ -137,7 +137,7 @@ try {
   await until('swap in front', async () => (await tabs()).find((t) => t.active)?.url === url(files.swap), WAIT);
   await until('swap loaded', async () => { const t = (await tabs()).find((x) => x.active); return !!t?.loadedAt && !t.isLoading; }, WAIT);
   check('4 no dot before the file changes', (await M.eval(`document.querySelectorAll('[data-testid=report-changed]').length`)) === 0);
-  await sleep(1100);
+  await hold('the row stays clean while the watcher is armed', () => M.eval(`document.querySelectorAll('[data-testid=report-changed]').length === 0`), 1100);
   writeFileSync(files.swap, report('Swap test v2', 'Second version.'));
   const t0 = Date.now();
   await until('dot', () => M.eval(`!!document.querySelector('[data-testid=report-changed]')`), 8000).catch(() => {});

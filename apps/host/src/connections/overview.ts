@@ -130,8 +130,9 @@ export function assembleOverview(input: OverviewInput): ConnectionsOverview {
       servers: [...names].slice(0, CONNECTIONS.maxServers).map(([name, state]) => ({ name: clip(name), state: clip(state) })),
     };
   });
+  const ts = input.phone.tailscale;
   const address = input.phone.lanUrls[0]
-    ?? (input.phone.tailscale.dnsName ? `https://${input.phone.tailscale.dnsName}` : undefined)
+    ?? (ts.running && ts.serving === true && ts.dnsName ? `https://${ts.dnsName}` : undefined)
     ?? (input.phone.listening === 'loopback' ? `http://127.0.0.1:${input.phone.port}` : undefined);
   const names = input.phone.devices.map((d) => clip(d.name)).slice(0, CONNECTIONS.maxPhones);
   const reachable = input.phone.listening !== 'off' && !input.phone.error;

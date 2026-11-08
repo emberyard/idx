@@ -8,19 +8,20 @@ import { markedWindowTitle } from '../lib/devMarker';
 import { ChatView } from '../app/ChatView';
 import { SessionHeader } from '../chat/SessionHeader';
 import { ErrorBoundary } from '../app/ErrorBoundary';
-import { useShortcuts } from '../keys/shortcuts';
-import { preload } from '../host/preload';
+import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
+import { CommandPalette } from '../palette/CommandPalette';
+import { SettingsView } from '../settings/SettingsView';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { FileView } from '../details/FileView';
 import { joinPath } from '../lib/fileUrl';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadSessions } from '../store/hydrate';
-import { myViews, selectActiveSessionId, viewWindowTitle } from '../store/selectors';
+import { myViews, viewWindowTitle } from '../store/selectors';
 import { TerminalView } from '../terminal';
 import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
 import { glyphFor } from '../sidebar/status';
-import { useAskStop } from '../composer/useRequestStop';
+
 
 /** The view this window shows, as a store "front" (project + session), so ChatView / Composer work unchanged. */
 function useFrontView(view: View | undefined) {
@@ -92,17 +93,12 @@ export function ViewWindow() {
   useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.status : undefined));
   const waiting = useWaitingChats().some((w) => view?.kind === 'session' && w.sessionId === view.ref.sessionId);
-  const working = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.status === 'working' : false; });
-  const askStop = useAskStop();
-  const viewStore = useIdxStore();
-  useShortcuts({
-    'view.dockBack': () => void actions.dockBack(),
-    // ticket 53: ⌘W in a pop-out closes the pop-out window (its view docks back; a chat keeps running).
-    'close.focused': () => preload().closeThisWindow(),
-    'composer.focus': () => actions.focusComposer(),
-    'turn.stop': () => { const id = selectActiveSessionId(viewStore.getState()); if (working && id) askStop(id); },
-  });
+  // The project window mounts these in Root. A pop-out renders ViewWindow only, so the same chords
+  // (⌘K, ⌘N, ⌘,, ⌘0, ⌘B, and ⌘W which closes this window) have to live here. One mount: a second
+  // useShortcuts would run every chord twice.
+  useGlobalShortcuts();
   const chatLoaded = useIdx((s) => view?.kind === 'session' && !!s.sessions[view.ref.sessionId ?? '']);
+  const showSettings = useIdx((s) => s.view === 'settings');
   const g = status ? glyphFor(status) : null;
   return (
     <div data-testid="view-window" data-view-kind={view?.kind} className="flex h-full flex-col bg-background text-foreground">
@@ -125,14 +121,17 @@ export function ViewWindow() {
         </Tooltip>
       </header>
       <main className="flex min-h-0 flex-1 flex-col">
-        {view ? (
+        {showSettings ? (
+          <SettingsView />
+        ) : view ? (
           <ErrorBoundary label="This view"><ViewBody view={view} /></ErrorBoundary>
         ) : (
-          <div className="flex flex-1 items-center justify-center">
+          <div className="flex flex-1 items-start justify-start p-6">
             <EmptyState compact icon={PictureInPicture2} title="Opening…" />
           </div>
         )}
       </main>
+      <CommandPalette />
       <ToastViewport />
     </div>
   );

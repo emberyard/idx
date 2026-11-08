@@ -15,7 +15,7 @@ export interface DataRemoval {
 
 /** The running app's identity: the flavour whose product name main set with app.setName (index.ts). */
 function identity(): DataIdentity {
-  const id = [appIdentity('prod'), appIdentity('dev')].find((i) => i.productName === app.getName()) ?? appIdentity('prod');
+  const id = [appIdentity('prod'), appIdentity('dev'), appIdentity('nightly')].find((i) => i.productName === app.getName()) ?? appIdentity('prod');
   return { home: homedir(), dataDir: app.getPath('userData'), appId: id.appId, productName: id.productName, dataDirName: id.dataDirName };
 }
 

@@ -86,14 +86,14 @@ try {
   await clickLink();
   await until('site tab', async () => (await tabs()).length === 1, WAIT);
   await clickLink();
-  await sleep(800);
+  await until('one tab', async () => (await tabs()).length === 1, 4000);
   check('1 the same chat link twice: one tab', (await tabs()).length === 1, (await tabs()).map((t) => t.url));
   for (const f of files) { await open(fileUrl(f)); await sleep(150); }
   await until('11 tabs', async () => (await tabs()).length === 11, WAIT);
-  await until('titles', async () => (await tabs()).every((t) => t.title), WAIT).catch(() => {});
+  await until('titles', async () => (await tabs()).every((t) => t.title), WAIT);
   writeFileSync(files[2], page('Five cuts (updated)'));
   await open(fileUrl(files[2]));
-  await until('reused + re-read', async () => (await activeTab())?.title === 'Five cuts (updated)', WAIT).catch(() => {});
+  await until('reused + re-read', async () => (await activeTab())?.title === 'Five cuts (updated)', WAIT);
   check('1 opening a report already open goes to its tab: still 11 tabs', (await tabs()).length === 11, (await tabs()).length);
   check('1 ... and reads the file again (its new title shows)', (await activeTab())?.title === 'Five cuts (updated)' && (await activeTab())?.url === fileUrl(files[2]), await activeTab());
 
@@ -101,13 +101,13 @@ try {
   await sleep(500);
   // IDX-658: the report in front puts the panel in Reports mode: the reports are a list beside the page, named by their titles.
   await M.eval(`document.querySelector('[data-testid=browser-reports] button[aria-label="Show reports list"]')?.click()`); // narrow panel: the list starts as a rail
-  await until('list open', () => M.eval(`!!document.querySelector('[role=list][aria-label=Reports]')`), WAIT).catch(() => {});
+  await until('list open', () => M.eval(`!!document.querySelector('[role=list][aria-label=Reports]')`), WAIT);
   const listed = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem] button[title] span.truncate')].map((r) => r.innerText), stripFiles: [...document.querySelectorAll('[data-browser-tab] [data-tab-kind=file]')].length }))()`);
   check('2 the reports are listed beside the page by their titles, not in the tab row', listed.rows.length === 10 && TITLES.slice(3).every((t) => listed.rows.includes(t)) && listed.stripFiles === 0, listed);
   await M.shot(join(OUT, '2-reports.png'));
   const siteTab = (await tabs()).find((t) => t.url.startsWith(SITE));
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`);
-  await until('sites row', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length >= 1`), 5000).catch(() => {});
+  await until('sites row', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length >= 1`), 5000);
   const strip = await M.eval(`(() => ({ tabs: [...document.querySelectorAll('[data-browser-tab]')].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })) }))()`);
   check('2 Sites mode: the tab row shows the site, named by its title, with a site icon', strip.tabs.length === 1 && strip.tabs[0].name === 'Dev app' && strip.tabs[0].kind === 'site', strip);
   await M.shot(join(OUT, '2-strip.png'));
@@ -140,9 +140,9 @@ try {
   // IDX-658: the tab row holds the sites, so open three more and act on them; the ten reports stay open (they are the Reports list).
   for (let n = 1; n <= 3; n += 1) { await open(`${SITE}?n=${n}`); await sleep(150); }
   await until('14 tabs', async () => (await tabs()).length === 14, WAIT);
-  await until('sites row of 4', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length === 4`), 5000).catch(() => {});
+  await until('sites row of 4', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length === 4`), 5000);
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`); // the first site: it has tabs to its right
-  await until('first site in front', async () => (await activeTab())?.id === siteTab.id, 5000).catch(() => {});
+  await until('first site in front', async () => (await activeTab())?.id === siteTab.id, 5000);
   const before = (await activeTab()).id;
   const orderBefore = (await tabs()).map((t) => t.url);
   await M.eval(`document.querySelector('[data-browser-tab="${before}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 1000, clientY: 150 }))`);
@@ -191,9 +191,9 @@ try {
   await open(`${SITE}e`); await open(`${SITE}f`);
   await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
   await radio('Sites');
-  await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000).catch(() => {});
+  await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000);
   await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
-  await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000).catch(() => {});
+  await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
   const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: document.querySelectorAll('[data-browser-tab]').length }))()`);
   const siteCount = (await tabs()).filter((t) => !/^file:/.test(t.url)).length;
   check('7 site tabs down the side: every site listed, the strip holds none', side.rows === siteCount && siteCount >= 2 && side.strip === 0, { ...side, siteCount });
@@ -211,10 +211,10 @@ try {
   // Another project: its own layout (beside the chat, tabs on top).
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj2.id)}, ${JSON.stringify(`${SITE}other`)})`);
   await openProjectById(proj2.id);
-  await sleep(1200);
+  await until('other project layout', async () => (await full()) !== 'true' && !(await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`)) ? true : null, 8000).catch(() => null);
   const two = { full: await full(), side: await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`) };
   await openProjectById(proj.id);
-  await sleep(1200);
+  await until('this project layout back', async () => (await full()) === 'true' && (await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`)) ? true : null, 8000).catch(() => null);
   const one = { full: await full(), side: await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`) };
   check('7 each project keeps its own layout: the other is beside the chat with tabs on top; back here, full width and side tabs', two.full !== 'true' && !two.side && one.full === 'true' && one.side, { two, one });
   await pageKey('J', 'KeyJ');

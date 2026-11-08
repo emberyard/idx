@@ -32,7 +32,11 @@ function endState(p: ShellItem['part'], elapsed: number | null): { word: string;
 function LiveOutput({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null);
   const tail = text.split('\n').slice(-RENDERER.toolOutputPreviewLines * 2).join('\n');
-  useEffect(() => { const el = ref.current; if (el) el.scrollTop = el.scrollHeight; }, [text]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
+  }, [text]);
   return (
     <pre ref={ref} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline text-well-foreground">
       <Linkified text={tail} />
@@ -63,15 +67,15 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
   return (
     <div data-shell-run data-status={part.status} data-testid="shell-run" className={cn('min-w-0', enter && 'animate-message-in')}>
       <div className="flex min-w-0 items-center gap-1">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 text-foreground/80 hover:text-foreground')}>
+        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 text-foreground hover:text-foreground')}>
           <FoldChevron open={fold.open} />
           <SquareTerminal aria-hidden className={cn('size-icon shrink-0', failed ? 'text-error-foreground' : 'text-muted-foreground')} />
-          <span className="shrink-0 font-medium">{C.rowTitle}</span>
+          <span className="shrink-0 font-normal">{C.rowTitle}</span>
           <span data-shell-command title={part.command} className="min-w-0 truncate font-mono text-code-inline text-muted-foreground">{firstLine}{multi ? ' …' : ''}</span>
           <span className="flex-1" />
           {running ? <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span> : null}
           <span data-shell-state className={cn('shrink-0 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}>{end.word}</span>
-          {end.fact ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{end.fact}</span> : null}
+          {end.fact ? <span data-elapsed className="shrink-0 text-xs text-muted-foreground tabular-nums">{end.fact}</span> : null}
         </button>
         {running ? (
           <Tooltip label={C.stop}>

@@ -8,7 +8,8 @@
     "userInterfaceStyle": "automatic",
     "icon": "../desktop/build/icon-master.png",
     "platforms": [
-      "ios"
+      "ios",
+      "android"
     ],
     "ios": {
       "bundleIdentifier": "dev.emberyard.idx.phone",
@@ -20,6 +21,42 @@
         "NSLocalNetworkUsageDescription": "Used only when you pair through home Wi-Fi, to reach your Mac on this network.",
         "ITSAppUsesNonExemptEncryption": false
       }
+    },
+    "android": {
+      "package": "dev.emberyard.idx.phone",
+      "usesCleartextTraffic": true,
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "../desktop/build/icon-master.png",
+        "backgroundColor": "#1c1917"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.INTERNET",
+        "android.permission.VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            {
+              "scheme": "idx",
+              "host": "pair"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "plugins": [
       [

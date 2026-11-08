@@ -9,6 +9,7 @@ import { useV2 } from '../v2';
 import { NewChatSheet } from './NewChatSheet';
 import { useListsKnown } from './Home';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { takeShareDraft } from '../share';
 
 const A = PHONE_REMOTE.app;
 const KINDS = new Set<string>(PHONE_REMOTE.kinds);
@@ -41,7 +42,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const safety = usePhone((s) => s.safety);
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'bypass');
   const [confirmed, setConfirmed] = useState(false);
   const touched = useRef(false);
   // The same project defaults as the desktop (Trust level, Always use Bypass, the Settings default) until the person picks.
@@ -52,7 +53,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
     if (m === 'bypass' && !bypassConfirmedFor(safety, projectId) && !confirmed) { setConfirming(true); return; }
     setMode(m);
   };
-  const [text, setText] = useState('');
+  const [text, setText] = useState(takeShareDraft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const agent = kind ?? agents[0] ?? null;

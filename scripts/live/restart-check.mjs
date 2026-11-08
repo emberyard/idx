@@ -17,7 +17,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
 if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
@@ -52,12 +52,14 @@ const boot = async () => {
 };
 /** The app dies without any cleanup (a crash, a force-quit during an update): host first, so it never sees its CLIs die. */
 const crash = async () => {
-  await sleep(1200); // the window layout is saved 400 ms after a change
+  await hold('host stays up while the layout is saved', async () => {
+    try { return process.kill(await run.main.eval('__idxWindows.hostPid()'), 0) || true; } catch { return false; }
+  }, 1200);
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   host.close();
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ }
   run.app.kill('SIGKILL');
-  await sleep(1500);
+  await until('app killed', () => (run.app.exitCode !== null || run.app.signalCode !== null) ? true : null, 4000, 50);
   run.dropAfterCrash();
   killLeftovers(DIR);
   rmSync(join(DIR, 'data', 'host.json'), { force: true });
@@ -108,8 +110,10 @@ async function chatPhase() {
   // ---- 1. crash ----
   await crash();
   await boot();
-  await sleep(2500);
-  const after = await windowState();
+  const after = await until('restored tabs', async () => {
+    const w = await windowState();
+    return JSON.stringify(w.projectIds) === JSON.stringify(before.projectIds) && w.activeProjectId === before.activeProjectId ? w : null;
+  }, 8000).catch(() => windowState());
   log('restore detail', JSON.stringify({ before, after }));
   check('1 restore: the same projects reopen as tabs, in the same order, with the same project in front', JSON.stringify(after.projectIds) === JSON.stringify(before.projectIds) && after.activeProjectId === before.activeProjectId, { before, after });
   check('1 restore: the chat in front of each project is remembered', after.activeSessionByProject[P2.id] === Q.id, after.activeSessionByProject);
@@ -140,14 +144,13 @@ async function chatPhase() {
   const startsA0 = (await startsOf(A.id)).length;
   await M.eval(`document.querySelector('[data-notice=restarted] [data-action=continue-restart]').click()`);
   await until('note delivered', async () => (await noteTurns(A.id)).length >= 1, 30000);
-  await sleep(1500);
-  check('1 Continue: the restart note was sent exactly once', (await noteTurns(A.id)).length === 1);
+  check('1 Continue: the restart note was sent exactly once', await hold('one note', async () => (await noteTurns(A.id)).length === 1, 1500));
   const resumed = (await startsOf(A.id)).slice(startsA0);
   check('1 Continue: it resumed the SAME session (a --resume start of its own id), no new chat', resumed.length >= 1 && resumed.every((e) => (e.args ?? []).some((a) => /^--resume\b/.test(a))), resumed);
   check('1 Continue: the mark is cleared and the row has no buttons', (await sess(A.id)).restartInterrupt === undefined && (await M.eval(`!document.querySelector('[data-notice=restarted] [data-action=continue-restart]')`)), null);
   const again = await host.call('session.continueAfterRestart', { id: A.id });
-  await sleep(800);
-  check('1 Continue again (second press / second window): sends nothing', again.sent === false && (await noteTurns(A.id)).length === 1, { again, n: (await noteTurns(A.id)).length });
+  const stayed = await hold('second continue sends nothing', async () => (await noteTurns(A.id)).length === 1, 800);
+  check('1 Continue again (second press / second window): sends nothing', again.sent === false && stayed, { again, n: (await noteTurns(A.id)).length });
   const text = JSON.stringify((await host.call('session.messages', { id: A.id }))?.messages ?? []);
   check('1 the note is in the chat as the next message', text.includes(NOTE));
   await shot('restart-3-after-continue');
@@ -170,15 +173,16 @@ async function chatPhase() {
   killLeftovers(DIR);
   const relaunchedAt = Date.now();
   await boot();
-  await sleep(2500);
-  const a2 = await sess(A.id);
+  const a2 = await until('marked after quit', async () => {
+    const s = await sess(A.id);
+    return s?.restartInterrupt?.was === 'working' && s.status === 'idle' ? s : null;
+  }, 8000).catch(() => sess(A.id));
   check('2 relaunch after a quit: the chat is marked again (snapshot written before the host stopped it)', a2.restartInterrupt?.was === 'working' && a2.status === 'idle', a2);
   check('2 the mark was written AT QUIT (before the host stopped its chats), not guessed at the next launch', a2.restartInterrupt !== undefined && a2.restartInterrupt.at < relaunchedAt, { at: a2.restartInterrupt?.at, relaunchedAt });
   check('2 relaunch after a quit: nothing was sent by itself', (await noteTurns(A.id)).length === 1, (await noteTurns(A.id)).length);
   const c2 = await host.call('session.continueAfterRestart', { id: A.id });
   await until('second note', async () => (await noteTurns(A.id)).length >= 2, 30000);
-  await sleep(1200);
-  check('2 Continue after the quit: one more note, exactly once', c2.sent === true && (await noteTurns(A.id)).length === 2, (await noteTurns(A.id)).length);
+  check('2 Continue after the quit: one more note, exactly once', c2.sent === true && await hold('still two notes', async () => (await noteTurns(A.id)).length === 2, 1200), (await noteTurns(A.id)).length);
 
   // ---- 3. auto-continue ----
   await host.call('settings.set', { autoContinueInterrupted: true });
@@ -190,8 +194,7 @@ async function chatPhase() {
   await crash();
   await boot();
   await until('auto-continued A', async () => (await noteTurns(A.id)).length >= 3, 40000).catch(() => null);
-  await sleep(2500);
-  check('3 auto-continue (setting on): the chat that was working carried on by itself, exactly once', (await noteTurns(A.id)).length === 3, (await noteTurns(A.id)).length);
+  check('3 auto-continue (setting on): the chat that was working carried on by itself, exactly once', await hold('still three notes', async () => (await noteTurns(A.id)).length === 3, 2500), (await noteTurns(A.id)).length);
   const w3 = await sess(W2.id);
   check('3 auto-continue: the chat that was waiting on an approval was NOT continued (asked again, never answered for you)', (await noteTurns(W2.id)).length === 0 && w3.restartInterrupt?.was === 'waiting' && w3.status === 'needs_you', { n: (await noteTurns(W2.id)).length, w3 });
   await host.call('settings.set', { autoContinueInterrupted: false });
@@ -207,7 +210,7 @@ async function terminalPhase() {
   install('fake-claude-hooks.mjs');
   ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_HOOK_CTL: CTL, PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
   await boot();
-  await sleep(2000);
+  await skipIntro(M);
   const path = join(DIR, 'projects', 'alpha'); mkdirSync(path, { recursive: true });
   const alpha = await host.call('project.create', { path });
   await openProject(M, alpha.id);
@@ -239,13 +242,15 @@ async function terminalPhase() {
   await until('B done', async () => (await sess(B.id))?.status === 'done', 10000);
   log('terminal chats: A', A.id.slice(0, 8), tA.slice(0, 8), 'B', B.id.slice(0, 8), tB.slice(0, 8));
   const startsA = (tlog(tA).match(/post SessionStart/g) ?? []).length;
-  await sleep(1200);
   await crash();
   // the fake CLI replays its control file from the top when it starts: an old UserPromptSubmit would make the resumed chat work again
   for (const t of [tA, tB]) writeFileSync(join(CTL, `${t}.cmd`), '');
   await boot();
-  await sleep(2500);
-  const aa = await sess(A.id); const bb = await sess(B.id);
+  const marked = await until('terminal mark', async () => {
+    const a = await sess(A.id);
+    return a?.restartInterrupt?.was === 'working' ? a : null;
+  }, 8000).catch(() => null);
+  const aa = marked ?? await sess(A.id); const bb = await sess(B.id);
   check('4 mark: the terminal chat that was working is marked Interrupted by restart; the finished one is not', aa.restartInterrupt?.was === 'working' && bb.restartInterrupt === undefined, { a: aa.restartInterrupt, b: bb.restartInterrupt });
   check('4 mark: both chats still belong to their terminal tabs (same tab ids)', aa.handoff?.terminalId === tA && bb.handoff?.terminalId === tB, { a: aa.handoff, b: bb.handoff });
   await openProject(M, alpha.id);
@@ -253,21 +258,21 @@ async function terminalPhase() {
   await openChat(A.id);
   await until('banner on A', () => M.eval(`!!document.querySelector('[data-testid=restarted-banner]')`), 20000).catch(async (e) => { log('banner debug:', await M.eval(`document.body.innerText.slice(0, 600).replace(/\\s+/g, ' ')`), JSON.stringify(await sess(A.id)).slice(0, 500), 'terminal in chat:', await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)); await shot('restart-debug-no-banner'); throw e; });
   await until('A CLI resumed in its tab', () => (tlog(tA).match(/post SessionStart/g) ?? []).length > startsA, 25000);
-  await sleep(2500);
-  const banner = await q('[data-testid=restarted-banner]');
+  const banner = await until('banner text', async () => {
+    const t = await q('[data-testid=restarted-banner]');
+    return /Interrupted by restart/.test(t ?? '') ? t : null;
+  }, 8000).catch(() => q('[data-testid=restarted-banner]'));
   check('4 terminal chat: the banner says Interrupted by restart with a Continue action', /Interrupted by restart/.test(banner ?? '') && /continue/i.test(banner ?? ''), banner);
   check('4 terminal chat: nothing is typed into the CLI before Continue', typed(tA).every((s) => !s.includes('IDX restarted')), typed(tA));
   await shot('restart-5-terminal-banner');
   await M.eval(`document.querySelector('[data-testid=restarted-banner] [data-action=continue-restart]').click()`);
   await until('note typed', () => typed(tA).some((s) => s.includes(NOTE)), 20000).catch(() => null);
-  await sleep(2500);
   const ta = typed(tA);
   check('4 Continue: the note was typed into A\'s CLI exactly once, followed by Enter', ta.filter((s) => s.includes(NOTE)).length === 1 && ta.some((s) => s === '\r'), ta);
   check('4 Continue: the finished chat B\'s CLI got nothing', typed(tB).every((s) => !s.includes('IDX restarted')), typed(tB));
   check('4 Continue: the mark is cleared', (await sess(A.id)).restartInterrupt === undefined);
   const again = await host.call('session.continueAfterRestart', { id: A.id });
-  await sleep(1500);
-  check('4 Continue again: nothing more is typed', again.sent === false && typed(tA).filter((s) => s.includes(NOTE)).length === 1, again);
+  check('4 Continue again: nothing more is typed', await hold('note stays once', async () => again.sent === false && typed(tA).filter((s) => s.includes(NOTE)).length === 1, 1500), again);
   await shot('restart-6-terminal-after-continue');
   host.close();
   await run.close().catch(() => undefined);

@@ -17,7 +17,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-agy-'));
@@ -92,10 +92,9 @@ try {
 
   await host.call('terminal.write', { terminalId: `gemini-${ca.s.id}`, data: 'bye\r' });
   await until('agy exited -> done', async () => (await getSession(ca.s.id))?.status === 'done', 15_000);
-  check('an exited agy shows done', true);
+  check('an exited agy shows done', (await getSession(ca.s.id))?.status === 'done');
   const before = calls().length;
-  await sleep(1500);
-  check('nothing restarts agy by itself', calls().length === before);
+  check('nothing restarts agy by itself', await hold('agy stays stopped', () => calls().length === before, 1500));
   await host.call('session.resume', { id: ca.s.id });
   await until('resume run', () => calls().length === before + 1, 15_000);
   const resumed = calls().at(-1);
@@ -122,8 +121,7 @@ try {
   check('Ask first starts agy with no mode flag', plan.args.length === 0, plan.args);
   const running = calls().length;
   await host.call('session.setMode', { id: plan.s.id, mode: 'plan' });
-  await sleep(1500);
-  check('a mode change on a running chat starts nothing', calls().length === running);
+  check('a mode change on a running chat starts nothing', await hold('mode change starts nothing', () => calls().length === running, 1500));
   check('the chat records the new mode for the next start', (await getSession(plan.s.id))?.permissionMode === 'plan');
   await host.call('terminal.write', { terminalId: `gemini-${plan.s.id}`, data: 'bye\r' });
   await until('plan chat exited', async () => (await getSession(plan.s.id))?.status === 'done', 15_000);

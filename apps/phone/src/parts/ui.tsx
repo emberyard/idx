@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
-import { ACCOUNT_KIND_INFO, CLI_MARK, SNOOZE, type AgentChoice } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
 import { BRAND_COLOUR, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
 import { useConn } from '../app';
 import { usePhone } from '../store';
@@ -154,6 +154,13 @@ export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
 }
 
 /** IDX-712 / ticket 813: the company mark for the CLI a chat runs on, named in words for VoiceOver. */
+/** IDX-1131: a short model id for a phone row. Unknown and the default alias show nothing. */
+export function shortModel(model: string | undefined): string | null {
+  if (!model || model === MODELS.defaultAlias) return null;
+  const tail = model.split('/').filter(Boolean).pop() ?? model;
+  return tail.length > CHAT_IDENTITY.quietMax ? `${tail.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : tail;
+}
+
 export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileId'> }) {
   const profiles = usePhone((s) => s.profiles);
   const agent = agentOf(session, profiles);

@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-calm-'));
@@ -121,14 +121,16 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:3840,height:2160})`);
   let C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
-  await sleep(1200);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await openAllProjects(C);
   await T(C, `return s.actions.openChat(${JSON.stringify(ids[0])})`);
   await until('this project', () => C.eval(`document.querySelector('[data-this-project]')?.getAttribute('data-this-project') === ${JSON.stringify(ids[0])}`), 20000);
   await until('chats loaded', async () => (await rowsOf(C)).length >= 5, 20000);
-  // The observer runs on a timer (15 s) and after store changes: give it a full tick so a Waiting line would have appeared.
-  await sleep(17000);
+  // The observer runs on a timer (15 s) and after store changes: one full tick must stay quiet.
+  await hold('no waiting line through one observer tick', async () => {
+    const b = await C.eval(AMBER);
+    return b.needsYou === 0 && b.watch === 0 && b.turnTags === 0 && b.rails === 0;
+  }, 17000, 500);
 
   const shoot = async (name) => {
     if (!SHOTS) return;
@@ -160,14 +162,12 @@ try {
   const clicked = before.slice(1, 6);
   for (const id of clicked) {
     await C.eval(`document.querySelector('[data-this-project] [data-chat-row="${id}"] > button')?.click()`);
-    await sleep(700);
-    check(`2 after clicking ${id.slice(-3)} the order is unchanged`, JSON.stringify(await rowsOf(C)) === JSON.stringify(before), { before, after: await rowsOf(C) });
+    check(`2 after clicking ${id.slice(-3)} the order is unchanged`, await hold('sidebar order stays', async () => JSON.stringify(await rowsOf(C)) === JSON.stringify(before), 700), { before, after: await rowsOf(C) });
   }
   // A resumed CLI and a new message bump the chat's activity time: still no move, also after the idle re-sort window.
   await T(C, `const st = s.getState(); const ss = { ...st.sessions }; for (const id of ${JSON.stringify(clicked)}) ss[id] = { ...ss[id], lastEventAt: Date.now() + 1000 }; s.setState({ sessions: ss }); return 1`);
   await C.eval(`document.querySelector('nav[aria-label=Sidebar]')?.dispatchEvent(new PointerEvent('pointerleave'))`);
-  await sleep(5500);
-  check('2 activity on the 5 clicked chats (and the idle re-sort) moves no row', JSON.stringify(await rowsOf(C)) === JSON.stringify(before), { before, after: await rowsOf(C) });
+  check('2 activity on the 5 clicked chats (and the idle re-sort) moves no row', await hold('idle re-sort moves nothing', async () => JSON.stringify(await rowsOf(C)) === JSON.stringify(before), 5500), { before, after: await rowsOf(C) });
 
   // ---------- 3. the project in front shows once ----------
   const once = async (pid) => C.eval(`(() => ({ thisProject: document.querySelector('[data-this-project]')?.getAttribute('data-this-project'), inOpen: document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row="${pid}"]').length, rowsOfIt: document.querySelectorAll('[data-project-row="${pid}"]').length }))()`);
@@ -185,7 +185,7 @@ try {
   // ---------- 4. one real blocker = one amber place ----------
   const ask = before[2];
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'needs_you' } }, attention: [{ sessionId: ${JSON.stringify(ask)}, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
-  await sleep(1500);
+  await until('needs-you mark', () => C.eval(`(() => { const g = document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph'); return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null; })()`), 8000);
   const b = await C.eval(AMBER);
   // IDX-955: #736 (one mark per blocked row): the row shows its dot only, no cause-word tag and no rail; the Needs you list says what it needs.
   const dot = await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
@@ -224,7 +224,7 @@ try {
   await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^Put away chats not used for/.test(e.innerText.trim()))?.click()`);
   await until('park dialog 2', () => C.eval(`!!document.querySelector('[data-park-confirm]')`), 4000);
   await C.eval(`document.querySelector('[data-park-confirm]')?.click()`);
-  await sleep(6500); // the toast leaves on its own
+  await until('the toast has left', () => C.eval(`![...document.querySelectorAll('[data-toast-region]')].some((r) => /Undo/.test(r.innerText))`), 12000);
   await shoot('calm-parked');
 
   // ---------- 6. 4K audit ----------

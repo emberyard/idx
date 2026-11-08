@@ -1,11 +1,11 @@
 import { keysFor, LESSONS } from '#config';
 import { BookmarkPlus, Check, Copy, GitFork, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { cn } from '../lib/cn';
 import { openSaveLesson } from '../lessons/lessonsUi';
 import { useLab } from '../store/labs';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
+import { cn } from '../lib/cn';
 import { IconButton, Tooltip } from '../ui';
 import type { Answer } from './timeline';
 import { TurnFooter } from './TurnFooter';
@@ -13,7 +13,7 @@ import { TurnFooter } from './TurnFooter';
 /**
  * The row under a finished answer: Copy (markdown), Retry (sends the prompt again as a new turn; a circular arrow) and
  * Fork (the whole session: the host cannot fork at a message yet). Targets are `control-sm`, aligned to the prose edge.
- * Hidden until hover or focus, except on the latest answer; every button is in the tab order, so focus reveals the row.
+ * Hidden until hover or focus, including on the latest answer. Every button stays in the tab order, so focus reveals the row.
  */
 export function AnswerActions({ sessionId, answer, latest }: { sessionId: string; answer: Answer; latest: boolean }) {
   const sa = useSessionActions();
@@ -32,8 +32,7 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
       {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} omitTime={answer.timeShown === true} className="min-w-0 truncate" /> : null}
       <div role="group" aria-label="Answer actions"
         data-latest={latest || undefined}
-        className={cn('flex shrink-0 items-center gap-0.5 transition-quick',
-          !latest && 'opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100')}>
+        className={cn('flex shrink-0 items-center gap-0.5 transition-quick group-hover/answer:opacity-100 focus-within:opacity-100', !latest && 'opacity-0')}>
         <Tooltip side="bottom" label={copied ? 'Copied' : 'Copy this answer (Markdown)'} keys={keysFor('answer.copy')}>
           <IconButton label="Copy answer" size="sm" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
             {copied ? <Check /> : <Copy />}

@@ -30,6 +30,13 @@ describe('ImageChip', () => {
     expect(within(screen.getByRole('dialog')).getByText('3840 × 2160 px')).toBeInTheDocument();
   });
 
+  it('a picture that stayed on the message says so beside the name, and is not a load error', () => {
+    renderWithIdx(<ImageChip path="/d/screenshots/ab/pic.png" name="pic.png" showName mark="Not sent" />);
+    const button = screen.getByRole('button', { name: 'Preview pic.png, Not sent' });
+    expect(within(button).getByText(/Not sent/)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: "Couldn't load pic.png" })).toBeNull();
+  });
+
   it('a picture that fails to load becomes an error row with the name, the reason, Retry and Remove', () => {
     const onRemove = vi.fn();
     renderWithIdx(<ImageChip path="/var/folders/x/T/TemporaryItems/NSIRD_screencaptureui_1/a.png" name={name} onRemove={onRemove} />);

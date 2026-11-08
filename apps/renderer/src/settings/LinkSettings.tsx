@@ -1,5 +1,6 @@
 import { FILE_OPEN, OPEN_LINKS, OPEN_PLACE, type OpenTab } from '#config';
 import { useEditor } from '../lib/editor';
+import { uiPlatform } from '../lib/format';
 import { forgetSite } from '../links/openLink';
 import { usePrefs } from '../theme/prefs';
 import { Button, Tabs } from '../ui';
@@ -44,7 +45,7 @@ export function FileOpenSettings() {
   const P = OPEN_PLACE.copy;
   return (
     <>
-      <Row label={C.setting} description={C.settingHelp(editor.label, mode)}>
+      <Row label={C.setting} description={C.settingHelp(editor.label, mode, uiPlatform())}>
         <Tabs label={C.setting} value={mode} onValueChange={(v) => update({ fileOpen: v })}
           items={FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }))} />
       </Row>

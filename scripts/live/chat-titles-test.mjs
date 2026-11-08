@@ -15,7 +15,7 @@ import { chmodSync, appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-titles-'));
 mkdirSync(OUT, { recursive: true });
@@ -124,7 +124,7 @@ try {
   writeAiTitle(s1.providerSessionId, 'Another generated title');
   await host.call('session.send', { id: a.id, input: { text: 'third turn' } });
   await reply(a.id, 3);
-  await sleep(6500); // past the first recheck
+  await hold('a chosen title stays', async () => (await get(a.id)).title === 'My auth work', 6500);
   const s3 = await get(a.id);
   check('rename wins: a later ai-title and turn never overwrite it', s3.title === 'My auth work' && s3.titleSource === 'user', s3);
 
@@ -141,9 +141,15 @@ try {
   const renamedLegacy = await host.call('session.create', { projectId: project.id, kind: 'claude' });
   await host.close();
   await run.close();
-  await sleep(1500);
   const require = createRequire(join(ROOT, 'apps/host/package.json'));
   const Database = require('better-sqlite3');
+  await until('database free', () => {
+    try {
+      const probe = new Database(join(DIR, 'data', 'idx.db'), { readonly: true, fileMustExist: true });
+      probe.close();
+      return true;
+    } catch { return null; }
+  }, 8000);
   const db = new Database(join(DIR, 'data', 'idx.db'));
   const OLD = 'Fix the thing where the sidebar shows…'; // what the 40-character cut of an older build made
   const HAND = 'Fix the thing where the sidebar shows lo…'; // looks similar, but no older build made it: a person typed it

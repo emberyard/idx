@@ -137,7 +137,11 @@ try {
   await until('composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`));
   await pastePaths([fx.nnbsp, fx.k4, fx.retina, fx.at2x, fx.tiff, fx.locked]);
   await until('six chips', async () => (await strip()).length === 6, 30000);
-  await sleep(1500);
+  await until('chips painted', async () => {
+    const s = await strip();
+    const ready = s.filter((c) => (c.loaded && c.w > 0) || c.error).length;
+    return s.length === 6 && ready === 6 ? true : null;
+  }, 8000).catch(() => null);
   const chips = await strip();
   const store = join(DIR, 'data', 'screenshots');
   const stored = (c) => c.src?.startsWith(`idx-file://local${store}/`);
@@ -185,7 +189,10 @@ try {
   check('3 originals deleted: the composer still shows every picture', kept.length === 6 && kept.every((c) => c.loaded), kept.map((c) => c.loaded));
   await M.eval(`document.querySelector('button[aria-label=Send]')?.click()`);
   await until('user message', async () => (await host.call('session.messages', { id: 'chat-new' })).messages.some((m) => m.role === 'user'), 15000);
-  await sleep(1500);
+  await until('image parts stored', async () => {
+    const sentNow = (await host.call('session.messages', { id: 'chat-new' })).messages.find((m) => m.role === 'user');
+    return sentNow && sentNow.parts.filter((p) => p.type === 'image').length === 6 ? true : null;
+  }, 8000).catch(() => null);
   const sent = (await host.call('session.messages', { id: 'chat-new' })).messages.find((m) => m.role === 'user');
   const imgParts = sent.parts.filter((p) => p.type === 'image');
   check('3 the sent message holds 6 images, all under the app folder (never the temp path)', imgParts.length === 6 && imgParts.every((p) => p.path.startsWith(store)), imgParts.map((p) => p.path));
@@ -193,7 +200,6 @@ try {
   const inChat = await bubble();
   check('3 the transcript shows all six thumbnails', inChat.length === 6 && inChat.every((i) => i.ok), inChat);
   await M.send('Page.reload');
-  await sleep(2500);
   await until('composer again', () => M.eval(`!!document.querySelector('[role=log]')`), 30000);
   await openChat('attach flow');
   await until('thumbnails after reload', async () => { const r = await bubble(); return r.length === 6 && r.every((i) => i.ok); }, 20000);
@@ -216,7 +222,7 @@ try {
   const folded = await M.eval(`(() => { const l = document.querySelector('[data-long-text]'); return l ? { text: l.innerText, hasAll: /Show all ${TERM_LINES} lines/.test(l.innerText) } : null; })()`);
   check('7 a 60-line prompt read back from a terminal chat folds (first lines + "Show all 60 lines")', !!folded && folded.hasAll && !folded.text.includes('terminal log line 30'), folded);
   await M.eval(`[...document.querySelectorAll('[data-long-text] button')].find((b) => /Show all/.test(b.innerText))?.click()`);
-  await sleep(200);
+  await until('all lines open', () => M.eval(`document.querySelector('[data-long-text]')?.innerText.includes('terminal log line 59')`), 4000);
   check('7 Show all opens every line', await M.eval(`document.querySelector('[data-long-text]')?.innerText.includes('terminal log line 59')`));
 
   // ---------- 6: a long paste, files, keys, the sent bubble ----------
@@ -235,7 +241,7 @@ try {
   check('6 a long paste is a "Pasted text · 30 lines" chip, the box stays empty', /Pasted text · 30 lines/.test(chip.text) && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === '', chip);
   await M.eval(`document.querySelector('ul[aria-label=Attachments] button[aria-label^="Pasted text"]').focus()`);
   await pressKey('Enter', 13, '\r');
-  await sleep(200);
+  await until('paste preview open', async () => (await pasteChip()).expanded === 'true' ? true : null, 4000);
   check('6 Enter on the focused chip opens its preview', (await pasteChip()).expanded === 'true');
   await pressKey('Backspace', 8);
   await sleep(400);
@@ -270,11 +276,10 @@ try {
   check('6 the chip opens in place to the full text', open2 === LONG, open2?.slice(0, 80));
   await M.shot(join(OUT, 'bubble-paste-chip.png'));
   await M.send('Page.reload');
-  await sleep(2500);
   await until('log again', () => M.eval(`!!document.querySelector('[role=log]')`), 30000);
   await openChat('attach flow');
   await until('bubble chip after reload', () => M.eval(`!![...document.querySelectorAll('[role=log] [data-pasted-block]')].at(-1)`), 20000);
-  check('6 after a reload the thread still shows the chip', true);
+  check('6 after a reload the thread still shows the chip', await M.eval(`!![...document.querySelectorAll('[role=log] [data-pasted-block]')].at(-1)`));
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

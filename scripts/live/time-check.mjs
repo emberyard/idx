@@ -24,7 +24,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-time-'));
 mkdirSync(OUT, { recursive: true });
@@ -50,8 +50,7 @@ try {
   M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
   await until('presence hook', () => run.main.eval('typeof globalThis.__idxPresence === "object"'), 10000);
-  await sleep(1200);
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(M);
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
@@ -73,7 +72,7 @@ try {
   const p0 = await presence({ appFocused: true, idleMs: 0, locked: false, asleep: false });
   check('0 main reads the real powerMonitor (idle time a whole number of ms, the override applied)', p0.appFocused === true && p0.idleMs === 0, p0);
   await focus(chat.id);
-  await sleep(2500);
+  await until('focus credited', async () => (await summary()).totals.focus >= 2000 ? true : null, 8000);
   let s = await summary();
   check('1 a focused chat with fresh input counts as your time', s.totals.focus >= 2000, s.totals);
   check('1 credited to the chat and its ticket key', s.sessions[0]?.sessionId === chat.id && s.tickets[0]?.ticketKey === 'IDX-732', { sessions: s.sessions, tickets: s.tickets });
@@ -85,8 +84,7 @@ try {
   const f1 = rows.find((r) => r.kind === 'focus');
   check('2 idle over 3 min: your time ends at the last input (not when it was noticed) and an idle gap opens', f1?.end_ts !== null && rows.some((r) => r.kind === 'gap' && r.cause === 'idle' && r.end_ts === null), rows.map((r) => [r.kind, r.cause, r.start_ts, r.end_ts]));
   const focusBefore = (await summary()).totals.focus;
-  await sleep(1500);
-  check('2 while idle your time does not grow', (await summary()).totals.focus === focusBefore);
+  check('2 while idle your time does not grow', await hold('focus time stays', async () => (await summary()).totals.focus === focusBefore, 1500));
   await presence({ appFocused: true, idleMs: 0, locked: false, asleep: false });
   await sleep(800);
   rows = await spans();
@@ -115,7 +113,6 @@ try {
 
   // ---------- 4 (end). answer the approval ----------
   const pending = (await host.call('session.messages', { id: chat.id })).pendingPermissions;
-  await sleep(1500);
   await host.call('session.answerPermission', { id: chat.id, permissionId: pending[0].id, decision: 'deny' });
   await until('wait cleared', async () => !(await host.call('attention.list', {})).some((a) => a.sessionId === chat.id && a.kind === 'permission'), 15000, 200);
   await sleep(600);
@@ -130,7 +127,7 @@ try {
   // ---------- 5. the view ----------
   // The sidebar clock is gone. Diagnostics is its own Settings section (not a tab under About). The time card there opens the view.
   await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
-  await sleep(400);
+  await until('about settings', () => M.eval(`!!document.querySelector('[role=tab]')`), 4000);
   check('5 About has no Diagnostics tab', await M.eval(`![...document.querySelectorAll('[role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
   await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
   await until('time card', () => M.eval(`!!document.querySelector('[data-testid=time-open]')`), 10000);
@@ -157,7 +154,7 @@ try {
   await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Week')?.click()`);
   await until('week', () => M.eval(`document.querySelectorAll('[data-time-day]').length === 7`), 10000);
   await M.shot(join(OUT, 'time-view-week-3840.png'));
-  check('5 Week shows seven day rows', true);
+  check('5 Week shows seven day rows', (await M.eval(`document.querySelectorAll('[data-time-day]').length`)) === 7);
   await auditAt(1440, 900);
 
   // ---------- 6. header tooltip + export ----------
@@ -175,7 +172,7 @@ try {
   while (Date.now() - t7 < 100_000) {
     if (((await summary()).ticketDays.find((t) => t.ticketKey === 'IDX-732')?.focus ?? 0) >= 60_000) break;
     await presence({ appFocused: true, idleMs: 0, locked: false, asleep: false });
-    await sleep(5000);
+    await sleep(400);
   }
   const td = (await summary()).ticketDays.find((t) => t.ticketKey === 'IDX-732');
   check('7 the day holds a ticket row for IDX-732 with a minute or more of your time and agent time', td && td.focus >= 60_000 && td.agent > 0 && td.chats >= 1, td);

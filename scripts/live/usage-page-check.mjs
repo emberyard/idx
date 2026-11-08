@@ -72,14 +72,14 @@ try {
     await C.eval(`(() => { const i = document.querySelector('${keyCard} [data-usage-credit] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, '25'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await C.eval(`[...document.querySelectorAll('${keyCard} button')].find((b) => /^Set$/.test(b.innerText))?.click()`);
     await until('credit shown', () => C.eval(`!!document.querySelector('${keyCard} [data-usage-tag=estimated]')`), 5000);
-    check('credit left is tagged Estimated', true);
+    check('credit left is tagged Estimated', await C.eval(`!!document.querySelector('${keyCard} [data-usage-tag=estimated]')`));
     await C.eval(`[...document.querySelectorAll('${keyCard} button')].find((b) => /^Clear$/.test(b.innerText))?.click()`);
   }
   // Simpler layout keeps Usage as a tab of Accounts & CLIs. The feature is finished: labs.set off does not remove that tab.
   const usageEntry = `(() => { const hit = (el) => /^Usage$/.test((el.innerText || el.getAttribute('aria-label') || '').trim()); return [...document.querySelectorAll('nav[aria-label=Settings] button, [role=tablist] button')].some(hit); })()`;
   await host.call('labs.set', { id: 'usage.page', state: 'off' });
   await C.eval(`window.__idxTest.actions.openSettings('profiles')`);
-  await sleep(700);
+  await until('usage entry', () => C.eval(usageEntry), 4000);
   check('finished: labs.set off leaves the Usage entry', await C.eval(usageEntry));
 } finally {
   host?.close();

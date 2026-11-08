@@ -60,6 +60,7 @@ export function setHome(data: Lists, now = Date.now()): void {
     profiles: data.profiles,
     loadedAt: now,
     fromCache: false,
+    waiting: Object.fromEntries(Object.entries(usePhone.getState().waiting).filter(([id]) => data.attention.some((a) => a.sessionId === id))),
   });
   keepLists(data, now);
 }
@@ -145,8 +146,11 @@ export function onSessionEvent(sessionId: string, e: SessionEvent): void {
     const next = applySessionEvent(s, sessionId, e);
     // IDX-922: the Inbox card follows the request live (answered on the Mac = gone from the card).
     if (e.type !== 'permission') return next;
+    const chat = next.chats?.[sessionId] ?? s.chats[sessionId];
+    const open = (chat?.pending ?? []).filter((p) => !p.resolvedAs);
+    const oldest = open.slice().sort((a, b) => a.ts - b.ts)[0];
     const { [sessionId]: _old, ...rest } = s.waiting;
-    return { ...next, waiting: e.permission.resolvedAs ? rest : { ...rest, [sessionId]: s.waiting[sessionId] && s.waiting[sessionId]!.ts < e.permission.ts ? s.waiting[sessionId]! : e.permission } };
+    return { ...next, waiting: oldest ? { ...rest, [sessionId]: oldest } : rest };
   });
 }
 

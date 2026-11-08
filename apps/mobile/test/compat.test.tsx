@@ -26,6 +26,8 @@ describe('IDX-746 update screens', () => {
     const again = jest.fn();
     await render(wrap(<UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion="0.1.58" origin="https://mac.ts.net" onTryAgain={again} />));
     expect(screen.getByTestId('update-title')).toHaveTextContent('Your Mac needs an update');
+    expect(screen.getByTestId('update-mac')).toHaveTextContent('On the Mac: 0.1.40');
+    expect(screen.getByTestId('update-needs')).toHaveTextContent('Needs 0.1.58 or later');
     expect(screen.queryByTestId('update-testflight')).toBeNull();
     await fireEvent.press(screen.getByTestId('update-retry'));
     expect(again).toHaveBeenCalledTimes(1);
@@ -37,6 +39,9 @@ describe('IDX-746 update screens', () => {
   it('an app that is too old: Open TestFlight instead of Try again', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as never);
     await render(wrap(<UpdateNeededScreen kind="appOld" hostVersion="0.1.71" minVersion="0.1.58" origin="https://mac.ts.net" onTryAgain={() => undefined} />));
+    expect(screen.queryByTestId('update-needs')).toBeNull();
+    expect(screen.queryByTestId('update-mac')).toBeNull();
+    expect(screen.getByTestId('update-app-version')).toBeTruthy();
     expect(screen.queryByTestId('update-retry')).toBeNull();
     await fireEvent.press(screen.getByTestId('update-testflight'));
     expect(open).toHaveBeenCalledWith(PHONE_COMPAT.testflightUrl);

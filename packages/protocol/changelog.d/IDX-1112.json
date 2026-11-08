@@ -1,0 +1,11 @@
+{
+  "behind": [
+    "The integrated dev build keeps one hairline on the message box. A thread with messages keeps the box on the floor. A queued message stays readable. An approval shows one rail and hides its shortcut keys until the card is in use. A queued line hides Edit and Cancel until you point at it."
+  ],
+  "improved": [
+    "An approval is one card with a single side rail. Shortcut marks stay hidden until that card is focused.",
+    "A queued message keeps its sentence. Edit and Cancel appear when you point at the line.",
+    "The chat header meter is a name and a percent. While a request waits, the message box asks for a note to send after you answer.",
+    "The chat header shows one CLI mark. An empty chat is one sentence. The usage strip stays blank until a percentage exists. A short settings description no longer offers More."
+  ]
+}

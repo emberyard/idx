@@ -16,10 +16,11 @@ import { loadAllSessions } from '../store/hydrate';
 import { waitingCount } from '../store/needsYou';
 import { activityAt, isListedProject, isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { StatusGlyph, Truncate } from '../ui';
+import { Button, StatusGlyph, Truncate } from '../ui';
 import { Kbd } from '../ui/Kbd';
 import { ATTENTION_VISUAL, type AttentionLook, lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
+import { quietModelName } from '../composer/models';
 import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
 import { useRecapLine } from './recapLine';
 import { type TicketState, type HomeChat, type HomeSections, homeSections, holdSections, type HomeTicket, type HomeUnsaved } from './homeSections';
@@ -35,9 +36,9 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 
 function Section({ id, count, children, empty, foot }: { id: HomeSectionId; count: number; children: ReactNode; empty: boolean; foot?: ReactNode }) {
   return (
-    <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-2">
+    <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-1">
       <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-sm font-medium text-foreground">
-        {C.sections[id]}<span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span>
+        {C.sections[id]}{count > 0 ? <span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span> : null}
       </h2>
       {empty ? <p data-home-empty={id} className="px-2 pb-1.5 text-xs text-muted-foreground">{C.empty[id]}</p> : <ul className="flex flex-col gap-px">{children}</ul>}
       {foot}
@@ -59,7 +60,7 @@ const stateOf = (r: HomeChat) => (r.kind === 'needsYou' ? { state: 'needs_you' a
 
 function RecapLine({ sessionId, at }: { sessionId: string; at: number }) {
   const line = useRecapLine(sessionId, at);
-  const raw = line === undefined ? C.recapLoading : line === null ? C.noRecap : `${C.asked}: ${line}`;
+  const raw = line === undefined ? C.recapLoading : line === null ? C.noRecap : line;
   const plain = stripInlineMarkdown(raw);
   return <Truncate text={plain} className="block text-xs text-muted-foreground">{plain === raw ? undefined : <InlineMarkdown text={raw} />}</Truncate>;
 }
@@ -74,6 +75,9 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
   const look: AttentionLook = ended ? { glyph: 'error', ...(ATTENTION_VISUAL.reason.error.text ? { text: ATTENTION_VISUAL.reason.error.text } : {}) } : lookOf(stateOf(r));
   const source = ended ? ATTENTION_STATE.reasons.error.word : sourceOf(r);
   const place = quick || !project ? C.noProject : placeOf(project);
+  const models = useIdx((s) => s.models);
+  const showModel = usePrefs((p) => p.showRowModel !== false);
+  const modelBit = showModel ? quietModelName(r.session.model, models) : null;
   const title = sessionLabel(r.session);
   return (
     <li>
@@ -85,15 +89,16 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-2">
             <Truncate text={title} className="min-w-0 flex-1 text-sm text-foreground" />
-            <CliMark session={r.session} surface="panel" />
+            <CliMark session={r.session} always surface="panel" />
+            {modelBit ? <span data-model-chip className="shrink-0 text-xs text-muted-foreground" title={r.session.model}>{modelBit}</span> : null}
           </span>
           <span className="flex min-w-0 items-center gap-1 text-xs">
-            {source ? <><span className={cn('shrink-0', look.text ?? 'text-subtle-foreground')}>{source}</span><span aria-hidden className="text-subtle-foreground">·</span></> : null}
+            {source ? <><span className={cn('shrink-0', look.text ?? 'text-muted-foreground')}>{source}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
             <Truncate text={place} className="min-w-0 text-muted-foreground" />
           </span>
           {r.kind === 'pickUp' ? <RecapLine sessionId={r.session.id} at={r.session.lastEventAt} /> : null}
         </span>
-        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-subtle-foreground">{formatAge(Math.max(0, now - r.at))}</span>
+        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-muted-foreground">{formatAge(Math.max(0, now - r.at))}</span>
       </button>
     </li>
   );
@@ -114,7 +119,7 @@ function UnsavedRow({ u, now }: { u: HomeUnsaved; now: number }) {
           <Truncate text={name} className="text-sm text-foreground" />
           <Truncate text={`${PROJECT_CARDS.copy.states[card.state]} · ${why}`} className="text-xs text-muted-foreground" />
         </span>
-        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-subtle-foreground">{card.lastActivityAt === null ? '' : formatAge(Math.max(0, now - card.lastActivityAt))}</span>
+        <span className="shrink-0 self-start pt-0.5 text-xs tabular-nums text-muted-foreground">{card.lastActivityAt === null ? '' : formatAge(Math.max(0, now - card.lastActivityAt))}</span>
       </button>
     </li>
   );
@@ -138,14 +143,14 @@ function TicketRow({ t, now }: { t: HomeTicket; now: number }) {
         <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={look.glyph} label={word} /></span>
         <span className="shrink-0 font-mono text-xs text-foreground">{t.key}</span>
         <Truncate text={title} className="min-w-0 flex-1 text-sm text-muted-foreground" />
-        <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{C.ticketChats(t.chats.length)}</span>
-        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-subtle-foreground">{formatAge(Math.max(0, now - t.at))}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.ticketChats(t.chats.length)}</span>
+        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(Math.max(0, now - t.at))}</span>
       </button>
     </li>
   );
 }
 
-const more = (n: number) => (n > 0 ? <p data-home-more className="px-2 pb-1 text-xs text-subtle-foreground">{C.more(n)}</p> : null);
+const more = (n: number) => (n > 0 ? <p data-home-more className="px-2 pb-1 text-xs text-muted-foreground">{C.more(n)}</p> : null);
 const chatKey = (r: HomeChat) => r.session.id;
 const unsavedKey = (u: HomeUnsaved) => u.projectId;
 const ticketKey = (t: HomeTicket) => t.key;
@@ -162,29 +167,25 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
     pickUp: <Section id="pickUp" count={pickUp.length} empty={pickUp.length === 0}>{pickUp.map((r) => <ChatRow key={r.session.id} r={r} now={now} />)}</Section>,
     unsaved: <Section id="unsaved" count={unsaved.length + s.more.unsaved} empty={unsaved.length === 0} foot={more(s.more.unsaved)}>{unsaved.map((u) => <UnsavedRow key={u.projectId} u={u} now={now} />)}</Section>,
     tickets: <Section id="tickets" count={tickets.length + s.more.tickets} empty={tickets.length === 0}
-      foot={<>{more(s.more.tickets)}<p className="px-2 pb-1 text-2xs text-subtle-foreground">{C.ticketNoJira}</p></>}>{tickets.map((t) => <TicketRow key={t.key} t={t} now={now} />)}</Section>,
+      foot={more(s.more.tickets)}>{tickets.map((t) => <TicketRow key={t.key} t={t} now={now} />)}</Section>,
   };
 }
 
 /**
  * ticket 790 / ticket 925: nothing listed and no project open. A first run gets the one next step (open a folder, or a chat with no project),
- * centred on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
+ * in the centre of the pane. Someone whose projects are only closed gets the way back to them.
  */
 function EmptyNext() {
   const actions = useActions();
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
-  const primary = 'inline-flex h-control items-center gap-2 rounded-md bg-foreground px-3.5 text-sm font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-  const secondary = 'inline-flex h-control items-center gap-2 rounded-md border border-border px-3.5 text-sm text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center pb-[12vh]">
-      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-md flex-col items-center gap-3 text-center">
-        <h2 className="text-lg font-semibold text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
-        <p className="text-sm text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
-        <div className="flex flex-wrap justify-center gap-2 pt-1">
+    <div className="flex min-h-0 flex-1 items-center justify-center px-6">
+      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-sm flex-col items-center gap-3 text-center">
+        <h2 className="text-base font-medium text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
+        <div>
           {hasProjects
-            ? <button type="button" data-testid="home-projects" onClick={() => actions.openProjects()} className={primary}>{C.openProjects}</button>
-            : <button type="button" data-testid="home-open-folder" onClick={() => void actions.addFolder()} className={primary}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></button>}
-          <button type="button" data-testid="home-new-chat" onClick={() => void actions.newChat()} className={secondary}>{C.newChat}<Kbd keys={keysFor('chat.new')} /></button>
+            ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
+            : <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></Button>}
         </div>
       </div>
     </div>
@@ -193,7 +194,11 @@ function EmptyNext() {
 
 /** ticket 879: projects are open but nothing is ready, working, recent, unsaved or ticketed. One line; the sidebar already lists the projects. */
 function Quiet() {
-  return <p data-testid="home-quiet" className="max-w-prose text-sm text-muted-foreground">{C.quiet}</p>;
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center px-8">
+      <p data-testid="home-quiet" className="w-full max-w-md text-left text-sm text-muted-foreground">{C.quiet}</p>
+    </div>
+  );
 }
 
 function Body({ width }: { width: number | null }) {
@@ -249,8 +254,8 @@ export function HomePage() {
   useProjectCardsSync();
   return (
     <SidebarHold.Provider value={hold}>
-      <section ref={root} aria-label={C.title} data-home-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pt-3">
-        <h1 className="text-base font-semibold text-foreground">{C.title}</h1>
+      <section ref={root} aria-label={C.title} data-home-page className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-6">
+        <h1 className="text-sm font-medium text-foreground">{C.title}</h1>
         <Body width={width} />
       </section>
     </SidebarHold.Provider>

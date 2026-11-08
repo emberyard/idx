@@ -21,6 +21,7 @@ import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
 import { useItemShown } from './layout';
 import { rowDot } from './rowDot';
 import { usePreferredModel } from '../composer/modelPrefs';
+import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
@@ -104,7 +105,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const aboutOn = simpler ? rowLineOn : legacyAboutOn;
   const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
   // ticket 617: row details (Settings ▸ General ▸ Sidebar).
-  const showCli = useItemShown('cliMark');
+  const showModel = usePrefs((p) => p.showRowModel !== false);
   const showMeta = useItemShown('rowMeta');
   const showMode = useItemShown('modeBadge');
   const cliName = useIdx((s) => { const a = agentOfSession(session, s.profiles); return a ? cliMarkLabel(a, session, s.profiles, s.models) : ''; });
@@ -144,6 +145,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
     [slim, session, models, projectModel, profileModel],
   );
+  const modelBit = !slim && showModel ? quietModelName(session.model, models) : null;
   const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode);
   if (renaming) {
     return (
@@ -170,7 +172,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const beneath = about && (simpler || placement === 'beneath') ? distinctPreview(title, about) : '';
   // ticket 702: the "did" line and a ticket line 1 does not name (rules only, read by the host; off with the about line).
   const labelsText = aboutOn && wide && !slim ? labelsMeta(session, title) : '';
-  const meta = [...detail.map((d) => d.text), beneath, labelsText, said].filter(Boolean);
+  const meta = [modelBit && !detail.some((d) => d.text === modelBit) ? modelBit : '', ...detail.map((d) => d.text), beneath, labelsText, said].filter(Boolean);
   // ticket 737: the row line is the "did" line when the chat changed something, else the about line; everything else is hover text.
   // ticket 885: purpose first (what the chat is for), the did facts after it, smaller; the facts never replace the purpose.
   const line = rowLineParts(simpler ? beneath : '', simpler ? labelsText : '');
@@ -179,15 +181,15 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 617: the row shows title, a quiet age and a mark only when it needs you; the CLI mark, the second line and the mode badge are
   // Settings ▸ General ▸ Sidebar switches (CLI mark and second line off by default). Whatever is hidden is in the row's hover text.
   const hoverText = simpler
-    ? [named, !showCli && cliName ? cliName : '', ...meta.filter((m) => m !== rowLine)].filter(Boolean).join(' \u00b7 ')
-    : [named, !showCli && cliName ? cliName : '', ...(showMeta ? [] : meta)].filter(Boolean).join(' \u00b7 ');
+    ? [named, cliName, modelBit ?? '', ...meta.filter((m) => m !== rowLine)].filter(Boolean).join(' \u00b7 ')
+    : [named, cliName, ...(showMeta ? [] : meta), modelBit ?? ''].filter(Boolean).join(' \u00b7 ');
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
       <button
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
-        title={slim || (!simpler && showCli && showMeta) ? undefined : hoverText}
+        title={slim || (!simpler && showMeta) ? undefined : hoverText}
         // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
         onDoubleClick={() => setRenaming(true)}
         // ticket 66: drag the chat out of the window to open it in its own window.
@@ -201,27 +203,27 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           'flex min-h-control-sm w-full flex-col justify-center gap-px rounded-md py-1 pr-2 text-left transition-quick',
           nested ? 'pl-8.5' : 'pl-2.5',
           // ticket 424: selected = the raised surface (the same language as the tab in front), quiet but unmistakable.
-          active ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover',
+          active ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover',
         )}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-start gap-2">
           <StatusGlyph kind={glyph.kind} label={interrupted ? `${glyph.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${glyph.label}, ${CHAT_STOP.copy.stoppedLabel}` : glyph.label} hollow={stopped || interrupted} quiet={quietMark} {...(interrupted || stopped || limitTip || quietMark ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
-          <Truncate text={title} full={!simpler && about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
+          <Truncate lines={2} text={title} full={!simpler && about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm leading-snug', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {slim ? null : <BranchBadge sessionId={session.id} />}
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 609: the turn tag is its own shrinking item (its cause text truncates first); the trail after it never shrinks, so the mark, the mode chip and the time can never overlap or be cut. Under a 16rem sidebar the tag is left out (the glyph, rail and tooltip say it; ticket 645: above it the tag is the one-word reason, so the title keeps its room) and the chip drops its icon, so the three fixed parts fit at the narrowest splitter. */}
           {/* ticket 755: one mark per blocked row, its dot (no rail, no cause word: the Needs you list says what it needs). The tag is only your come-back flag. */}
-          {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
-          {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
-          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+          {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
+          {/* The ⋯ sits in the reserved end slot. The time stays (Cursor keeps duration on the row). */}
+          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 pr-6 text-xs text-sidebar-subtle-foreground">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-            {mode && showMode ? <ModeBadge info={mode} neutral /> : null}
+            {mode && showMode ? <span className="inline-flex"><ModeBadge info={mode} neutral /></span> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
-            {showCli ? <CliMark session={session} always={aboutOn && !slim} /> : null}
+            <CliMark session={session} always />
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
-            <span className="shrink-0"><Age at={activityAt(session)} now={now} /></span>
+            <span className="shrink-0"><Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} /></span>
           </span>
         </span>
         {showLine ? (
@@ -229,10 +231,10 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
             {simpler && line.purpose && line.facts ? (
               <>
                 <Truncate text={line.purpose} className="min-w-0 flex-1 text-xs text-sidebar-muted-foreground" />
-                <span data-row-facts className="ml-1.5 hidden max-w-[45%] shrink-0 truncate text-2xs tabular-nums text-sidebar-subtle-foreground @3xs:inline">{line.facts}</span>
+                <span data-row-facts className="ml-1.5 hidden max-w-[45%] shrink-0 truncate text-xs tabular-nums text-sidebar-muted-foreground @3xs:inline">{line.facts}</span>
               </>
             ) : (
-              <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && attn.state === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
+              <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && attn.state === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-muted-foreground')} />
             )}
           </span>
         ) : null}

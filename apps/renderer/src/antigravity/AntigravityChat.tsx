@@ -75,7 +75,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
       ) : resumeError !== null ? (
         <div className="m-auto flex min-h-0 flex-1 items-center">{failure(resumeError, resume, busy)}</div>
       ) : (
-        <div className="m-auto flex max-w-md flex-col items-center gap-2 px-gutter text-center">
+        <div className="m-auto flex w-full max-w-md flex-col items-start gap-2 px-gutter text-left">
           <Orbit aria-hidden className="size-6 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">Antigravity is not running</p>
           <p className="text-xs text-muted-foreground">{resumable ? ANTIGRAVITY.copy.resumeHint : 'No conversation was recorded for this chat, so this starts a new one.'}</p>
@@ -83,7 +83,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
           <Button size="sm" variant="outline" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity in the terminal'}</Button>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
         <span>{ANTIGRAVITY.copy.typeInTerminal}</span>
         <FaqLink />
         {/* ticket 734: the Mode menu of an Antigravity chat; agy reads the flag when it starts, so the menu says a change waits for the next start or resume. */}
@@ -111,14 +111,14 @@ export function AntigravityStart() {
   // ticket 531: a failed start shows why and the way out (Retry, another CLI, Back), never only a toast.
   if (failure !== null) return <div data-testid="antigravity-start" className="flex w-full flex-col items-center pb-4"><StartFailure sessionId={null} message={failure} surface="terminal" canSwitch={false} onRetry={start} retrying={busy} /></div>;
   return (
-    <div data-testid="antigravity-start" data-starting={busy || undefined} className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
+    <div data-testid="antigravity-start" data-starting={busy || undefined} className="mx-auto flex w-full max-w-chat flex-col items-start gap-2 px-gutter pb-4 text-left">
       <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
       <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
       {kept ? (
         <div data-testid="antigravity-kept-draft" className="flex w-full max-w-md flex-col gap-0.5 rounded-xl border border-border bg-muted px-3 py-2 text-left text-xs">
           <span className="font-medium text-foreground">{CLI_SWITCH.antigravityDraft.heading}{kept.attachments > 0 ? ` · ${CLI_SWITCH.antigravityDraft.attachments(kept.attachments)}` : ''}</span>
           {kept.text ? <span className="line-clamp-2 break-words text-muted-foreground">{kept.text.slice(0, CLI_SWITCH.antigravityDraft.previewChars)}</span> : null}
-          <span className="text-2xs text-muted-foreground">{CLI_SWITCH.antigravityDraft.hint}</span>
+          <span className="text-xs text-muted-foreground">{CLI_SWITCH.antigravityDraft.hint}</span>
         </div>
       ) : null}
       <div className="flex items-center gap-2">
@@ -128,7 +128,7 @@ export function AntigravityStart() {
       </div>
       {/* ticket 663: the click shows at once; the terminal follows when agy has started. */}
       {busy ? <p role="status" className="text-xs text-muted-foreground">{SEND_LATENCY.copy.startingAntigravity}</p> : null}
-      <p className="max-w-md text-2xs text-muted-foreground">{ANTIGRAVITY.copy.noRotation} <FaqLink /></p>
+      <p className="max-w-md text-xs text-muted-foreground">{ANTIGRAVITY.copy.noRotation} <FaqLink /></p>
     </div>
   );
 }

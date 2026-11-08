@@ -244,24 +244,29 @@ const KNOWN_STRICT_PHONE_LIMITS: Array<{ phone: string; where: string; why: stri
   ['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76'].flatMap((phone) => ['profile.list', 'session.list', 'session.create', 'session.archive', 'session.setMode', 'session.search'].map((where) => ({
     phone,
     where,
-    why: 'Kimi Code adds the kind and provider "kimi". It is off until the user turns it on in Settings, and only then does a Kimi account or chat appear in this list. A phone from this release cannot decode it: update the phone app before turning Kimi on.',
+    why: 'Kimi adds the kind and provider "kimi". The account is always listed. A phone from this release cannot decode that list: update the phone app.',
   }))),
   ['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76'].flatMap((phone) => ['profile.list', 'session.list', 'session.create', 'session.archive', 'session.setMode', 'session.search'].map((where) => ({
     phone,
     where,
-    why: 'OpenCode adds the kind and provider "opencode". It is off until the user turns it on in Settings, and only then does an OpenCode account or chat appear in this list. A phone from this release cannot decode it: update the phone app before turning OpenCode on.',
+    why: 'OpenCode adds the kind and provider "opencode". The account is always listed. A phone from this release cannot decode that list: update the phone app.',
   }))),
 );
 
 /**
  * A new enum value (a new CLI's chat kind, provider and account kind) that a strict phone cannot read. Same rule as above: the phone fix is "update
- * the app". The value only reaches a phone after the person turns the CLI on in Settings (the account list hides it until then); a phone that
- * cannot read it fails to load that list until it is updated. Each row names the phone release, the value and why.
+ * the app". The account is always listed, so a phone that cannot read it fails to load that list until it is updated. Each row names the phone release, the value and why.
  */
 const KNOWN_STRICT_PHONE_ENUM_LIMITS: Array<{ phone: string; value: string; why: string }> = [
-  '0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76',
+  ...['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76',
 ].flatMap((phone) => ['dsh', 'dsh-default'].map((value) => ({
   phone,
   value,
-  why: 'DeepSeek Harness (preview) is off until the person turns it on in Settings; only then does a "dsh" chat or account reach a phone, and a phone from this release needs the app update to read it.',
-})));
+  why: 'DeepSeek Harness is always listed. A phone from this release needs the app update to read a "dsh" chat or account.',
+}))),
+  ...['0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76', '0.1.77'].map((phone) => ({
+    phone,
+    value: 'fcm',
+    why: 'Android alerts use the fcm channel. A phone from this release only knows webpush, so it needs the app update to read that list.',
+  })),
+];

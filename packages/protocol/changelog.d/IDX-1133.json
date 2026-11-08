@@ -1,0 +1,10 @@
+{
+  "fixed": [
+    "Settings search finds Reset to defaults, the control that clears what a CLI remembers for the next chat.",
+    "On the phone, a usage window that has already reset no longer says one minute is left, and a queued message does not hide the step the chat is on.",
+    "Browser chat connects from its page when that switch is on, and a token in the page address is refused."
+  ],
+  "behind": [
+    "The release check matches the CLI mark on every chat, the colour scheme control, and the published tool list. Linux and Windows checks start only when someone runs them by hand."
+  ]
+}

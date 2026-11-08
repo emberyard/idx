@@ -5,7 +5,7 @@ import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
 import { MAC_BUNDLE_INFO } from '@idx/protocol/config-desktop';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import config, { PACKAGE_EXCLUDES } from '../../electron-builder.ts';
+import config, { PACKAGE_EXCLUDES, builderConfig, packageExcludesFor } from '../../electron-builder.ts';
 import { resolveHostCommand } from './paths';
 
 describe('packaging: no asar archive', () => {
@@ -39,6 +39,17 @@ describe('packaging: no dead weight in node_modules (11 Oct open item: ~609 MB)'
       expect(p.startsWith('!')).toBe(true);
       expect(p).not.toMatch(/\/build\/|darwin|\.js\b|\.mjs|\.node\b|LICEN[CS]E|claude-agent-sdk\/\*\*/);
     }
+  });
+});
+
+describe('packaging: Linux and Windows targets (config only)', () => {
+  it('names AppImage, deb, rpm, NSIS and zip without changing the Mac file list', () => {
+    expect(config.linux?.target).toEqual(expect.arrayContaining([expect.objectContaining({ target: 'AppImage' }), expect.objectContaining({ target: 'deb' }), expect.objectContaining({ target: 'rpm' })]));
+    expect(config.win?.target).toEqual(expect.arrayContaining([expect.objectContaining({ target: 'nsis' }), expect.objectContaining({ target: 'zip' })]));
+    expect(config.files).toEqual(builderConfig('prod', 'darwin').files);
+    expect(packageExcludesFor('darwin')).toEqual(PACKAGE_EXCLUDES);
+    expect(packageExcludesFor('linux').join('\n')).not.toContain('prebuilds/{linux,');
+    expect(packageExcludesFor('linux').join('\n')).toContain('{darwin,win32}');
   });
 });
 
@@ -188,6 +199,24 @@ describe('release pipeline hardening', () => {
     expect(workflow).toContain('emberyard/idx-releases');
     expect(workflow).toContain('GH_PAT');
     expect(create).toBeLessThan(at('pnpm run package:release'));
+  });
+
+  it('nightly.yml builds from dev, signs with the release secrets, and publishes only when NIGHTLY_PUBLISH is true (IDX-1113)', () => {
+    const nightly = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/workflows/nightly.yml'), 'utf8');
+    expect(nightly).toContain('ref: dev');
+    expect(nightly).toContain('package:nightly');
+    expect(nightly).toContain('vars.NIGHTLY_PUBLISH');
+    expect(nightly).toContain('--prerelease');
+    expect(nightly).toContain('nightly-mac.yml');
+    expect(nightly).toContain('no channel file');
+    expect(nightly).toContain('scripts/ci/check-nightly-feed.mjs');
+    expect(nightly).not.toContain('ASSETS=(apps/desktop/release/*"$VERSION"*arm64* apps/desktop/release/latest');
+    expect(nightly).toContain("github.event_name != 'schedule' || vars.NIGHTLY_PUBLISH == 'true'");
+    expect(nightly).toContain('scripts/ci/nightly-version.mjs');
+    expect(nightly).toContain('TAG="v$NIGHTLY_VERSION"');
+    expect(nightly).not.toContain('TAG="nightly-');
+    expect(nightly).toContain('dry_run');
+    expect(nightly).not.toContain('make_latest');
   });
 
   it('does not let electron-builder publish: it packages with --publish never and the workflow uploads', () => {

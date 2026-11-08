@@ -1,7 +1,7 @@
 import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Cpu, Plus, UserRound } from 'lucide-react';
+import { ChevronDown, Plus, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
@@ -26,6 +26,7 @@ import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { useUsedModelEntries } from '../chat/usedModels';
 import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPickers';
 import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
+import { modelSections, quietCount, tallyModelUse, type ModelStat } from './modelUse';
 import { modeIcon } from './modeIcons';
 
 
@@ -56,7 +57,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const projectId = useIdx((s) => s.activeProjectId);
   // ticket 472: a Cursor model that bills per token asks once per project; Auto and included models never ask.
   const [askBilled, setAskBilled] = useState<string | null>(null);
-  const apply = (value: string) => { void actions.setModel(value); };
+  const apply = (value: string) => { remember(value); void actions.setModel(value); };
   const pick = (value: string) => {
     if (needsBilledConfirm(menu, value, projectId)) { setAskBilled(value); return; }
     apply(value);
@@ -77,6 +78,21 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   // ticket 97: typing an id the CLI does not list is offered on Gemini accounts only.
   const customAccount = provider === 'gemini' && account?.provider === 'gemini' ? account : undefined;
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
+  const sort = usePrefs((p) => p.modelListSort);
+  const pinned = usePrefs((p) => p.pinnedModels);
+  const recentExtra = usePrefs((p) => p.recentModelIds);
+  const sessions = useIdx((s) => s.sessions);
+  const messages = useIdx((s) => s.messages);
+  const stats = useMemo(() => tallyModelUse(sessions, messages, projectId), [sessions, messages, projectId]);
+  const pin = (id: string) => {
+    const cur = usePrefs.getState().pinnedModels;
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [id, ...cur].slice(0, MODEL_MENU.copy.pinnedMax);
+    usePrefs.getState().update({ pinnedModels: next });
+  };
+  const remember = (id: string) => {
+    const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);
+    usePrefs.getState().update({ recentModelIds: [id, ...cur].slice(0, MODEL_MENU.copy.recentMax) });
+  };
   const { cli, model: effortModel, options, loaded } = useChatOptionsState();
   const effort = effortControl(cli, effortModel, loaded);
 
@@ -87,7 +103,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
       onSelect: () => pick(menu.auto.value),
     },
-    ...orderedModelEntries(menu, current, pick, latestFirst),
+    ...sectionEntries(menu, current, pick, latestFirst, stats, sort, pinned, recentExtra, pin, customAccount ? (id) => { void actions.saveCustomModels(customAccount.id, nextCustomList(custom, { remove: id })); } : undefined),
   ];
   if (models.length === 0) {
     // ticket 98: only with nothing known at all; a cached list is shown while the host refreshes it.
@@ -101,15 +117,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   } else if (freshness.stale && freshness.at !== undefined) {
     entries.push({ kind: 'label', id: 'stale', label: MODELS.staleLabel(relativeAge(Math.max(0, Date.now() - freshness.at))) });
   }
-  const customRows = menu.rows.filter((r) => r.custom);
   if (customAccount) {
-    entries.push({ kind: 'separator', id: 'sep-custom' });
-    if (customRows.length > 0) entries.push({ kind: 'label', id: 'custom-head', label: MODELS.custom.menuLabel });
-    for (const r of customRows) {
-      entries.push({ kind: 'item', id: `custom:${r.value}`, label: r.label, checked: r.value === current, ...(r.description ? { description: r.description } : {}), onSelect: () => pick(r.value),
-        // ticket 153: each custom entry can be removed right here; the list is saved on the account.
-        onRemove: () => { void actions.saveCustomModels(customAccount.id, nextCustomList(custom, { remove: r.value })); }, removeLabel: `${MODELS.custom.remove} ${r.value}` });
-    }
     entries.push({ kind: 'item', id: 'custom:add', label: MODELS.custom.menuItem, icon: Plus, onSelect: () => setCustomOpen(true) });
   }
   entries.push(...usedEntries);
@@ -125,7 +133,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       onSelect: () => undefined,
     });
   }
-  const search = { label: MODEL_MENU.copy.searchLabel, placeholder: MODEL_MENU.copy.searchPlaceholder, empty: MODEL_MENU.copy.searchEmpty };
+  const C = MODEL_MENU.copy;
+  const search = { label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const, sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } };
   return (
     <>
     <DropdownMenu label="Model" side="top" entries={entries} search={search}
@@ -135,11 +144,17 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
         // ticket 470: the chip says "Auto"; the hover title says what Auto means right now.
         // ticket 504: an explicit model also carries the CLI's own words about it (Grok: "Fast variant. 2x the price."), quoted from its list.
-        const said = isAutoChoice(current, menu) ? menu.auto.description : models.find((m) => m.value === current)?.description?.trim();
-        const title = said ? `${name}. ${said}` : name;
+        const row = menu.rows.find((m) => m.value === current);
+        const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description?.trim();
+        const early = row !== undefined && 'early' in row && row.early === true;
+        const billed = row !== undefined && 'billing' in row && row.billing !== 'included' && row.billing !== undefined;
+        const mark = !isAutoChoice(current, menu) && row
+          ? (early ? MODELS.early.tag : menu.provider === 'cursor' && billed ? MODELS.cursorGroups.billedTag : null)
+          : null;
+        const title = [name, mark, said].filter(Boolean).join('. ');
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
-            {brandIconForAgent(provider) ? <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> : <Cpu />}{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
+            {compact ? null : <ChipLabel>{label}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
           </Button>
         );
       }} />
@@ -162,45 +177,49 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
  * Ticket 812: one scrolling list. With "Latest models first" the newest of each family come first and the rest follow
  * in the same list (search finds them; nothing is one level down). The chat's older model stays tagged Older.
  */
-function orderedModelEntries(menu: ModelMenu, current: string, pick: (value: string) => void, latestFirst: boolean): MenuEntry[] {
-  if (!latestFirst) return modelRowEntries(menu, current, pick);
-  const { latest, more } = splitLatest(menu);
-  if (more.length === 0) return modelRowEntries(menu, current, pick);
-  const auto = isAutoChoice(current, menu);
-  const older = auto ? undefined : more.find((r) => r.value === current);
-  const rest = older ? [older, ...more.filter((r) => r !== older)] : more;
-  return [
-    { kind: 'label', id: 'group-latest', label: MODEL_MENU.copy.latest },
-    ...latest.map((r) => modelItem(menu, r, current, pick)),
-    ...modelRowEntries({ ...menu, rows: rest }, current, pick, older ? { [older.value]: MODEL_MENU.copy.olderTag } : {}),
-  ];
+function sectionEntries(
+  menu: ModelMenu, current: string, pick: (value: string) => void, latestFirst: boolean,
+  stats: Map<string, ModelStat>, sort: 'recent' | 'most' | 'az', pinned: readonly string[], recentExtra: readonly string[],
+  pin: (id: string) => void, removeCustom?: (id: string) => void,
+): MenuEntry[] {
+  const split = latestFirst ? splitLatest(menu) : null;
+  const rows = split ? [...split.latest, ...split.more, ...menu.rows.filter((r) => r.custom)] : menu.rows;
+  const sections = modelSections(rows, menu.providerLabel, stats, sort, pinned, recentExtra, split?.latest ?? []);
+  const out: MenuEntry[] = [];
+  for (const sec of sections) {
+    out.push({ kind: 'label', id: sec.id, label: sec.label });
+    const older = split?.more.find((r) => r.value === current);
+    for (const r of sec.rows) {
+      const stat = stats.get(r.value);
+      out.push(modelItem(menu, r, current, pick, {
+        id: `${sec.id}:${r.value}`,
+        ...(older && r.value === older.value ? { extraTag: MODEL_MENU.copy.olderTag } : {}),
+        ...(stat ? { stat } : {}),
+        pinned: pinned.includes(r.value),
+        onPin: () => pin(r.value),
+        ...(r.custom && removeCustom ? { onRemove: () => removeCustom(r.value), removeLabel: `${MODELS.custom.remove} ${r.value}` } : {}),
+      }));
+    }
+  }
+  return out;
 }
 
-function modelItem(menu: ModelMenu, r: ModelRow, current: string, pick: (value: string) => void, extraTag?: string): MenuEntry {
-  const tags = [r.early ? MODELS.early.tag : null, menu.provider === 'cursor' && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : null, extraTag ?? null].filter(Boolean);
+function modelItem(menu: ModelMenu, r: ModelRow, current: string, pick: (value: string) => void, extra?: { id?: string; extraTag?: string; stat?: ModelStat; pinned?: boolean; onPin?: () => void; onRemove?: () => void; removeLabel?: string }): MenuEntry {
+  const tags = [r.early ? MODELS.early.tag : null, menu.provider === 'cursor' && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : null, extra?.extraTag ?? null].filter(Boolean);
+  const when = extra?.stat && extra.stat.lastAt > 0 ? MODEL_MENU.copy.lastUsed(relativeAge(Math.max(0, Date.now() - extra.stat.lastAt))) : undefined;
+  const caps = [r.early ? MODELS.early.tag : '', menu.providerLabel, r.billing ?? ''].filter(Boolean).join(' ');
+  const quiet = quietCount(extra?.stat);
   return {
-    kind: 'item', id: r.value, label: r.label, checked: r.value === current && !isAutoChoice(current, menu),
-    ...(r.description ? { description: r.description, ...(r.unsourced ? { quietDescription: true } : {}) } : {}),
+    kind: 'item', id: extra?.id ?? r.value, label: r.label, code: r.value, searchExtra: caps, checked: r.value === current && !isAutoChoice(current, menu),
+    ...(r.description && !r.unsourced ? { description: r.description } : {}),
+    ...(quiet ? { quiet } : {}),
+    ...(when ? { tooltip: when } : {}),
     ...(tags.length > 0 ? { tag: tags.join(' · ') } : {}),
+    ...(extra?.pinned ? { pinned: true } : {}),
+    ...(extra?.onPin ? { onPin: extra.onPin } : {}),
+    ...(extra?.onRemove ? { onRemove: extra.onRemove, ...(extra.removeLabel ? { removeLabel: extra.removeLabel } : {}) } : {}),
     onSelect: () => pick(r.value),
   };
-}
-
-/**
- * ticket 470: the rows under Auto. Cursor splits into two groups (included in the plan, then billed per token with a tag);
- * every other CLI stays one flat list. Custom rows are added by the caller.
- */
-function modelRowEntries(menu: ReturnType<typeof buildModelMenu>, current: string, pick: (value: string) => void, extraTags: Readonly<Record<string, string>> = {}): MenuEntry[] {
-  const rows = menu.rows.filter((r) => !r.custom);
-  const item = (r: ModelRow) => modelItem(menu, r, current, pick, extraTags[r.value]);
-  if (menu.provider !== 'cursor') return rows.map(item);
-  const G = MODELS.cursorGroups;
-  const included = rows.filter((r) => r.billing === 'included');
-  const billed = rows.filter((r) => r.billing !== 'included');
-  return [
-    ...(included.length > 0 ? [{ kind: 'label', id: 'group-included', label: G.included } as MenuEntry, ...included.map(item)] : []),
-    ...(billed.length > 0 ? [{ kind: 'label', id: 'group-billed', label: G.billed } as MenuEntry, ...billed.map(item)] : []),
-  ];
 }
 
 export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';

@@ -11,12 +11,12 @@ export function NextStepChips({ steps, onPick, onHide }: { steps: readonly strin
   return (
     <div role="group" aria-label={NEXT_STEPS.copy.group} data-testid="next-steps" className="mb-2 flex min-w-0 items-center gap-2 px-1 text-xs">
       <span className="shrink-0 text-muted-foreground">{NEXT_STEPS.copy.label}</span>
-      <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-nowrap gap-1.5 overflow-x-auto scrollbar-none">
         {steps.map((text, i) => (
           <button
             key={text} type="button" data-next-step={i} title={NEXT_STEPS.copy.chipTitle(text)}
             onClick={() => onPick(text)}
-            className={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-left text-foreground/90 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+            className={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-left text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
           >
             <span className="min-w-0 truncate">{text}</span>
             {i === 0 ? <kbd title={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd> : null}

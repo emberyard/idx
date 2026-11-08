@@ -38,7 +38,7 @@ describe('resizable shell', () => {
     const h = screen.getByRole('separator', { name: 'Resize sidebar' });
     expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: `${DEFAULT_SIZES.sidebar}px` });
     const before = vi.mocked(pm().persistWindow).mock.calls.length;
-    fireEvent.pointerDown(h, { clientX: 256, pointerId: 1, button: 0 });
+    fireEvent.pointerDown(h, { clientX: DEFAULT_SIZES.sidebar, pointerId: 1, button: 0 });
     fireEvent.pointerMove(h, { clientX: 230, pointerId: 1 });
     fireEvent.pointerMove(h, { clientX: 216, pointerId: 1 });
     expect(store.getState().sizes.sidebar).toBe(216);

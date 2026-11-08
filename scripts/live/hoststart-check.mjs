@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Cdp, ROOT, hostRpc, launch, log, livePorts, rendererFor, results, sleep, until } from './lib.mjs';
+import { Cdp, ROOT, hostRpc, launch, log, livePorts, rendererFor, results, settled, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-hoststart-'));
 mkdirSync(OUT, { recursive: true });
@@ -33,7 +33,7 @@ const open = async (env = {}, { withHost = true } = {}) => {
   if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 40000); }
   return first;
 };
-const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; try { M?.close(); } catch { /* gone */ } await run.close().catch(() => {}); await sleep(1500); };
+const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; try { M?.close(); } catch { /* gone */ } await run.close().catch(() => {}); await settled(run); };
 const errorsFile = () => join(DATA, 'diagnostics', 'errors.jsonl');
 const rowRecords = () => (existsSync(errorsFile()) ? readFileSync(errorsFile(), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.kind === 'row') : []);
 const shots = async (name) => {
@@ -41,7 +41,7 @@ const shots = async (name) => {
   for (const theme of ['light', 'dark']) {
     await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
-    await sleep(300);
+    await until(`${name} ${theme}`, () => M.eval(`document.documentElement.dataset.theme === ${JSON.stringify(theme)} && innerWidth === 1440 ? true : null`), 5000);
     await M.shot(join(OUT, `${name}-${theme}.png`));
   }
 };
@@ -53,7 +53,7 @@ try {
   mkdirSync(proj);
   await host.call('project.create', { path: proj });
   const goodId = first.id;
-  await sleep(1500); // the persister has saved the window row
+  await until('window row saved', () => { try { return sqlite((db) => db.prepare('SELECT id FROM windows WHERE id = ?').get(goodId)) ? true : null; } catch { return null; } }, 8000);
   await quit();
   sqlite((db) => {
     const ins = db.prepare('INSERT INTO windows (id, bounds, project_ids, active_project_id, layout, updated_at) VALUES (?, ?, ?, ?, ?, 1)');
@@ -115,7 +115,7 @@ try {
     for (const t of targets) { const c = await Cdp.open(t.webSocketDebuggerUrl); out.push(await c.eval(`({ recovery: !!document.querySelector('[data-testid=recovery]'), text: document.body.innerText.slice(0, 60) })`).catch((e) => String(e))); c.close(); }
     return out;
   };
-  await until('app up after Retry', async () => (await pages()).some((p) => p.recovery === false), 30000).then(async () => check('C. the Recovery screen closed and the app is up (a window without the Recovery screen)', true, await pages()), async (e) => check('C. the Recovery screen closed and the app is up', false, { err: String(e), pages: await pages(), windows: await run.main.eval('__idxWindows.list()') }));
+  await until('app up after Retry', async () => (await pages()).some((p) => p.recovery === false), 30000).then(async () => check('C. the Recovery screen closed and the app is up (a window without the Recovery screen)', (await pages()).some((p) => p.recovery === false), await pages()), async (e) => check('C. the Recovery screen closed and the app is up', false, { err: String(e), pages: await pages(), windows: await run.main.eval('__idxWindows.list()') }));
   await quit();
   const sleepers = execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter((l) => l.includes('sleep 613'));
   check('C. the sleeping stand-in is gone (nothing left running)', sleepers.length === 0, sleepers);

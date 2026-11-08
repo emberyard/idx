@@ -50,14 +50,14 @@ export type ColorRole = (typeof COLOR_ROLES)[number];
  */
 const onWellDark = {
   'well-foreground': n(0.92, 0.008), 'well-muted': n(0.72, 0.011),
-  'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.045),
+  'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.09),
   'diff-add': oklch(0.74, 0.14, 152), 'diff-add-surface': tint('diff-add', 15),
   'diff-del': oklch(0.7, 0.16, 18), 'diff-del-surface': tint('diff-del', 15),
   /* Keyword is sea-teal (h 195), not violet: sits between string green (150) and function blue (240). */
   'syntax-keyword': oklch(0.8, 0.085, 195),
   'syntax-string': oklch(0.83, 0.11, 150),
   'syntax-comment': n(0.68, 0.012),
-  'syntax-function': oklch(0.82, 0.09, 240),
+  'syntax-function': oklch(0.82, 0.09, 220),
   'syntax-constant': oklch(0.83, 0.1, 55),
   'syntax-parameter': oklch(0.8, 0.09, 15),
   'syntax-punctuation': n(0.76, 0.008),
@@ -71,7 +71,7 @@ const onWellLight = {
   'syntax-keyword': oklch(0.48, 0.085, 200),
   'syntax-string': oklch(0.5, 0.12, 150),
   'syntax-comment': n(0.53, 0.012),
-  'syntax-function': oklch(0.5, 0.12, 250),
+  'syntax-function': oklch(0.5, 0.12, 220),
   'syntax-constant': oklch(0.52, 0.12, 50),
   'syntax-parameter': oklch(0.52, 0.14, 18),
   'syntax-punctuation': n(0.42, 0.008),
@@ -149,9 +149,11 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     ...cliAccents(0.55, 0.13),
   },
   dark: {
-    /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
-    background: n(0.245), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
-    card: n(0.28), popover: n(0.305),
+    /* IDX-962 dark is the primary theme (cool ink, hue 250). Elevation, lightest at the top of a stack:
+       well 0.11 < sidebar 0.13 < background 0.20 < card 0.27 < popover 0.31 < message 0.35.
+       Steps stay at least 1.08 apart (a closer ladder failed that floor). Not pure black. */
+    background: n(0.2), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
+    card: n(0.27), popover: n(0.31),
     /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
     primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
     'primary-hover': n(0.85, 0.01),
@@ -166,7 +168,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     warning: oklch(0.76, 0.13, 65), 'warning-foreground': oklch(0.85, 0.1, 70), 'warning-surface': tint('warning', 9),
     'warning-border': tint('warning', 32),
     info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
-    sidebar: n(0.19), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.74, 0.011), 'sidebar-subtle-foreground': n(0.68, 0.011),
+    sidebar: n(0.13), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
     'sidebar-border': n(0.95, 0.01, 0.09),
     /* IDX-424: hover was 1.06:1 (hard to see); selected a step higher so it reads as "raised", like the tab in front. */
     'sidebar-row-hover': n(0.24), 'sidebar-row-active': n(0.295), 'sidebar-row-selected': n(0.25),
@@ -178,7 +180,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'attn-needs': oklch(0.8, 0.14, 68), 'attn-needs-foreground': oklch(0.85, 0.1, 70),
     'attn-error': oklch(0.7, 0.16, 18), 'attn-error-foreground': oklch(0.78, 0.12, 18),
     'attn-new': n(0.975, 0.006), 'attn-running': n(0.6, 0.01), 'attn-info': n(0.8, 0.011),
-    well: n(0.18),
+    well: n(0.11),
     ...onWellDark,
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
     backdrop: n(0.13, 0.005, 0.55),

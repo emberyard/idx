@@ -1,9 +1,9 @@
 import { LIVE_STATUS, RENDERER, sendingCopyFor } from '#config';
 import { LifeBuoy, Square } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
 import { useAskStop } from '../composer/useRequestStop';
@@ -27,8 +27,32 @@ import type { TimelineItem } from './timeline';
  * brings them back the next time it goes quiet. Per window, never stored.
  */
 const keptWaiting = new Map<string, number | undefined>();
+const sigHit = new WeakMap<object, { len: number; prev: object | undefined; last: object; sig: string }>();
 
-function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; input: LiveStatusInput; onlyStalled?: boolean }) {
+/** Stable while a streamed tail is not a new prompt and not a new task. */
+function messageSig(messages: readonly { id: string; role: string; queued?: boolean | undefined; parts: readonly { type: string }[] }[]): string {
+  const head = messages[0];
+  const last = messages[messages.length - 1];
+  const len = messages.length;
+  const prev = len > 1 ? messages[len - 2] : undefined;
+  const hit = head ? sigHit.get(head) : undefined;
+  const moves = (m: typeof last): boolean => !!m && (m.role === 'user' || m.parts.some((p) => p.type === 'task' || p.type === 'tool_result'));
+  if (head && hit && last && hit.len === len && hit.prev === prev && (hit.last === last || (!moves(hit.last as typeof last) && !moves(last)))) {
+    if (hit.last !== last) sigHit.set(head, { len, prev, last, sig: hit.sig });
+    return hit.sig;
+  }
+  let prompts = 0;
+  let tasks = 0;
+  for (const m of messages) {
+    if (m.role === 'user' && !m.queued) prompts += 1;
+    for (const p of m.parts) if (p.type === 'task') tasks += 1;
+  }
+  const sig = `${prompts}:${tasks}:${len}`;
+  if (head && last) sigHit.set(head, { len, prev, last, sig });
+  return sig;
+}
+
+const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; input: LiveStatusInput; onlyStalled?: boolean }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
   const askStop = useAskStop();
@@ -56,7 +80,7 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
       <div data-testid="live-status" data-kind={s.kind} data-quiet="quiet" data-stalled className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
-          <span aria-hidden data-live-stalled className="shrink-0 tabular-nums font-medium text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
+          <span aria-hidden data-live-stalled className="shrink-0 tabular-nums text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
           {step ? <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={step}>{`· ${step}`}</span> : null}
           <span role="status" aria-live="polite" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(ago)}. ${why}`}</span>
         </div>
@@ -73,18 +97,37 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
       </div>
     );
   }
+  // A bare "Working" repeats the header clock. A step, a note, or a stall still belongs in the thread.
+  if (s.kind === 'working' && !s.step && !s.note && quiet !== 'quiet') {
+    return <span role="status" className="sr-only">{spoken}</span>;
+  }
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-xs text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
-      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums text-foreground/90" title={text}>{text}</span>
+      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={text}>{text}</span>
       {quiet === 'age' && s.quietMs !== null ? <span aria-hidden data-live-age className="shrink-0 tabular-nums">{`· ${LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs))}`}</span> : null}
       {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );
+});
+
+/** The open step, not the sentence being typed. A new text object with the same id does not redraw the line. */
+function itemsSig(items: readonly TimelineItem[]): string {
+  const last = items[items.length - 1];
+  let live = '';
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it && it.kind === 'work' && it.live) { live = `${it.id}:${it.entries.length}`; break; }
+  }
+  return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}`;
 }
 
-export function LiveStatusLine({ sessionId, items }: { sessionId: string; items: readonly TimelineItem[] }) {
+export function LiveStatusLine({ sessionId, items, besideClock = false }: { sessionId: string; items: readonly TimelineItem[]; besideClock?: boolean }) {
+  const sig = itemsSig(items);
+  const held = useRef({ sig, items });
+  if (held.current.sig !== sig) held.current = { sig, items };
+  const stableItems = held.current.items;
   const status = useIdx((s) => s.sessions[sessionId]?.status ?? 'idle');
   const connection = useIdx((s) => s.connection);
   const activity = useIdx((s) => s.activity[sessionId]);
@@ -93,18 +136,31 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const waiting = useIdx((s) => { const x = s.sessions[sessionId]; return x !== undefined && waitCauseOf(s, x) !== null; });
   const approval = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).some(isToolApproval));
   const sending = useIdx((s) => s.sending[sessionId] ?? 0);
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const now = Date.now();
-  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, waiting, approval, sending, sessionId, now]);
+  // Text tokens do not change queued prompts or running tasks. Subscribing to the list redrew this line on every one.
+  const store = useIdxStore();
+  const msgSig = useIdx((s) => messageSig(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const messages = useMemo(() => {
+    void msgSig;
+    return store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
+  }, [msgSig, sessionId, store]);
+  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
   // ticket 793: while the work fold is open the step row already names the running tool. The header keeps the clock.
-  const liveWork = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work' && i.live && i.entries.length > 0);
+  // The open fold follows the latest live run (followTarget). Matching the first run left this line up beside that fold.
+  let liveWork: Extract<TimelineItem, { kind: 'work' }> | undefined;
+  for (let i = stableItems.length - 1; i >= 0; i--) {
+    const item = stableItems[i];
+    if (item && item.kind === 'work' && item.live && item.entries.length > 0) { liveWork = item; break; }
+  }
   const scope = useFoldScope();
   const follow = useFollow();
   const workDefault = useFoldDefault('work');
   const stored = useFoldMemory(liveWork ? scope : null, liveWork?.id ?? '');
   const foldOpen = liveWork !== undefined && (stored ?? followWorkDefault(follow, liveWork.id, workDefault));
   if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
+  // The header clock already says the turn is open. A bare "Working" under it is the same fact twice.
+  // A named step, a stall, a retry, or a reconnect still belongs on this line.
+  if (besideClock && s.kind === 'working' && !s.step && !s.note && s.extra.length === 0 && quietLevel(s) === 'none') return null;
   return <Line sessionId={sessionId} input={input} onlyStalled={foldOpen} />;
 }

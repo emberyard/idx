@@ -69,7 +69,6 @@ try {
   first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
-  await sleep(2500);
   M = await rendererFor(PORTS, first.id);
   await openProject(M, proj.id);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
@@ -84,7 +83,7 @@ try {
   await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /Sent files check/i.test(b.innerText))?.click()`);
   await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('can i view them')`));
   await until('files block', () => M.eval(`document.querySelectorAll('[data-sent-files] li').length === 5`), 15000);
-  await sleep(1200); // sizes and thumbnails settle
+  await until('thumbnails drawn', () => M.eval(`(() => { const imgs = [...document.querySelectorAll('[data-sent-files] img')]; return imgs.length >= 1 && imgs.every((i) => i.complete && i.naturalWidth > 0) ? true : null; })()`), 4000);
 
   const geo = () => M.eval(`(() => {
     const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), b: Math.round(b.bottom), r: Math.round(b.right) }; };

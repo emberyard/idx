@@ -8,7 +8,9 @@ import {
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
+import { PROJECT_MEMORY } from '@idx/protocol/config-control';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService, realRun } from './claude/cli-service.js';
@@ -19,6 +21,8 @@ import { BackupService, preflightDatabase, problemFromOpenError, recordCleanStat
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
+import { watchOpenCodeConfig } from '@idx/adapter-opencode';
+import { ACCOUNTS } from '@idx/protocol/config';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
@@ -31,6 +35,7 @@ import { loadHostId } from './headless/host-id.js';
 import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
+import { phonePushBadge } from './phone/phone-badge.js';
 import { PhoneService } from './phone/phone-service.js';
 import { assembleOverview, liveServers, mcpNames, probeClis } from './connections/overview.js';
 import type { PushTransport } from './phone/web-push.js';
@@ -387,8 +392,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
-  profiles.syncKimi(settings.get().kimiEnabled === true); // IDX-969: Kimi Code is listed only while its Settings switch is on
-  profiles.syncOpenCode(settings.get().opencodeEnabled === true); // IDX-970: OpenCode is listed only while its Settings switch is on
+  profiles.syncKimi(true);
+  profiles.syncOpenCode(true);
   // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).
   const snoozeStore = new SessionStore(db);
   const snooze = new SnoozeService({
@@ -441,9 +446,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
   const kimiCli = options.kimiCli ?? new KimiCliService({ setting: () => settings.get().kimiPath, log });
   const opencodeCli = options.opencodeCli ?? new OpenCodeCliService({ setting: () => settings.get().opencodePath, log });
-  const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => settings.get().dshEnabled === true, log });
-  profiles.dshEnabled = () => settings.get().dshEnabled === true;
-  if (settings.get().dshEnabled === true) profiles.ensureDshDefault();
+  const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => true, log });
+  profiles.dshEnabled = () => true;
+  profiles.ensureDshDefault();
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
@@ -465,9 +470,16 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.cursorProbe ? { cursorProbe: options.cursorProbe({ cursorCli, paths }) } : {}),
     ...(options.kimiProbe ? { kimiProbe: options.kimiProbe({ kimiCli, paths }) } : {}),
     ...(options.opencodeProbe ? { opencodeProbe: options.opencodeProbe({ opencodeCli, paths }) } : {}),
+    // A change to OpenCode's config (a new provider) drops the remembered list so the next picker ask reads it again.
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
+  if (options.opencodeProbe) {
+    watchOpenCodeConfig(() => {
+      accounts.forgetModels(ACCOUNTS.defaultIds.opencode);
+      void accounts.warm([ACCOUNTS.defaultIds.opencode]);
+    });
+  }
   const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
@@ -794,7 +806,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-549: backups of idx.db (Settings > Data).
   server.handle('db.status', () => backups.status());
   server.handle('db.backupNow', async () => ({ backup: await backups.backupNow('manual') }));
-  server.handle('db.setBackupKeep', (p) => ({ keep: backups.setKeep(p.keep) }));
+  server.handle('db.setBackupKeep', (p) => backups.setKeep(p.keep, p.shortenDays));
   // IDX-708: Install previous version lists what restoring a backup would lose (read only).
   server.handle('rollback.losses', (p) => rollbackLosses(db, p.since));
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
@@ -816,6 +828,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     // IDX-732: a phone call that names a chat (an answer, a send, a stop): a wait that clears right after was answered from the phone.
     onSessionCall: (sessionId) => { time.notePhone(sessionId); },
+    desktopEnabled: () => labs.allows('desktop.browser'),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
     push: {
       initialAttention: attention.list(),
@@ -830,7 +843,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           return null;
         }
       },
-      badge: () => attention.list().length,
+      badge: () => phonePushBadge(db),
       atMac: () => macPresence.atMac(),
       // IDX-747 P6: the "hit a usage limit" alert only while Labs ▸ Phone usage is on.
       limitAlerts: () => labs.allows(PHONE_USAGE.labId),
@@ -847,7 +860,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void eventMailer.checkRelease();
   broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); };
   phonePushRef = phone.push;
-  phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
+  phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
   // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
   macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
   macPresence.start();
@@ -912,9 +925,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('instructions.preview', (p) => sharedInstructions.preview(p));
   server.handle('instructions.apply', (p) => sharedInstructions.apply(p));
   // Ticket 831: the CLI server's one door. The Labs switch, the three switches and the allow-list are all checked inside CliBridge.
+  const projectMemory = new ProjectMemory({ db, search: sessions.searchIndex(), embeddingsOn: () => labs.allows(PROJECT_MEMORY.labId) });
   const cliBridge = new CliBridge({
     db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
+    memory: projectMemory,
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
   });
@@ -943,7 +958,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
   // IDX-459: Cursor chats over `cursor-agent acp`. Real CLIs only: the fake-driver/test host registers none unless a test passes one.
-  // IDX-969: Kimi Code chats over `kimi acp` on the shared ACP harness base (offered only while Settings > Kimi Code is on).
+  // IDX-969 / IDX-998: Kimi chats over `kimi acp` on the shared ACP harness base. The account is always listed.
   if (options.claudePreflight && drivers.kimi === undefined) {
     drivers.kimi = (sessionId) => createKimiDriver(sessionId, { kimiPath: () => kimiCli.path(), cliVersion: () => kimiCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }

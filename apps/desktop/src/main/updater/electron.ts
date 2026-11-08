@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { app, net, session } from 'electron';
 import electronUpdater from 'electron-updater';
 import { UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS } from '@idx/protocol/config-desktop';
+import { updaterChannel } from './channel';
 import type { Log } from '../log';
 import { feedFromAppUpdateYml, reconcileDiffCache, seedDiffCache, zipNameOf, type UpdateFeed } from './diff-cache';
 import { updaterLogLevel, type UpdaterLike } from './updater';
@@ -16,6 +17,14 @@ export function electronUpdaterLike(log: Log): UpdaterLike {
     if (to !== null) log(to, msg);
   };
   autoUpdater.logger = { info: forward('info'), warn: forward('warn'), error: forward('error'), debug: () => {} };
+  // Applied for every packaged app, so a stable build cannot inherit a prerelease channel from a previous run.
+  if (app.isPackaged) {
+    const feed = updaterChannel(app.getName());
+    autoUpdater.channel = feed.channel;
+    autoUpdater.allowPrerelease = feed.allowPrerelease;
+    // The channel setter turns allowDowngrade on. Put back the policy from updaterChannel.
+    autoUpdater.allowDowngrade = feed.allowDowngrade;
+  }
   keepDiffCacheConsistent(autoUpdater, log);
   return autoUpdater as unknown as UpdaterLike;
 }

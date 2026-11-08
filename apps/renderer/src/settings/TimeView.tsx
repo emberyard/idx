@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { TIME_LEDGER, UNITS, USAGE_TIMELINE } from '#config';
 import { rangeOf, type TimeDay, type TimeGapKey, type TimeGroupRow } from '@idx/protocol/time-ledger';
@@ -7,7 +7,7 @@ import { formatDuration } from '../lib/format';
 import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Button, IconButton, Segmented, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, EmptyState, IconButton, Segmented, SkeletonList } from '../ui';
 import { Card } from './parts';
 import { WorklogCards } from './WorklogCards';
 import { HowIUse } from './HowIUse';
@@ -90,11 +90,11 @@ function Body({ s, span }: { s: TimeSummary; span: Span }) {
         <Tile id="notMeasured" label={C.tiles.notMeasured} ms={t.notMeasured} hint={gapLine || C.tileHint.notMeasured} swatch="hatch-unmeasured border border-border" />
       </div>
       {t.agentOutput > 0 || t.restartClosed > 0 ? (
-        <p className="text-2xs text-subtle-foreground">{[t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
+        <p className="text-xs text-muted-foreground">{[t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
       ) : null}
       <Lanes days={s.days} week={span === 'week'} />
       <WorklogCards ticketDays={s.ticketDays} />
-      {nothing ? <p className="text-sm text-muted-foreground">{C.empty}</p> : <Groups s={s} />}
+      {nothing ? <EmptyState compact icon={Clock} title={C.empty} /> : <Groups s={s} />}
     </>
   );
 }
@@ -107,7 +107,7 @@ function Tile({ id, label, ms, hint, swatch }: { id: string; label: string; ms: 
         <span className="truncate">{label}</span>
       </span>
       <span className="text-lg font-semibold tabular-nums">{dur(ms)}</span>
-      <span className="line-clamp-2 text-2xs text-subtle-foreground" title={hint}>{hint}</span>
+      <span className="line-clamp-2 text-xs text-muted-foreground" title={hint}>{hint}</span>
     </div>
   );
 }
@@ -116,14 +116,14 @@ function Tile({ id, label, ms, hint, swatch }: { id: string; label: string; ms: 
 function Lanes({ days, week }: { days: TimeDay[]; week: boolean }) {
   return (
     <section className="flex flex-col gap-2" aria-label={C.viewTitle}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-subtle-foreground" aria-hidden>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden>
         {LANES.map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-1.5 w-3 rounded-full ${LANE_CLASS[k]}`} />{C.lanes[k]}</span>)}
         <span className="flex items-center gap-1.5"><span className="hatch-unmeasured h-1.5 w-3 rounded-full border border-border" />{C.lanes.gaps}</span>
       </div>
       <div className="flex flex-col gap-1.5">
         {days.map((d) => <DayLanes key={d.day} d={d} label={week} />)}
       </div>
-      <div aria-hidden className="flex gap-2 text-2xs text-subtle-foreground">
+      <div aria-hidden className="flex gap-2 text-xs text-muted-foreground">
         {week ? <span className="w-12 shrink-0" /> : null}
         <div className="relative h-3 min-w-0 flex-1">
           {V.hourTicks.map((h) => <span key={h} className="absolute -translate-x-1/2 tabular-nums first:translate-x-0 last:-translate-x-full" style={{ left: share(h / V.hoursPerDay) }}>{String(h).padStart(2, '0')}</span>)}
@@ -140,7 +140,7 @@ function DayLanes({ d, label }: { d: TimeDay; label: boolean }) {
   const day = new Date(d.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
   return (
     <div className="flex items-center gap-2" data-time-day={d.day}>
-      {label ? <span className="w-12 shrink-0 truncate text-2xs text-muted-foreground tabular-nums" title={d.day}>{day}</span> : null}
+      {label ? <span className="w-12 shrink-0 truncate text-xs text-muted-foreground tabular-nums" title={d.day}>{day}</span> : null}
       <div role="img" aria-label={summary} title={summary} className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-well px-0 py-1">
         {d.lanes.gaps.map((g) => <span key={`g${g.s}`} data-time-gap={g.cause} title={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className="hatch-unmeasured absolute inset-y-0" style={pos(g.s, g.e)} />)}
         {LANES.map((k) => (
@@ -193,7 +193,7 @@ function Table({ rows, name, id }: { rows: TimeGroupRow[]; name: (r: TimeGroupRo
   const H = C.columns;
   return (
     <table className="w-full text-sm" data-time-group={id}>
-      <thead className="text-left text-2xs text-subtle-foreground">
+      <thead className="text-left text-xs text-muted-foreground">
         <tr><th className="w-full px-3 py-1.5 font-normal">{H.name}</th><Th>{H.focus}</Th><Th>{H.agent}</Th><Th>{H.wait}</Th><Th>{H.review}</Th></tr>
       </thead>
       <tbody>

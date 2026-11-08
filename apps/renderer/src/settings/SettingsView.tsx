@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION, BACKGROUND_REPLY, LONG_REPLY, RESTART_RESUME, SHELL_MODE, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, NEW_LOOK, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, BACKGROUND_REPLY, LONG_REPLY, RESTART_RESUME, SHELL_MODE, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, LAST_USED, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, CHAT_IDENTITY, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
 import { CliMark } from '../ui/CliMark';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
@@ -38,6 +38,8 @@ import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { TuningSettings } from './TuningSettings';
 import { ChatListSettings } from './ChatListSettings';
+import { resetCliMemory } from '../composer/cliMemory';
+import { agentOf } from '../store/modes';
 import { SidebarSettings, SimplerSidebarRows } from './SidebarSettings';
 import { SpendSettings } from './SpendSettings';
 import { UsageStripSetting } from './UsageStripSetting';
@@ -46,8 +48,7 @@ import { useRevealOnPage } from './reveal';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { RecapSettings } from './RecapSettings';
 import { ObserverSettings } from './ObserverSettings';
-import { ChevronDown, CloudSun, Monitor, Moon, Sun, UserRound } from 'lucide-react';
-import { useNewLook } from '../look/look';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { preload, type UpdateStatus } from '../host/preload';
@@ -342,10 +343,8 @@ function Permissions() {
 /** ticket 471 (D4): the CLI a new chat opens on: the one last used (default), or always one CLI. A project can pin its own from its menu. */
 function NewChatCli() {
   const prefs = usePrefs();
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), []);
-  // Kimi Code, OpenCode and DeepSeek Harness are offered only while their Settings switch is on.
-  const offered = NEW_CHAT_CLI.ids.filter((id) => (id === 'kimi' ? settings.data?.kimiEnabled === true : id === 'opencode' ? settings.data?.opencodeEnabled === true : id === 'dsh' ? settings.data?.dshEnabled === true : true) || id === prefs.newChatCli);
+  // One catalogue: every tool the app can run, including Kimi, OpenCode and DeepSeek Harness. The account switch still decides whether a chat can start.
+  const offered = NEW_CHAT_CLI.ids;
   const label = (id: typeof NEW_CHAT_CLI.ids[number]) => (id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id]);
   return (
     <Row label={NEW_CHAT_CLI.label} description={NEW_CHAT_CLI.hint}>
@@ -356,11 +355,28 @@ function NewChatCli() {
   );
 }
 
+/** Ticket 1126: one reset per CLI. Clears what new chats remember for that CLI. */
+function CliMemoryReset() {
+  const ids = NEW_CHAT_CLI.ids.filter((id) => id !== 'last' && id !== 'antigravity');
+  return (
+    <Row wide label={LAST_USED.reset} description={LAST_USED.resetHint}>
+      <div className="flex flex-wrap gap-2">
+        {ids.map((id) => (
+          <Button key={id} variant="outline" size="sm" aria-label={`${LAST_USED.reset}: ${AGENT_CHOICE_LABEL[id]}`} onClick={() => resetCliMemory(agentOf(id))}>
+            {AGENT_CHOICE_LABEL[id]}
+          </Button>
+        ))}
+      </div>
+    </Row>
+  );
+}
+
 function General() {
   const prefs = usePrefs();
   return (
     <Card>
       <NewChatCli />
+      <CliMemoryReset />
       {/* ticket 115: a project can override this from its chat menu; ⌥⌘T always opens a terminal. */}
       <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
@@ -380,29 +396,29 @@ function General() {
       </Row>
       {/* ticket 541 */}
       <RunShellSettings />
-      <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
+      <Row wide label={CHAT_WIDTH.copy.section} description="How wide a chat is.">
         <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
         {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
       </Row>
-      <Row label={DETAIL_LEVEL.copy.section} description={DETAIL_LEVEL.copy.settingsHint}>
+      <Row wide label={DETAIL_LEVEL.copy.section} description="How much of the work shows.">
         <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
           items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
       </Row>
       {/* ticket 926: a reply from background work is shown open, as normal text. */}
-      <Row label={BACKGROUND_REPLY.setting.label} description={BACKGROUND_REPLY.setting.description}>
+      <Row compact label={BACKGROUND_REPLY.setting.label} description="A finished background reply stays open.">
         <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
       </Row>
       {/* ticket 940: an answer shows in full; only a very large one folds. */}
-      <Row label={LONG_REPLY.setting.label} description={LONG_REPLY.setting.description}>
+      <Row compact label={LONG_REPLY.setting.label} description="An answer stays open.">
         <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
       </Row>
       {/* ticket 217 */}
-      <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
+      <Row compact label="Chat columns" description="A wide window can show two or three chats.">
         <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
       </Row>
       {/* ticket 383: the one layout choice: tabs at the top, or the sidebar alone. */}
-      <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
+      <Row compact label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs.">
         <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
       </Row>
       {/* ticket 221 */}
@@ -474,18 +490,19 @@ function SimplerGeneral() {
   return (
     <Card>
       <NewChatCli />
+      <CliMemoryReset />
       <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
           items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
       </Row>
       <NotifyRows />
-      <KeepAwakeRow />
-      <DefaultEditor />
       <LinkSettings />
-      <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
-        <Switch aria-label={SHORTCUT_LEARNING.copy.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
-      </Row>
       <Advanced id="general">
+        <KeepAwakeRow />
+        <DefaultEditor />
+        <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
+          <Switch aria-label={SHORTCUT_LEARNING.copy.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
+        </Row>
         <Row label="Claude terminals after a restart" description="Resume each chat when its terminal is first shown, or offer Resume.">
           <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
             items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
@@ -556,44 +573,44 @@ function SimplerChats() {
 }
 
 /**
- * ticket 737 (Simpler layout) Settings ▸ Appearance. ticket 935: the two choices most people come here for first (Display size, then the
- * colour scheme), then the chat layout rows (from General), then the CLI marks.
+ * ticket 737 (Simpler layout) Settings ▸ Appearance. Colour scheme first (System, Light, Dark), then CLI marks (so the heading is not cut off under the fold), then display size and chat layout.
  */
 function SimplerAppearance() {
   const prefs = usePrefs();
   return (
-    <div className="flex flex-col gap-6">
-      <DisplaySize />
+    <div className="flex flex-col gap-3">
       <ColorScheme />
+      <CliMarkStyle />
+      <DisplaySize />
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
-          <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
+          <Row wide label={CHAT_WIDTH.copy.section}>
             <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
               items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
             {prefs.chatWidth !== CHAT_WIDTH.default ? <Button variant="outline" size="sm" onClick={() => prefs.update({ chatWidth: CHAT_WIDTH.default })}>{CHAT_WIDTH.resetLabel}</Button> : null}
           </Row>
-          <Row label={DETAIL_LEVEL.copy.section} description={DETAIL_LEVEL.copy.settingsHint}>
+          <Row wide label={DETAIL_LEVEL.copy.section}>
             <Tabs label={DETAIL_LEVEL.copy.section} value={prefs.detailLevel} onValueChange={(v) => prefs.update({ detailLevel: v })}
               items={DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }))} />
           </Row>
           {/* ticket 926: a reply from background work is shown open, as normal text. */}
-          <Row label={BACKGROUND_REPLY.setting.label} description={BACKGROUND_REPLY.setting.description}>
-            <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
-          </Row>
-          {/* ticket 940: an answer shows in full; only a very large one folds. */}
-          <Row label={LONG_REPLY.setting.label} description={LONG_REPLY.setting.description}>
-            <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
-          </Row>
-          <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
-            <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
-          </Row>
-          <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
-            <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
-          </Row>
+          <Advanced id="appearance-layout" label="More layout" hint="Replies, columns, and project tabs.">
+            <Row compact label={BACKGROUND_REPLY.setting.label} description="A finished background reply stays open.">
+              <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
+            </Row>
+            <Row compact label={LONG_REPLY.setting.label} description="An answer stays open.">
+              <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
+            </Row>
+            <Row compact label="Chat columns" description="A wide window can show two or three chats.">
+              <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
+            </Row>
+            <Row compact label={SIDEBAR_NAV.copy.showTabs} description="Open projects can sit as tabs.">
+              <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
+            </Row>
+          </Advanced>
         </Card>
       </section>
-      <CliMarkStyle />
     </div>
   );
 }
@@ -601,7 +618,7 @@ function SimplerAppearance() {
 /** ticket 737 (Simpler layout) Settings ▸ Accounts & CLIs: where each CLI is found (from General), then the accounts. Connections is the next tab. */
 function SimplerAccounts() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <section aria-label="CLIs" className="flex flex-col gap-2">
         <h2 className="section-title">CLIs</h2>
         <Card>
@@ -612,21 +629,19 @@ function SimplerAccounts() {
           <GrokStartRows />
           <KimiSettingsRows />
           <OpenCodeSettingsRows />
-      <DshSettings />
-            </Card>
+          <DshSettings />
+        </Card>
       </section>
       <Accounts />
     </div>
   );
 }
 
-const SCHEMES: { value: ThemePreference; label: string; icon: typeof Sun; preview: 'light' | 'dark' | null; tone?: 'balanced'; title?: string }[] = [
-  { value: 'system', label: 'System', icon: Monitor, preview: null },
-  { value: 'light', label: 'Light', icon: Sun, preview: 'light' },
-  { value: 'dark', label: 'Dark', icon: Moon, preview: 'dark' },
+const SCHEMES: { value: ThemePreference; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
 ];
-/** ticket 670: the fourth scheme, only while Settings ▸ Labs ▸ New look is on in this window. */
-const BALANCED_SCHEME = { value: 'balanced' as ThemePreference, label: NEW_LOOK.balancedLabel, icon: CloudSun, preview: 'dark' as const, tone: 'balanced' as const, title: NEW_LOOK.balancedHint };
 /**
  * ticket 211: how big the whole window draws (text, rows, controls). Auto follows the window width. ticket 938 (audit c056): ONE row. It
  * was two rows of six buttons (everywhere, this window); a window's own size is set with ⌘+ / ⌘− and is only said here, with the way back.
@@ -644,10 +659,10 @@ function DisplaySize() {
     <section aria-label={DISPLAY.copy.section} className="flex flex-col gap-2">
       <h2 className="section-title">{DISPLAY.copy.section}</h2>
       <Card>
-        <Row label={DISPLAY.copy.rowLabel} description={DISPLAY.copy.hint}>
-          <div className="flex shrink-0 flex-col items-end gap-1.5">
-            <div className="flex items-center gap-2">
-              <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
+        <Row wide label={DISPLAY.copy.rowLabel} description="Auto follows the window width.">
+          <div className="flex w-full flex-col items-stretch gap-1.5">
+            <div className="flex w-full items-center gap-2">
+              <Segmented className="w-full" label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
               {size !== DISPLAY.default ? <Button variant="outline" size="sm" onClick={() => update({ displaySize: DISPLAY.default })}>{DISPLAY.copy.reset}</Button> : null}
             </div>
             {own && own !== 'auto' ? (
@@ -666,13 +681,14 @@ function DisplaySize() {
 /** ticket 712 / ticket 837: how the CLI marks draw: each CLI in its vendor's own colours (default) or monochrome. The words always name the CLI. */
 function CliMarkStyle() {
   const colour = usePrefs((p) => p.cliMarkColour !== false);
+  const showModel = usePrefs((p) => p.showRowModel !== false);
   const update = usePrefs((p) => p.update);
   const C = CLI_MARK.copy;
   return (
     <section aria-label={C.section} className="flex flex-col gap-2">
       <h2 className="section-title">{C.section}</h2>
       <Card>
-        <Row label={C.colourLabel} description={C.colourHelp}>
+        <Row label={C.colourLabel} description="Each CLI keeps its own colour.">
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
             <span data-cli-mark-preview className="flex items-center gap-1">
               {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => (
@@ -683,37 +699,28 @@ function CliMarkStyle() {
               options={[{ value: 'mono', label: C.mono }, { value: 'colour', label: C.colour }]} />
           </div>
         </Row>
+        <Row label={CHAT_IDENTITY.copy.rowModel} description={CHAT_IDENTITY.copy.rowModelHelp}>
+          <Switch aria-label={CHAT_IDENTITY.copy.rowModel} checked={showModel} onChange={(e) => update({ showRowModel: e.target.checked ? null : false })} />
+        </Row>
       </Card>
     </section>
   );
 }
 
+/** The window is the preview. A drawn face was a sketch of a window the person is already looking at. */
 function ColorScheme() {
   const pref = useTheme((t) => t.preference);
+  const resolved = useTheme((t) => t.resolved);
   const set = useTheme((t) => t.setPreference);
-  const newLook = useNewLook();
-  const schemes = newLook || pref === 'balanced' ? [...SCHEMES, BALANCED_SCHEME] : SCHEMES;
+  const following = resolved === 'dark' ? 'Dark' : 'Light';
+  const description = pref === 'system' ? `This window is the preview. System is ${following} on this Mac.` : 'This window is the preview.';
   return (
-    <section aria-label="Color scheme" className="flex flex-col gap-2">
-    <h2 className="section-title">Color scheme</h2>
-    <div role="radiogroup" aria-label="Color scheme" className={cn('grid gap-3', schemes.length > 3 ? 'grid-cols-4' : 'grid-cols-3')}>
-      {schemes.map((s) => (
-        <label key={s.value} title={s.title} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
-          <div data-theme={s.preview ?? undefined} data-tone={s.tone} className="flex h-session-card overflow-hidden rounded-lg border border-border bg-background">
-            <div className="w-1/3 bg-sidebar" />
-            <div className="flex flex-1 flex-col justify-end gap-1 p-2">
-              <div className="h-2 w-2/3 self-end rounded-sm bg-message" />
-              <div className="h-2 w-1/2 rounded-sm bg-muted-foreground/30" />
-              <div className="h-2 w-6 self-end rounded-full bg-primary" />
-            </div>
-          </div>
-          <span className="flex items-center gap-2 text-sm">
-            <input type="radio" name="scheme" className="accent-primary" checked={pref === s.value} onChange={() => set(s.value)} aria-label={s.label} />
-            <s.icon aria-hidden className="size-icon-sm text-muted-foreground" />{s.label}
-          </span>
-        </label>
-      ))}
-    </div>
+    <section aria-label="Colour scheme" className="flex flex-col gap-2">
+      <Card>
+        <Row label="Colour scheme" description="System follows this Mac.">
+          <Segmented label="Colour scheme" value={pref} onValueChange={(v) => set(v)} options={SCHEMES} />
+        </Row>
+      </Card>
     </section>
   );
 }
@@ -721,9 +728,9 @@ function ColorScheme() {
 function Appearance() {
   return (
     <div className="flex flex-col gap-6">
-    <DisplaySize />
     <ColorScheme />
     <CliMarkStyle />
+    <DisplaySize />
     </div>
   );
 }
@@ -767,6 +774,18 @@ function GroupTabs({ section }: { section: keyof typeof BODY }) {
   if (section === 'notices' || section === 'time' || group.holds.length < 2) return null;
   const tabs = groupTabs(group).filter((t) => t.id !== 'usage' || usageOn);
   const current = section;
+  // One companion is a link, not a segmented control stretched across the page.
+  if (tabs.length === 1) {
+    const only = tabs[0]!;
+    const target = only.id === current ? group.id : only.id;
+    const label = only.id === current ? group.label : only.label;
+    return (
+      <button type="button" className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-2 text-left text-sm text-foreground hover:bg-hover" onClick={() => actions.openSettings(target)}>
+        <span>{label}</span>
+        <ChevronRight className="size-icon-sm text-muted-foreground" aria-hidden />
+      </button>
+    );
+  }
   return <Tabs label={group.label} value={current} onValueChange={(v) => actions.openSettings(v as keyof typeof BODY)} items={tabs.map((t) => ({ value: t.id, label: t.label }))} />;
 }
 
@@ -786,9 +805,9 @@ export function SettingsView() {
   useRevealOnPage(page, outer, section);
   return (
     <div ref={outer} className="@container min-h-0 flex-1 overflow-y-auto">
-      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-settings-wide={wide || undefined} style={wide ? { maxWidth: LAYOUT.settingsWideMaxWidth } : undefined} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', wide ? 'max-w-none' : 'max-w-settings-column')}>
+      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-settings-wide={wide || undefined} style={wide ? { maxWidth: LAYOUT.settingsWideMaxWidth } : undefined} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-6', wide ? 'max-w-none' : 'max-w-settings-column')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">{title}</h1>
+          <h1 className="text-sm font-medium">{title}</h1>
           <SettingsReset section={section} title={title} />
         </div>
         <GroupTabs section={section} />

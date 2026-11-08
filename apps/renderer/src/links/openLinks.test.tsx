@@ -40,8 +40,8 @@ const renderChat = (text: string) => renderWithIdx(
 );
 
 describe('ticket 294 Settings > General > Open links in', () => {
-  it('Built-in browser is the default; each choice is stored', async () => {
-    expect(usePrefs.getState().linkMode).toBe('panel');
+  it('the Mac browser is the default; each choice is stored', async () => {
+    expect(usePrefs.getState().linkMode).toBe('browser');
     const { user } = renderWithIdx(<LinkSettings />);
     const group = screen.getByRole('tablist', { name: 'Open links in' });
     expect(within(group).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Built-in browser', 'Default browser', 'Ask each time']);
@@ -62,12 +62,13 @@ describe('ticket 294 Settings > General > Open links in', () => {
     expect(screen.queryByTestId('link-sites')).toBeNull();
   });
   it('stored prefs are sanitised', () => {
-    expect(sanitizePrefs({ linkMode: 'evil', linkSites: { 'a.b': 'browser', 'c.d': 'rm -rf', 'e.f': 7 } })).toMatchObject({ linkMode: 'panel', linkSites: { 'a.b': 'browser' } });
+    expect(sanitizePrefs({ linkMode: 'evil', linkSites: { 'a.b': 'browser', 'c.d': 'rm -rf', 'e.f': 7 } })).toMatchObject({ linkMode: 'browser', linkSites: { 'a.b': 'browser' } });
   });
 });
 
 describe('ticket 294 a click follows the setting, the other way is one step', () => {
   it('Built-in: click -> panel, ⌘-click -> browser', async () => {
+    setMode('panel');
     const { user } = renderChat(`[doc](${PLAIN})`);
     await user.click(screen.getByRole('link', { name: 'doc' }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', PLAIN);
@@ -85,6 +86,7 @@ describe('ticket 294 a click follows the setting, the other way is one step', ()
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', PLAIN);
   });
   it('Enter on a focused link opens by the setting; ⌘↵ the other way', async () => {
+    setMode('panel');
     const { user } = renderChat(`[doc](${PLAIN})`);
     await user.tab();
     expect(screen.getByRole('link', { name: 'doc' })).toHaveFocus();
@@ -96,6 +98,7 @@ describe('ticket 294 a click follows the setting, the other way is one step', ()
     expect(pm().browser.newTab).toHaveBeenCalledTimes(1);
   });
   it('the hover button opens the other way, and says which way that is', async () => {
+    setMode('panel');
     const { user } = renderChat(`[doc](${PLAIN})`);
     const btn = screen.getByRole('button', { name: /^Open in my browser/ });
     expect(btn).toHaveAttribute('data-other-way', 'browser');
@@ -195,6 +198,7 @@ describe('ticket 294 safety, tool output and the palette command', () => {
     expect(pm().openExternal).toHaveBeenCalledWith('https://ok.example/a');
   });
   it('web addresses in tool output are links with the same two ways', async () => {
+    setMode('panel');
     const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root="/r"><OutputBlock text={'Serving at https://example.com/app. Done'} /></ChatLinksProvider>);
     const link = screen.getByRole('link', { name: 'https://example.com/app' });
     await user.click(link);
@@ -253,6 +257,7 @@ describe('ticket 294 the Browser panel', () => {
 
 describe('ticket 294 terminals', () => {
   it('a plain click follows the setting, ⌘-click the other way', () => {
+    setMode('panel');
     const panel = vi.fn(() => true);
     setPanelOpener(panel);
     openTerminalLink('https://example.com/x', false);

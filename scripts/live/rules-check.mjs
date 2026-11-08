@@ -13,7 +13,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-rules-'));
 mkdirSync(OUT, { recursive: true });
@@ -191,8 +191,7 @@ try {
   // ---------- 5. quit ----------
   await run.close();
   run = null;
-  await sleep(1000);
-  check('after quit no fake CLI process remains', procs().length === 0, procs());
+  check('after quit no fake CLI process remains', await hold('no fake CLI', () => procs().length === 0, 1000), procs());
 } catch (err) {
   log('FAILED', err.stack ?? err);
   process.exitCode = 1;

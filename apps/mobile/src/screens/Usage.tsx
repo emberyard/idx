@@ -38,7 +38,7 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
   return (
     <Screen testID="screen-usage">
       <Bar title={C.title} onBack={back} />
-      <ScrollView testID="usage-list" contentContainerStyle={st.list}
+      <ScrollView style={{ flex: 1 }} testID="usage-list" contentContainerStyle={st.list}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {usage?.enabled === false ? <EmptyState title={C.off} testID="usage-off" />
           : accounts.length === 0 ? <EmptyState title={C.empty} testID="usage-empty" />

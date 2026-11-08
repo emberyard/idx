@@ -133,9 +133,9 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-459: when set, every Cursor session first checks the Cursor CLI exists. */
   readonly cursorCli?: (Pick<CursorCliService, 'ensure'> & Partial<Pick<CursorCliService, 'path'>>) | undefined;
   /** IDX-969: when set, every Kimi session first checks the Kimi CLI exists. */
-  readonly kimiCli?: Pick<KimiCliService, 'ensure'> | undefined;
+  readonly kimiCli?: (Pick<KimiCliService, 'ensure'> & Partial<Pick<KimiCliService, 'path'>>) | undefined;
   /** IDX-970: when set, every OpenCode session first checks the OpenCode CLI exists. */
-  readonly opencodeCli?: Pick<OpenCodeCliService, 'ensure'> | undefined;
+  readonly opencodeCli?: (Pick<OpenCodeCliService, 'ensure'> & Partial<Pick<OpenCodeCliService, 'path'>>) | undefined;
   /** IDX-971: when set, every DeepSeek Harness launch first checks a `dsh` exists. */
   readonly dshCli?: Pick<DshCliService, 'ensure'> | undefined;
   /** ticket 476: the models one account lists (remembered), so a fresh Cursor terminal can start on an included one. Absent = none known. */
@@ -181,7 +181,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -1574,6 +1574,14 @@ export class SessionService {
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
   private noteStopped(id: string, at?: number): void {
     const ts = at ?? this.deps.now();
+    // The driver may have written the stop, then a quiet line (how long it ran, which files changed). A second row says Stop twice.
+    // Stop looking once the prompt that started this turn is reached, so an older stop does not hide this one.
+    const tail = this.store.listMessages(id, { limit: 8 });
+    for (let i = tail.length - 1; i >= 0; i--) {
+      const m = tail[i]!;
+      if (m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')) return;
+      if (m.role === 'user' && !m.queued) break;
+    }
     const message: Message = { id: `stopped:${randomUUID()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] };
     this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
   }
@@ -2197,7 +2205,7 @@ export class SessionService {
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
     // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
-    if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
+    if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
       this.showSynced(id, [], { count: 0, note: CHAT_SYNC.unseenNote(CHAT_TERMINAL.name[session.kind]!), key: `handoff-${h.since}`, now: this.deps.now() });
     }
     this.followed.delete(id);
@@ -2346,8 +2354,8 @@ export class SessionService {
   private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
-    if (session.kind === 'grok' || session.kind === 'cursor') return this.stopForAcpTerminal(id, session.kind);
-    if (session.kind !== 'claude') throw invalid(`Only Claude, Gemini, Grok and Cursor sessions can be opened in a terminal (this one is ${session.kind})`);
+    if (session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode') return this.stopForAcpTerminal(id, session.kind);
+    if (session.kind !== 'claude') throw invalid(`Only Claude, Gemini, Grok, Cursor, Kimi and OpenCode sessions can be opened in a terminal (this one is ${session.kind})`);
     const cwd = this.cwdFor(session);
     const entry = this.live.get(id);
     if (entry && !entry.paused && isClaudeDriver(entry.driver)) {
@@ -2414,13 +2422,13 @@ export class SessionService {
    * (Grok: the dir name under ~/.grok/sessions, measured; Cursor: the chat id = store dir, bundle). A chat nobody has answered yet has
    * no stored conversation, so it cannot be resumed. Sending from the chat later reloads it (Grok session/load, Cursor --resume).
    */
-  private async stopForAcpTerminal(id: string, kind: 'grok' | 'cursor'): Promise<HandoffTarget> {
+  private async stopForAcpTerminal(id: string, kind: 'grok' | 'cursor' | 'kimi' | 'opencode'): Promise<HandoffTarget> {
     if (this.live.has(id)) await this.stop(id);
     const latest = this.get(id);
     // ticket 476: a chat nobody has said anything in (no turn in the chat, none read back) started as the CLI's own terminal UI.
-    const terminalFirst = !this.store.hasUserMessage(id);
+    const terminalFirst = kind === 'grok' || kind === 'cursor' ? !this.store.hasUserMessage(id) : false;
     if (!latest.providerSessionId && !terminalFirst) throw conflict('Session has no provider session to open in a terminal yet');
-    const svc = kind === 'grok' ? this.deps.grokCli : this.deps.cursorCli;
+    const svc = kind === 'grok' ? this.deps.grokCli : kind === 'cursor' ? this.deps.cursorCli : kind === 'kimi' ? this.deps.kimiCli : this.deps.opencodeCli;
     let cliPath: string | undefined;
     try { cliPath = await svc?.path?.(); } catch { cliPath = undefined; }
     const env = kind === 'grok' ? { ...GROK_CLI.privacyEnv, ...(this.deps.settings?.get().grokUseClaudeSetup === true ? {} : GROK_CLI.leanEnv) } : undefined;
@@ -3373,6 +3381,8 @@ export class SessionService {
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
+    const earlier = this.store.getPermission(permission.id);
+    if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
     this.store.insertPermission(permission);
     // IDX-920: reading past chats only reads (and each read already shows as its own line in the chat): never a card, in any mode.
     if (permission.elicitation === undefined && isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false)) {
@@ -3400,6 +3410,24 @@ export class SessionService {
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
     // IDX-742: a non-critical question or plan may be answered with its recommended option while the person is away (Labs switch); never a form, a tool approval or a held request.
     try { if (permission.elicitation === undefined) this.deps.approvals?.watchAway?.(sessionId, permission); } catch (err) { this.deps.log(`approvals away watch failed for ${sessionId}`, err); }
+  }
+
+  /**
+   * IDX-1002: the same request again, now with the real command. A still-open card is updated. One Bypass already answered
+   * is not asked again; a destructive command raises the usual Bypass notice and the audit row is rewritten.
+   */
+  private onPermissionRevised(sessionId: string, earlier: Permission, next: DriverPermission): void {
+    const stored = this.store.replacePermissionInput(next.id, next.input);
+    const wasPending = earlier.input !== null && typeof earlier.input === 'object' && (earlier.input as { commandPending?: unknown }).commandPending === true;
+    if (earlier.resolvedAs !== undefined) {
+      if (!wasPending) return;
+      let notices: BypassNotice[] | undefined;
+      try { notices = this.deps.approvals?.revealCommand?.(sessionId, next.id, next.tool, next.input); } catch (err) { this.deps.log(`approvals reveal failed for ${sessionId}`, err); }
+      if (notices && notices.length > 0) this.emitBypassLine(sessionId, { ...stored, input: next.input }, notices);
+      return;
+    }
+    try { this.deps.approvals?.rejudge?.(sessionId, next.id, next.tool, next.input); } catch (err) { this.deps.log(`approvals rejudge failed for ${sessionId}`, err); }
+    this.emit(sessionId, { type: 'permission', permission: this.withRisk({ ...stored, input: next.input, ...(next.title === undefined ? {} : { title: next.title }) }) });
   }
 
   /**

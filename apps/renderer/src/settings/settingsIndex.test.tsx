@@ -18,6 +18,7 @@ const PAGES: SettingsSection[] = ['general', 'chats', 'appearance', 'profiles', 
 /** Rows that only show a fact or a link, not a choice. */
 const NOT_SETTINGS: Partial<Record<SettingsSection, string[]>> = {
   connections: ['Not connected.'],
+  data: ['Messages'],
   about: ['IDX', 'Background service', 'Website', 'Terms of use', 'Privacy', 'Licence', 'Third-party notices', 'Chromium and Node.js'],
 };
 
@@ -58,8 +59,8 @@ describe('ticket 935: searching settings', () => {
     expect(top('display size')[0]).toBe('Display size');
     expect(top('zoom')[0]).toBe('Display size');
     expect(top('font size')).toContain('Display size');
-    expect(top('dark mode')[0]).toBe('Color scheme');
-    expect(top('theme')[0]).toBe('Color scheme');
+    expect(top('dark mode')[0]).toBe('Colour scheme');
+    expect(top('theme')[0]).toBe('Colour scheme');
     expect(top('sound')[0]).toBe('Play a sound with notifications');
     expect(top('sleep')[0]).toBe('Keep the Mac awake while chats work');
     expect(top('appearance')[0]).toBe('Appearance');
@@ -80,7 +81,7 @@ describe('ticket 935: the search box in Settings', () => {
     expect(first).toHaveTextContent('Large');
     expect(first).toHaveTextContent('Appearance');
     // the sections give way to the results while the box has text
-    expect(screen.queryByRole('button', { name: 'Labs' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Phone' })).toBeNull();
     await user.keyboard('{Enter}');
     expect(store.getState().settingsSection).toBe('appearance');
     await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).not.toBeNull());
@@ -88,7 +89,7 @@ describe('ticket 935: the search box in Settings', () => {
     await user.click(box);
     await user.keyboard('{Escape}');
     expect(box).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Labs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Phone' })).toBeInTheDocument();
     usePrefs.getState().update({ displaySize: 'auto' });
   });
   it('a row folded under Advanced opens its fold and is ringed', async () => {

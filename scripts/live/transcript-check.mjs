@@ -281,7 +281,7 @@ try {
 
   // 3 live: the real transcript after IDX's own /compact is read back on send: no marker, no raw output, no restart.
   await host.call('session.send', { id: 'chat-b', input: { text: 'next', attachments: [] } });
-  await sleep(1200);
+  await until('next is in the transcript', async () => (await host.call('session.messages', { id: 'chat-b' })).messages.some((m) => m.role === 'user' && JSON.stringify(m.parts).includes('next')) ? true : null, 8000).catch(() => null);
   const b = await host.call('session.messages', { id: 'chat-b' });
   const raw = JSON.stringify(b.messages);
   check('3 live read-back after /compact: no "Updated from terminal" marker, no <local-command-stdout>, no summary row',

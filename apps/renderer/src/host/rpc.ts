@@ -178,6 +178,8 @@ export interface RpcMap {
   'cursor.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'kimi.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'opencode.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
+  'opencode.providers': { params: Record<string, never>; result: { path: string; providers: Array<{ id: string; name: string; baseUrl: string; key: string; models: Array<{ id: string; name: string; context?: number }> }> } };
+  'opencode.saveProvider': { params: { id: string; name: string; baseUrl: string; modelId: string; modelName?: string; context?: number; keyEnv?: string }; result: { ok: boolean; path?: string; error?: string } };
   'dsh.check': { params: { ignoreSetting?: boolean }; result: DshCheck };
   /** The PATH (and its source) every child of the host gets; null before the host resolved it. */
   'shellEnv.status': { params: Empty; result: ShellEnvStatus | null };
@@ -274,7 +276,7 @@ export interface RpcMap {
   /** ticket 549: backups of idx.db (Settings > Data). */
   'db.status': { params: Empty; result: DbBackupStatus };
   'db.backupNow': { params: Empty; result: { backup: DbBackupStatus['backups'][number] } };
-  'db.setBackupKeep': { params: { keep: number | null }; result: { keep: number } };
+  'db.setBackupKeep': { params: { keep: number | null; shortenDays?: number | null }; result: { keep: number; shortenDays: number } };
   /** ticket 157: the CLI processes running now (Diagnostics ▸ Running now). */
   'processes.list': { params: Empty; result: RunningProcesses };
   /** ticket 157: stop one chat's CLI now; the next message resumes the same conversation. */

@@ -708,6 +708,8 @@ export class AccountService {
       if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
       const cached = this.d.meta?.get(p.id).models;
       if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
+      // A tool without its own catalog probe is left alone. It is not asked with another tool's probe.
+      if (cliAgent !== 'claude' && cliAgent !== 'gemini') continue;
       await (ACCOUNT_KIND_INFO[kind].provider === 'gemini' ? this.#probeGemini(p.id) : this.#probeClaude(p.id));
     }
   }
@@ -800,7 +802,11 @@ export class AccountService {
         if (H.refused.includes(r.status)) return { ok: false, url: target, status: r.status, models: [], detail: `Reachable, but the token was refused (HTTP ${r.status}). Check the token and the header type.` };
         if (r.status < H.okMin || r.status > H.okMax) { last = { ok: false, url: target, status: r.status, models: [], detail: `HTTP ${r.status}` }; continue; }
         const models = modelIds(body);
-        return { ok: true, url: target, status: r.status, models, detail: models.length ? `Reachable · ${models.length} model${models.length === 1 ? '' : 's'} listed` : 'Reachable' };
+        // A 200 with no names (some servers answer /v1/models with an empty list) must not hide /api/tags.
+        if (models.length === 0) { last = { ok: true, url: target, status: r.status, models: [], detail: 'Reachable' }; continue; }
+        const local = isLocalUrl(url);
+        const note = local ? ` ${ACCOUNTS.custom.copy.contextWarning}` : '';
+        return { ok: true, url: target, status: r.status, models, detail: `Reachable · ${models.length} model${models.length === 1 ? '' : 's'} listed.${note}` };
       } catch (e) {
         const why = e instanceof Error ? (e.name === 'TimeoutError' ? 'timed out' : e.message) : String(e);
         last = { ok: false, url: target, models: [], detail: `Not reachable (${why})` };

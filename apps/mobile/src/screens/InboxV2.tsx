@@ -12,8 +12,8 @@ import { tapHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, useApp } from '../store';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, Tag, ago, clock, s, statusWord, useCompactHeader } from '../ui';
+import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -21,8 +21,6 @@ const V = PHONE_V2.copy;
 const I = PHONE_NATIVE.inbox;
 const ND = PHONE_NATIVE.needs;
 const SWIPE_PX = SPACE.xxl * 2;
-/** Lines of the command a needs-you card shows before "open the chat for the rest". */
-const CARD_COMMAND_LINES = 2;
 
 /**
  * A swipe right past `SWIPE_PX` reveals Later and snoozes (after Undo). A swipe left does nothing. Allow is never a swipe.
@@ -83,24 +81,21 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const what = error ? (r.item.summary ?? ND.stopped) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
-  const pill = risk && risk !== 'unknown' ? <Tag text={V.risk[risk]} tone={risk === 'high' ? 'danger' : risk === 'medium' ? 'needs' : 'quiet'} testID={`risk-${id}`} /> : null;
+  const dot = error || serious ? c.error : risk === 'medium' ? c['attn-needs'] : null;
   return (
-    <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.error : c['warning-border'] }]} testID={`needs-${id}`}>
+    <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
           <T style={[TYPE.footnote, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
-          {pill}
         </View>
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={3}>{title}</T>
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
         <View style={st.what}>
-          <View style={[st.dot, { backgroundColor: error || serious ? c.error : c['attn-needs'] }]} />
+          {dot ? <View style={[st.dot, { backgroundColor: dot }]} /> : null}
           <T style={[TYPE.subhead, s.grow, { color: error ? c['error-foreground'] : c.foreground }]} numberOfLines={2}>{what}</T>
         </View>
         {command && !error ? (
-          <View style={[st.cmd, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={`needs-command-${id}`}>
-            <T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={CARD_COMMAND_LINES}>{command}</T>
-          </View>
+          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={2} testID={`needs-command-${id}`}>{command}</T>
         ) : null}
         {serious ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
       </Pressable>
@@ -109,11 +104,11 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
         <View style={s.grow} />
         {action.kind === 'allow' ? (
           <>
-            <Btn kind="secondary" label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
-            <Btn kind="primary" label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
+            <Btn kind={risk === 'medium' ? 'primary' : 'secondary'} label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
+            <Btn kind={risk === 'medium' ? 'quiet' : 'primary'} label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
           </>
         ) : action.kind === 'review' ? (
-          <Btn kind="danger" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
+          <Btn kind="primary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
         ) : action.kind === 'answer' ? (
           <Btn kind="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.hit} />
         ) : action.kind === 'open' ? (
@@ -188,14 +183,14 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     body = state === 'offline'
       ? <EmptyState title={I.offlineTitle} hint={I.offlineHint} actionLabel={PHONE_NATIVE.mac.retry} onAction={() => void refresh()} testID="inbox-offline" />
       : state === 'unpaired' ? null
-        : <><SectionTitle title={A.needsYou} /><SkeletonRows testID="inbox-loading" rows={3} /></>;
+        : <><SectionTitle plain title={A.needsYou} /><SkeletonRows testID="inbox-loading" rows={3} /></>;
   } else if (total === 0 && online) {
     body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} actionLabel={N.newChat} onAction={() => go({ name: 'new-chat' })} testID="inbox-empty" />;
   } else {
     body = (
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
-        <SectionTitle title={A.needsYou} count={inbox.needsYou.length} tone={inbox.needsYou.length > 0 ? 'needs' : undefined} />
+        <SectionTitle plain title={inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou} />
         {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
@@ -217,18 +212,18 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           )}
 
         {inbox.running.length > 0 ? (
-          <>
-            <SectionTitle title={V.running} count={inbox.running.length} />
+          <View style={st.next}>
+            <SectionTitle plain title={V.running} count={inbox.running.length} />
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
                 <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
                   title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })} />
               ))}
             </Group>
-          </>
+          </View>
         ) : null}
 
-        <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />
+        <SectionTitle plain title={V.done} count={inbox.done.length + inbox.doneMore} />
         {done.length === 0 ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="done-empty">{V.doneEmpty}</T> : (
           <Group testID="inbox-done">
             {done.map((r, i) => {
@@ -250,7 +245,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
         {inbox.putAway.length > 0 ? (
           <>
-            <SectionTitle title={N.putAway(inbox.putAway.length)} />
+            <SectionTitle plain title={N.putAway(inbox.putAway.length)} />
             <Group>
               {inbox.putAway.map((r, i) => (
                 <Row key={r.session.id} testID={`away-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)}
@@ -268,11 +263,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
         <View style={st.head}>
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
-          <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
+          <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
         </View>
       )} />
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
-      <ScrollView contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+      <ScrollView style={s.grow} contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />
         {body}
@@ -281,8 +276,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
         {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
-        <Btn big kind="primary" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
-        <Btn big label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
+        <Btn big kind="primary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
+        <Btn big kind="quiet" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
       </Sheet>
     </Screen>
   );
@@ -291,10 +286,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   list: { flexGrow: 1, paddingBottom: SPACE.xxl },
+  next: { marginTop: SPACE.xxl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
   cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },
   card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
-  cardTop: { padding: SPACE.lg, paddingBottom: SPACE.md, gap: SPACE.sm },
+  cardTop: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   what: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.subhead.lineHeight! - SPACE.sm) / 2 },

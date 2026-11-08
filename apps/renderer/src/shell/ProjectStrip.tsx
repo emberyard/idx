@@ -18,6 +18,7 @@ import { projectLabel } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
+import { rovingTab } from '../ui/tablist';
 import { indexFromPointer, PROJECT_MIME } from './drag';
 import { PlaceIcon } from './PlaceIcon';
 import { placeMenu, placeTargets } from './placeMenu';
@@ -175,6 +176,13 @@ export function ProjectStrip() {
         onWheel={onWheel}
         // The scroller clips overflow on both axes: a breathing inset (cancelled by the negative margin) keeps
         // a focused tab's ring whole.
+        onKeyDown={(e) => {
+          const tab = rovingTab(e.nativeEvent);
+          const id = tab?.dataset.stripTab;
+          if (!id) return;
+          activate(id);
+          tab.focus();
+        }}
         className="app-no-drag scrollbar-none edge-fade -m-1 flex min-w-0 items-center gap-1 overflow-x-auto p-1"
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes(PROJECT_MIME)) {
@@ -194,6 +202,7 @@ export function ProjectStrip() {
             type="button"
             role="tab"
             aria-selected={id === activeId}
+            tabIndex={id === activeId ? 0 : -1}
             data-strip-tab={id}
             title={`${projectLabel(p)}\n${shortPath(p.path)}`}
             draggable
@@ -217,14 +226,14 @@ export function ProjectStrip() {
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
-              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
+              'idx-tab inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
               // ticket 611: every tab has the same box. The menu button and the close button live in a reserved end slot (the item's right padding),
               // positioned over it, so a tab never changes width or moves its neighbours when it takes or loses focus.
               id === activeId ? 'pr-2.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground',
             )}
           >
             {slots && i < STRIP_SLOTS.max ? (
-              <span data-strip-slot={i + 1} aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center rounded-sm bg-hover text-2xs font-semibold tabular-nums text-foreground">{i + 1}</span>
+              <span data-strip-slot={i + 1} aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center rounded-sm bg-hover text-xs font-semibold tabular-nums text-foreground">{i + 1}</span>
             ) : <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />}
             <Truncate text={projectLabel(p)} data-tab-label />
             <TabModeMark projectId={id} />
@@ -251,7 +260,7 @@ export function ProjectStrip() {
             <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }}
               onMouseEnter={() => warm.current?.hover(orderedRef.current, i)}
               onMouseLeave={() => warm.current?.leave()}
-              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-xs ring-1 ring-border' : 'hover:bg-hover')}>
+              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-none ring-1 ring-border' : 'hover:bg-hover')}>
             {tabEl}
             {id === activeId ? (
               // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).

@@ -21,7 +21,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folderdrop-'));
 mkdirSync(OUT, { recursive: true });
@@ -157,7 +157,7 @@ try {
     check(`highlight over ${name}: exactly one, the window's`, h.window && !h.chat && !h.composer && /Drop a folder to open it as a project/.test(h.text), h);
     if (name === 'chat area') await M.shot(join(OUT, 'drop-highlight.png'));
     await drag('dragCancel', p, [dirs.dock]);
-    await sleep(700);
+    await untilGone(`highlight over ${name}`, async () => (await highlight()).window);
     check(`highlight over ${name}: gone when the drag ends`, !(await highlight()).window);
   }
   if (tx) {
@@ -170,19 +170,21 @@ try {
   }
 
   // ---- 5. a missed drop never navigates (a corner, the very edge) ----
-  for (const p of [{ x: 2, y: 2 }, { x: 1438, y: 898 }, { x: 720, y: 3 }]) { await dropOn(p, [FILE]); await sleep(300); }
-  check('drops on the edges and corners never navigate the window', await alive(), await M.eval('location.href'));
+  for (const p of [{ x: 2, y: 2 }, { x: 1438, y: 898 }, { x: 720, y: 3 }]) await dropOn(p, [FILE]);
+  check('drops on the edges and corners never navigate the window', await hold('window stays', () => alive(), 900), await M.eval('location.href'));
 
   // ---- 6. terminal keeps typing the path ----
   const termOpen = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Terminal|New terminal)$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
-  await sleep(1500);
+  check('terminal: the Terminal button is on screen', termOpen === true, { termOpen });
+  await until('terminal surface', () => M.eval(`!!document.querySelector('.xterm')`), 8000);
   const term = await centre('.xterm');
-  if (termOpen && term) {
+  check('terminal: the surface has a place to drop', !!term);
+  if (term) {
     const before = (await projects()).length;
     await dropOn({ x: term.x, y: term.y }, [dirs.dock]);
-    await sleep(900);
+    await until('path typed in the terminal', () => M.eval(`(document.querySelector('.xterm')?.innerText ?? '').includes('drop-dock')`), 8000);
     check('terminal: a dropped folder types its path and does not open a project', (await projects()).length === before && (await M.eval(`document.querySelector('.xterm')?.innerText ?? ''`)).includes('drop-dock'));
-  } else check('terminal: opened (skipped if no terminal button is reachable here)', true, { termOpen, term: !!term });
+  }
 
   // ---- 7. macOS open-file (Dock icon, open -a) ----
   const dockedBefore = await projects();
@@ -191,8 +193,12 @@ try {
   check('open-file with a folder (Dock drop, open -a) opens it as a project', (await projects()).includes(dirs.dock) && !dockedBefore.includes(dirs.dock));
   const n = (await projects()).length;
   await run.main.eval(`process.mainModule.require('electron').app.emit('open-file', { preventDefault() {} }, ${JSON.stringify(FILE)})`);
-  await sleep(1200);
-  check('open-file with a plain file is ignored', (await projects()).length === n);
+  let fileOpened = false;
+  await until('plain file stayed ignored', async () => {
+    if ((await projects()).length !== n) { fileOpened = true; return true; }
+    return null;
+  }, 1500).catch(() => null);
+  check('open-file with a plain file is ignored', !fileOpened && (await projects()).length === n);
 
   await M.shot(join(OUT, 'folder-drop-final.png'));
   void alpha;
@@ -202,7 +208,7 @@ try {
   try { host?.close(); } catch { /* gone */ }
   M?.close();
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'folder-drop-results.json'), JSON.stringify({ list }, null, 2));

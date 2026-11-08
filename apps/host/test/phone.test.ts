@@ -336,8 +336,9 @@ describe('phone gateway end to end', () => {
   let desk: RpcClient | null = null;
   const phones: WebSocket[] = [];
   let tsName: string | null = null;
+  let tsServing = false;
   const tailscale = async (port: number): Promise<PhoneTailscale> => (tsName
-    ? { installed: true, running: true, dnsName: tsName, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) }
+    ? { installed: true, running: true, dnsName: tsName, serving: tsServing, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) }
     : { installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) });
 
   beforeEach(async () => {
@@ -356,6 +357,7 @@ describe('phone gateway end to end', () => {
   });
   afterEach(async () => {
     tsName = null;
+    tsServing = false;
     delete process.env[ENV_PHONE_LOOPBACK_PAIRING];
     for (const w of phones.splice(0)) { try { w.terminate(); } catch { /* never opened */ } }
     desk?.close();
@@ -533,6 +535,7 @@ describe('phone gateway end to end', () => {
 
   it("1b. the Mac's Tailscale name is accepted (Host and Origin), once Tailscale reports it", async () => {
     tsName = 'mac.tail1.ts.net';
+    tsServing = true;
     const port = await enable();
     await desk!.call('phone.status', {}); // fresh probe
     const viaServe = await http(port, 'GET', '/', { host: 'mac.tail1.ts.net', 'x-forwarded-proto': 'https' });

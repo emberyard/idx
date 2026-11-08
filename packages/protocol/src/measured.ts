@@ -54,8 +54,9 @@ export function turnMeasure(m: MessageLike): TurnMeasure | null {
 }
 
 /**
- * IDX-755: when the open turn began, or null when the newest turn already has its summary. The first message after that summary
- * (a queued message does not start the clock). The header adds `now - this` on top of the finished turns, once.
+ * IDX-755: when the open turn began, or null when the newest turn already has its summary.
+ * The clock starts at the latest user prompt after that summary. A queued message does not start it.
+ * A reply the agent continued with no new prompt starts at that reply. The header adds `now - this` once.
  */
 export function openTurnStartedAt(messages: readonly { role: string; ts: number; queued?: boolean | undefined; parts: readonly { type: string }[] }[]): number | null {
   let lastSummary = -1;
@@ -63,12 +64,14 @@ export function openTurnStartedAt(messages: readonly { role: string; ts: number;
     const m = messages[i]!;
     if (m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage')) lastSummary = i;
   }
+  let start: number | null = null;
   for (let i = lastSummary + 1; i < messages.length; i++) {
     const m = messages[i]!;
     if (m.queued === true) continue;
-    return m.ts;
+    if (m.role === 'user') start = m.ts;
+    else if (start === null) start = m.ts;
   }
-  return null;
+  return start;
 }
 
 export function chatMeasure(messages: readonly MessageLike[]): ChatMeasure {
@@ -102,7 +105,8 @@ export function chatWallMs(finishedMs: number, open: { startedAt: number; now: n
 
 /** "Worked 1h 2m" when the chat is idle, "Working for 1m 5s" while a turn is open. Same clock, two words. */
 export function chatClockLabel(ms: number, live: boolean): string {
-  const time = measuredDuration(ms);
+  // "2m 0s" reads like a stopwatch. A whole minute is "2m".
+  const time = measuredDuration(ms).replace(/ 0s$/, '');
   return live ? TURN_ACTUALS.measured.workingFor(time) : TURN_ACTUALS.measured.chip(time);
 }
 

@@ -2,6 +2,25 @@ import { type RefObject, useEffect } from 'react';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
+/** Tab stops in document order, skipping anything inside a menu that is about to close. */
+export function tabbables(root: ParentNode = document.body): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+    if (el.closest('[role="menu"]')) return false;
+    if (el.getAttribute('aria-hidden') === 'true') return false;
+    return el.tabIndex >= 0;
+  });
+}
+
+/** After a menu closes on Tab: move to the next (or previous) stop after `from`. Stays on `from` at the ends. */
+export function focusAfter(from: HTMLElement | null, backward: boolean): void {
+  if (!from) return;
+  const list = tabbables();
+  const i = list.indexOf(from);
+  if (i < 0) { from.focus(); return; }
+  const next = list[i + (backward ? -1 : 1)];
+  (next ?? from).focus();
+}
+
 export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean, initial?: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!active) return;

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute } from 'node:path'
+import { basename, dirname, extname } from 'node:path'
+import { picturesLeftOut, unreadablePictures } from '@idx/protocol'
+import { ACP_TURN, INTERRUPT } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -13,7 +15,7 @@ import type {
 } from '../types.js'
 import type { AcpHarnessConfig, HarnessUsage } from './config.js'
 import {
-  aggregateChanges, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, toModelOptions, toolOutput,
+  aggregateChanges, allowKey, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
   type HarnessSetup,
 } from './map.js'
 
@@ -27,6 +29,8 @@ export interface AcpHarnessDeps {
   now?: (() => number) | undefined
   handshakeTimeoutMs?: number | undefined
   quietHintMs?: number | undefined
+  /** Overrides `timing.cancelGraceMs` in tests. Stop ends the turn locally after this if `session/cancel` is ignored. */
+  cancelGraceMs?: number | undefined
   /** The installed CLI's version (host: from `--version`), named in the hint on an unexplained failure. */
   cliVersion?: (() => string | undefined) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -40,15 +44,18 @@ interface Turn {
   startedAt: number
   open: DriverMessage | undefined
   tools: Map<string, AcpToolCall>
+  /** The assistant message that carries each tool_use, so a later command can replace the placeholder on the same row. */
+  toolMsgs: Map<string, DriverMessage>
   toolCount: number
   changes: FileChange[]
   text: string
   usage: HarnessUsage | undefined
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
+  endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
 }
-interface PendingPermission { options: AcpRequestPermission['options']; key: string; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; key: string | null; card: DriverPermission; resolve(o: AcpPermissionOutcome): void }
 
 /**
  * IDX-968: one ACP harness driver for every CLI that speaks the Agent Client Protocol over stdio, configured by `AcpHarnessConfig`.
@@ -125,22 +132,27 @@ export class AcpHarnessDriver implements SessionDriver {
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
-    const images = this.#cfg.capabilities.images ? input.imagePaths ?? [] : []
-    this.events.emit('message', {
-      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
-      parts: [{ type: 'text', text: input.text }, ...(input.imagePaths ?? []).map((path) => ({ type: 'image' as const, path }))],
-    })
+    const attached = input.imagePaths ?? []
+    const images = this.#cfg.capabilities.images ? attached : []
+    const leftOut = attached.length > 0 && !this.#cfg.capabilities.images
+      ? (this.#cfg.copy.imagesLeftOut ?? picturesLeftOut(this.#cfg.label, attached))
+      : undefined
+    const parts: Part[] = [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))]
     const prompt = await this.#promptBlocks(input.text, images)
-    if (input.context && this.acceptsContext) prompt.unshift({ type: 'text', text: input.context })
+    const unread = prompt.unread.length > 0 ? unreadablePictures(prompt.unread) : undefined
+    const said = leftOut ?? unread
+    if (said) parts.push({ type: 'notice', kind: 'info', title: said, tone: 'warning' })
+    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+    if (input.context && this.acceptsContext) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', usage: undefined, interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolMsgs: new Map(), toolCount: 0, changes: [], text: '', usage: undefined, interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
     ).finally(finish)
@@ -153,13 +165,15 @@ export class AcpHarnessDriver implements SessionDriver {
     turn.interrupted = true
     this.#cancelPending()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+    // A CLI that ignores cancel would leave the chat on Working. End the turn here if the prompt never answers.
+    this.#armEnd(turn, this.#d.cancelGraceMs ?? this.#cfg.timing.cancelGraceMs ?? ACP_TURN.cancelGraceMs, 'cancelled')
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.add(p.key)
+    if (answer.decision === 'always' && p.key !== null) this.#alwaysAllowed.add(p.key)
     p.resolve(permissionOutcome(this.#cfg, p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -341,13 +355,14 @@ export class AcpHarnessDriver implements SessionDriver {
     this.#setStatus('idle')
   }
 
-  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+  async #promptBlocks(text: string, images: string[]): Promise<{ blocks: AcpContentBlock[]; unread: string[] }> {
     const blocks: AcpContentBlock[] = [{ type: 'text', text }]
     const read = this.#d.readImage ?? defaultReadImage
+    const unread: string[] = []
     for (const p of images) {
-      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { unread.push(p) }
     }
-    return blocks
+    return { blocks, unread }
   }
 
   // ---- agent -> client ----
@@ -363,17 +378,19 @@ export class AcpHarnessDriver implements SessionDriver {
     // The request carries a thin tool call (Kimi 0.20.1: id, title, text; no kind). The kind comes from the `tool_call` update that came first.
     const known = this.#trackTool(turn, req.toolCall)
     const kind = known.kind ?? req.toolCall.kind
-    const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
-    if (this.#alwaysAllowed.has(key) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
-    const id = (this.#d.newId ?? randomUUID)()
     const { name, input } = presentTool(known)
+    const command = typeof input.command === 'string' ? input.command : undefined
+    const key = allowKey(kind, req.toolCall.title, command, req.toolCall.toolCallId)
+    if ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
+    const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,
-      allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
+      // A placeholder has no command to remember. "Always" would otherwise store a key that matches every later shell call.
+      allowAlways: key !== null && req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, key, resolve })
+      this.#permissions.set(id, { options: req.options, key, card: permission, resolve })
       this.events.emit('permission', permission)
       // Bypass may answer inside the emit above; a late needs_you would then outlive the request.
       if (this.#permissions.has(id)) this.#setStatus('needs_you')
@@ -449,6 +466,9 @@ export class AcpHarnessDriver implements SessionDriver {
     if (prev) {
       const merged: AcpToolCall = { ...prev, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) }
       turn.tools.set(t.toolCallId, merged)
+      const before = presentTool(prev).input.command
+      const next = presentTool(merged)
+      if (typeof next.input.command === 'string' && next.input.command !== before) this.#commandArrived(turn, merged, next)
       return merged
     }
     turn.tools.set(t.toolCallId, t)
@@ -457,14 +477,39 @@ export class AcpHarnessDriver implements SessionDriver {
     if (isEditKind(t.kind)) {
       const diff = t.content?.find((c) => c.type === 'diff')
       const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
-      if (file !== undefined && isAbsolute(file)) this.events.emit('fileWillChange', { path: file, toolUseId: t.toolCallId })
+      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
     }
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `${this.kind}-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     turn.open = undefined
-    this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
+    const message: DriverMessage = { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false }
+    turn.toolMsgs.set(t.toolCallId, message)
+    this.events.emit('message', message)
     return t
+  }
+
+  /** IDX-1002: `tool_call_update` carried the real command. The step and any open card show it; "Always" remembers that command only. */
+  #commandArrived(turn: Turn, t: AcpToolCall, presented: { name: string; input: Record<string, unknown> }): void {
+    const stored = turn.toolMsgs.get(t.toolCallId)
+    if (stored) {
+      const parts = stored.parts.map((p) => (p.type === 'tool_use' && p.id === t.toolCallId ? { ...p, name: presented.name, input: presented.input } : p))
+      const message = { ...stored, parts }
+      turn.toolMsgs.set(t.toolCallId, message)
+      this.events.emit('message', message)
+    }
+    const command = presented.input.command
+    if (typeof command !== 'string') return
+    for (const pending of this.#permissions.values()) {
+      if (pending.card.toolUseId !== t.toolCallId) continue
+      pending.key = allowKey(t.kind, t.title, command, t.toolCallId)
+      const card: DriverPermission = {
+        ...pending.card, input: presented.input, title: t.title ?? pending.card.title,
+        allowAlways: pending.key !== null && pending.options.some((o) => o.kind === 'allow_always'),
+      }
+      pending.card = card
+      this.events.emit('permission', card)
+    }
   }
 
   #toolUpdate(turn: Turn, u: AcpToolCall): void {
@@ -487,8 +532,19 @@ export class AcpHarnessDriver implements SessionDriver {
     turn.quiet.unref?.()
   }
 
+  /** End `turn` locally after `ms` if `session/prompt` has not answered (a real answer ends it first and clears this). */
+  #armEnd(turn: Turn, ms: number, stopReason: AcpPromptResult['stopReason']): void {
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    turn.endTimer = setTimeout(() => {
+      turn.endTimer = undefined
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason }, undefined)
+    }, ms)
+    turn.endTimer.unref?.()
+  }
+
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) { clearTimeout(turn.endTimer); turn.endTimer = undefined }
     if (this.#turn !== turn) return
     this.#closeOpen(turn)
     this.#turn = null
@@ -509,6 +565,7 @@ export class AcpHarnessDriver implements SessionDriver {
         if (rows.length > 0 && !this.#stopping) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts: rows, ts: (this.#d.now ?? Date.now)() })
       }, () => undefined)
     }
+    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     const label = this.#cfg.label

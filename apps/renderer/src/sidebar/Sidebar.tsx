@@ -4,8 +4,9 @@ import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
 
-import { Archive, ChevronDown, Clock, House, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { Archive, ChevronDown, Clock, House, Keyboard, LayoutGrid, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { HOME_PAGE } from '@idx/protocol/config-home';
+import { COCKPIT } from '@idx/protocol/config-cockpit';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -14,11 +15,11 @@ import { formatShortcut } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
-import { Button, IconButton, Tooltip, Truncate } from '../ui';
+import { IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
-import { NeedsYouRail } from './NeedsYouRail';
+
 import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
 import { ThisProject } from './ThisProject';
@@ -43,9 +44,9 @@ function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNo
   return (
     <button type="button" aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
-        current ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
+        current ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')}>
       {icon}
-      <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-subtle-foreground">{' '}{count}</span> : null}</span>
+      <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-muted-foreground">{' '}{count}</span> : null}</span>
       <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{keys ? formatShortcut(keys) : null}</span>
     </button>
   );
@@ -71,6 +72,7 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onHome = useIdx((s) => s.view === 'home'); // ticket 727
+  const onBoard = useIdx((s) => s.view === 'cockpit');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter and no Watch list (Stuck and Failing are Needs you reasons); their stored switches are kept.
   const simpler = useSimpler();
@@ -114,6 +116,7 @@ export function Sidebar() {
               onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())} />
             {/* ticket 727: Home (where the window lands) sits between New chat and Projects. */}
             <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={HOME_PAGE.copy.navLabel} current={onHome} onClick={() => actions.openHome()} />
+            <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={onBoard} onClick={() => actions.openCockpit()} />
             <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
@@ -123,14 +126,14 @@ export function Sidebar() {
         <SupervisorEngine />
         <FrecencyEngine />
         {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
-        <NeedsYouRail />
+        {/* The Board is the only triage list. The sidebar does not repeat Needs you. */}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
-            <div className="flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:border-sidebar-border [&>*+*]:pt-2">
+            <div className="flex flex-col gap-3">
               {/* ticket 564: Chats (no project) sit above Open projects by default; ticket 617: the order is the person's (Move section up / down). */}
               {order.map((id) => (
                 id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
@@ -146,10 +149,10 @@ export function Sidebar() {
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control min-w-0 items-center gap-1 px-2 pb-2">
-          <Tooltip label="Settings" keys={keysFor('settings.open')} className="min-w-0">
-            <Button size="sm" variant="ghost-muted" title="Settings" data-testid="settings-button" className="min-w-0 shrink overflow-hidden text-ellipsis" onClick={() => actions.openSettings()}>
-              <Settings aria-hidden />Settings
-            </Button>
+          <Tooltip label="Settings" keys={keysFor('settings.open')}>
+            <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
+              <Settings />
+            </IconButton>
           </Tooltip>
           {/* ticket 732: "Where did my time go", next to Settings in the quiet footer. ticket 737 (Simpler layout): gone; Diagnostics and ⌘K open it. */}
           {simpler ? null : (
@@ -158,10 +161,10 @@ export function Sidebar() {
             </Tooltip>
           )}
           {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
-          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')} className="min-w-0">
-            <Button size="sm" variant="ghost-muted" title={SHORTCUT_LEARNING.copy.shortcutsButton} data-testid="shortcuts-button" className="min-w-0 shrink overflow-hidden text-ellipsis" onClick={() => openShortcutsGuide()}>
-              <Keyboard aria-hidden />{SHORTCUT_LEARNING.copy.shortcutsButton}
-            </Button>
+          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>
+            <IconButton label={SHORTCUT_LEARNING.copy.shortcutsButton} size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>
+              <Keyboard />
+            </IconButton>
           </Tooltip>
         </footer>
       </nav>
@@ -201,7 +204,7 @@ function ArchivedEntry() {
         className={cn('flex h-control-sm w-full items-center gap-2 rounded-md px-2.5 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground',
           current && 'bg-sidebar-row-active text-sidebar-foreground')}>
         <Archive aria-hidden className="size-icon-sm shrink-0" />
-        <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-subtle-foreground">({count})</span></span>
+        <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-muted-foreground">({count})</span></span>
       </button>
     </div>
   );
@@ -215,13 +218,15 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-0.5 px-2 pt-2" data-project-switcher={projectId}>
       <button type="button" aria-haspopup="dialog" aria-label={`Project: ${name}. Switch project`} onClick={() => actions.openBrowser({ kind: 'projects' })}
-        className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-semibold text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
+        className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
         <PlaceIcon project={project} className="size-icon shrink-0 text-sidebar-muted-foreground" />
         <Truncate text={name} className="min-w-0 flex-1" />
         <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
       </button>
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
+      <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={false}
+        onClick={() => actions.openCockpit()} />
     </div>
   );
 }

@@ -27,6 +27,11 @@ export interface BypassVerdict {
   /** "Stop asking for this in this project" may be offered for it. */
   learnable: boolean;
   /**
+   * IDX-1002: the CLI asked before it sent the command (Kimi `title: "Bash"`, OpenCode `title: "shell"`).
+   * Caution, not held: Bypass still runs it (4 Nov: Bypass does not ask) and the chat says so. The real command replaces this later.
+   */
+  pendingCommand?: boolean | undefined;
+  /**
    * IDX-916: the risky kinds in this request that run WITHOUT a card (every kind not set to Hold and ask), each with the step that
    * made it risky. Bypass tells the person about these (chat line, phone alert, email). Absent = nothing risky ran.
    */
@@ -88,6 +93,9 @@ export function bypassVerdict(rawTool: string, rawInput: unknown, ctx: BypassCon
 function verdictOf(rawTool: string, rawInput: unknown, ctx: WalkContext): BypassVerdict {
   const input = typeof rawInput === 'object' && rawInput !== null && !Array.isArray(rawInput) ? rawInput as Record<string, unknown> : {};
   const tool = APPROVALS.toolAlias[rawTool] ?? rawTool;
+  if (tool === 'Bash' && input.commandPending === true && typeof input.command !== 'string') {
+    return { held: false, ruleId: 'bash.pending', level: 'caution', reason: 'The command is not shown yet', learnable: false, pendingCommand: true };
+  }
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
   const j = judgeTool(rawTool, rawInput, ctx);
   if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
@@ -586,6 +594,14 @@ function segmentVerdict(seg: Segment, ctx: WalkContext, depth: number): BypassVe
   const runner = runnerTarget(cmd, rest);
   if (runner) return segmentVerdict({ words: runner, redirects: [] }, ctx, depth + 1);
 
+  if (cmd === 'ollama') {
+    const sub = (pos[0] ?? '').toLowerCase();
+    if (sub === 'pull') return held('download', 'ollama pull', 'ollama pull: downloads a model onto this Mac', { ruleId: 'ollama.pull', level: 'caution' });
+    if (sub === 'rm' || sub === 'rm-model') return held('delete-outside', `ollama ${sub}${pos[1] ? ` ${pos[1]}` : ''}`, `Deletes a local model${pos[1] ? `: ${pos[1]}` : ''}. The weights live outside this project.`, { ruleId: 'delete.outside', level: 'serious' });
+    if (sub === 'run' || sub === 'serve' || sub === 'list' || sub === 'ls' || sub === 'ps' || sub === 'show' || sub === 'stop' || sub === 'help' || sub === 'version' || sub === '') {
+      return allowed({ level: 'caution', ruleId: 'ollama.local', reason: `ollama ${sub || 'command'}: stays on this Mac` });
+    }
+  }
   if (cmd === 'git') { const g = gitVerdict(rest, j); if (g) return g; }
   // IDX-916: `make release`, `npm run deploy`, `pnpm release`: a script named for publishing (IDX cannot see inside it).
   const script = releaseScript(cmd, pos);

@@ -13,7 +13,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limitcard-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -94,8 +94,7 @@ try {
       await until(`${cli}: hand-off dialog`, () => M.eval(`!!document.querySelector('[data-fork-to]')`), 10000);
       await M.eval(`document.querySelector('[data-fork-confirm]')?.click(); 0`);
       await until(`${cli}: hand-off draft has the pack in the box`, () => M.eval(`(document.querySelector('form[aria-label=Composer] textarea')?.value ?? '').length > 40`), 20000);
-      await sleep(800);
-      check(`${cli}: Switch CLI opened a draft and created / sent nothing`, (await host.call('session.list', { projectId: project.id })).length === sessionsBefore && prompts() === promptsBefore, { sessionsBefore, promptsBefore });
+      check(`${cli}: Switch CLI opened a draft and created / sent nothing`, await hold('no new session', async () => (await host.call('session.list', { projectId: project.id })).length === sessionsBefore && prompts() === promptsBefore, 800), { sessionsBefore, promptsBefore });
     } catch (e) { check(`${cli}: section ran to the end`, false, String(e.stack ?? e).slice(0, 400)); }
   }
 

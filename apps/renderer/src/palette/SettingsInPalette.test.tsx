@@ -48,7 +48,7 @@ describe('ticket 935: settings in ⌘K', () => {
     expect(within(await screen.findByRole('group', { name: 'Settings' })).getAllByRole('option')[0]).toHaveTextContent('Display size');
     await user.clear(box());
     await user.type(box(), 'dark mode');
-    expect(within(await screen.findByRole('group', { name: 'Settings' })).getAllByRole('option')[0]).toHaveTextContent('Color scheme');
+    expect(within(await screen.findByRole('group', { name: 'Settings' })).getAllByRole('option')[0]).toHaveTextContent('Colour scheme');
   });
 });
 

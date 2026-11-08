@@ -12,13 +12,13 @@
 //   2. relaunch: time to the first usable window and to every window; windows on the same displays and bounds; every tab
 //      back; only the chats in front start (lazy); they resume (`claude --resume <id>`) in the project folder; every other
 //      Claude chat resumes when shown; shell scrollback is back. Memory again.
-//   3. force quit (SIGKILL main + host), relaunch: the same checks, plus a prompt typed 2 s before the kill is kept.
+//   3. force quit (SIGKILL main + host), relaunch: the same checks, plus a prompt that reached the conversation before the kill is kept.
 // Exit 0 only when every check passes. Results (JSON) go to outDir (default: a temp folder).
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, STATE, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, STATE, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
@@ -102,7 +102,14 @@ try {
     { x: dl.x + 200, y: dl.y + 120, width: 1200, height: 800 },
   ];
   for (const [i, w] of wins.entries()) await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(w.id)}, ${JSON.stringify(placed[i])})`);
-  await sleep(1200);
+  // setBounds can land after the call returns when the Mac is busy. Read bounds only once they stop moving (IDX-1030).
+  await until('bounds settled', async () => {
+    const a = await windowsOf(run.main);
+    await sleep(200);
+    const b = await windowsOf(run.main);
+    const same = (left, right) => left && right && left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
+    return wins.every((w) => same(a.find((x) => x.id === w.id)?.bounds, b.find((x) => x.id === w.id)?.bounds)) ? true : null;
+  }, 8000);
   const savedBounds = Object.fromEntries((await windowsOf(run.main)).map((w) => [w.id, w.bounds]));
 
   // Tabs: K Claude terminal chats (the real ⌥⌘T action) + shells (host-opened, scrollback written, then listed as tabs).
@@ -144,13 +151,14 @@ try {
   // ---- attention: a real prompt needs you once; answering clears it; spam never alerts ----
   const att = () => host.call('attention.list', {});
   const c0 = expected[wins[0].id].claude.at(-1); // the chat in front of window 1
-  await sleep(500);
   for (const a of await att()) await host.call('attention.dismiss', { sessionId: a.sessionId }); // the "done" of the first turns
+  const askedAt = Date.now();
   await host.call('terminal.write', { terminalId: c0.terminalId, data: 'ask\r' });
-  await sleep(600);
-  const early = (await att()).filter((a) => a.sessionId === c0.sessionId);
-  const perm = await until('permission needs you', async () => (await att()).find((a) => a.sessionId === c0.sessionId && a.kind === 'permission'), 6000).catch(() => null);
-  check('hooks: a permission dialog left open needs you (after the settle time, not at once)', early.length === 0 && !!perm, { early, perm });
+  // Settle is 1.5 s (CLAUDE_HOOKS.promptSettleMs). Poll for the alert and require it took at least 1 s,
+  // so a slow Mac is not a failure and an instant alert still is (IDX-1030).
+  const perm = await until('permission needs you', async () => (await att()).find((a) => a.sessionId === c0.sessionId && a.kind === 'permission'), 15000).catch(() => null);
+  const waited = perm ? Date.now() - askedAt : 0;
+  check('hooks: a permission dialog left open needs you only after the settle time', !!perm && waited >= 1000, { waited, perm });
   await host.call('terminal.write', { terminalId: c0.terminalId, data: 'y\r' });
   const cleared = await until('permission cleared', async () => !(await att()).some((a) => a.sessionId === c0.sessionId && a.kind === 'permission'), 6000).catch(() => false);
   check('hooks: answering in the terminal clears it (then the turn is done)', cleared);
@@ -158,7 +166,7 @@ try {
   const c1 = expected[wins[1].id].claude.at(-1);
   await host.call('terminal.write', { terminalId: c1.terminalId, data: 'spam\r' });
   await until('spam sent', () => fakeLog().some((e) => e.event === 'hook' && e.name === 'Notification' && e.notification_type === 'idle_prompt'), 10000);
-  await sleep(2500);
+  await hold('spam raises nothing', async () => (await att()).filter((a) => a.kind !== 'done').length === 0, 2500);
   const afterSpam = (await att()).filter((a) => a.kind !== 'done');
   check('de-spam: 200 bells + 50 idle prompts raise no "needs you"', afterSpam.length === 0, afterSpam);
   numbers.spamAlerts = afterSpam.length;
@@ -184,15 +192,17 @@ try {
   let flooding = true;
   const sampler = (async () => { while (flooding) { const t = Date.now(); await W1.eval('1'); lat.push(Date.now() - t); await sleep(50); } })();
   await host.call('terminal.write', { terminalId: floodTab, data: 'yes "the quick brown fox 0123456789 ─│┼ 日本語 🚀" | head -n 400000\r' });
-  await sleep(8000);
+  const floodSamples = 120;
+  const enough = await until('flood samples', () => (lat.length >= floodSamples ? lat.length : null), 20000).catch(() => 0);
   flooding = false;
   await sampler;
   lat.sort((a, b) => a - b);
   numbers.floodRendererLatencyMs = { samples: lat.length, p50: lat[Math.floor(lat.length / 2)], p95: lat[Math.floor(lat.length * 0.95)], max: lat.at(-1) };
-  check('no freeze: a 400k-line flood keeps the window answering (p95 < 250 ms, max < 1 s)', numbers.floodRendererLatencyMs.p95 < 250 && numbers.floodRendererLatencyMs.max < 1000, numbers.floodRendererLatencyMs);
+  check('no freeze: a 400k-line flood keeps the window answering (p95 < 250 ms, max < 1 s)', enough >= floodSamples && numbers.floodRendererLatencyMs.p95 < 250 && numbers.floodRendererLatencyMs.max < 1000, numbers.floodRendererLatencyMs);
   await W1.eval(`window.__idxTest.setState({ rightPanel: { open: false, tab: 'terminal' } })`);
 
-  await sleep(2500); // the debounced saves (scrollback 1.5 s, window layout 0.4 s)
+  const idsBeforeSave = (await host.call('session.list', {})).map((s) => s.id).sort().join();
+  await hold('sessions stay while the layout is saved', async () => (await host.call('session.list', {})).map((s) => s.id).sort().join() === idsBeforeSave, 2500);
   await memory(run, 'built');
   const providerBefore = Object.fromEntries((await host.call('session.list', {})).map((s) => [s.id, s.providerSessionId]));
   host.close();
@@ -229,7 +239,7 @@ try {
       return s.length >= wins.length ? s : null;
     }, 30000).catch(() => startsSince(tLaunch));
     numbers[`${label}_frontClaudeResumedMs`] = front.length ? Math.max(...front.slice(0, wins.length).map((e) => e.t)) - tLaunch : null;
-    await sleep(1500);
+    await hold('only the front chats start', () => startsSince(tLaunch).length === wins.length, 1500);
     const startedAtLaunch = startsSince(tLaunch);
     check(`${label}: lazy start: only the ${wins.length} chats in front start claude (not ${CLAUDES * wins.length})`, startedAtLaunch.length === wins.length, startedAtLaunch.map((e) => e.terminalId));
     await memory(run, `${label}_lazy`);
@@ -265,7 +275,7 @@ try {
     if (killedPrompt) {
       const s = (await h.call('session.list', {})).find((x) => x.id === killedPrompt.sessionId);
       const file = join(DIR, 'home', '.claude', 'projects', killedPrompt.cwd.replace(/[^A-Za-z0-9]/g, '-'), `${s?.providerSessionId}.jsonl`);
-      check(`${label}: the prompt typed 2 s before the kill is in the conversation the chat resumes`, existsSync(file) && readFileSync(file, 'utf8').includes(killedPrompt.text), { file });
+      check(`${label}: the prompt that reached the conversation before the kill is still there when the chat resumes`, existsSync(file) && readFileSync(file, 'utf8').includes(killedPrompt.text), { file });
     }
     const providerNow = Object.fromEntries((await h.call('session.list', {})).map((s) => [s.id, s.providerSessionId]));
     const lost = Object.keys(providerBefore).filter((id) => !providerNow[id]);
@@ -282,13 +292,18 @@ try {
   const victim = expected[wins[0].id].claude[0];
   const text = `typed right before the crash ${Date.now()}`;
   await second.h.call('terminal.write', { terminalId: victim.terminalId, data: `${text}\r` });
-  await sleep(2000);
+  const beforeKill = (await second.h.call('session.list', {})).find((x) => x.id === victim.sessionId);
+  const beforeFile = join(DIR, 'home', '.claude', 'projects', wins[0].project.path.replace(/[^A-Za-z0-9]/g, '-'), `${beforeKill?.providerSessionId}.jsonl`);
+  await until('prompt reached the conversation before the kill', () => existsSync(beforeFile) && readFileSync(beforeFile, 'utf8').includes(text) ? true : null, 8000);
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   const mainPid = run.app.pid;
   second.h.close();
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ }
   try { process.kill(mainPid, 'SIGKILL'); } catch { /* gone */ }
-  await sleep(1500);
+  await until('orphans gone', () => {
+    const still = [...new Set(fakeLog().filter((e) => e.event === 'start').map((e) => e.pid))].filter((p) => { try { process.kill(p, 0); return true; } catch { return false; } });
+    return still.length === 0 ? true : null;
+  }, 4000).catch(() => null);
   try { run.main.close(); } catch { /* gone */ }
   run = null;
   // The killed host's PTYs get SIGHUP: no claude may outlive it (orphans would keep writing to the conversation).

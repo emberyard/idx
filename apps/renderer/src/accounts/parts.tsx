@@ -45,7 +45,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
   return (
     // ticket 82: one grid for all rows (name | bar | % | resets), so every bar starts and ends at the same x whatever
     // the reset text says. Each row is `display: contents` and keeps its data attribute for tests.
-    <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-2xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_var(--idx-size-meter-reset)]', className)}>
+    <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_var(--idx-size-meter-reset)]', className)}>
       {plan.map((w) => {
         const p = Math.min(100, w.percent ?? 0);
         const reset = resetText(w.resetsAt, now);
@@ -68,12 +68,12 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
         const reset = resetText(w.resetsAt, now);
         const money = w.left !== undefined ? `$${w.left.toFixed(2)}${w.cap !== undefined ? ` of $${w.cap.toFixed(2)}` : ''}` : `${w.percent}% used`;
         return (
-          <p key={w.id} data-usage-pot={w.id} title={info.tooltip} className="col-span-full text-2xs text-muted-foreground">
+          <p key={w.id} data-usage-pot={w.id} title={info.tooltip} className="col-span-full text-xs text-muted-foreground">
             {info.label} · {money}{reset ? ` · ${ACCOUNTS.copy.usageResets} ${reset}` : ''}{info.applies ? ` · ${info.applies}` : ''}
           </p>
         );
       })}
-      {asOf && usage ? <p data-testid="usage-asof" className="col-span-full text-2xs text-subtle-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}</p> : null}
+      {asOf && usage ? <p data-testid="usage-asof" className="col-span-full text-xs text-muted-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}</p> : null}
     </div>
   );
 }
@@ -116,12 +116,12 @@ export function clockText(at: number, now = Date.now()): string {
 }
 /** "in 0.3 s" style duration for a check. */
 const tookText = (ms: number): string => `${(ms / UNITS.secondMs).toFixed(ms < UNITS.secondMs ? 1 : 0)} s`;
-export function StatusLine({ status, pending = false, omit, compact = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean }) {
+export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean }) {
   // ticket 274: a check in progress always says so, even when an older answer is on screen.
   if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
   const label = stateLabel(status);
-  const detail = detailWithout(status.detail, omit);
+  const detail = hideDetail ? '' : detailWithout(status.detail, omit);
   const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

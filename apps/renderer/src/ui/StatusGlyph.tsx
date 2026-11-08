@@ -58,16 +58,18 @@ function ApprovalShape({ kind }: { kind: 'approval' | 'approval-safe' | 'approva
 }
 
 /** ticket 230: a glyph alone says nothing, so the hover title says what it means (STATUS_HINTS) unless the caller gives its own. */
-export function StatusGlyph({ kind, label, hollow = false, title, quiet = false }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string; /** ticket 942: a working mark whose work is not visibly going on stands still (Loader `quiet`). */ quiet?: boolean }) {
+export function StatusGlyph({ kind, label, hollow = false, title, quiet = false, mark = 'full' }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string; /** ticket 942: a working mark whose work is not visibly going on stands still (Loader `quiet`). */ quiet?: boolean; /** A list row beside a rail that already names the wait: a dot, not a second alarm shape. The glyph kind stays for assistive tech. */ mark?: 'full' | 'dot' }) {
+  const dot = mark === 'dot' && !hollow;
   const inner = hollow
     ? <span data-glyph-shape="hollow" className="size-2 rounded-full border border-status-idle" />
+    : dot ? <span data-glyph-shape="dot" className={kind === 'error' ? 'size-1.5 rounded-full bg-status-error' : 'size-1.5 rounded-full bg-status-approval'} />
     : kind === 'done' ? <Check aria-hidden strokeWidth={3} className="size-icon-status text-status-done" />
       : kind === 'error' ? <X aria-hidden strokeWidth={3} className="size-icon-status text-status-error" />
         : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
           : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} className={kind === 'running' ? 'text-status-working' : undefined} /></span>
           : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
-    <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}
+    <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(dot ? { 'data-mark': 'dot' } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}
       className="inline-flex size-icon-status shrink-0 items-center justify-center">
       {inner}
     </span>

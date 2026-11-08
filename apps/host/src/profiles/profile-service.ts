@@ -66,9 +66,9 @@ export interface ProfileServiceOptions {
   home?: string | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
   /** IDX-68: makes an account's own CLI folder (and shares the user's Claude chat history into it). */
-  /** IDX-969: whether the Kimi Code switch (Settings) is on. Off (the default) = no Kimi account is listed or offered. */
+  /** Unused. Kimi is listed like Cursor. Kept so older callers still compile. */
   kimiEnabled?: (() => boolean) | undefined;
-  /** IDX-970: whether the OpenCode switch (Settings) is on. Off (the default) = no OpenCode account is listed or offered. */
+  /** Unused. OpenCode is listed like Cursor. Kept so older callers still compile. */
   opencodeEnabled?: (() => boolean) | undefined;
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
 }
@@ -83,8 +83,9 @@ export class ProfileService {
     this.ensureAntigravityDefault();
     this.ensureGrokDefault();
     this.ensureCursorDefault();
-    this.syncKimi(opts.kimiEnabled?.() === true);
-    this.syncOpenCode(opts.opencodeEnabled?.() === true);
+    this.ensureKimiDefault();
+    this.ensureOpenCodeDefault();
+    this.ensureDshDefault();
     this.recordFolders();
   }
 
@@ -112,33 +113,29 @@ export class ProfileService {
       .run(ACCOUNTS.defaultIds.cursor, 'Cursor', 'cursor', '{}', 'cursor-default', '{}');
   }
 
-  #kimiOn = false;
-  /**
-   * IDX-969: Kimi Code is off until the user switches it on in Settings. On: the built-in "Kimi (your setup)" account is made (idempotent;
-   * no env, no secret, no folder). Off: the account is hidden from `list`, not deleted, so chats started on it keep resolving.
-   */
-  syncKimi(enabled: boolean): void {
-    this.#kimiOn = enabled;
-    if (enabled) {
-      this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(ACCOUNTS.defaultIds.kimi, 'Kimi', 'kimi', '{}', 'kimi-default', '{}');
-    }
+  /** IDX-998: the built-in Kimi account, same shape as Cursor. Idempotent. The old switch no longer hides it. */
+  private ensureKimiDefault(): void {
+    this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ACCOUNTS.defaultIds.kimi, 'Kimi', 'kimi', '{}', 'kimi-default', '{}');
   }
 
-  #opencodeOn = false;
-  /**
-   * IDX-970: OpenCode is off until the user switches it on in Settings. On: the built-in "OpenCode (your setup)" account is made (idempotent;
-   * no env, no secret, no folder). Off: the account is hidden from `list`, not deleted, so chats started on it keep resolving.
-   */
-  syncOpenCode(enabled: boolean): void {
-    this.#opencodeOn = enabled;
-    if (enabled) {
-      this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(ACCOUNTS.defaultIds.opencode, 'OpenCode', 'opencode', '{}', 'opencode-default', '{}');
-    }
+  /** Older callers passed the Settings switch. The account stays listed either way. */
+  syncKimi(_enabled: boolean): void {
+    this.ensureKimiDefault();
   }
 
-  /** IDX-971: the built-in "DeepSeek Harness" account. Made when the Settings switch is first turned on (idempotent); no env, no secret, no folder. */
+  /** IDX-998: the built-in OpenCode account. Idempotent. The old switch no longer hides it. */
+  private ensureOpenCodeDefault(): void {
+    this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ACCOUNTS.defaultIds.opencode, 'OpenCode', 'opencode', '{}', 'opencode-default', '{}');
+  }
+
+  /** Older callers passed the Settings switch. The account stays listed either way. */
+  syncOpenCode(_enabled: boolean): void {
+    this.ensureOpenCodeDefault();
+  }
+
+  /** IDX-971 / IDX-998: the built-in DeepSeek Harness account. Seeded with the other tools. Idempotent. */
   ensureDshDefault(): void {
     this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
       .run(ACCOUNTS.defaultIds.dsh, 'DeepSeek Harness', 'dsh', '{}', 'dsh-default', '{}');
@@ -146,16 +143,12 @@ export class ProfileService {
 
   /** Every account with every secret masked. Raw values never leave the host. */
   list(): Profile[] {
-    return (this.deps.db.prepare('SELECT * FROM profiles ORDER BY label').all() as ProfileRow[]).filter((r) => this.#kimiOn || r.provider !== 'kimi').filter((r) => this.#opencodeOn || r.provider !== 'opencode').map((r) => this.toPublic(r));
+    return (this.deps.db.prepare('SELECT * FROM profiles ORDER BY label').all() as ProfileRow[]).map((r) => this.toPublic(r));
   }
 
-  /** What `profile.list` sends to windows (same as `list`: there is no unmasked profile shape any more). */
+  /** What `profile.list` sends to windows. Every built-in tool is listed. */
   listPublic(): Profile[] {
-    const all = this.list();
-    // DeepSeek Harness (preview) is listed only while its Settings switch is on, or while a chat already runs on it.
-    if (this.dshEnabled?.() === true) return all;
-    const used = (this.deps.db.prepare("SELECT 1 FROM sessions WHERE kind = 'dsh' LIMIT 1").get() as unknown) !== undefined;
-    return used ? all : all.filter((p) => p.provider !== 'dsh');
+    return this.list();
   }
 
   /** The Settings switch for DeepSeek Harness (read on every list). Set once by the host. */

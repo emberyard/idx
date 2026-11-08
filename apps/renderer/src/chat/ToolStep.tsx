@@ -1,7 +1,8 @@
-import { DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
+import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
 import { tuned } from '../theme/prefs';
 import { Check, Code, Copy, PanelRight } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
+import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
@@ -10,12 +11,12 @@ import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, use
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
-import { projectRelative } from './paths';
+import { fileParts, projectRelative } from './paths';
 import { fileUrl } from '../lib/fileUrl';
 import type { ToolCall } from './timeline';
-import { toolIcon } from './tools';
+
 import {
-  bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
+  bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
   closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
@@ -28,7 +29,7 @@ import { outputFacts } from '../details/outputFacts';
 
 
 /*
- * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (icon, tool, what it
+ * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (tool, what it
  * worked on, a fact such as exit code / match count / +N −M, elapsed time, status), and a detail that opens on click:
  * output with "Show more", an inline diff for edits, key/value arguments for MCP and unknown tools (raw JSON one click
  * away). Errors open by default and read in the error colour.
@@ -37,7 +38,7 @@ import { outputFacts } from '../details/outputFacts';
 /** The project folder, so paths in steps read relative to it (Transcript provides it). */
 export const ProjectRootContext = createContext('');
 /** Tool rows read at foreground/80 (design-language §8 "Tool rows"). */
-const SOFT = 'text-foreground/80';
+const SOFT = 'text-muted-foreground';
 
 const useRel = () => {
   const root = useContext(ProjectRootContext);
@@ -65,7 +66,7 @@ function OutputChip({ call }: { call: ToolCall }) {
 }
 
 /** Long text in a well: the head, then "Show N more lines" (in a chat, `chipFor` swaps that for the Open chip). Errors read in the error colour. */
-export function OutputBlock({ text: raw, error = false, label, lines = tuned('toolOutputLines'), chipFor, markdown = false }: { text: string; error?: boolean; label?: string; lines?: number; chipFor?: ToolCall | undefined; /** ticket 944: a result written as markdown (a web page, an MCP tool's text, a helper's reply) renders as markdown in the flow. */ markdown?: boolean }) {
+export function OutputBlock({ text: raw, error = false, label, lines = tuned('toolOutputLines'), chipFor, markdown = false }: { text: string; error?: boolean; label?: string | undefined; lines?: number; chipFor?: ToolCall | undefined; /** ticket 944: a result written as markdown (a web page, an MCP tool's text, a helper's reply) renders as markdown in the flow. */ markdown?: boolean }) {
   const chat = useMaybeChat();
   const [full, setFull] = useState(false);
   const text = useMemo(() => collapseRepeats(raw), [raw]);
@@ -83,8 +84,8 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
         </div>
       ) : (
         <pre className={cn(
-          'max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
-          error ? 'text-error-foreground' : 'text-well-foreground',
+          'whitespace-pre-wrap wrap-anywhere font-mono text-code-inline',
+          error ? 'rounded-md border border-well-border bg-well px-2.5 py-2 text-error-foreground' : 'text-muted-foreground',
         )}>
           <Linkified text={shown} />
           {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}
@@ -124,16 +125,34 @@ export function KeyValueView({ input }: { input: unknown }) {
   );
 }
 
+/** A change of a couple of lines, with no unchanged context: it reads as a sentence, not a diff slab. */
+export function isEditSentence(name: string, input: unknown): boolean {
+  const lines = editLines(name, input);
+  return lines !== null && lines.length > 0 && lines.length <= RENDERER.toolDiffSentenceLines && lines.every((l) => l.kind !== 'ctx');
+}
+
 /** An Edit / MultiEdit / Write as red/green rows (the Diff panel's tints), trimmed to the changes, with "Show more". */
 export function EditDiff({ name, input }: { name: string; input: unknown }) {
   const [full, setFull] = useState(false);
   const lines = useMemo(() => editLines(name, input), [name, input]);
   if (lines === null) return <KeyValueView input={input} />;
+  const sentence = isEditSentence(name, input);
+  if (sentence) {
+    return (
+      <p data-edit-sentence className="font-mono text-code-inline">
+        {lines.map((l, i) => (
+          <span key={i} data-kind={l.kind} style={{ color: l.kind === 'add' ? 'var(--idx-diff-add)' : 'var(--idx-diff-del)' }}>
+            {i > 0 ? '  ' : ''}{l.kind === 'add' ? '+' : '−'}{l.text}
+          </span>
+        ))}
+      </p>
+    );
+  }
   const shown = full ? lines : lines.slice(0, tuned('toolDiffLines'));
   const hidden = lines.length - shown.length;
   return (
     <div data-edit-diff className="min-w-0">
-      <div className="max-h-composer-max overflow-y-auto rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
+      <div className="overflow-x-auto overflow-y-hidden rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
         <UnifiedLines lines={shown} numbers={false} />
       </div>
       {hidden > 0 || full ? (
@@ -170,8 +189,8 @@ function StepFact({ call }: { call: ToolCall }) {
     // ticket 392: a background call's result is "started", not a finished run: no exit code, no 0.0s.
     if (isBackgroundBash(input) && output !== null && !isError) return <span data-background-start className="shrink-0 text-xs text-muted-foreground">{QUIET_WORK.startedInBackground}</span>;
     const code = bashExit(output, isError);
-    if (code === null) return null;
-    return <span data-exit={code} className={cn('shrink-0 text-xs tabular-nums', code === 0 ? 'text-muted-foreground' : 'text-error-foreground')}>exit {code}</span>;
+    if (code === null || code === 0) return null;
+    return <span data-exit={code} className="shrink-0 text-xs tabular-nums text-error-foreground">exit {code}</span>;
   }
   if (name === 'Read') {
     const range = readRange(input, output);
@@ -187,7 +206,8 @@ function StepFact({ call }: { call: ToolCall }) {
   }
   if (EDIT_TOOLS.includes(name)) {
     const lines = editLines(name, input);
-    if (!lines) return null;
+    // The sentence already shows the two lines. +1 −1 beside it says the same thing again.
+    if (!lines || isEditSentence(name, input)) return null;
     const { add, del } = diffCounts(lines);
     return (
       <span data-counts className="shrink-0 text-xs tabular-nums">
@@ -215,12 +235,12 @@ export function CommandSection({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => { void navigator.clipboard.writeText(command).then(() => setCopied(true), () => setCopied(false)); };
   return (
-    <div data-command-section className="min-w-0">
+    <div data-command-section className="group/cmd min-w-0">
       <div className="flex items-center gap-1">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(FOLD_HEADER, 'w-auto gap-1.5 py-0.5 text-muted-foreground hover:text-foreground')}>
           <FoldChevron open={open} /><span>{QUIET_WORK.commandLabel}</span>
         </button>
-        <Button size="xs" variant="ghost-muted" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)}>
+        <Button size="xs" variant="ghost-muted" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="opacity-0 transition-quick group-hover/cmd:opacity-100 group-focus-within/cmd:opacity-100">
           {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
         </Button>
       </div>
@@ -252,7 +272,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   const shownOutput = output !== null && call.images && call.images.length > 0 ? output.replace(/^\[image\]$/gm, '').trim() : output;
   const result = denied !== null
     ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
-    : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} label={err ? 'Error' : 'Result'} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
+    : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} {...(err ? { label: 'Error' } : {})} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
   if (name === 'Bash') {
     const out = bashOutput(output);
     const title = bashTitle(input);
@@ -260,11 +280,11 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
       <div className="flex flex-col gap-2">
         {/* ticket 392: the title is in the header; the command is behind "Command" (never printed twice) and a one-line command that IS the header is not repeated. */}
         {title.showCommand ? <CommandSection command={str(input, 'command') ?? ''} /> : null}
-        {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : 'Output'} chipFor={call} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
+        {out.trim() !== '' ? <OutputBlock text={out} error={err} {...(err ? { label: 'Output · failed' } : {})} chipFor={call} /> : null}
       </div>
     );
   }
-  if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} />{err ? result : null}</div>;
+  if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2">{isEditSentence(name, input) ? null : <EditDiff name={name} input={input} />}{err ? result : null}</div>;
   if (name === 'Read') return result ?? (call.images && call.images.length > 0 ? null : <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>);
   if (name === 'WebSearch') {
     const links = searchLinks(output).slice(0, RENDERER.toolSearchLinksShown);
@@ -346,6 +366,15 @@ export function ToolImages({ call, className = 'ml-6' }: { call: ToolCall; class
   );
 }
 
+/** The elapsed label owns the clock. A parent that passes `now` (tests, a frozen frame) wins; a live row with now 0 ticks only this span. */
+function StepClock({ call, status, now }: { call: ToolCall; status: StepStatus; now: number }) {
+  const own = status === 'running' && now <= 0;
+  const clock = useNow(own && call.startedAt !== undefined ? RENDERER.clockTickMs : 0);
+  const elapsed = stepElapsed(call, status, own ? clock : now);
+  if (elapsed === null) return null;
+  return <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span>;
+}
+
 export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; now: number }) {
   const status = stepStatus(call, live);
   // ticket 222: a call that never ran is a quiet "Tool call failed, retried" row, closed until clicked.
@@ -355,47 +384,58 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // The default follows the live status (a step that fails while streaming opens itself); the user's click wins from then on and is
   // remembered per chat under the tool_use id (the same id the detail panel uses).
   const failedStep = status === 'error' && !unrun && !blocked;
-  const levelOpen = useFoldDefault('tool', { failed: failedStep, edit: EDIT_TOOLS.includes(call.name) });
+  const sentence = EDIT_TOOLS.includes(call.name) && isEditSentence(call.name, call.input);
+  const levelOpen = useFoldDefault('tool', { failed: failedStep, edit: EDIT_TOOLS.includes(call.name) && !sentence });
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
   const open = fold.open;
   const rel = useRel();
-  const Icon = toolIcon(call.name);
   const elapsed = stepElapsed(call, status, now);
-  const mcp = isPastChatTool(call.name) ? null : mcpName(call.name);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
   const retriedText = unrun ? [call.name === 'Bash' ? bash?.title : toolSummary(call.name, call.input, rel), QUIET_WORK.toolRetried(retryReason(call.output))].filter(Boolean).join(' · ') : '';
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
+  const shownFile = filePath ? fileParts(rel(filePath), CHANGED_FILES.elide) : null;
+  const sentenceLines = sentence ? editLines(call.name, call.input) : null;
+  const headClass = cn(FOLD_HEADER, 'w-auto flex-1 gap-2 rounded-md px-1 py-1', SOFT, !sentence && 'hover:text-foreground');
+  const head = (
+    <>
+      <FoldChevron open={open} />
+      <span className={cn('shrink-0 font-normal', status === 'error' && !unrun && !blocked && 'text-error-foreground')}>{toolTitle(call.name, call.input)}</span>
+      <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
+        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span className="text-subtle-foreground">{`  ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
+      </span>
+      {sentenceLines ? (
+        <span data-edit-sentence className="min-w-0 truncate font-mono text-code-inline">
+          {sentenceLines.map((l, i) => (
+            <span key={i} data-kind={l.kind} style={{ color: l.kind === 'add' ? 'var(--idx-diff-add)' : 'var(--idx-diff-del)' }}>
+              {i > 0 ? '  ' : ''}{l.kind === 'add' ? '+' : '−'}{l.text}
+            </span>
+          ))}
+        </span>
+      ) : null}
+      <span className="flex-1" />
+      <StepFact call={call} />
+      {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
+      {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
+      {status === 'running' ? (
+        <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
+      ) : null}
+      {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
+    </>
+  );
   return (
-    <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="min-w-0">
-      <div className="flex min-w-0 items-center gap-1">
-        <button {...fold.buttonProps}
-          className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 hover:text-foreground', SOFT)}>
-          <FoldChevron open={open} />
-          <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun && !blocked ? 'text-error-foreground' : 'text-muted-foreground')} />
-          <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
-          {mcp ? <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">MCP</span> : null}
-          <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
-            {unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
-          </span>
-          <span className="flex-1" />
-          <StepFact call={call} />
-          {status === 'error' && !unrun && !blocked ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
-          {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
-          {status === 'running' ? (
-            <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
-          ) : null}
-          {elapsed !== null ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
-        </button>
-        {filePath ? <OpenFile path={filePath} /> : null}
-        {detailsItem ? <OpenChip item={detailsItem} /> : null}
+    <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
+      <div className="flex min-w-0 items-center gap-0.5 rounded-md hover:bg-hover">
+        <button {...fold.buttonProps} className={headClass}>{head}</button>
+        {filePath ? <span className="opacity-0 transition-quick group-hover/step:opacity-100 group-focus-within/step:opacity-100"><OpenFile path={filePath} /></span> : null}
+        {detailsItem ? <span className="opacity-0 transition-quick group-hover/step:opacity-100 group-focus-within/step:opacity-100"><OpenChip item={detailsItem} /></span> : null}
       </div>
       {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
       <ToolImages call={call} />
-      {open ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
+      {open && !sentence ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
     </div>
   );
 }

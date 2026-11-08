@@ -1,6 +1,6 @@
-import { MessageSquareDashed, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, SEARCH, resolveEndOfTurnLimits } from '#config';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
@@ -32,6 +32,8 @@ import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { FinishedAgentsRow } from './FinishedAgents';
 import { foldFinishedAgents, itemOwnsMessage, leaveMemory } from './longChat';
+import { tailForIndex, tailStart } from './transcriptWindow';
+import { scrollParent } from './useHistoryPaging';
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -45,6 +47,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const sendingOut = useHasOutgoing(sessionId ?? '');
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
+  const windowKind = useIdx((s) => s.windowKind);
   const width = useReadingWidth();
   const { level } = useChatDetailLevel(sessionId);
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
@@ -67,14 +70,18 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     document.addEventListener('visibilitychange', onVis);
     return () => { window.removeEventListener('blur', onBlur); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVis); };
   }, []);
-  const idKey = messages.map((m) => m.id).join('\n');
+  // Streaming replaces the messages array every token. The watermark only cares which ids are present, and a token does not change those.
+  const idSig = messages.length === 0 ? '' : `${messages.length}\0${messages[0]!.id}\0${messages[messages.length - 1]!.id}`;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const present = focused && winFocus;
   const [mark, setMark] = useState<{ dividerId: string | null; scrolled: boolean } | null>(null);
   useEffect(() => {
     if (!sessionId) return;
-    const next = leaveMemory(sessionId, present, idKey === '' ? [] : idKey.split('\n'));
+    const list = messagesRef.current;
+    const next = leaveMemory(sessionId, present, list.map((m) => m.id));
     setMark({ dividerId: next.dividerId, scrolled: next.scrolled });
-  }, [sessionId, present, idKey]);
+  }, [sessionId, present, idSig]);
   // The divider only marks the spot. Coming back never scrolls (it used to jump to the first new line, in the middle of a long chat).
   const logRef = useRef<HTMLDivElement>(null);
   // ticket 400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.
@@ -100,7 +107,15 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     return () => { for (const r of roots) { r.removeEventListener('wheel', pause); r.removeEventListener('touchmove', pause); r.removeEventListener('pointerdown', pause); } window.removeEventListener('keydown', key); };
   }, [following, sessionId]);
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
-  useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder, loadOlder });
+  // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
+  const [tail, setTail] = useState<number>(LONG_CHAT.tailRows);
+  const start = tailStart(shown.length, tail);
+  const windowed = start === 0 ? shown : shown.slice(start);
+  const shownLen = useRef(shown.length);
+  shownLen.current = shown.length;
+  const prevStart = useRef(start);
+  const heightBefore = useRef(0);
+  useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder && start === 0, loadOlder });
   const slowFirstPage = useDelayedFlag(load?.status === 'loading' || load === undefined, HISTORY.skeletonDelayMs);
   // ticket 61: rows present when the transcript first loads (and older pages prepended later) are already there; only
   // rows appended live afterwards get the enter motion.
@@ -113,21 +128,50 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     for (let k = 0; k < firstKnown; k++) seen.add(items[k]!.id);
   }
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
+  useEffect(() => { setTail(LONG_CHAT.tailRows); heightBefore.current = 0; prevStart.current = 0; }, [sessionId]);
+  useLayoutEffect(() => {
+    const scroller = scrollParent(logRef.current);
+    const before = prevStart.current;
+    prevStart.current = start;
+    if (scroller && start < before && heightBefore.current > 0) {
+      scroller.scrollTop += scroller.scrollHeight - heightBefore.current;
+    }
+    if (scroller) heightBefore.current = scroller.scrollHeight;
+  }, [start]);
+  const ready = load?.status === 'ready';
+  useEffect(() => {
+    const scroller = scrollParent(logRef.current);
+    if (!scroller) return;
+    const onScroll = (): void => {
+      if (scroller.scrollTop > LONG_CHAT.nearTopPx) return;
+      if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
+      setTail((t) => (t >= shownLen.current ? t : Math.min(shownLen.current, t + LONG_CHAT.tailPage)));
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, [sessionId, ready]);
 
   useEffect(() => {
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   }, [sessionId, client, store]);
   // ticket 67: a chat switch ends when the chosen chat's loaded transcript paints (PERF.budgets.chatSwitchMs).
-  const loaded = load?.status === 'ready';
-  useEffect(() => { if (sessionId && loaded) chatSwitchPainted(sessionId); }, [sessionId, loaded]);
+  useEffect(() => { if (sessionId && ready) chatSwitchPainted(sessionId); }, [sessionId, ready]);
 
   // ⌘K message hit: bring the message's first row into view and highlight it (⌘F tokens) for a moment.
   const target = useIdx((s) => (s.transcriptTarget?.sessionId === sessionId ? s.transcriptTarget : null));
+  const itemsNow = useRef(items);
+  itemsNow.current = items;
   useEffect(() => {
     if (!target) return;
+    const items = itemsNow.current;
     const at = items.findIndex((i) => i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
-    const rows = logRef.current ? [...logRef.current.children].filter((c) => !c.classList.contains('sr-only')) : [];
-    const row = at >= 0 ? rows[at] : undefined;
+    if (at >= 0 && at < tailStart(items.length, tail)) {
+      setTail(tailForIndex(items.length, at, LONG_CHAT.tailPage));
+      return;
+    }
+    const rawId = at >= 0 ? items[at]!.id : '';
+    const cssId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(rawId) : rawId;
+    const row = at >= 0 ? logRef.current?.querySelector<HTMLElement>(`[data-row-id="${cssId}"]`) : undefined;
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
@@ -137,7 +181,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
     return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };
     // Re-run per request (nonce), not on every streamed delta.
-  }, [target?.nonce, target?.messageId]);
+  }, [target?.nonce, target?.messageId, tail]);
 
   if (!sessionId) {
     return <EmptyState icon={Sparkles} title={`Start a chat in ${project?.name ?? 'this project'}`} description="Type below. ⌘T starts a fresh one." />;
@@ -151,7 +195,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       errorTitle="This chat didn't load"
       compact={false}
       skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
-      empty={<EmptyState icon={MessageSquareDashed} title="No messages yet" description="Your first prompt starts the chat." />}
+      empty={<div role="status" className="flex max-w-md flex-col items-start gap-1 py-8 text-left"><p className="text-sm text-muted-foreground">Write below. This chat is empty.</p></div>}
     >
       {history.loadingOlder ? (
         // Overlaid at the top edge, outside the row flow, so it never shifts the rows being read.
@@ -163,18 +207,27 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <FoldScopeContext.Provider value={sessionId}>
       <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
+      {start > 0 ? (
+        <div className={cn('mx-auto flex w-full justify-center px-gutter pt-4', width)}>
+          <button type="button" className="rounded-full px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))}>
+            {LONG_CHAT.showEarlier}
+          </button>
+        </div>
+      ) : null}
+      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-end gap-transcript px-gutter pr-8 pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
-          {shown.map((item) => (
-            <Fragment key={item.id}>
+          {windowed.map((item, i) => (
+            <div key={item.id} data-row-id={item.id}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
               {item.kind === 'finished-agents'
                 ? <FinishedAgentsRow group={item} sessionId={sessionId} />
                 : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
-            </Fragment>
+            </div>
           ))}
+          {/* Same follow state as the open work fold, so this line stays off while that fold already names the step. */}
+          <LiveStatusLine sessionId={sessionId} items={items} besideClock={windowKind !== 'view'} />
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
@@ -182,7 +235,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <BackgroundWork sessionId={sessionId} />
         <WorkflowRows sessionId={sessionId} />
         <ScheduledWork sessionId={sessionId} />
-        <LiveStatusLine sessionId={sessionId} items={items} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopError sessionId={sessionId} />

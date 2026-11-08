@@ -1,8 +1,9 @@
-import { ARCHIVE_PAGE, DATA_REMOVAL, PRODUCT_NAME } from '#config';
+import { ARCHIVE_PAGE, DATA_REMOVAL, PRODUCT_NAME, showInFolderLabel } from '#config';
 import { Archive as ArchiveIcon, FolderOpen } from 'lucide-react';
 import type { DataPlan } from '@idx/desktop/bridge';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
+import { uiPlatform } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient } from '../store/context';
 import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';
@@ -24,6 +25,7 @@ export function DataPrivacy() {
   const actions = useActions();
   return (
     <div className="flex flex-col gap-4">
+      <BackupsCard />
       <Card>
         <Row label="Archive" description={ARCHIVE_PAGE.settingsIntro}>
           <Button variant="outline" onClick={() => actions.openArchive()}><ArchiveIcon aria-hidden />Open the Archive</Button>
@@ -36,7 +38,6 @@ export function DataPrivacy() {
       <SearchIndexCard />
       <PastChatsIndexCard />
       <CopiesCard />
-      <BackupsCard />
       <YantraDataCard />
       <Card>
         <Row label={`Not part of ${PRODUCT_NAME} data`} description={`Claude Code's own files (~/.claude), your project folders, sandboxes you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} never touches them.`}>{null}</Row>
@@ -56,15 +57,15 @@ function Locations({ plan }: { plan: DataPlan }) {
       {plan.paths.map((p) => (
         <Row key={p.path} label={p.label} compact>
           <div className="flex min-w-0 items-center gap-2">
-            <code className="truncate font-mono text-2xs text-muted-foreground" title={p.path}>{p.path}</code>
+            <code className="truncate font-mono text-xs text-muted-foreground" title={p.path}>{p.path}</code>
             {p.exists
               ? <IconButton label={`Show ${p.label} in Finder`} size="sm" onClick={() => void preload().revealInFinder(p.path)}><FolderOpen /></IconButton>
-              : <span className="shrink-0 text-2xs text-subtle-foreground">Not created</span>}
+              : <span className="shrink-0 text-xs text-muted-foreground">Not created</span>}
           </div>
         </Row>
       ))}
       <Row label="Keychain" description="Encrypts saved API keys; created the first time you save one." compact>
-        <code className="truncate font-mono text-2xs text-muted-foreground">{C.keychainItem(plan.keychain.service)}</code>
+        <code className="truncate font-mono text-xs text-muted-foreground">{C.keychainItem(plan.keychain.service)}</code>
       </Row>
     </Card>
   );
@@ -89,22 +90,22 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
   };
   return (
     <>
-      <Button size="sm" variant="destructive" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
       <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
           <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
             {plan.paths.filter((p) => p.exists).map((p) => (
-              <li key={p.path} className="font-mono text-2xs text-well-foreground">{p.path}</li>
+              <li key={p.path} className="font-mono text-xs text-well-foreground">{p.path}</li>
             ))}
-            <li className="font-mono text-2xs text-well-foreground">{C.keychainItem(plan.keychain.service)}</li>
+            <li className="font-mono text-xs text-well-foreground">{C.keychainItem(plan.keychain.service)}</li>
           </ul>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             {C.typeToConfirm(plan.productName)}
             <Input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={C.typeToConfirm(plan.productName)} autoComplete="off" spellCheck={false} />
           </label>
           <div className="flex justify-end gap-2">
-            <Button ref={cancel} variant="outline" onClick={() => close(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={!armed} onClick={() => void confirm()}>{C.confirm}</Button>
+            <Button ref={cancel} variant="primary" onClick={() => close(false)}>Cancel</Button>
+            <Button variant="outline" disabled={!armed} onClick={() => void confirm()}>{C.confirm}</Button>
           </div>
         </div>
       </Dialog>

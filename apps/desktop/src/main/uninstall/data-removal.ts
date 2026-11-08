@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, normalize, sep } from 'node:path';
-import { appIdentity } from '@idx/protocol/config';
+import { appIdentity, type BuildFlavor } from '@idx/protocol/config';
 import { DATA_REMOVAL } from '@idx/protocol/config-desktop';
 import type { DataPlan } from '../../shared/bridge';
 
@@ -52,6 +52,11 @@ export function dataPlan(id: DataIdentity, exists: (p: string) => boolean = exis
 export function assertDataDir(id: DataIdentity, exists: (p: string) => boolean = existsSync): void {
   assertRemovable(id.dataDir, id);
   const leaf = id.dataDir.replace(/\/+$/, '').split(sep).at(-1);
+  // "IDX" is a prefix of "IDX-nightly". A substring check would let the stable uninstall delete the nightly chats.
+  const otherFolders = (['prod', 'dev', 'nightly'] as BuildFlavor[])
+    .map((f) => appIdentity(f).dataDirName)
+    .filter((name) => name !== id.dataDirName);
+  if (leaf && otherFolders.includes(leaf)) throw new UnsafeDataPathError(`${id.dataDir} belongs to another build`);
   if (leaf === id.dataDirName) return;
   if (!DATA_REMOVAL.dataDirMarkers.some((m) => exists(join(id.dataDir, m)))) {
     throw new UnsafeDataPathError(`${id.dataDir} is not an ${id.productName} data folder (no ${DATA_REMOVAL.dataDirMarkers.join(', ')})`);

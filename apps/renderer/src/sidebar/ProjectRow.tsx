@@ -45,9 +45,9 @@ export function ProjectName({ project }: { project: Project }) {
       <span className="flex size-icon shrink-0 items-center justify-center">
         <PlaceIcon project={project} className="size-icon" />
       </span>
-      <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-semibold text-foreground-strong" />
+      <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-medium text-foreground-strong" />
       <SandboxBadge project={project} />
-      {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-subtle-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
+      {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-muted-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
       {mode ? <ModeBadge info={mode} /> : null}
     </>
   );
@@ -123,10 +123,10 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   return (
     <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} {...target}>
-        <div className={cn('flex min-h-control-sm items-center gap-1.5 rounded-md pl-1 transition-quick', active && !activeSession ? 'bg-sidebar-row-active shadow-xs' : 'hover:bg-sidebar-row-hover')}>
+        <div className={cn('flex min-h-control-sm items-center gap-1.5 rounded-md pl-1 transition-quick', active && !activeSession ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')}>
           <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} title={expanded ? 'Hide its chats' : 'Show its chats (→)'}
             onClick={() => actions.toggleExpanded(project.id)}
-            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-subtle-foreground transition-quick hover:text-sidebar-foreground">
+            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', expanded && 'rotate-90')} />
           </button>
           <button type="button" data-project-open aria-current={active || undefined} onClick={open}
@@ -144,7 +144,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             }}
             className="flex min-h-control-sm min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-left">
             <ProjectName project={project} />
-            <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 pr-6 text-xs text-sidebar-subtle-foreground">
               {fresh?.state === 'new_reply' ? <RollupDot rollup={fresh} /> : dot ? <StatusGlyph kind={dot.kind} label={dot.label} /> : null}
               {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={NEEDS_YOU.count(summary.waiting)} title={NEEDS_YOU.count(summary.waiting)}>{summary.waiting}</span></Badge> : null}
               <Age at={summary.activity} now={now} />
@@ -165,7 +165,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
             <button type="button" data-new-chat-in={project.id} aria-label={newChat.label} title={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))}
-              onClick={newChat.run} className="self-start rounded-md py-1 pl-8.5 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:text-sidebar-foreground">
+              onClick={newChat.run} className="self-start rounded-md py-1 pl-8.5 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {SIDEBAR_NAV.copy.noChatsNewChat}
             </button>
           ) : null}
@@ -180,7 +180,7 @@ export function ShowAllChats({ projectId, total, nested = false }: { projectId: 
   const actions = useActions();
   return (
     <button type="button" data-show-all-chats={projectId ?? 'quick'} onClick={() => actions.openBrowser({ kind: 'chats', projectId })}
-      className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', nested ? 'pl-8.5' : 'pl-2.5')}>
+      className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', nested ? 'pl-8.5' : 'pl-2.5')}>
       {CHAT_LIST.copy.viewAll(total)}
     </button>
   );

@@ -1,5 +1,4 @@
 import { RESTART_RESUME } from '#config';
-import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
@@ -32,12 +31,16 @@ export function RestartedRow({ sessionId, messageId, detail }: { sessionId: stri
   // A request still open is answered on its own card; once it is closed (the resume ended it) there is nothing to answer and Continue carries on.
   const canContinue = latest && !open;
   const run = (go: () => Promise<unknown>) => { setBusy(true); void go().finally(() => setBusy(false)); };
+  // The open card already says Resume. A second "Interrupted by restart" above it is the same fact twice.
+  if (open) return null;
+  // The waiting copy already began with the row title, so the line read "Interrupted by restart · Interrupted by restart".
+  // While the request is on the card under this row, the long sentence only repeats the card.
+  const rest = (detail ?? RESTART_RESUME.copy.rowDetail).replace(new RegExp(`^${RESTART_RESUME.copy.row}\\s*·\\s*`), '');
   return (
     <div data-notice="restarted" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <RotateCcw aria-hidden className="size-icon-sm shrink-0" />
       {/* ticket 926: Continue is a real button (it read as a faint link next to Dismiss). Title and detail are one run of text, so a wrap never starts a line with the "·". */}
-      <span className="min-w-0 flex-1">{RESTART_RESUME.copy.row}<span className="hidden sm:inline"> · {detail ?? RESTART_RESUME.copy.rowDetail}</span></span>
-      {latest && mark ? (
+      <span className="min-w-0 flex-1">{RESTART_RESUME.copy.row}{rest ? <span className="hidden sm:inline"> · {rest}</span> : null}</span>
+      {latest && mark && canContinue ? (
         <span className="flex items-center gap-1">
           {canContinue ? <Button size="xs" variant="outline" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button> : null}
           <Button size="xs" variant="ghost-muted" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>

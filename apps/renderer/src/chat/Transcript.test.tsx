@@ -34,7 +34,7 @@ describe('Transcript', () => {
   });
   it('empty session', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } } });
-    expect(screen.getByRole('status')).toHaveTextContent('No messages yet');
+    expect(screen.getByRole('status')).toHaveTextContent('Write below. This chat is empty.');
   });
   it('populated: bubble, folded work, prose, changed files → Open diff', async () => {
     const messages = [
@@ -53,8 +53,9 @@ describe('Transcript', () => {
     await user.click(fold);
     expect(screen.getByText('greet.js', { selector: '[data-tool-summary]' })).toBeInTheDocument();
     expect(screen.getByText('Added it.')).toBeInTheDocument();
-    expect(screen.getByText('1 changed file')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open diff' }));
+    const changed = screen.getByRole('region', { name: 'Changed files' });
+    expect(changed.closest('[data-fold]')).toBeNull();
+    await user.click(within(changed).getByRole('button', { name: 'Open diff' }));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
   });

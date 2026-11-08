@@ -1,0 +1,5 @@
+{
+  "improved": [
+    "A new chat on a CLI starts with the model, mode, effort and account you last used with that CLI in this project, or the last time you used that CLI anywhere. Settings can reset one CLI back to its defaults. A choice that no longer exists falls back to the default."
+  ]
+}

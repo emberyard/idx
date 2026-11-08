@@ -1,5 +1,6 @@
-import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, splitLabelFilters, labelsMatch, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
+import { COCKPIT } from '@idx/protocol/config-cockpit';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
@@ -20,7 +21,7 @@ import { usePrefs, tuned } from '../theme/prefs';
 import type { RecallHit, SessionSearchHit, TerminalChat } from '../host/rpc';
 import { PALETTE_MATCH, RECALL, RECALL_CLI_NAMES, SETTINGS_SEARCH } from '#config';
 import { folderName, openPastChat, shortDate } from '../recall/pastChat';
-import { compactTime, formatAge } from '../lib/format';
+import { compactTime, formatAge, uiPlatform } from '../lib/format';
 import { Age } from '../sidebar/marks';
 import { iconOf } from '../settings/settingsIndex';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
@@ -69,7 +70,7 @@ export function CommandPalette() {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const store = useIdxStore();
-  const columnsOk = useIdx((s) => s.columnFit >= 2);
+
   const actions = useActions();
   const askStop = useAskStop();
   const handoff = useOpenInTerminalConfirm();
@@ -132,7 +133,7 @@ export function CommandPalette() {
       heading: isQuickChat(projects[x.projectId]) || !projects[x.projectId] ? PALETTE_MATCH.copy.chatsNoProject : PALETTE_MATCH.copy.chatsIn(projectLabel(projects[x.projectId]!)),
       hint: distinctHint(sessionLabel(x), tellApart(x)),
       loneHint: [placeOf(projects[x.projectId]), distinctHint(sessionLabel(x), tellApart(x))].filter(Boolean).join(' · '),
-      match: placeOf(projects[x.projectId]),
+      match: [placeOf(projects[x.projectId]), x.kind, x.model ?? ''].filter(Boolean).join(' '),
       meta: <Age at={activityAt(x)} now={now} />,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
@@ -172,6 +173,7 @@ export function CommandPalette() {
       sc('projects.go', 'Projects', () => actions.openProjects()),
       // ticket 727: Home, where a main window lands.
       cmd('home', HOME_PAGE.copy.paletteCommand, () => actions.openHome()),
+      cmd('board', COCKPIT.palette, () => actions.openCockpit()),
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
       sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),
@@ -187,10 +189,16 @@ export function CommandPalette() {
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
       ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
+      // Effort is a command, not a chip. Each level sets the next reply.
+      cmd('composer.effort.default', `Effort: ${CHAT_OPTIONS.effortDefault}`, () => void actions.setChatOptions({ effort: null })),
+      ...CHAT_OPTIONS.effortLevels.map((l) => cmd(`composer.effort.${l.id}`, `Effort: ${l.label}`, () => void actions.setChatOptions({ effort: l.id }))),
+      // The CLI is fixed once a chat has started. Before the first send, each account is a row.
+      ...(!activeSession ? st.profiles.map((p) => cmd(`composer.cli.${p.id}`, `CLI: ${p.label}`, () => actions.setDraftProfile(p.id))) : []),
+      cmd('composer.options', 'Chat options', () => document.querySelector<HTMLElement>('[data-testid="chat-settings-chip"]')?.click()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => { if (activeSession) askStop(activeSession); })] : []),
-      ...(active ? [cmd('reveal-project', `Reveal this ${noun} in Finder`, () => void preload().revealInFinder(active.path))] : []),
+      ...(active ? [cmd('reveal-project', revealInFolderLabel(uiPlatform()).replace(/^(Reveal|Show) /, `$1 this ${noun} `), () => void preload().revealInFinder(active.path))] : []),
       // ticket 639: the project in front, the rows of its one menu (placeMenu): open in a new window, pin, terminal, move to a project,
       // import, archived chats, close, archive or discard. Same words and keys as the menu; settings stay in the menu.
       ...(active ? projectPaletteRows(active, actions, placeTargets(st, active.id)).map((e) => cmd(`project.${e.id}`, e.label, e.onSelect, e.keys)) : []),
@@ -398,7 +406,7 @@ export function CommandPalette() {
   const settingItems = useMemo(() => settingHits.map((r): PaletteItem => ({
     id: `setting:${r.entry.id}`, group: 'Settings', label: r.entry.title, ...(r.where ? { hint: r.where } : {}), score: r.score, settingIcon: iconOf(r.entry),
     // The value is set apart from the trail, so "Appearance  Auto" never reads as one phrase.
-    ...(r.value ? { meta: <span data-setting-value className="rounded-sm border border-border px-1.5 py-px text-muted-foreground">{r.value}</span> } : {}),
+    ...(r.value ? { meta: <span data-setting-value className="text-muted-foreground">{r.value}</span> } : {}),
     recency: 0, running: false, run: () => openSetting(r.entry),
   })), [settingHits, openSetting]);
   const ranked = useMemo(() => (labelFiltering
@@ -442,17 +450,17 @@ export function CommandPalette() {
   const showHint = (min: number) => footerW === null || footerW >= min;
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
-      <div className="flex h-control shrink-0 items-center gap-2 border-b border-border px-4">
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
+      <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2 focus-within:border-foreground">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
+          className="h-full flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" />
       </div>
       <div data-testid="palette-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (
-          <div key={nudge} role="status" data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="flex flex-col items-center gap-1 px-4 py-6 text-center motion-safe:data-nudge:animate-fade-in">
+          <div key={nudge} role="status" data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="flex flex-col items-start gap-1 px-4 py-6 text-left motion-safe:data-nudge:animate-fade-in">
             <p className="max-w-full text-sm break-words">{SETTINGS_SEARCH.copy.paletteEmpty(query.trim())}</p>
             <p className="text-xs text-muted-foreground">{SETTINGS_SEARCH.copy.paletteEmptyHint}</p>
           </div>
@@ -466,20 +474,20 @@ export function CommandPalette() {
             // Every chat row keeps the mark's place, so titles line up whether or not a row has a mark.
             const SettingIcon = r.settingIcon;
             const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
-            return { id: r.id, label: r.label, group: headingOf(r), ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...slot, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} surface="panel" /> } : {}) };
+            return { id: r.id, label: r.label, group: headingOf(r), ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...slot, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} always surface="panel" /> } : {}) };
           })} />
         )}
       </div>
-      <footer ref={footer} className="flex min-h-control shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
+      <footer ref={footer} className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
+        <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
-        {showHint(LAYOUT.paletteFooter.newWindow) ? <span title={ACTION_COPY.openNewWindow} className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}
-        {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
-        {columnsOk ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openInColumn')} /> New column</span> : null}
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
-        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
+        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="shrink-0 tabular-nums">{`Type to search ${searchable} more`}</span> : null}
+        </div>
+        <span data-testid="palette-count" role="status" className="shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
       </footer>
     </Dialog>
     {handoff.dialog}

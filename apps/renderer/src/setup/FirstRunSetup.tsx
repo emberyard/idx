@@ -2,12 +2,11 @@ import { AGENT_CHOICE_LABEL, FIRST_RUN, NEW_CHAT_CLI, type StartCliId } from '#c
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { preload } from '../host/preload';
 import { useLab } from '../store/labs';
 import { useActions, useClient, useIdx } from '../store/context';
 import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog } from '../ui';
+import { Button, Dialog, Segmented } from '../ui';
 import { type FirstRunChecks, type FirstRunCli, cliStates, isFreshInstall, readyClis } from './firstRun';
 
 const C = FIRST_RUN.copy;
@@ -26,8 +25,11 @@ export function useFirstRunPending(): boolean {
 
 async function readChecks(call: ReturnType<typeof useClient>['call']): Promise<FirstRunChecks> {
   const ask = <T,>(p: Promise<T>): Promise<T | null> => p.then((v) => v, () => null);
-  const [claude, gemini, grok, cursor] = await Promise.all([ask(call('claude.check', {})), ask(call('gemini.check', {})), ask(call('grok.check', {})), ask(call('cursor.check', {}))]);
-  return { claude, gemini, grok, cursor };
+  const [claude, gemini, grok, cursor, kimi, opencode, dsh] = await Promise.all([
+    ask(call('claude.check', {})), ask(call('gemini.check', {})), ask(call('grok.check', {})), ask(call('cursor.check', {})),
+    ask(call('kimi.check', { ignoreSetting: true })), ask(call('opencode.check', { ignoreSetting: true })), ask(call('dsh.check', { ignoreSetting: true })),
+  ]);
+  return { claude, gemini, grok, cursor, kimi, opencode, dsh };
 }
 
 /** A missing CLI's install command: shown with Copy, never run (the card installs nothing). */
@@ -47,11 +49,9 @@ export function FirstRunSetup() {
   const actions = useActions();
   const choice = usePrefs((p) => p.newChatCli);
   const [list, setList] = useState<FirstRunCli[] | null>(null);
-  const [dataDir, setDataDir] = useState<string | null>(null);
   const skip = useRef<HTMLButtonElement>(null);
   const check = useCallback(() => { setList(null); void readChecks(client.call).then((c) => setList(cliStates(c))); }, [client]);
   useEffect(() => { if (pending) check(); }, [pending, check]);
-  useEffect(() => { if (pending) preload().obs.diagnostics().then((d) => setDataDir(d.dataDir), () => setDataDir(null)); }, [pending]);
   const ready = useMemo(() => (list ? readyClis(list) : []), [list]);
   if (!pending) return null;
   const close = (): void => usePrefs.getState().update({ firstRunSeen: true });
@@ -67,7 +67,7 @@ export function FirstRunSetup() {
                 <li key={c.id} data-cli={c.id} data-state={c.state} className="flex flex-col gap-1">
                   <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <span className="inline-flex items-center gap-1.5">{brandIconForAgent(c.id) ? <BrandIcon id={brandIconForAgent(c.id)!} size="icon-sm" /> : null}{AGENT_CHOICE_LABEL[c.id]}{c.version ? <span className="ml-1 text-xs text-muted-foreground">{c.version}</span> : null}</span>
-                    <span className={c.state === 'ok' ? 'text-xs text-success' : 'text-xs text-muted-foreground'} title={c.state === 'ok' ? undefined : C.nextStep[c.state]}>{C.state[c.state]}</span>
+                    <span className={c.state === 'ok' ? 'text-xs text-success-foreground' : 'text-xs text-muted-foreground'} title={c.state === 'ok' ? undefined : C.nextStep[c.state]}>{C.state[c.state]}</span>
                   </span>
                   {c.state === 'missing' && FIRST_RUN.install[c.id] ? <InstallLine command={FIRST_RUN.install[c.id]!} /> : null}
                 </li>
@@ -81,20 +81,10 @@ export function FirstRunSetup() {
           <section aria-label={C.defaultHeading} className="flex flex-col gap-1">
             <h3 className="text-xs font-medium text-muted-foreground">{C.defaultHeading}</h3>
             <p className="text-xs text-muted-foreground">{C.defaultHint}</p>
-            <div role="radiogroup" aria-label={C.defaultHeading} className="flex flex-wrap gap-2">
-              {[NEW_CHAT_CLI.default, ...ready].map((id) => (
-                <Button key={id} size="sm" variant={choice === id ? 'primary' : 'outline'} role="radio" aria-checked={choice === id} onClick={() => pick(id as StartCliId)}>
-                  {id !== NEW_CHAT_CLI.default && brandIconForAgent(id) ? <BrandIcon id={brandIconForAgent(id)!} size="icon-sm" /> : null}{id === NEW_CHAT_CLI.default ? C.lastUsed : AGENT_CHOICE_LABEL[id as keyof typeof AGENT_CHOICE_LABEL]}
-                </Button>
-              ))}
-            </div>
+            <Segmented label={C.defaultHeading} value={choice} onValueChange={(v) => pick(v as StartCliId)}
+              options={[NEW_CHAT_CLI.default, ...ready].map((id) => ({ value: id, label: id === NEW_CHAT_CLI.default ? C.lastUsed : AGENT_CHOICE_LABEL[id as keyof typeof AGENT_CHOICE_LABEL] }))} />
           </section>
         ) : null}
-        <section aria-label={C.dataHeading} className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium text-muted-foreground">{C.dataHeading}</h3>
-          <p className="break-all text-xs" data-data-dir>{dataDir ?? C.dataUnknown}</p>
-          <p className="text-xs text-muted-foreground">{C.dataHint}</p>
-        </section>
         {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); Done and Skip did the same. The row stays
             in view on a short window. The theme line went: it follows the Mac and changing it is not a first-run step. */}
         <div className="sticky bottom-0 -mx-4 -mb-4 flex justify-end gap-2 border-t border-border bg-card px-4 py-3">

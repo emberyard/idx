@@ -44,7 +44,7 @@ export function HomeAccounts() {
         return (
           <li key={a.id} data-account={a.id} className="flex max-w-full items-center gap-1.5 text-xs text-muted-foreground">
             <AccountIcon account={a} className="size-icon-sm" />
-            <span className="shrink-0 text-foreground/80">{a.label}{isMetered(a) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}</span>
+            <span className="shrink-0 text-foreground">{a.label}{isMetered(a) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}</span>
             <StatusLine status={st} pending={!st} compact />
             {st?.state === 'not-signed-in' || st?.state === 'expired' ? (
               <button type="button" className="shrink-0 underline decoration-muted-foreground/50 underline-offset-2" onClick={() => void actions.signInAccount(a.id)}>Sign in</button>

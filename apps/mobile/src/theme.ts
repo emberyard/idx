@@ -7,7 +7,7 @@ import { ios, radius, resolveToken, size, withAlpha, type ColorRole, type Rgba, 
 /**
  * IDX-674: the one place the native app turns IDX design tokens (`@idx/tokens`) into what React Native paints: OKLCH colours
  * become `rgba()` strings, CSS px become points. Components read `useTheme()`, `SPACE`, `TYPE` and `RADIUS` and never spell a
- * colour or a size. The same calm palette as the Mac: warm neutrals, amber only for Needs you, red only for errors, no purple
+ * colour or a size. Two looks only, Light and Dark, from the shared tokens. System default follows the iPhone live. Amber only for Needs you, red only for errors, no purple
  * (tested). Round 2 (4 Nov): the action colour is the Mac's ink again (graphite in light, warm off-white in dark), so the iPhone, the
  * phone web app and the Mac share one look. IDX-743's steel blue stays only for links (`link`). Amber is never a fill under text
  * except the count badge, which carries dark ink (`on-attn`); a serious request is red (`danger`), not amber.
@@ -151,6 +151,7 @@ export function themeChoice(): ThemeChoice {
 
 /** System default follows the iPhone. Light and Dark stay put. Saved on this phone only. */
 export function setThemeChoice(next: ThemeChoice): void {
+  if (choice === next) return;
   choice = next;
   for (const fn of choiceSubs) fn();
   const write = next === 'system' ? SecureStore.deleteItemAsync(THEME_KEY) : SecureStore.setItemAsync(THEME_KEY, next);

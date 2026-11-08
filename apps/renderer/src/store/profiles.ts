@@ -37,7 +37,7 @@ function accountOfCli(profiles: readonly Profile[], projectId: string | null, cl
   const mine = new Set(profiles.filter((p) => !isMetered(p) && agentChoiceOf(p) === cli).map((p) => p.id));
   const prefs = usePrefs.getState();
   const used = (id: string | undefined | null) => (id !== undefined && id !== null && mine.has(id) ? id : undefined);
-  return used(projectId ? prefs.profileByProject[projectId] : undefined) ?? used(prefs.lastProfileId) ?? used(prefs.defaultProfileId) ?? [...mine][0];
+  return used(projectId ? prefs.profileByProject[projectId] : undefined) ?? used(prefs.lastProfileByCli[cli]) ?? used(prefs.lastProfileId) ?? used(prefs.defaultProfileId) ?? [...mine][0];
 }
 
 /**
@@ -70,10 +70,15 @@ export function setProjectStartCli(projectId: string, cli: AgentChoice | null): 
   prefs.update({ newChatCliByProject: cli === null ? rest : { ...rest, [projectId]: cli } });
 }
 
-export function rememberProfile(projectId: string | null, profileId: string): void {
+export function rememberProfile(projectId: string | null, profileId: string, cli?: AgentChoice): void {
   const prefs = usePrefs.getState();
-  if ((!projectId || prefs.profileByProject[projectId] === profileId) && prefs.lastProfileId === profileId) return;
-  prefs.update({ ...(projectId ? { profileByProject: { ...prefs.profileByProject, [projectId]: profileId } } : {}), lastProfileId: profileId });
+  const sameCli = cli === undefined || prefs.lastProfileByCli[cli] === profileId;
+  if ((!projectId || prefs.profileByProject[projectId] === profileId) && prefs.lastProfileId === profileId && sameCli) return;
+  prefs.update({
+    ...(projectId ? { profileByProject: { ...prefs.profileByProject, [projectId]: profileId } } : {}),
+    lastProfileId: profileId,
+    ...(cli ? { lastProfileByCli: { ...prefs.lastProfileByCli, [cli]: profileId } } : {}),
+  });
 }
 
 /** ticket 288: pin (or, with null, clear) the account new chats in a project start with. A metered account can never be pinned. */

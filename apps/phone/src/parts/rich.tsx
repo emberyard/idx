@@ -157,6 +157,11 @@ function Items({ items, ordered }: { items: Item[]; ordered: boolean }) {
 function CodeFence({ lang, text }: { lang: string; text: string }) {
   const [copied, setCopied] = useState(false);
   const [all, setAll] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [copied]);
   const lines = text.split('\n');
   const max = PHONE_CHAT_V2.diffMaxLines;
   const cut = !all && lines.length > max;
@@ -164,7 +169,7 @@ function CodeFence({ lang, text }: { lang: string; text: string }) {
     <div className="md-code" data-testid="code-block">
       <div className="md-code-bar">
         <span data-testid="code-lang">{lang || 'text'}</span>
-        <button type="button" className="md-copy" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>
+        <button type="button" className="md-copy" aria-live="polite" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>
           {copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode}
         </button>
       </div>

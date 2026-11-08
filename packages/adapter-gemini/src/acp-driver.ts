@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
-import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, MODELS } from '@idx/protocol/config'
+import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
+import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -38,6 +39,8 @@ export interface GeminiAcpDeps {
   handshakeTimeoutMs?: number | undefined
   replayQuietMs?: number | undefined
   quietHintMs?: number | undefined
+  /** Overrides `ACP_TURN.cancelGraceMs` in tests. */
+  cancelGraceMs?: number | undefined
   /** File writes the agent routes through the client (ACP fs/write_text_file); injectable for tests. */
   writeTextFile?: ((path: string, content: string) => Promise<void>) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -77,6 +80,7 @@ interface Turn {
   written: Map<string, string>
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
+  endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
   /**
    * IDX-238: set for a reply the CLI began on its own (no `session/prompt` is running): it has no prompt result, so it ends after a quiet
@@ -168,22 +172,21 @@ export class GeminiAcpDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     const images = input.imagePaths ?? []
-    this.events.emit('message', {
-      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
-      parts: [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))],
-    })
     const prompt = await this.#promptBlocks(input.text, images)
+    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
+    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
+    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
     // IDX-357: the commands the user ran with `!` go ahead of the text as their own block; the chat shows only the text.
-    if (input.context) prompt.unshift({ type: 'text', text: input.context })
+    if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
     ).finally(finish)
@@ -196,6 +199,7 @@ export class GeminiAcpDriver implements SessionDriver {
     turn.interrupted = true
     this.#cancelPermissions()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+    this.#armEnd(turn, this.#d.cancelGraceMs ?? ACP_TURN.cancelGraceMs)
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
@@ -389,24 +393,18 @@ export class GeminiAcpDriver implements SessionDriver {
     if (want.detail !== undefined) this.events.emit('status', { status: this.#status, detail: want.detail })
   }
 
-  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+  async #promptBlocks(text: string, images: string[]): Promise<{ blocks: AcpContentBlock[]; unread: string[] }> {
     const isFile = this.#d.isFile ?? defaultIsFile
     // The composer appends file attachments as `@/abs/path`; send existing ones as ACP resource links.
-    const links: AcpContentBlock[] = []
-    let body = text
-    for (const m of [...text.matchAll(/(^|\s)@(\/\S+)/g)]) {
-      const path = m[2]!
-      if (isAbsolute(path) && await isFile(path)) {
-        links.push({ type: 'resource_link', uri: `file://${path}`, name: path.split('/').pop() ?? path })
-        body = body.replace(`@${path}`, '')
-      }
-    }
+    const { body, mentions } = await takeFileMentions(text, isFile)
+    const links: AcpContentBlock[] = mentions.map((h) => ({ type: 'resource_link', uri: h.uri, name: h.name }))
     const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
     const read = this.#d.readImage ?? defaultReadImage
+    const unread: string[] = []
     for (const p of images) {
-      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { unread.push(p) }
     }
-    return blocks
+    return { blocks, unread }
   }
 
   // ---- agent → client ----
@@ -586,7 +584,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     let resolve: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(this.#prevTools), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(this.#prevTools), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { resolve = r }), ambient: { silent, timer: undefined, resolve },
     }
     this.#turn = turn
@@ -664,7 +662,7 @@ export class GeminiAcpDriver implements SessionDriver {
     if (!failed) {
       const content = u.content ?? t.content ?? []
       turn.changes.push(...fileChanges({ ...t, content }, this.#cwd))
-      for (const c of content) if (c.type === 'diff') turn.written.set(c.path, c.newText)
+      for (const c of content) if (c.type === 'diff') turn.written.set(resolvedChangePath(this.#cwd, c.path), c.newText)
     }
   }
 
@@ -677,8 +675,18 @@ export class GeminiAcpDriver implements SessionDriver {
     turn.quiet.unref?.()
   }
 
+  #armEnd(turn: Turn, ms: number): void {
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    turn.endTimer = setTimeout(() => {
+      turn.endTimer = undefined
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason: 'cancelled' }, undefined)
+    }, ms)
+    turn.endTimer.unref?.()
+  }
+
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) { clearTimeout(turn.endTimer); turn.endTimer = undefined }
     if (this.#turn !== turn) return
     this.#closeOpen(turn)
     this.#turn = null
@@ -715,6 +723,7 @@ export class GeminiAcpDriver implements SessionDriver {
         ...(reasoning !== undefined ? { reasoningTokens: reasoning } : {}), ...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}), ...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
       })
     }
+    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (turn.ambient?.silent) return // a late update for an old tool: the chat never turned Working for it, so nothing to settle

@@ -38,8 +38,10 @@ describe('pairing from the app', () => {
     expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'outdated' });
     globalThis.fetch = jest.fn(async () => ({ status: 403, json: async () => ({ error: 'failed' }) }) as Response) as typeof fetch;
     expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'outdated' });
-    globalThis.fetch = jest.fn(async () => { throw new Error('offline'); }) as typeof fetch;
+    const offline: string[] = [];
+    globalThis.fetch = jest.fn(async (url: unknown) => { offline.push(String(url)); throw new Error('offline'); }) as typeof fetch;
     expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'failed' });
+    expect(offline).toEqual(['https://x.ts.net/api/info']);
   });
 
   it('reconnects with growing waits', () => {

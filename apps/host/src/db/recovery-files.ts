@@ -1,4 +1,5 @@
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { DATA_PERMISSIONS, ROLLBACK, idxPathsFromRoot } from '@idx/protocol/config';
 import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
@@ -68,12 +69,47 @@ export function listBackups(dataDir: string): BackupInfo[] {
   return out.sort((a, b) => b.createdAt - a.createdAt || (a.name < b.name ? 1 : -1));
 }
 
-/** Keeps the newest `keep` backups; removes the older ones. The one automatic delete (see the module note). Returns the removed names. */
-export function pruneBackups(dataDir: string, keep: number): string[] {
+/**
+ * Keeps the newest `keep` backups, and also the newest backup of every schema version and every pre-migration
+ * backup (those survive even when they fall outside `keep`). Returns the removed names.
+ * Also drops `.broken` / `.replaced` asides whose stamp is older than `aside.maxAgeMs`.
+ */
+export function pruneBackups(dataDir: string, keep: number, now = Date.now()): string[] {
   const all = listBackups(dataDir);
+  const protect = new Set<string>();
+  const seenSchema = new Set<number | null>();
+  for (const b of all) {
+    if (b.reason === 'pre-migration') protect.add(b.name);
+    if (!seenSchema.has(b.schema)) {
+      seenSchema.add(b.schema);
+      protect.add(b.name);
+    }
+  }
+  const stay = new Set(all.slice(0, Math.max(1, keep)).map((b) => b.name));
+  for (const name of protect) stay.add(name);
   const gone: string[] = [];
-  for (const b of all.slice(Math.max(1, keep))) {
+  for (const b of all) {
+    if (stay.has(b.name)) continue;
     try { rmSync(join(backupsDir(dataDir), b.name), { force: true }); gone.push(b.name); } catch { /* a locked file is pruned next time */ }
+  }
+  gone.push(...pruneAsides(dataDir, now));
+  return gone;
+}
+
+/** Removes aside files (and their -wal/-shm/-journal) whose stamp is older than the keep window. */
+export function pruneAsides(dataDir: string, now: number, maxAgeMs = DB_SAFETY.aside.maxAgeMs): string[] {
+  const gone: string[] = [];
+  for (const name of listAsides(dataDir)) {
+    const m = /-(\d{8}T\d{9}Z)/.exec(name);
+    const at = m ? parseStamp(m[1]!) : 0;
+    if (!at || now - at < maxAgeMs) continue;
+    const main = join(dataDir, name);
+    for (const s of SIDE_FILES) {
+      const f = `${main}${s}`;
+      if (!existsSync(f)) continue;
+      try { rmSync(f, { force: true }); } catch { /* next time */ }
+    }
+    if (!existsSync(main)) gone.push(name);
   }
   return gone;
 }
@@ -127,12 +163,57 @@ export function startFresh(dataDir: string, now: number): { aside: string | null
   return { aside };
 }
 
-/** Puts a backup in place. The current file is kept aside as idx.db.replaced-<time>; a bad backup name or file changes nothing. */
-export function restoreBackup(dataDir: string, name: string, now: number): { aside: string | null } {
-  if (parseBackupName(name) === null) throw new Error('That is not a backup file name.');
+/** SQLite stores user_version at byte 60, big-endian. Read without opening the file. */
+export function readUserVersion(file: string): number {
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, 'r');
+    const buf = Buffer.alloc(4);
+    const n = readSync(fd, buf, 0, 4, DB_SAFETY.sqliteUserVersionOffset);
+    return n === 4 ? buf.readUInt32BE(0) : 0;
+  } catch {
+    return 0;
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ }
+  }
+}
+
+/**
+ * A named copy of the current file before it is replaced. Folds a leftover -wal in when the file opens, so the
+ * copy is one file. A file that will not open is still copied as-is: the aside remains the other copy.
+ */
+function backupBeforeRestore(dataDir: string, now: number): void {
+  const db = dbFile(dataDir);
+  if (!existsSync(db) || !hasSqliteHeader(db)) return;
+  let schema = readUserVersion(db);
+  try {
+    const live = new Database(db);
+    try {
+      live.pragma('wal_checkpoint(TRUNCATE)');
+      schema = live.pragma('user_version', { simple: true }) as number;
+    } finally {
+      live.close();
+    }
+  } catch { /* copy the bytes we have */ }
+  const dir = backupsDir(dataDir);
+  mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  let stamp = now;
+  let fileName = backupFileName(stamp, 'before-restore', schema);
+  while (existsSync(join(dir, fileName))) fileName = backupFileName(++stamp, 'before-restore', schema);
+  const dest = join(dir, fileName);
+  copyFileSync(db, dest);
+  chmodSync(dest, DATA_PERMISSIONS.fileMode);
+}
+
+/** Puts a backup in place. The current file is kept aside as idx.db.replaced-<time>; a bad backup name or file changes nothing. A readable current file is also copied into backups as before-restore first. */
+export function restoreBackup(dataDir: string, name: string, now: number, maxSchema?: number): { aside: string | null } {
+  const parsed = parseBackupName(name);
+  if (parsed === null) throw new Error('That is not a backup file name.');
+  if (maxSchema !== undefined && parsed.schema > maxSchema) throw new Error('That backup is from a newer version of this app.');
   const src = join(backupsDir(dataDir), name);
   if (!existsSync(src)) throw new Error('That backup is no longer in the backups folder.');
   if (!hasSqliteHeader(src)) throw new Error('That backup is not a readable database.');
+  backupBeforeRestore(dataDir, now);
   const db = dbFile(dataDir);
   const staged = `${db}.restoring`;
   rmSync(staged, { force: true });
@@ -181,18 +262,52 @@ export const writeRestoreRequest = (dataDir: string, name: string, now: number):
 export const readRestoreRequest = (dataDir: string): { name: string; at: number } | null => readJson<{ name: string; at: number }>(control(dataDir, DB_SAFETY.files.restoreRequest));
 export const clearRestoreRequest = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.restoreRequest), { force: true }); };
 
-/** The number of backups kept: the person's choice (Settings > Data), else the default. Lives beside idx.db so it is readable before the database opens. */
-export function readBackupKeep(dataDir: string): number {
-  const v = readJson<{ keep?: unknown }>(control(dataDir, DB_SAFETY.files.backupSettings))?.keep;
-  return typeof v === 'number' && Number.isInteger(v) ? Math.min(DB_SAFETY.keep.max, Math.max(DB_SAFETY.keep.min, v)) : DB_SAFETY.keep.default;
+type BackupPrefs = { keep?: unknown; shortenDays?: unknown };
+
+function clampKeep(v: number): number {
+  return Math.min(DB_SAFETY.keep.max, Math.max(DB_SAFETY.keep.min, Math.round(v)));
 }
-/** `null` = Reset to the default. */
-export function writeBackupKeep(dataDir: string, keep: number | null): number {
+function clampDays(v: number): number {
+  const a = DB_SAFETY.retention.ageDays;
+  return Math.min(a.max, Math.max(a.min, Math.round(v)));
+}
+
+/** Choices that must be readable before idx.db opens. Missing keys use the defaults. */
+export function readBackupPrefs(dataDir: string): { keep: number; shortenDays: number } {
+  const j = readJson<BackupPrefs>(control(dataDir, DB_SAFETY.files.backupSettings)) ?? {};
+  const keep = typeof j.keep === 'number' && Number.isInteger(j.keep) ? clampKeep(j.keep) : DB_SAFETY.keep.default;
+  const shortenDays = typeof j.shortenDays === 'number' && Number.isInteger(j.shortenDays) ? clampDays(j.shortenDays) : DB_SAFETY.retention.ageDays.default;
+  return { keep, shortenDays };
+}
+
+/** The number of backups kept: the person's choice (Settings > Data), else the default. */
+export function readBackupKeep(dataDir: string): number {
+  return readBackupPrefs(dataDir).keep;
+}
+
+function writePrefs(dataDir: string, patch: { keep?: number | null; shortenDays?: number | null }): { keep: number; shortenDays: number } {
   const file = control(dataDir, DB_SAFETY.files.backupSettings);
-  if (keep === null) { rmSync(file, { force: true }); return DB_SAFETY.keep.default; }
-  const n = Math.min(DB_SAFETY.keep.max, Math.max(DB_SAFETY.keep.min, Math.round(keep)));
-  writeJson(file, { keep: n });
-  return n;
+  const prev = readJson<BackupPrefs>(file) ?? {};
+  const next: { keep?: number; shortenDays?: number } = {};
+  if (typeof prev.keep === 'number') next.keep = prev.keep;
+  if (typeof prev.shortenDays === 'number') next.shortenDays = prev.shortenDays;
+  if (patch.keep === null) delete next.keep;
+  else if (typeof patch.keep === 'number') next.keep = clampKeep(patch.keep);
+  if (patch.shortenDays === null) delete next.shortenDays;
+  else if (typeof patch.shortenDays === 'number') next.shortenDays = clampDays(patch.shortenDays);
+  if (next.keep === undefined && next.shortenDays === undefined) rmSync(file, { force: true });
+  else writeJson(file, next);
+  return readBackupPrefs(dataDir);
+}
+
+/** `null` = Reset to the default. Other keys in the file stay. */
+export function writeBackupKeep(dataDir: string, keep: number | null): number {
+  return writePrefs(dataDir, { keep }).keep;
+}
+
+/** `null` = Reset. How many days before a large old tool result may be shortened. */
+export function writeShortenDays(dataDir: string, days: number | null): number {
+  return writePrefs(dataDir, { shortenDays: days }).shortenDays;
 }
 
 /** The report a refused start carries: what is wrong, plus the backups the person can restore. */

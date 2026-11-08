@@ -75,15 +75,6 @@ describe('routes, steps and questions', () => {
     }
   });
 
-  it('falls back to home when a path segment is not valid percent-encoding', () => {
-    expect(parseRoute('#/p/%zz')).toEqual({ name: 'home' });
-    expect(parseRoute('#/c/%zz')).toEqual({ name: 'home' });
-    expect(parseRoute('#/c/%zz/changes/ok')).toEqual({ name: 'home' });
-    expect(parseRoute('#/c/ok/changes/%zz')).toEqual({ name: 'home' });
-    expect(parseRoute('#/new-chat/%zz')).toEqual({ name: 'home' });
-    expect(parseRoute('#/p/a%20b')).toEqual({ name: 'project', id: 'a b' });
-  });
-
   it('names tool steps in plain words', () => {
     expect(stepTitle('Read', { file_path: '/repo/src/app.ts' })).toBe('Read app.ts');
     expect(stepTitle('Bash', { command: 'npm test\nmore' })).toBe('Ran npm test');

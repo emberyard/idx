@@ -1,13 +1,12 @@
 import { INTERRUPT } from '#config';
-import { CircleStop } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Message } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { Button } from '../ui';
-import type { Message } from '../host/rpc';
 
 /** Messages that carry state, not conversation: they do not count as "something came after the stop". */
-const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) => ['context', 'task', 'worked', 'usage', 'files_changed'].includes(p.type));
+const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) => (INTERRUPT.quietParts as readonly string[]).includes(p.type));
 
 /**
  * ticket 221: a turn the user stopped: one quiet row ("Stopped by you"), never the CLI's raw "[Request interrupted by user]".
@@ -17,6 +16,7 @@ const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) =
 export function StoppedRow({ sessionId, messageId }: { sessionId: string; messageId: string }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const state = useIdx((s) => {
     if (s.sessions[sessionId]?.status === 'working') return null;
     const ms = s.messages[sessionId] ?? [];
@@ -29,18 +29,31 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     }
     return null;
   });
-  const run = (go: () => Promise<boolean>) => { setBusy(true); void go().finally(() => setBusy(false)); };
+  const run = (go: () => Promise<boolean>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    void go().finally(() => { busyRef.current = false; setBusy(false); });
+  };
+  const live = state !== null;
+  useEffect(() => {
+    if (!live) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing || e.repeat) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      run(() => sa.continueTurn(sessionId));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [live, sa, sessionId]);
   return (
-    <div data-notice="stopped" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <CircleStop aria-hidden className="size-icon-sm shrink-0" />
-      <span>{INTERRUPT.copy.stoppedRow}</span>
-      <span className="hidden sm:inline">· {INTERRUPT.copy.stoppedDetail}</span>
-      {state !== null ? (
-        <span className="flex items-center gap-1">
-          <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button>
-          {state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
-        </span>
-      ) : null}
+    <div role={live ? 'status' : undefined} aria-busy={busy || undefined} data-notice="stopped" data-live={live ? '' : undefined} className="-mt-3 flex min-w-0 flex-col text-xs text-muted-foreground">
+      <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
+        <span>{INTERRUPT.copy.stoppedRow}</span>
+        {live ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" aria-keyshortcuts="Alt+Enter" title={INTERRUPT.copy.continueHint} className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button> : null}
+        {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" aria-label={INTERRUPT.copy.retry} title={INTERRUPT.copy.retry} className="px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retryShort}</Button> : null}
+      </div>
     </div>
   );
 }

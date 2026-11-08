@@ -1,4 +1,5 @@
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
+import { phoneBadgeCount } from '@idx/protocol/phone-badge';
 import type { Attention, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 
 /**
@@ -74,7 +75,7 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
   for (const item of [...s.attention].sort((a, b) => a.since - b.since)) {
     if (!urgent.has(item.kind) || seen.has(item.sessionId)) continue;
     const session = s.sessions[item.sessionId];
-    if (!session || session.archived) continue;
+    if (!session || session.archived || session.kind === 'shell') continue;
     seen.add(item.sessionId);
     rows.push({ session, project: s.projects.find((p) => p.id === item.projectId), item });
   }
@@ -87,14 +88,18 @@ export function unreadIds(s: Pick<CoreState, 'attention' | 'sessions'> & Partial
   const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
   for (const a of s.attention) {
     const x = s.sessions[a.sessionId];
-    if (a.kind === 'done' && x && !x.archived && !snoozed.has(a.sessionId)) out.add(a.sessionId);
+    if (a.kind === 'done' && x && !x.archived && x.kind !== 'shell' && !snoozed.has(a.sessionId)) out.add(a.sessionId);
   }
   return out;
 }
 
 /** The app badge: chats that need you plus unread replies (one per chat). */
 export function badgeCount(s: Pick<CoreState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<CoreState, 'snoozes'>>): number {
-  return needsYou(s).length + unreadIds(s).size;
+  const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
+  return phoneBadgeCount(s.attention.map((a) => {
+    const x = s.sessions[a.sessionId];
+    return { sessionId: a.sessionId, kind: a.kind, archived: x?.archived === true, sessionKind: x?.kind ?? 'shell', snoozed: snoozed.has(a.sessionId) };
+  }));
 }
 
 /** Live chats a phone lists (never archived, never a plain shell). */

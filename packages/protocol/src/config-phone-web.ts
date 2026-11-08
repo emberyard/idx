@@ -10,11 +10,17 @@ export const PHONE_WEB = {
   /** The lists last read from the Mac, kept on this phone so an offline open shows them (with their time) instead of nothing. */
   cache: {
     key: 'idx.phone.lastLists',
+    /** Bump when the cached shape changes. An older blob is ignored. */
+    version: 2,
     /** Lists older than this are not shown at all: a week-old Needs you is worse than "unknown". */
     maxAgeMs: 3 * 24 * 60 * 60_000,
     /** Chats kept: the newest by activity (a phone with thousands of chats keeps a sane amount). */
     maxSessions: 200,
   },
+  /** Messages waiting to send, one list per chat, so a reload does not lose them. */
+  outbox: { key: 'idx.phone.outbox' },
+  /** Text handed in from the system share sheet, read once by New chat. */
+  share: { key: 'idx.phone.shareDraft', maxChars: 8_000 },
   /** Rows a Home section lists before "See all" (Needs you always lists everything). */
   runningMax: 6,
   /** Skeleton rows while the first lists load. */
@@ -29,6 +35,10 @@ export const PHONE_WEB = {
   textScaleBase: 17,
   copy: {
     title: 'Inbox',
+    /** Wide window, no chat open: the pane beside the list. */
+    chooseChat: 'Choose a chat',
+    /** The inbox section, as a sentence. Not a tracked label. */
+    needCount: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`),
     /** Under ten seconds ago. */
     now: 'now',
     /** Bottom tabs, in order (ids are routes). */
@@ -75,7 +85,7 @@ export const PHONE_WEB = {
     newChat: 'New chat',
     seeAll: (n: number): string => `See all ${n}`,
     /** A running chat's live line: how long since the last step, then what it last did. */
-    runningFor: (ago: string | null): string => (ago ? `active ${ago} ago` : 'active now'),
+    runningFor: (ago: string | null): string => (ago ? `Working · ${ago}` : 'Working'),
     doneToday: 'Done today',
     doneEmpty: 'Nothing finished today.',
     failed: 'Stopped with an error',
@@ -93,11 +103,30 @@ export const PHONE_WEB = {
       holding: PHONE_NATIVE.approval.holding,
       holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
+      why: 'Why',
     },
     composer: {
       send: 'Send',
       stop: 'Stop',
-      offline: 'Your Mac is not reachable. Sending waits until it is back.',
+      offline: 'Your Mac is not reachable. A message you send waits here until it is back.',
+      queued: (n: number): string => (n === 1 ? '1 message will send when your Mac is back.' : `${n} messages will send when your Mac is back.`),
+      dictate: 'Dictate',
+      dictateStop: 'Stop dictating',
+      queueFull: 'This chat is already holding as many waiting messages as it can.',
+    },
+    /** One quiet line under Inbox: what is moving, said only when there is something to say. */
+    /** Folded tool steps in a chat. The answer stays outside the fold. */
+    work: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
+    /** The rest of the queue after the one request in your thumb. */
+    showMoreWaiting: (n: number): string => (n === 1 ? '1 more waiting' : `${n} more waiting`),
+    jumpLatest: 'Latest',
+    howItRuns: 'How it runs',
+    glance: (needs: number, running: number): string => {
+      const parts = [
+        needs > 0 ? `${needs} need${needs === 1 ? 's' : ''} you` : '',
+        running > 0 ? `${running} running` : '',
+      ].filter(Boolean);
+      return parts.join(' · ');
     },
     output: {
       showAll: (n: number): string => `Show all ${n} lines`,
@@ -121,9 +150,9 @@ export const PHONE_WEB = {
       retry: PHONE_NATIVE.mac.retry,
       home: 'Go to Inbox',
     },
-    settings: { details: 'Connection details' },
+    settings: { details: 'Connection details', systemFollows: 'System follows this phone.' },
     /** The Inbox search: chat titles and projects on this phone (message text is searched on the iPhone app's Search tab). */
-    search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}` },
+    search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', clear: 'Clear', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}`, more: (shown: number, total: number): string => `Showing ${shown} of ${total}` },
     /** A finished turn that stopped with an error: the next step is to say how to go on, never "answer its question". */
     result: { nextFailed: 'Next: it stopped with an error. Tell it how to go on, or open it on your Mac.', actionFailed: 'Reply' },
     newChatEmpty: { noProjectsYet: 'No projects yet. Add one, then start a chat in it.', unknownYet: 'Projects and agents show once your Mac answers.' },

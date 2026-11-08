@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-foundfolders-shots');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-foundfolders-scratch-')));
@@ -94,8 +94,7 @@ const open = async () => {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);
   await until('shell', () => C.eval(`!!document.querySelector('[role=tablist]') || !!document.querySelector('nav[aria-label=Sidebar]')`), 30000);
-  await sleep(1000);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   return { first, C };
 };
@@ -139,9 +138,12 @@ try {
   check('Found folders is finished: no Labs row', !(await host.call('labs.get')).features.some((f) => f.id === LAB));
   await host.call('labs.set', { id: LAB, state: 'off' });
   await host.call('project.create', { path: join(HOME, 'code', 'added-already') });
-  await sleep(2500);
+  const stayedQuiet = await hold('no scan by itself', async () => {
+    const q = await host.call('found.list');
+    return q.scan.running === false && q.scan.finishedAt === null && q.folders.length === 0;
+  }, 2500);
   const quiet = await host.call('found.list');
-  check('On, nobody asked: no pass starts by itself (never at start or on a switch)', quiet.scan.running === false && quiet.scan.finishedAt === null && quiet.folders.length === 0, quiet.scan);
+  check('On, nobody asked: no pass starts by itself (never at start or on a switch)', stayedQuiet && quiet.scan.running === false && quiet.scan.finishedAt === null && quiet.folders.length === 0, quiet.scan);
   const t0 = Date.now();
   const started = await host.call('found.scan');
   check('found.scan answers at once (the pass runs in the background)', Date.now() - t0 < 1500 && started.enabled === true, { ms: Date.now() - t0 });
@@ -205,21 +207,21 @@ try {
   const scratchy = join(HOME, 'scratchy');
   await C.eval(`document.querySelector('[data-found-ignore="${scratchy}"]').click()`);
   await until('ignored row gone', () => C.eval(`!document.querySelector('[data-found-row="${scratchy}"]')`), 10000)
-    .then(() => check('Ignore hides the row and the page says how many are ignored', true))
+    .then(async () => check('Ignore hides the row and the page says how many are ignored', await C.eval(`!document.querySelector('[data-found-row="${scratchy}"]') && !!document.querySelector('[data-found-ignored]')`)))
     .catch((e) => check('Ignore hides the row and the page says how many are ignored', false, String(e)));
   check('the ignored count and Restore are shown', await C.eval(`!!document.querySelector('[data-found-ignored="1"] [data-found-restore]')`), null);
   await C.eval(`document.querySelector('[data-found-restore]').click()`);
   await until('restored', () => C.eval(`!!document.querySelector('[data-found-row="${scratchy}"]')`), 10000)
-    .then(() => check('Restore brings it back', true))
+    .then(async () => check('Restore brings it back', await C.eval(`!!document.querySelector('[data-found-row="${scratchy}"]')`)))
     .catch((e) => check('Restore brings it back', false, String(e)));
   // Add as project
   const gammaPath = join(HOME, 'code', 'gamma');
   await C.eval(`document.querySelector('[data-found-add="${gammaPath}"]').click()`);
   await until('project made', () => C.eval(`Object.values(window.__idxTest.getState().projects).some((p) => p.path === ${JSON.stringify(gammaPath)})`), 15000)
-    .then(() => check('Add as project makes the project (the same project.create as Add folder)', true))
+    .then(async () => check('Add as project makes the project (the same project.create as Add folder)', await C.eval(`Object.values(window.__idxTest.getState().projects).some((p) => p.path === ${JSON.stringify(gammaPath)})`)))
     .catch((e) => check('Add as project makes the project (the same project.create as Add folder)', false, String(e)));
   await until('row gone after add', () => C.eval(`!document.querySelector('[data-found-row="${gammaPath}"]')`), 15000)
-    .then(() => check('the added folder leaves the Found list', true))
+    .then(async () => check('the added folder leaves the Found list', await C.eval(`!document.querySelector('[data-found-row="${gammaPath}"]')`)))
     .catch((e) => check('the added folder leaves the Found list', false, String(e)));
   await until('found settings', () => C.eval(`!!document.querySelector('[data-found-roots]')`), 15000)
     .then(async () => {

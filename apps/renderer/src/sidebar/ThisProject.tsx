@@ -67,7 +67,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           <h2 data-section-head className="flex h-control-sm items-center">
             <button type="button" aria-expanded={fold.open} title={SIDEBAR_LAYOUT.copy.foldHint} onClick={() => fold.set(!fold.open)}
               className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1.5 text-left text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
-              <FoldChevron open={fold.open} className="text-sidebar-subtle-foreground" /><SectionLabel label={SIDEBAR_NAV.copy.thisProject} />
+              <FoldChevron open={fold.open} className="text-sidebar-muted-foreground" /><SectionLabel label={SIDEBAR_NAV.copy.thisProject} />
               {/* ticket 652: folded, the project's chats roll up onto the header: needs you wins, else the new-reply dot. */}
               {fold.open ? null : <SectionRollup rollup={rollupFor(byProject, [projectId])} />}
             </button>
@@ -105,7 +105,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {chats.length === 0 ? (
           <button type="button" data-new-chat-in={projectId} aria-label={SIDEBAR_NAV.copy.newChatNamed(name)} title={newChatTitle}
             onClick={() => void actions.newChatInProject(projectId)}
-            className={cn('flex h-control-xs items-center gap-1.5 rounded-md pr-2 text-2xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? 'pl-8.5' : 'pl-2.5')}>
+            className={cn('flex h-control-xs items-center gap-1.5 rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? 'pl-8.5' : 'pl-2.5')}>
             <span className="flex size-icon-status shrink-0 items-center justify-center"><Plus aria-hidden className="size-icon-status" /></span>{SIDEBAR_NAV.copy.noChatsNewChat}
           </button>
         ) : null}

@@ -78,6 +78,13 @@ export function modeFromClaudeSettings(): PermissionMode | null {
   return usePrefs.getState().alwaysBypass ? null : claudeDefaultMode();
 }
 
+/** Ticket 1126: forget the mode last used with this CLI, in this project and anywhere. Trust levels stay. */
+export function forgetMode(agent: ModeAgent): void {
+  const prefs = usePrefs.getState();
+  const modeByProject = Object.fromEntries(Object.entries(prefs.modeByProject).filter(([k]) => (agent === 'claude' ? k.includes('#') : !k.endsWith(`#${agent}`))));
+  prefs.update({ modeByProject, [LAST_MODE_KEY[agent]]: null });
+}
+
 /** No-op while Always use Bypass is on: switching it off later returns to the memory from before. */
 export function rememberMode(projectId: string | null, mode: PermissionMode, agent: ModeAgent = 'claude'): void {
   const prefs = usePrefs.getState();

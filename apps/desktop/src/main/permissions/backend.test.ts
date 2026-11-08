@@ -89,10 +89,12 @@ describe('IDX-209 PermissionBackend', () => {
     await expect(b.openPane('nope')).rejects.toThrow(/unknown permission/);
   });
 
-  it('off macOS everything is Unknown and nothing runs', async () => {
+  it('off macOS only camera, microphone and the login item are listed, and a Mac pane does not open', async () => {
     const { p, asked } = probes({ platform: 'linux' });
     const b = new PermissionBackend(p);
-    expect((await b.list()).every((s) => s.status === 'unknown')).toBe(true);
+    const list = await b.list();
+    expect(list.map((s) => s.id).sort()).toEqual(['camera', 'loginItem', 'microphone']);
+    expect(list.every((s) => s.status === 'not-asked')).toBe(true);
     await b.grant('notifications');
     expect(await b.openPane('fullDisk')).toBe(false);
     expect(asked).toEqual([]);

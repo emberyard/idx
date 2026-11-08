@@ -42,7 +42,7 @@ export function WizardChoices({ kind, onPick }: { kind: AccountKindId; onPick(ch
             className={cn('flex min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left text-xs', on ? 'border-primary bg-primary/10' : 'border-border hover:bg-hover')}>
             <span className="text-foreground">{c.title}</span>
             <span className="text-muted-foreground">{c.pitch}</span>
-            <span className="text-2xs text-muted-foreground">{metered ? CAPABILITY_COPY.billing['per-token'] : compareBilling(c)} · {signInText(c)}</span>
+            <span className="text-xs text-muted-foreground">{metered ? CAPABILITY_COPY.billing['per-token'] : compareBilling(c)} · {signInText(c)}</span>
           </button>
         );
       })}
@@ -61,7 +61,7 @@ export function WizardNotes({ kind }: { kind: AccountKindId }) {
       <button type="button" aria-expanded={open} className="inline-flex h-control-xs items-center self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>{W.compareHeading}</button>
       {open ? (
         <div className="overflow-x-auto">
-          <table data-testid="wizard-compare" className="w-full border-collapse text-2xs">
+          <table data-testid="wizard-compare" className="w-full border-collapse text-xs">
             <thead>
               <tr><th className="p-1 text-left font-normal text-muted-foreground" />{ACCOUNT_WIZARD.choices.map((x) => <th key={x.id} scope="col" className={cn('p-1 text-left font-normal', x.id === c.id ? 'text-foreground' : 'text-muted-foreground')}>{x.title}</th>)}</tr>
             </thead>

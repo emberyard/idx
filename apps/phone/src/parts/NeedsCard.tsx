@@ -18,7 +18,7 @@ const N = PHONE_WEB.copy.needs;
  * in the chat: Undo for low, a confirm sheet for medium). High risk shows Review, which opens the chat to read the whole command first.
  * A question says Answer, a plan or a form says Open, and a chat that stopped with an error says Open. Later snoozes until it replies.
  */
-export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
+export function NeedsCard({ row, now, quiet = false, current = false }: { row: NeedsYouRow; now: number; quiet?: boolean; current?: boolean }) {
   const conn = useConn();
   const p = usePhone((s) => s.waiting[row.session.id]);
   const online = usePhone((s) => s.conn === 'online');
@@ -33,7 +33,7 @@ export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
   const tone = failed || kind === 'high' ? 'danger' : 'needs';
   const project = row.project && !row.project.quick ? row.project.name : null;
   return (
-    <article className={`needs-card needs-${tone}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-testid="needs-card">
+    <article className={`needs-card needs-${tone}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
       <div className="needs-top">
         <span className="row-meta">
           <CliMark session={row.session} />
@@ -41,17 +41,18 @@ export function NeedsCard({ row, now }: { row: NeedsYouRow; now: number }) {
           <span>{when(row.item.since, now)}</span>
         </span>
         {failed ? <span className="pill pill-high">{A.failed}</span>
-          : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
+          : kind === 'low' || kind === 'medium' ? <RiskPill risk={kind} />
             : kind === 'question' || kind === 'plan' ? <span className="pill pill-quiet">{PHONE_V2.copy.risk[kind]}</span> : null}
       </div>
-      <a className="needs-title" dir="auto" href={hrefOf({ name: 'chat', id: row.session.id })}><span>{row.session.title || GLOSSARY.newChat}</span></a>
-      <p className={`needs-ask${tone === 'danger' ? ' word-danger' : ''}`} dir="auto"><i className={`row-dot dot-${tone}`} aria-hidden />{ask}</p>
+      <p className={`needs-ask needs-ask-lead${tone === 'danger' ? ' word-danger' : ''}`} dir="auto">{ask}</p>
+      {quiet ? <p className="needs-title needs-title-quiet" dir="auto">{row.session.title || GLOSSARY.newChat}</p> : <a className="needs-title needs-title-quiet" dir="auto" href={hrefOf({ name: 'chat', id: row.session.id })}><span>{row.session.title || GLOSSARY.newChat}</span></a>}
       {command ? <pre className="cmd-text cmd-compact"><code>{command}</code></pre> : null}
-      {p && swipeApprovable(p) ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} />
+      {p?.risk?.reason && p.risk.reason !== ask ? <p className="notice">{p.risk.reason}</p> : null}
+      {quiet ? null : p && swipeApprovable(p) ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} />
         : p && kind === 'high' && !p.isQuestion && !p.elicitation ? (
           <>
+            {p.risk?.reason && p.risk.reason !== ask ? null : <p className="notice word-danger">{N.seriousHint}</p>}
             <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} onReview={open} />
-            <p className="notice word-danger">{N.seriousHint}</p>
           </>
         ) : (
           <div className="actions actions-row">

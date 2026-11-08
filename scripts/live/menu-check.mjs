@@ -124,7 +124,7 @@ async function allTooltips(C, ctx, max = 40) {
   }
 }
 
-const rowContext = (sel, key) => ({ optional: true, ref: `document.querySelector(${JSON.stringify(sel)})`, open: `t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${key?.x ?? 'tr.l + 20'}, clientY: ${key?.y ?? 'tr.t + 8'} }));`, loose: true });
+const rowContext = (sel, key) => ({ ref: `document.querySelector(${JSON.stringify(sel)})`, open: `t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${key?.x ?? 'tr.l + 20'}, clientY: ${key?.y ?? 'tr.t + 8'} ));`, loose: true });
 
 let run;
 try {
@@ -164,7 +164,6 @@ try {
   const M = await rendererFor(PORTS, first.id);
   // IDX-955: IDX-879 (#737) turned the project tab strip off by default; this suite checks the strip tab's menu, so it turns Project tabs on.
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showProjectTabs = true; p.projectTabsChosen = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); location.reload(); })()`);
-  await sleep(1500);
   await until('window ready after reload', () => M.eval(`!!window.__idxTest`), 30000);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
@@ -175,7 +174,7 @@ try {
       await sleep(400);
     }
     await C.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`);
-    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000).catch(() => undefined);
+    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000);
     await sleep(500);
   };
   const scrollChat = (C, frac) => C.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = s.scrollHeight * ${frac}; return !!s; })()`);
@@ -206,7 +205,8 @@ try {
     // ticket 639: the menu model on the project and chat menus: at most 12 rows, nothing dimmed, one line per row, Close / Archive last.
     if (size.name === '1440x900') {
       const shape = async (open) => {
-        await M.eval(open); await sleep(400);
+        await M.eval(open);
+        await until('menu rows', () => M.eval(`document.querySelector('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]') ? true : null`), 4000);
         const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); if (!m) return null; const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')]; return { rows: rows.map((e) => (e.querySelector('[id$="-label"]')?.innerText ?? e.innerText).trim()), dimmed: rows.filter((e) => e.getAttribute('aria-disabled') === 'true').length, twoLine: rows.filter((e) => [...e.querySelectorAll('[id$="-desc"]')].some((d) => !d.classList.contains('sr-only'))).length }; })()`);
         await M.eval('__mc.close()'); await sleep(200);
         return r;
@@ -220,14 +220,14 @@ try {
 
     // composer: model / mode / account chips open upward; slash and @ lists
     const tx = `document.querySelector('[data-testid=composer-slot] textarea')`;
-    await probe(M, ctx, 'composer slash list', { optional: true, ref: tx, open: `t.focus(); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, '/'); t.setSelectionRange(1, 1); t.dispatchEvent(new Event('input', { bubbles: true }));`, loose: true });
+    await probe(M, ctx, 'composer slash list', { ref: tx, open: `t.focus(); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, '/'); t.setSelectionRange(1, 1); t.dispatchEvent(new Event('input', { bubbles: true }));`, loose: true });
     await M.eval(`(() => { const t = ${tx}; if (!t) return; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 
     // links in the transcript
     await scrollChat(M, 1);
     await sleep(300);
     await probe(M, ctx, 'chat link (right-click)', rowContext('[role=log] a[href^="https://example.com"]'));
-    await probe(M, ctx, 'file path in chat (right-click)', { ...rowContext('[role=log] [data-file-link], [role=log] button[data-path]'), expect: false });
+    await probe(M, ctx, 'file path in chat (right-click)', { ...rowContext('[role=log] [data-file-link], [role=log] button[data-path]'), expect: false, optional: true });
 
     // ⌘K palette: inside the window, near the top, centred
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
@@ -283,7 +283,7 @@ try {
   await M.eval(`window.idx.views.popOut({ kind: 'session', projectId: ${JSON.stringify(p1.id)}, ref: { sessionId: 'chat-a' } })`);
   const poId = await until('pop-out', async () => (await run.main.eval('__idxWindows.list()')).find((w) => !before.has(w.id))?.id ?? null);
   const PO = await rendererFor(PORTS, poId);
-  await until('pop-out ready', () => PO.eval(`!!document.querySelector('[data-testid=view-window]') && !!document.querySelector('[role=log]')`), 15000).catch(() => undefined);
+  await until('pop-out ready', () => PO.eval(`!!document.querySelector('[data-testid=view-window]') && !!document.querySelector('[role=log]')`), 15000);
   for (const size of SIZES.slice(0, 2)) {
     await setSize(poId, size);
     const ctx = { tag: `[pop-out ${size.name}]` };

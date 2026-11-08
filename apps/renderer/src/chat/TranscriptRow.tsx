@@ -23,7 +23,6 @@ import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
 import { CorrectionChip } from './CorrectionChip';
 import { SummaryRow } from './TurnSummaryCard';
-import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ShellRunRow } from './ShellRunRow';
 import { StoppedRow } from './StoppedRow';
@@ -35,6 +34,7 @@ import type { Message } from '../host/rpc';
 import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
 import { SentCalls } from './SentFiles';
+import { FilesChangedCard } from './FilesChangedCard';
 import { WorkRow } from './WorkRow';
 import { formatDuration, plural } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -45,10 +45,9 @@ import { isStatusQuestion, queueWait, type QueueWait } from './liveStatus';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
 
-/** Only a running turn ticks ("Working for 12s"); settled rows never re-render on the clock. */
+/** A running step draws its own elapsed time. The fold around it does not re-render on the clock. */
 function LiveWorkRow({ item, metered }: { item: WorkItem; metered: boolean }) {
-  const now = useNow(RENDERER.clockTickMs);
-  return <WorkRow item={item} now={now} metered={metered} />;
+  return <WorkRow item={item} now={0} metered={metered} />;
 }
 
 interface RowProps {
@@ -72,6 +71,13 @@ type UserItem = Extract<TimelineItem, { kind: 'user' }>;
 /** The drag payload of a queued message: the chat and the message, so a drop on another chat's queue does nothing. */
 const QUEUE_MIME = 'application/x-idx-queued';
 
+function PromptNote({ note, tone, held }: { note?: string | undefined; tone?: 'info' | 'warning' | 'error' | undefined; held?: boolean | undefined }) {
+  // The chip already says "Not sent". A second sentence under the bubble is a banner.
+  if (!note || held) return null;
+  const color = tone === 'error' ? 'text-error-foreground' : tone === 'warning' && !held ? 'text-warning-foreground' : 'text-muted-foreground';
+  return <p data-prompt-note className={`text-xs ${color}`}>{note}</p>;
+}
+
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
@@ -91,8 +97,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const heldHere = item.heldBy === 'host' && !waitingCard;
   const wait = useMemo<QueueWait | null>(() => (steering || heldHere ? queueWait(items, messages) : null), [steering, heldHere, items, messages]);
   const statusAsk = steering && isStatusQuestion(item.text);
-  // A queued row is rare and short-lived; its clock ticks like the live status line's.
-  const now = useNow(RENDERER.clockTickMs);
+  // A queued row ticks only while its label names a duration. An idle queue does not subscribe.
+  const now = useNow(steering || heldHere ? RENDERER.clockTickMs : 0);
   const waitingStep = steering && wait?.step != null && item.queuedAs !== 'now' ? wait.step : null;
   const state = item.heldBy === 'host' ? (heldHere && wait?.turnSince != null ? words.state.heldFor(formatDuration(Math.max(0, now - wait.turnSince))) : words.state.held)
     : waitingCard ? SENDING.state.waitingCard
@@ -136,7 +142,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   };
   const side = (e: React.DragEvent): 'above' | 'below' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'above' : 'below'; };
   return (
-    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('relative flex flex-col items-end gap-1', DROP_LINE, enter && 'animate-message-in')}
+    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('group/q relative flex flex-col items-start gap-1', DROP_LINE, enter && 'animate-message-in')}
       {...(reorder ? {
         onDragOver: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes(QUEUE_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDrop(side(e)); },
         onDragLeave: () => setDrop(null),
@@ -151,14 +157,15 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
-        <BubbleAttachments paths={item.images} names={item.imageNames} />
+      <div data-bubble data-queued-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 border-l-2 border-dashed border-foreground/40 pl-3 text-prose text-foreground">
+        <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
+        <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-start gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
-          <span data-queue-reorder className="flex items-center">
+          <span data-queue-reorder className="flex items-center opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
             <Tooltip label={SENDING.queue.handle}>
               <button type="button" data-queue-handle draggable aria-label={SENDING.queue.handleLabel(at + 1, total)} disabled={busy}
                 onKeyDown={onHandleKey}
@@ -167,7 +174,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
                   liveReorder.begin({ items: () => [...document.querySelectorAll<HTMLElement>('[data-queued]')].filter((q) => q.dataset.queuedSession === sessionId), ids: (q) => q.dataset.queuedId ?? '', draggedId: item.id, axis: 'y' });
                 }}
                 onDragEnd={() => setDrop(null)}
-                className="flex size-control-xs cursor-grab items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                className="flex size-control-xs cursor-grab items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground">
                 <GripVertical aria-hidden className="size-icon-sm" />
               </button>
             </Tooltip>
@@ -176,16 +183,16 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           </span>
         ) : null}
         {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
-        <span data-queued-state className="min-w-0 px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
+        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         {nowOffered ? (
           <Button size="xs" variant="ghost-muted" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
-          <>
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>Cancel</Button>
-          </>
+          <span className="inline-flex items-center gap-1 opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
+          </span>
         ) : null}
       </div>
       {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}
@@ -214,7 +221,7 @@ function StatusAnswer({ wait, now, sessionId }: { wait: QueueWait; now: number; 
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
             <dt>{k}</dt>
-            <dd data-status-row={k} className="min-w-0 truncate text-foreground/90" title={v}>{v}</dd>
+            <dd data-status-row={k} className="min-w-0 truncate text-foreground" title={v}>{v}</dd>
           </div>
         ))}
       </dl>
@@ -316,18 +323,21 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
   // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.
   return (
-    <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
-      <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
+    <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-start not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
+      <div className="flex min-w-0 max-w-bubble-max flex-col items-start gap-1">
+        <div data-bubble className="relative flex min-w-0 max-w-full flex-col gap-2 border-l border-border pl-3 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
-          <BubbleAttachments paths={item.images} names={item.imageNames} />
+          {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
           <SentText text={item.text} />
+          <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
         </div>
-        <span data-origin={item.via ?? 'window'} className={cn('text-xs text-muted-foreground transition-quick', item.via ? undefined : 'opacity-0 group-hover/user:opacity-100')}>
-          {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
-        </span>
+        {item.via === 'phone' ? (
+          <span data-origin={item.via} className="text-xs text-muted-foreground">
+            {PROVENANCE.copy.sentFrom(PROVENANCE.copy.phone)}
+          </span>
+        ) : null}
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
-          : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
+          : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
       </div>
     </div>
   );

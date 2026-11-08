@@ -30,6 +30,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   // IDX-746: ask the Mac what it is before the code is sent, so a wrong-try is never spent on a Mac that cannot pair. A Mac from before the
   // probe answers 401 (legacy): pairing goes the old way and `pairOutcome` catches a Mac that is too old.
   const probe = await probeHost(t.origin, (url, init) => fetch(url, init));
+  if (probe.kind === 'unreachable') return { ok: false, error: 'failed' };
   if (probe.kind === 'info') {
     if (!probe.compatible) return { ok: false, error: probe.protocol.current < PHONE_COMPAT.protocol.min ? 'outdated' : 'appOutdated' };
     if (!probe.nativePairing) return { ok: false, error: 'outdated' };

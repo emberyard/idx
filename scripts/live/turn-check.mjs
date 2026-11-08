@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, untilGone, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-turn-shots');
@@ -63,8 +63,7 @@ const open = async () => {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);
   await until('sidebar', () => C.eval(`document.querySelectorAll('[data-sidebar-section], [data-project-row]').length >= 1`), 30000);
-  await sleep(1200);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   return { first, C };
 };
@@ -126,7 +125,7 @@ try {
   await sleep(600);
   // The Your turn filter is not in the Simpler sidebar, even if the old switch is stored on.
   await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { turnFilter: true } })`);
-  await sleep(400);
+  await untilGone('your-turn filter', () => C.eval(`document.querySelector('[data-turn-filter]')`), 4000);
   check('the Your turn filter stays hidden (Needs you is the one list)', !(await C.eval(`!!document.querySelector('[data-turn-filter]')`)));
 
   // 1. a tag on each row
@@ -168,7 +167,7 @@ try {
   const wakeAt = await C.eval(`(() => { const z = window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]; if (!z) return 'missing'; return z.wakeAt === null ? 'null' : String(z.wakeAt); })()`);
   check('Put away until it replies keeps the chat with no wake time', away && wakeAt === 'null', { wakeAt });
   await C.eval(`document.querySelector('[data-put-away-chats]')?.click()`);
-  await sleep(300);
+  await until('bring back', () => C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`), 4000);
   check('the put-away fold offers Bring back', await C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`));
 
   // 6. widths: no spill, clipped text or missing hover text with the tags and flag in the rows

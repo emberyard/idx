@@ -77,11 +77,11 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
   const shownOutside = hidden ? outside.slice(0, Math.max(0, cap - inside.length)) : outside;
   return (
     <section aria-label="Changed files" className="transcript-card border-border bg-card">
-      <header className="sticky top-0 flex h-control items-center gap-2 px-3 text-xs font-medium">
+      <header className="group/files flex h-control items-center gap-2 px-3 text-xs text-muted-foreground">
         <span>{plural(files.length, 'changed file')}</span>
         <Counts add={add} del={del} />
         {diffAvailable ? (
-          <Button size="xs" variant="outline" className="ml-auto" onClick={() => actions.openDiff({ sessionId, messageId })}>
+          <Button size="xs" variant="ghost" className="ml-auto opacity-0 transition-quick group-hover/files:opacity-100 group-focus-within/files:opacity-100" onClick={() => actions.openDiff({ sessionId, messageId })}>
             <FileDiff /> Open diff
           </Button>
         ) : null}
@@ -89,7 +89,7 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
       <ul className="px-1 pb-2">
         {shownInside.map(row)}
         {/* ticket 632: files outside the project sit under ONE sub-header, not a badge on every row. */}
-        {shownOutside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-2xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
+        {shownOutside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
         {shownOutside.map(row)}
         {files.length > cap ? (
           <li role="presentation">

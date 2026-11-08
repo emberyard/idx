@@ -55,18 +55,18 @@ describe('Detail level defaults (ticket 247)', () => {
 });
 
 describe('Detail level in the transcript', () => {
-  it('Normal: block closed; opened, the failed step and the edit are open, the passing step is closed', async () => {
+  it('Normal: block closed; opened, the failed step is open and a one-line edit stays a sentence', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     expect(expanded(/^Worked/)).toBe('false');
     await user.click(screen.getByRole('button', { name: /^Worked/ }));
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit /r/a.ts:true']);
+    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit a.ts  /r:false']);
   });
   it('Summary: thinking is out of the opened block; only the failed step is open', async () => {
     usePrefs.getState().update({ detailLevel: 'summary' });
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     await user.click(screen.getByRole('button', { name: /^Worked/ }));
     expect(screen.queryByRole('button', { name: /^Thinking/ })).toBeNull();
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit /r/a.ts:false']);
+    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit a.ts  /r:false']);
   });
   it('Everything: the block, thinking and every step are open', () => {
     usePrefs.getState().update({ detailLevel: 'everything' });

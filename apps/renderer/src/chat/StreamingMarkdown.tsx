@@ -1,4 +1,5 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useRef } from 'react';
+import type { StreamGrowth } from './streamBlocks';
 import { LazyMarkdown } from './LazyMarkdown';
 import { splitStreamBlocks } from './streamBlocks';
 
@@ -14,7 +15,12 @@ const Block = memo(function Block({ text }: { text: string }) {
  * When the turn ends the row renders the whole text once with the normal Markdown component.
  */
 export function StreamingMarkdown({ text }: { text: string }) {
-  const { done, tail, tailInFence } = useMemo(() => splitStreamBlocks(text), [text]);
+  const growth = useRef<StreamGrowth | null>(null);
+  const { done, tail, tailInFence } = useMemo(() => {
+    const next = splitStreamBlocks(text, growth.current);
+    growth.current = { text, done: next.done, tail: next.tail, tailInFence: next.tailInFence };
+    return next;
+  }, [text]);
   // Polish A: the tail is keyed by the slot it will take once complete, so finishing a block keeps the same element
   // (it used to remount under a new key, and the reply jumped as it streamed).
   const slot = done.length;
@@ -43,9 +49,9 @@ function openFence(tail: string): { lang: string | undefined; code: string } | n
  */
 function CodeShell({ lang, code }: { lang: string | undefined; code: string }) {
   return (
-    <div data-testid="code-block-streaming" data-block className="overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
-      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
-        <span className="flex-1">{lang ?? 'text'}</span>
+    <div data-testid="code-block-streaming" data-block className="group/code relative overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
+      <div data-code-header className="absolute right-1.5 top-1.5 z-10 rounded-md bg-well-raised px-1 font-mono text-2xs opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
+        <span className="text-well-muted">{lang ? lang : 'Code'}</span>
       </div>
       <pre className="code-scroll p-3 font-mono text-code"><code>{code}</code></pre>
     </div>

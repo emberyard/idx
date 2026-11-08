@@ -1,0 +1,5 @@
+{
+  "new": ["Browser chat can be turned on in Settings, under Labs. It is off until you turn it on. Pair the browser like the phone, then open the desktop page on that address."],
+  "switches": ["Browser chat"],
+  "behind": ["The browser page uses the pairing cookie. It cannot see the app connection secret."]
+}

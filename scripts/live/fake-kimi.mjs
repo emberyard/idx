@@ -67,14 +67,15 @@ async function prompt(id, p) {
   if (perm || edit) {
     const tcid = `1:${perm ? 'Bash' : 'Edit'}_0_${randomUUID().slice(0, 8)}`;
     upd(p.sessionId, { sessionUpdate: 'tool_call', toolCallId: tcid, title: perm ? 'Bash' : 'Edit', kind: perm ? 'execute' : 'edit', status: 'pending', content: [{ type: 'content', content: { type: 'text', text: '' } }] });
+    // The command is known before the question, so Always remembers that command and not every later shell call.
+    upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: tcid, title: perm ? `Running: ${perm[1]}` : `Edit ${edit[1]}`, kind: perm ? 'execute' : 'edit', status: 'in_progress', rawInput: perm ? { command: perm[1] } : { file_path: edit[1] }, content: [{ type: 'content', content: { type: 'text', text: '{}' } }] });
     const answer = s.mode === 'yolo' ? { outcome: { outcome: 'selected', optionId: 'approve_once' } } : await askClient('session/request_permission', {
       sessionId: p.sessionId,
       options: [{ optionId: 'approve_once', name: 'Approve once', kind: 'allow_once' }, { optionId: 'approve_always', name: 'Approve for this session', kind: 'allow_always' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
-      toolCall: { toolCallId: tcid, title: perm ? 'Bash' : 'Edit', content: [{ type: 'content', content: { type: 'text', text: `Requesting approval to ${perm ? `Running: ${perm[1]}` : `Edit ${edit[1]}`}` } }] },
+      toolCall: { toolCallId: tcid, title: perm ? `Running: ${perm[1]}` : `Edit ${edit[1]}`, kind: perm ? 'execute' : 'edit', rawInput: perm ? { command: perm[1] } : { file_path: edit[1] }, content: [{ type: 'content', content: { type: 'text', text: `Requesting approval to ${perm ? `Running: ${perm[1]}` : `Edit ${edit[1]}`}` } }] },
     });
     const ok = answer?.outcome?.outcome === 'selected' && answer.outcome.optionId !== 'reject';
     log({ event: 'permission_answer', optionId: answer?.outcome?.optionId ?? null, outcome: answer?.outcome?.outcome ?? null });
-    upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: tcid, title: perm ? `Running: ${perm[1]}` : `Edit ${edit[1]}`, kind: perm ? 'execute' : 'edit', status: 'in_progress', rawInput: perm ? { command: perm[1] } : { file_path: edit[1] }, content: [{ type: 'content', content: { type: 'text', text: '{}' } }] });
     if (ok && edit) upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: tcid, status: 'completed', content: [{ type: 'diff', path: edit[1], oldText: 'old\n', newText: 'new\n' }] });
     else upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: tcid, status: ok ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: ok ? 'ok' : 'Tool "Bash" was not run because the user rejected the approval request.' } }] });
     chunk(p.sessionId, 'agent_message_chunk', ok ? 'Done.' : 'I could not run it because you rejected the request.');

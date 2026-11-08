@@ -115,7 +115,13 @@ describe('planLaunch', () => {
     ] as const)('cursor %s (--force only for Bypass)', async (mode, flags) => {
       expect((await go({ kind: 'cursor', permissionMode: mode, cliPath: '/c/cursor-agent' })).launchLine).toBe(`exec command '/c/cursor-agent' '--resume' '${ID}'${flags}`)
     })
-    it('no resolved binary: the plain command name', async () => {
+    it('IDX-1130: opencode --session and kimi --session, with the mode flag when the CLI has one', async () => {
+    expect((await go({ kind: 'opencode', permissionMode: 'plan', cliPath: '/o/opencode' })).launchLine).toBe(`exec command '/o/opencode' '--session' '${ID}' '--agent' 'plan'`)
+    expect((await go({ kind: 'opencode', permissionMode: 'ask' })).launchLine).toBe(`exec command 'opencode' '--session' '${ID}' '--agent' 'build'`)
+    expect((await go({ kind: 'kimi', permissionMode: 'plan', cliPath: '/k/kimi' })).launchLine).toBe(`exec command '/k/kimi' '--session' '${ID}' '--plan'`)
+    expect((await go({ kind: 'kimi', permissionMode: 'ask' })).launchLine).toBe(`exec command 'kimi' '--session' '${ID}'`)
+  })
+  it('no resolved binary: the plain command name', async () => {
       expect((await go({ kind: 'grok' })).launchLine).toBe(`exec command 'grok' '--resume' '${ID}'`)
       expect((await go({ kind: 'cursor' })).launchLine).toBe(`exec command 'cursor-agent' '--resume' '${ID}'`)
     })

@@ -5,7 +5,7 @@ export {
   ACCOUNTS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, CONNECTIONS, ACCOUNT_CAPABILITIES, CAPABILITY_IDS, CAPABILITY_LABELS, CAPABILITY_COPY, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, AGENT_CHOICE_LABEL, ANTIGRAVITY, GEMINI,
   BROWSER, BROWSER_ATTACH, ANNOTATE, annotationPageKey, formatAnnotation, formatPageContext, resolveAttachErrors, BROWSER_DEVICES, BROWSER_LOAD, BROWSER_PREFS, resolveSearchTemplate, resolveStartUrl, isSignInPage, isLocalHostName, recentUrl, searchQueryOf, BROWSER_THROTTLE, LISTS, LIST_CAPS, ARCHIVE_PAGE, PROJECTS_PAGE, GLOSSARY,
   APPROVALS, APPROVAL_RISK, approvalRiskLine, PERMISSIONS, TRUST, TRUST_LEVELS, TRUST_LEVEL_IDS, DEFAULT_TRUST_LEVEL, trustLevelMode, trustLevelOfMode,
-  INTERRUPT, STOP_ERROR, describeStopError, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
+  INTERRUPT, ACP_TURN, STOP_ERROR, describeStopError, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
 export { CONTEXT_MAP, CONTEXT_CHANGES, CONTEXT_REVIEW, CONTEXT_RING } from '@idx/protocol/config';
 export { CLI_LOADED, SUBAGENT_BOARD } from '@idx/protocol/config';
@@ -35,10 +35,10 @@ export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCa
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { ATTENTION_STATE, type AttentionReasonId, type AttentionStateId } from '@idx/protocol/config';
 export { PROJECT_ROLLUP } from '@idx/protocol/config';
-export { DEV_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle } from '@idx/protocol/config';
+export { DEV_MARKER, NIGHTLY_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle, nightlyMarkedTitle, nightlyStatusLine } from '@idx/protocol/config';
 export { SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId, type SidebarSectionId } from '@idx/protocol/config';
 export { CHAT_HISTORY } from '@idx/protocol/config';
-export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';
+export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME, revealInFolderLabel, showInFolderLabel, showHereLabel, otherClickHint } from '@idx/protocol/config';
 export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK, PROVENANCE, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
@@ -56,7 +56,7 @@ export const TERMINAL_PARITY_UI = {
   handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
 } as const;
 export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';
-export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS, BACKGROUND_WORK, LONG_CHAT, SCHEDULED_WORK, WORKFLOW_ROWS } from '@idx/protocol/config';
+export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS, BACKGROUND_WORK, LONG_CHAT, CAPTURE_FIXTURE, SCHEDULED_WORK, WORKFLOW_ROWS } from '@idx/protocol/config';
 export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';
 export { HOOK_BLOCK } from '@idx/protocol/config';
 export { LIMIT_REACHED, LIMIT_CARD, NEXT_STEPS, STOPPED_ASK, START_OVER, TERMINAL_DRAFT, NEW_CHAT_TERMINAL_LINK } from '@idx/protocol/config';

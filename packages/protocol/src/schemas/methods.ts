@@ -177,12 +177,15 @@ const Empty = z.object({});
 /** IDX-549: one backup of idx.db (a file in the backups folder). */
 export const BackupInfoSchema = z.object({
   name: z.string(), bytes: z.number().int().nonnegative(), createdAt: z.number(),
-  reason: z.enum(['pre-migration', 'daily', 'manual', 'before-restore', 'unknown']),
+  reason: z.enum(['pre-migration', 'daily', 'manual', 'before-restore', 'maintenance', 'unknown']),
   schema: z.number().int().nullable(), usable: z.boolean(),
 });
 export const DbBackupStatus = z.object({
   dir: z.string(), keep: z.number().int(), keepDefault: z.number().int(), keepMin: z.number().int(), keepMax: z.number().int(),
+  shortenDays: z.number().int(), shortenDefault: z.number().int(), shortenMin: z.number().int(), shortenMax: z.number().int(),
   backups: z.array(BackupInfoSchema), asides: z.number().int().nonnegative(), dbBytes: z.number().int().nonnegative(),
+  appSchema: z.number().int().nonnegative().optional(),
+  maintenance: z.object({ at: z.number(), messages: z.number().int().nonnegative(), permissions: z.number().int().nonnegative(), compact: z.boolean() }).nullable().optional(),
 });
 export type DbBackupStatus = z.output<typeof DbBackupStatus>;
 const ById = z.object({ id: Id });
@@ -908,6 +911,9 @@ export const methods = {
   'kimi.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: KimiCheck },
   /** IDX-970: OpenCode pre-flight (found? signed in?). Runs `opencode --version`; never a login. */
   'opencode.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: OpenCodeCheck },
+  /** Custom OpenAI-compatible providers in OpenCode's config. The key is an env name, never the secret. */
+  'opencode.providers': { params: z.object({}), result: z.object({ path: z.string(), providers: z.array(z.object({ id: z.string(), name: z.string(), baseUrl: z.string(), key: z.string(), models: z.array(z.object({ id: z.string(), name: z.string(), context: z.number().optional() })) })) }) },
+  'opencode.saveProvider': { params: z.object({ id: z.string(), name: z.string(), baseUrl: z.string(), modelId: z.string(), modelName: z.string().optional(), context: z.number().optional(), keyEnv: z.string().optional() }), result: z.object({ ok: z.boolean(), path: z.string().optional(), error: z.string().optional() }) },
   'cursor.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: CursorCheck },
   'dsh.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: DshCheck },
   'gemini.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: GeminiCheck },
@@ -930,7 +936,10 @@ export const methods = {
   /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */
   'db.backupNow': { params: Empty, result: z.object({ backup: BackupInfoSchema }) },
   /** IDX-549: how many backups to keep; null = Reset to the default. */
-  'db.setBackupKeep': { params: z.object({ keep: z.number().int().min(DB_SAFETY.keep.min).max(DB_SAFETY.keep.max).nullable() }), result: z.object({ keep: z.number().int() }) },
+  'db.setBackupKeep': { params: z.object({
+    keep: z.number().int().min(DB_SAFETY.keep.min).max(DB_SAFETY.keep.max).nullable(),
+    shortenDays: z.number().int().min(DB_SAFETY.retention.ageDays.min).max(DB_SAFETY.retention.ageDays.max).nullable().optional(),
+  }), result: z.object({ keep: z.number().int(), shortenDays: z.number().int() }) },
   /** IDX-67: per-day aggregate counters (oldest first) and timing stats for the last `days` days. */
   'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
   /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */

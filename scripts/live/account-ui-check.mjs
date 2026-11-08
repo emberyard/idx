@@ -14,7 +14,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-acctui-'));
 mkdirSync(OUT, { recursive: true });
@@ -47,7 +47,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(1500);
+  await skipIntro(M);
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
@@ -73,7 +73,7 @@ try {
   await M.eval('location.reload()');
   await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
   await openProject(M, project.id); // IDX-419: the reload drops the tab opened above
-  await sleep(2500);
+  await until('chat row after reload', () => M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button')`), 8000);
   await openChat(chat.id);
   const btn = `button[data-picker="profile"]`;
   await until('account button', () => M.eval(`!!document.querySelector('${btn}')`), 8000).catch(async (e) => { throw new Error(e.message + ' :: ' + JSON.stringify(await M.eval(`({ labels: [...document.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label')).filter((l) => /ccount|Claude/.test(l)), picker: [...document.querySelectorAll('[data-picker]')].map((b) => b.dataset.picker + ':' + b.getAttribute('aria-label')), hasComposer: !!document.querySelector('textarea[aria-label=Message]'), url: location.href })`))); });
@@ -89,8 +89,7 @@ try {
   check('a warning comes first, naming the move, and nothing moved yet', !!warn && (await sessOf(chat.id)).profileId === accA.id && /Continue this chat with Switch B instead of Switch A/.test(await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`)), warn);
   const dlgBtn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); if (b) b.click(); return !!b; })()`);
   await dlgBtn('^Stay$');
-  await sleep(500);
-  check('Stay closes it and the chat is still on Switch A', !(await M.eval(`!!document.querySelector('[role=dialog]')`)) && (await sessOf(chat.id)).profileId === accA.id);
+  check('Stay closes it and the chat is still on Switch A', await hold('dialog stays closed', async () => !(await M.eval(`!!document.querySelector('[role=dialog]')`)) && (await sessOf(chat.id)).profileId === accA.id, 500));
   await M.eval(`document.querySelector('${btn}').click()`);
   await until('switch menu again', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
   await pickItem('Switch B');

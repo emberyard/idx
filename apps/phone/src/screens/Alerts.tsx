@@ -22,6 +22,7 @@ function Toggle({ label, checked, disabled, onChange, testId }: { label: string;
     <label className="row toggle">
       <span className="row-main"><span className="row-label">{label}</span></span>
       <input type="checkbox" role="switch" checked={checked} disabled={disabled} data-testid={testId} onChange={(e) => onChange(e.target.checked)} />
+      <span className="switch" aria-hidden />
     </label>
   );
 }
@@ -69,11 +70,11 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
   const problem = state?.problem === 'gone' ? C.gone : typeof state?.problem === 'number' ? C.failed(state.problem) : null;
 
   return (
-    <main className="screen" data-testid="alerts">
+    <main className="screen screen-edge" data-testid="alerts">
       <Header back title={C.title} />
       <div className="form">
         <p className="muted">{C.help}</p>
-        {support !== 'ok' ? <p className="error-text" role="alert" data-testid="alerts-support">{SUPPORT_LINE[support]}</p> : null}
+        {support !== 'ok' ? <p className={support === 'denied' ? 'error-text' : 'notice'} role="status" data-testid="alerts-support">{SUPPORT_LINE[support]}</p> : null}
         {problem ? <p className="error-text" role="alert">{problem}</p> : null}
         {state && support === 'ok' && !state.subscribed ? (
           <button type="button" className="btn btn-primary btn-wide" data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</button>

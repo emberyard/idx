@@ -133,7 +133,7 @@ try {
   check('IDX-655: the host still has all 3 chat rows, archived', rows.filter((r) => r.id.startsWith('bchat-') && r.archived && r.fromProject === 'beta').length === 3, rows.filter((r) => r.id.startsWith('bchat-')));
   check('IDX-655: the project is gone from every list', !(await h.call('project.list', { includeArchived: true })).some((p) => p.id === beta.id));
   await click(byText('button', '^Restore Beta chat 2$'));
-  await until('restored row gone', async () => !(await text('[data-archive-row]')).some((t) => /Beta chat 2/.test(t)), 8000).catch(() => undefined);
+  await until('restored row gone', async () => !(await text('[data-archive-row]')).some((t) => /Beta chat 2/.test(t)), 8000);
   const after2 = await h.call('session.list', { includeArchived: true });
   check('IDX-655: Restore brings the chat back, live, with its project', after2.some((r) => r.id === 'bchat-2' && !r.archived) && (await h.call('project.list', {})).some((p) => p.id === beta.id));
   check('IDX-655: the other two stay archived', after2.filter((r) => r.id.startsWith('bchat-') && r.archived).length === 2);

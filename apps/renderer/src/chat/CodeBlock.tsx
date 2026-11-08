@@ -11,7 +11,7 @@ import { useCodeLinks } from './codeLinks';
 
 /** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
 let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
-/** ticket 59: a ```diff block paints its added / removed lines like the Diff panel (row tint + coloured text). */
+/** ticket 59: a diff fence paints its added / removed lines like the Diff panel (row tint + coloured text). */
 const DIFF_LANGS = new Set(['diff', 'patch']);
 export function diffLineClass(line: string): 'diff-add' | 'diff-del' | 'diff-hunk' | null {
   if (line.startsWith('+++') || line.startsWith('---')) return null;
@@ -69,9 +69,9 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     el.scrollIntoView({ block: 'center' });
   }, [html, targetLine, targetNonce]);
   return (
-    <div data-testid="code-block" data-block data-folded={folded || undefined} className="overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
-      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
-        <span className="flex-1">{lang ?? 'text'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+    <div data-testid="code-block" data-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
+      <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 font-mono text-2xs opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
+        <span className="text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
         {run ? <RunButtons run={run} /> : null}
         <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="ghost-muted"
           className="text-well-muted hover:bg-well-border hover:text-well-foreground aria-pressed:text-well-foreground"
@@ -93,7 +93,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
       {codeLinks.menuEl}
       {foldable ? (
         <button {...fold.buttonProps} data-code-fold
-          className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left font-mono text-2xs text-well-muted transition-quick',
+          className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left font-mono text-xs text-well-muted transition-quick',
             'hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
           <FoldChevron open={fold.open} className="text-well-muted" />
           {fold.open ? CODE_FOLD.copy.showFewer : CODE_FOLD.copy.showAll(total)}

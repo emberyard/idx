@@ -4,11 +4,12 @@ import Database from 'better-sqlite3';
 import { DATA_PERMISSIONS } from '@idx/protocol/config';
 import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { Log } from '../context.js';
-import type { Db } from './database.js';
+import { migrations, type Db } from './database.js';
 import {
   backupFileName, backupsDir, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
-  readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest,
+  readBackupPrefs, readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest, writeShortenDays,
 } from './recovery-files.js';
+import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, readMaintenanceNote, trimLargeBlobs, vacuumInto, writeMaintenanceNote, type MaintenanceNote } from './retention.js';
 
 /**
  * IDX-549: the SQLite half of database safety. Reads the file the way the host will (read-only, so a damaged file is
@@ -184,7 +185,7 @@ export async function preflightDatabase(dataDir: string, o: { appSchema: number;
   if (request) {
     clearRestoreRequest(dataDir); // asked once: a failing restore must not loop
     try {
-      const r = restoreBackup(dataDir, request.name, o.now());
+      const r = restoreBackup(dataDir, request.name, o.now(), o.appSchema);
       o.log(`restored backup ${request.name}; previous file kept at ${r.aside ?? '(none)'}`);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -223,10 +224,18 @@ export interface BackupStatus {
   keepDefault: number;
   keepMin: number;
   keepMax: number;
+  shortenDays: number;
+  shortenDefault: number;
+  shortenMin: number;
+  shortenMax: number;
   backups: BackupInfo[];
   /** Files kept aside by earlier recoveries. */
   asides: number;
   dbBytes: number;
+  /** Newest schema this build can open. A backup above this is listed and refused. */
+  appSchema: number;
+  /** The last quiet shorten, or null when it has never run. */
+  maintenance: MaintenanceNote | null;
 }
 
 /** What the running host does about backups: the daily one, Backup now, the keep setting, and a requested restore. */
@@ -243,7 +252,9 @@ export class BackupService {
     try { dbBytes = statSync(dbFile(dataDir)).size; } catch { /* none */ }
     return {
       dir: backupsDir(dataDir), keep: readBackupKeep(dataDir), keepDefault: DB_SAFETY.keep.default, keepMin: DB_SAFETY.keep.min, keepMax: DB_SAFETY.keep.max,
-      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes,
+      shortenDays: readBackupPrefs(dataDir).shortenDays, shortenDefault: DB_SAFETY.retention.ageDays.default, shortenMin: DB_SAFETY.retention.ageDays.min, shortenMax: DB_SAFETY.retention.ageDays.max,
+      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, appSchema: migrations.length,
+      maintenance: readMaintenanceNote(dataDir),
     };
   }
 
@@ -252,10 +263,11 @@ export class BackupService {
   }
 
   /** `null` = Reset. Prunes at once when the new number is smaller. */
-  setKeep(keep: number | null): number {
+  setKeep(keep: number | null, shortenDays?: number | null): { keep: number; shortenDays: number } {
     const n = writeBackupKeep(this.deps.dataDir, keep);
+    const days = shortenDays === undefined ? readBackupPrefs(this.deps.dataDir).shortenDays : writeShortenDays(this.deps.dataDir, shortenDays);
     pruneBackups(this.deps.dataDir, n);
-    return n;
+    return { keep: n, shortenDays: days };
   }
 
   /** The daily backup: when the newest backup of any kind is older than a day. */
@@ -274,10 +286,33 @@ export class BackupService {
     }
   }
 
+  /**
+   * Quiet maintenance: shorten old large tool outputs (only after a backup succeeded) and write a compacted copy.
+   * Conversation text is never removed. The live file is not replaced.
+   */
+  async maintainIfDue(): Promise<void> {
+    if (this.stopped) return;
+    const now = this.deps.now();
+    if (!hostIsQuiet(this.deps.db, now)) return;
+    if (!maintenanceIsDue(this.deps.dataDir, now)) return;
+    try {
+      const newest = listBackups(this.deps.dataDir)[0];
+      if (!newest || now - newest.createdAt > DB_SAFETY.checkEveryMs) await this.backupNow('maintenance');
+      const trimmed = trimLargeBlobs(this.deps.db, { now, ageMs: readBackupPrefs(this.deps.dataDir).shortenDays * DB_SAFETY.minIntervalMs });
+      incrementalVacuum(this.deps.db);
+      const freelist = this.deps.db.pragma('freelist_count', { simple: true }) as number;
+      const copy = trimmed.messages + trimmed.permissions === 0 && freelist === 0 ? null : vacuumInto(this.deps.db, this.deps.dataDir);
+      writeMaintenanceNote(this.deps.dataDir, { at: now, messages: trimmed.messages, permissions: trimmed.permissions, compact: copy !== null });
+      this.deps.log(`maintenance: shortened ${trimmed.messages} tool outputs and ${trimmed.permissions} permission inputs${copy ? '' : ' (no compact copy)'}`);
+    } catch (err) {
+      this.deps.log('maintenance skipped', err);
+    }
+  }
+
   start(): void {
     this.first = setTimeout(() => { void this.dailyIfDue(); }, this.deps.firstCheckDelayMs ?? DB_SAFETY.firstCheckDelayMs);
     this.first.unref?.();
-    this.timer = setInterval(() => { void this.dailyIfDue(); }, this.deps.checkEveryMs ?? DB_SAFETY.checkEveryMs);
+    this.timer = setInterval(() => { void this.dailyIfDue().then(() => this.maintainIfDue()); }, this.deps.checkEveryMs ?? DB_SAFETY.checkEveryMs);
     this.timer.unref?.();
   }
 

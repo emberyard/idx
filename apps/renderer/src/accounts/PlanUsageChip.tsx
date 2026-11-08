@@ -4,8 +4,8 @@ import { useMemo, useRef, useState } from 'react';
 import { chip, Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
-import { useIdx } from '../store/context';
-import { settleUsage, whenText } from './limit';
+import { useIdx, useIdxStore } from '../store/context';
+import { limitInputStamp, settleUsage, whenText } from './limit';
 import { asOfText, displayUsagePercent, isReached, limitWhy, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
 import { useAccountCapabilities } from './capabilities';
 import { meterTone } from './parts';
@@ -22,8 +22,13 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
   const account = useIdx((s) => s.profiles.find((p) => p.id === profileId) ?? null);
   const { caps } = useAccountCapabilities(profileId ?? undefined);
   const rawUsage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] : undefined));
-  const usage = useMemo(() => settleUsage(rawUsage, messages ?? []), [rawUsage, messages]);
+  const stamp = useIdx((s) => limitInputStamp(sessionId ? s.messages[sessionId] ?? [] : []));
+  const store = useIdxStore();
+  const messages = useMemo(() => {
+    void stamp;
+    return sessionId ? store.getState().messages[sessionId] ?? [] : [];
+  }, [stamp, sessionId, store]);
+  const usage = useMemo(() => settleUsage(rawUsage, messages), [rawUsage, messages]);
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -63,18 +68,18 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
               return (
                 <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
                   <span className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="truncate text-foreground/90">{label}</span>
+                    <span className="truncate text-foreground">{label}</span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">{shownWindow !== undefined ? `${shownWindow}% used` : stands ? 'Limit reached' : 'Reported'}</span>
                   </span>
                   <span role="meter" aria-label={`${label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} className="relative h-1 overflow-hidden rounded-full bg-muted">
                     <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${p}%` }} />
                   </span>
-                  {reset ? <span className="text-2xs text-muted-foreground">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
+                  {reset ? <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
                 </li>
               );
             })}
           </ul>
-          <p data-testid="plan-usage-asof" className="text-2xs text-muted-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}. {ACCOUNTS.copy.usageAsOfNote}</p>
+          <p data-testid="plan-usage-asof" className="text-xs text-muted-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}. {ACCOUNTS.copy.usageAsOfNote}</p>
         </div>
       </Popover>
     </>

@@ -67,7 +67,7 @@ export function ArchivePage() {
           <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
             <IconButton label={ACTION_COPY.backToChats} size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
           </Tooltip>
-          <h1 className="flex min-w-0 items-center gap-2 text-base font-semibold text-foreground">
+          <h1 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
             <ArchiveIcon aria-hidden className="size-icon shrink-0 text-muted-foreground" />Archive
             <span className="font-normal text-muted-foreground tabular-nums">{all.length > 0 ? `· ${all.length}` : ''}</span>
           </h1>
@@ -78,7 +78,7 @@ export function ArchivePage() {
             <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
             <input type="search" aria-label="Search the archive" placeholder="Search the archive" value={query} autoFocus
               onChange={(e) => setQuery(e.target.value)}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle-foreground" />
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
           </label>
           {shown.length > 0 ? (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">

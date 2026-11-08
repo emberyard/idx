@@ -20,7 +20,7 @@ import { SearchScreen } from './screens/Search';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
-import { TabBar } from './tabs';
+import { ShellFrame } from './tabs';
 import { useApp, type AppState } from './store';
 import { useTheme } from './theme';
 
@@ -30,7 +30,7 @@ import { useTheme } from './theme';
  * draws it, waits for it to settle, then says so; only then is the screenshot taken. No clock walk, no "one screen off".
  * Without the server (a plain launch) the app shows the Inbox.
  */
-const SCENE_URL = 'http://127.0.0.1:8765';
+const SCENE_URL = `http://127.0.0.1:${process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765'}`;
 const SETTLE_MS = 1100;
 
 const now = Date.now();
@@ -45,6 +45,12 @@ const ses = (id: string, projectId: string, kind: string, title: string, status:
 const LONG = [
   'The crop keeps a face inside the frame on a phone. I checked it on the three sizes you care about.',
   '',
+  '```tsx',
+  'export function crop(box: { x: number; faceTop: number; w: number; h: number }) {',
+  '  return { x: box.x, y: Math.max(0, box.faceTop - 12), w: box.w, h: box.h };',
+  '}',
+  '```',
+  '',
   '| Viewport | Width | Crop |',
   '| --- | --- | --- |',
   '| iPhone SE | 375 | face box, biased up |',
@@ -55,12 +61,6 @@ const LONG = [
   '- keep the face inside the frame',
   '- do not centre on the artboard',
   '- leave a 12pt margin on the small phone',
-  '',
-  '```tsx',
-  'export function crop(box: { x: number; faceTop: number; w: number; h: number }) {',
-  '  return { x: box.x, y: Math.max(0, box.faceTop - 12), w: box.w, h: box.h };',
-  '}',
-  '```',
   '',
   'Open [the preview](https://example.test/preview) to check it. Run `pnpm test` once more before you ship.',
 ].join('\n');
@@ -221,7 +221,7 @@ const conn = {
     if (method === 'account.models') return { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' };
     if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
     if (method === 'labs.get') return { features: [] };
-    if (method === 'phone.alerts.get') return { subscribed: true, enabled: true };
+    if (method === 'phone.alerts.get') return { subscribed: false, enabled: false };
     if (method === 'session.search') return [{ messageId: 'a', sessionId: 'd1', projectId: 'p', cli: 'claude', ts: now, snippet: 'keep the face inside the frame on a phone' }];
     if (method === 'search.status') return { state: 'ready' };
     return {};
@@ -299,12 +299,7 @@ function seed(id: string): void {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <View style={{ flex: 1 }} testID="shell-v2">
-      <View style={{ flex: 1 }}>{children}</View>
-      <TabBar />
-    </View>
-  );
+  return <ShellFrame>{children}</ShellFrame>;
 }
 
 export function ShotApp() {

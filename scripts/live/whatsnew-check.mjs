@@ -13,7 +13,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hold, killLeftovers, launch, log, rendererFor, results, settled, until, livePorts } from './lib.mjs';
 import { readFileSync } from 'node:fs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-whatsnew-'));
@@ -31,9 +31,8 @@ const open = async () => {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(2500);
 };
-const quit = async () => { M?.close(); await run.close().catch(() => {}); await sleep(1500); };
+const quit = async () => { M?.close(); await run.close().catch(() => {}); await settled(run); };
 const seen = () => M.eval(`localStorage.getItem('idx.whatsnew.seen')`);
 const card = () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=status]')].find((e) => /What.s new in/.test(e.innerText)); return t ? { text: t.innerText.replace(/\\s+/g, ' '), focused: t.contains(document.activeElement) } : null; })()`);
 const dialogs = () => M.eval(`document.querySelectorAll('[role=dialog], [role=alertdialog]').length`);
@@ -43,8 +42,7 @@ try {
   check('first install (no version recorded): no card, and the running version is remembered', (await until('version remembered', async () => (await seen()) === VERSION, 6000).catch(() => false)) === true && (await card()) === null, { card: await card(), seen: await seen() });
   await quit();
   await open();
-  await sleep(1500);
-  check('same version again: no card (once per version)', (await card()) === null, await card());
+  check('same version again: no card (once per version)', await hold('no second whats-new card', async () => (await card()) === null, 1500), await card());
   // an update: an older version was the last one told
   await M.eval(`localStorage.setItem('idx.whatsnew.seen', '0.1.20'); true`);
   await quit();
@@ -67,8 +65,7 @@ try {
   await M.shot(join(OUT, 'whatsnew-about.png'));
   await quit();
   await open();
-  await sleep(1500);
-  check('next launch after the card: no card again', (await card()) === null, await card());
+  check('next launch after the card: no card again', await hold('card stays gone', async () => (await card()) === null, 1500), await card());
 
   // Help > What's New opens the same list from anywhere
   const helped = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const help = Menu.getApplicationMenu().items.find((i) => i.role === 'help' || i.label === 'Help'); const it = help.submenu.items.find((i) => /^What.s New/.test(i.label)); if (it) it.click(); return it ? it.label : null; })()`).catch((e) => String(e));
@@ -78,7 +75,7 @@ try {
   check('run completed', false, String(err?.stack ?? err));
 } finally {
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'whatsnew-results.json'), JSON.stringify({ list }, null, 2));

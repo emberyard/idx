@@ -15,7 +15,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { hold, hostRpc, launch, livePorts, log, openProject, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-memory-'));
@@ -32,8 +32,7 @@ async function ui() {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:1000})`);
   const C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
-  await sleep(1000);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await skipIntro(C);
   return C;
 }
 async function openMemory(C, pid, sid) {
@@ -77,7 +76,7 @@ try {
   // ---------- 2. not ticked -> nothing ----------
   const b = await host.call('session.create', { projectId: B.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: b.id, input: { text: 'Work in the other project' } });
-  await sleep(3500);
+  await hold('other project stays empty', async () => (await host.call('context.read', { chatId: b.id })).entries.length === 0, 3500);
   const recB = await host.call('context.read', { chatId: b.id });
   check('2 a chat in a project Labs does not allow records nothing', recB.entries.length === 0, recB.entries.length);
 

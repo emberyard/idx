@@ -24,6 +24,43 @@ export const CONTROL_GROUP_IDS = Object.keys(CONTROL_GROUPS) as ControlGroup[];
 /** The chat a CLI server runs for, when the app started that CLI and set it (sent as `caller`; a claim used for the log and the "not on itself" rule). */
 export const ENV_CONTROL_CALLER = 'IDX_CHAT_ID';
 
+/**
+ * IDX-1127: a chat can search and read its own project's chats and text files.
+ * Keyword search over the existing chat full-text index, plus a live file scan. On by default.
+ * Vectors stay behind a Labs switch that ships off.
+ */
+export const PROJECT_MEMORY = {
+  setting: 'projectMemory',
+  labId: 'chats.memory-vectors',
+  defaultOn: true,
+  queryMaxChars: 400,
+  listDefault: 20,
+  listMax: 50,
+  readMaxChars: 8_000,
+  readTurns: 40,
+  snippetChars: 240,
+  fileMaxBytes: 200_000,
+  fileMaxCount: 400,
+  dirMaxCount: 80,
+  probeBytes: 512,
+  embedDims: 64,
+  hashPrime: 33,
+  /** Blend when the Labs vector switch is on: keyword order still leads. */
+  keywordWeight: 0.7,
+  vectorWeight: 0.3,
+  skipDirs: ['.git', 'node_modules', 'dist', 'out'] as readonly string[],
+  binaryExt: ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.pdf', '.zip', '.gz', '.woff', '.woff2', '.mp4', '.mp3', '.wasm', '.dylib'] as readonly string[],
+  copy: {
+    label: 'Project memory for CLIs',
+    help: 'A chat can search and read this project’s chats and text files. Read-only, and it stays on this Mac.',
+    off: 'Project memory is off in Settings > Connections.',
+    noCaller: 'This tool only runs inside a chat, so it stays in that chat’s project.',
+    otherProject: 'That chat is in another project.',
+    noProject: 'This chat has no project folder to read.',
+    notWired: 'Project memory is not available in this app build.',
+  },
+} as const;
+
 /** Error codes every tool may return (the `code` of a refusal). Stable words an agent can branch on. */
 export const CONTROL_ERROR_CODES = ['off', 'switch_off', 'not_allowed', 'bad_input', 'not_found', 'conflict', 'rate_limited', 'too_big', 'needs_person', 'not_running', 'failed'] as const;
 export type ControlErrorCode = (typeof CONTROL_ERROR_CODES)[number];
@@ -107,6 +144,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },
+  projectMemory: { access: 'change', default: PROJECT_MEMORY.defaultOn, help: PROJECT_MEMORY.copy.help },
   grokUseClaudeSetup: { access: 'change', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
   readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
   readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },

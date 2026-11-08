@@ -1,3 +1,4 @@
+import { pickPermissionOption, resolvedChangePath } from '@idx/protocol'
 import { GROK_CLI, GROK_ERRORS, type GrokErrorCode } from '@idx/protocol/config'
 import type { FileChange, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent, AcpUsage } from './acp-types.js'
@@ -84,7 +85,7 @@ export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
   const out: FileChange[] = []
   for (const c of t.content ?? []) {
     if (c.type !== 'diff') continue
-    out.push({ path: c.path.startsWith('/') ? c.path : `${cwd}/${c.path}`, ...lineDelta(c.oldText ?? '', c.newText) })
+    out.push({ path: resolvedChangePath(cwd, c.path), ...lineDelta(c.oldText ?? '', c.newText) })
   }
   return out
 }
@@ -100,11 +101,9 @@ export function aggregateChanges(list: FileChange[]): FileChange[] {
 
 /** IDX decision → the ACP outcome. "Always" is kept by IDX for the chat, so Grok is answered "once" (its own grants are stored on disk per project). */
 export function permissionOutcome(options: AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
-  const pick = (...kinds: AcpPermissionOption['kind'][]): AcpPermissionOption | undefined => {
-    for (const k of kinds) { const o = options.find((x) => x.kind === k); if (o) return o }
-    return undefined
-  }
-  const chosen = answer.decision === 'deny' ? pick('reject_once', 'reject_always') : pick('allow_once', 'allow_always')
+  if (answer.decision === 'elicitation') return { outcome: 'cancelled' }
+  const choices = options.map((o) => ({ optionId: o.optionId, name: o.name ?? o.kind, kind: o.kind }))
+  const chosen = pickPermissionOption(choices, answer.decision === 'deny' ? 'deny' : 'allow')
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }
 

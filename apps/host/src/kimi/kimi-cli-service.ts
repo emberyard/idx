@@ -33,6 +33,8 @@ export interface KimiCliServiceDeps {
   /** Kimi's data folder for the sign-in check (tests pass a temp one). */
   dataHome?: string | undefined;
   log?: Log | undefined;
+  /** OS for the CLI search. Omitted keeps the Mac search. The host passes `process.platform`. */
+  platform?: string | undefined;
 }
 
 export function kimiNotFoundError(check: KimiCheck): RpcError {
@@ -67,7 +69,7 @@ export class KimiCliService {
   private async find(opts: { ignoreSetting?: boolean | undefined }): Promise<Found | { tried: string[]; error?: string | undefined; ignoredPath?: string | undefined }> {
     const setting = opts.ignoreSetting ? undefined : this.deps.setting()?.trim() || undefined;
     const spec: CliSpec = { binaryName: KIMI_CLI.binaryNames[0]!, envPath: KIMI_CLI.envPath, candidateDirs: KIMI_CLI.candidateDirs };
-    const r = await resolveCli({ home: this.home, env: this.env, setting, io: this.io }, spec);
+    const r = await resolveCli({ home: this.home, env: this.env, setting, io: this.io, ...(this.deps.platform ? { platform: this.deps.platform } : {}) }, spec);
     if (!r.found) return { tried: [...new Set(r.tried)], ...(r.ignoredPath ? { ignoredPath: r.ignoredPath } : {}) };
     const ver = await this.run(r.path, KIMI_CLI.versionArgs, KIMI_CLI.versionTimeoutMs);
     const version = ver.code === 0 ? parseKimiVersion(ver.stdout) : undefined;

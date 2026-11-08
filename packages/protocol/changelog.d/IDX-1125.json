@@ -1,0 +1,5 @@
+{
+  "improved": [
+    "The model menu has a search box that finds a model by its name or its id, even when the punctuation differs. Recent, most used and favourites sit at the top, and each row shows the id."
+  ]
+}

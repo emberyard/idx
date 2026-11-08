@@ -192,7 +192,8 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
-    expect(screen.getByText(W.needs.seriousHint)).toBeInTheDocument();
+    expect(screen.getByText('Deletes files')).toBeInTheDocument();
+    expect(screen.queryByText(W.needs.seriousHint)).toBeNull();
     await userEvent.click(screen.getByTestId('review'));
     expect(window.location.hash).toBe('#/c/a');
   });
@@ -272,7 +273,8 @@ describe('app shell', () => {
     const c = { ...conn(), start: vi.fn(), stop: vi.fn(), resume: vi.fn(), on: () => () => undefined, onState: () => () => undefined, onOnline: () => () => undefined } as unknown as Connection;
     render(<App conn={c} />);
     expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe(`${W.tabs.inbox}, 1`);
-    expect(screen.getByTestId('tab-usage')).toBeInTheDocument();
+    expect(screen.queryByTestId('tab-usage')).toBeNull();
+    expect(screen.getByTestId('tab-projects')).toBeInTheDocument();
     expect(screen.getByTestId('open-settings').getAttribute('href')).toBe('#/settings');
     act(() => { window.location.hash = '#/c/a'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await waitFor(() => expect(screen.queryByTestId('tabbar')).toBeNull());

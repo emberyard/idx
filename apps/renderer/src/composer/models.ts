@@ -1,4 +1,4 @@
-import { ACCOUNTS, CURSOR_CLI, MODELS, MODEL_MENU, parseModelIds, type EarlyModel } from '#config';
+import { ACCOUNTS, CHAT_IDENTITY, CURSOR_CLI, MODELS, MODEL_MENU, OPENCODE_CLI, parseModelIds, type EarlyModel } from '#config';
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -174,6 +174,11 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
       return { value: m.value, label: m.displayName, ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
     const said = cliDescription(provider, m.description);
+    if (provider === 'opencode') {
+      const idBit = `\`${m.value}\``;
+      const description = said.unsourced ? idBit : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
+      return { value: m.value, label: m.displayName, ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
+    }
     return { value: m.value, label: m.displayName, ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
@@ -216,6 +221,20 @@ function geminiRows(list: readonly ModelInfo[]): ModelRow[] {
  * (never the first word), then `parseModelId` reads the rest, so `claude-opus-4-8-thinking-high-fast` is family `claude-opus` 4.8 and
  * `gemini-3.1-pro-preview-customtools` is `gemini-pro` 3.1. Words only; no model id is known here.
  */
+/** OpenCode ids are `provider/model`. Rows stay in the CLI's order, under one heading per provider. */
+export function opencodeProviderGroups(rows: readonly ModelRow[]): Array<{ id: string; label: string; rows: ModelRow[] }> {
+  const groups: Array<{ id: string; label: string; rows: ModelRow[] }> = [];
+  for (const row of rows) {
+    const slash = row.value.indexOf('/');
+    const id = slash > 0 ? row.value.slice(0, slash) : 'other';
+    const label = slash > 0 ? row.value.slice(0, slash) : OPENCODE_CLI.custom.otherGroup;
+    const last = groups[groups.length - 1];
+    if (last && last.id === id) last.rows.push(row);
+    else groups.push({ id, label, rows: [row] });
+  }
+  return groups;
+}
+
 export function modelFamily(id: string): Parsed {
   const clean = id.toLowerCase().replace(/\[[^\]]*\]$/, '');
   const words = clean.split('-');
@@ -282,6 +301,44 @@ function defaultName(models: readonly ModelInfo[]): string | null {
  * Display name of the model a session actually uses. `undefined`/the default alias → the CLI's
  * default (named from the list); an unknown cache → `MODELS.unknownLabel`; never a typed-in id.
  */
+/** A cached id with no display name: "claude-opus-4-5" reads "Claude Opus 4.5", not a slug and not "4 5". */
+function humanModelId(model: string): string {
+  // A bare word ("sonnet") is a name. A hyphenated id with no version stays as typed ("not-in-list").
+  if (!/\d/.test(model)) {
+    if (/^[a-z]+$/.test(model)) return `${model[0]!.toUpperCase()}${model.slice(1)}`;
+    return model;
+  }
+  const parts = model.split(/[-_]/).filter(Boolean);
+  const out: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const w = parts[i]!;
+    const next = parts[i + 1];
+    if (/^\d+$/.test(w) && next && /^\d+$/.test(next)) {
+      out.push(`${w}.${next}`);
+      i += 1;
+      continue;
+    }
+    out.push(/^[a-z]/.test(w) ? `${w[0]!.toUpperCase()}${w.slice(1)}` : w);
+  }
+  return out.join(' ');
+}
+
+/**
+ * The short name on a chat row and the header chip. Nothing for a missing model, the default alias, or a label the app
+ * does not know (never the word "default"). A custom id the list cannot name is the last part of the id, cut to CHAT_IDENTITY.quietMax.
+ */
+export function quietModelName(model: string | null | undefined, models: readonly ModelInfo[]): string | null {
+  if (!model || model === MODELS.defaultAlias) return null;
+  if (!isUnresolvedModelId(model, models)) {
+    const label = modelLabel(model, models);
+    if (!label || label === MODELS.unknownLabel) return null;
+    return label.length > CHAT_IDENTITY.quietMax ? `${label.slice(0, CHAT_IDENTITY.quietMax - 1).trimEnd()}${CHAT_IDENTITY.ellipsis}` : label;
+  }
+  const tail = model.split('/').filter(Boolean).pop() ?? model;
+  if (!tail || tail === MODELS.defaultAlias) return null;
+  return tail.length > CHAT_IDENTITY.quietMax ? `${tail.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : tail;
+}
+
 export function modelLabel(model: string | null | undefined, models: readonly ModelInfo[]): string {
   if (!model || model === MODELS.defaultAlias) return defaultName(models) ?? MODELS.unknownLabel;
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
@@ -289,7 +346,7 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
   if (hit) return isDefaultModel(hit) ? hit.displayName : displayNameOf(hit);
   // Gemini's Auto reads "Auto" even before its list has loaded; a bare alias never shows in lower case (ticket 176).
   if (model === MODELS.autoAlias) return MODELS.autoLabel;
-  return geminiModelName(model)?.label ?? (/^[a-z]+$/.test(model) ? `${model[0]!.toUpperCase()}${model.slice(1)}` : model);
+  return geminiModelName(model)?.label ?? humanModelId(model);
 }
 
 /**

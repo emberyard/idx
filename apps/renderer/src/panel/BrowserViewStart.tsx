@@ -81,7 +81,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
       <div className="mx-auto flex max-w-browser-start flex-col gap-6 px-4 py-8">
         {mine.length > 0 ? (
           <section aria-label={copy.project} className="flex flex-col gap-1">
-            <h2 className="px-2 text-xs font-medium text-subtle-foreground">{copy.project}</h2>
+            <h2 className="px-2 text-xs font-medium text-muted-foreground">{copy.project}</h2>
             {mine.map((m) => (
               <button key={m.key} type="button" data-start={m.key} onClick={() => onOpen(m.target)} className={rowCls}>
                 <m.icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />
@@ -92,7 +92,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
           </section>
         ) : null}
         <section aria-label="Dev servers" className="flex flex-col gap-1">
-          <h2 className="px-2 text-xs font-medium text-subtle-foreground">{copy.running}</h2>
+          <h2 className="px-2 text-xs font-medium text-muted-foreground">{copy.running}</h2>
           {servers.length === 0 ? (
             <p className="px-2 text-sm text-muted-foreground">{copy.noServer}</p>
           ) : servers.map((s) => (
@@ -102,7 +102,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
         {web.length > 0 ? (
           <section aria-label="Recent" className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2 px-2">
-              <h2 className="text-xs font-medium text-subtle-foreground">{copy.recent}</h2>
+              <h2 className="text-xs font-medium text-muted-foreground">{copy.recent}</h2>
               {onClearRecent ? (
                 <button type="button" data-action="clear-recent" onClick={onClearRecent}
                   className="inline-flex h-control-xs items-center rounded-sm px-1 text-xs text-muted-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{copy.clearRecent}</button>

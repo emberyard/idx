@@ -19,7 +19,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, until } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-bgsurvive-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -46,14 +46,15 @@ const boot = async () => {
 };
 /** The app dies without cleanup (host first, so it never sees its CLIs die). The detached jobs are not its children. */
 const crash = async () => {
-  await sleep(1200);
+  const pids = detachPids();
+  await hold('detached jobs alive up to the kill', () => pids.length > 0 && pids.every(alive), 1200);
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   host.close();
   try { process.kill(hostPid, 'SIGKILL'); } catch { /* gone */ }
   run.app.kill('SIGKILL');
+  await until('killed app exited', () => (run.app.exitCode !== null || run.app.signalCode !== null) ? true : null, 4000).catch(() => null);
   run.dropAfterCrash();
   run = null;
-  await sleep(1500);
 };
 const startJob = async (steps) => {
   // detachPids() already holds earlier jobs. until() returns the first truthy value, so "the last pid" would hand this
@@ -88,9 +89,9 @@ try {
   await openProject(M, project.id);
 
   await section('B', async () => {
-    await sleep(3000);
+    const stayed = await hold('job stays after the kill', () => alive(a.pid) && ledger().find((r) => r.pid === a.pid)?.status === 'running', 3000);
     const rec = ledger().find((r) => r.pid === a.pid);
-    check('B: after a SIGKILL of app + host the job is still alive and still recorded running (not signalled, not ended)', alive(a.pid) && rec?.status === 'running', { alive: alive(a.pid), rec });
+    check('B: after a SIGKILL of app + host the job is still alive and still recorded running (not signalled, not ended)', stayed && alive(a.pid) && rec?.status === 'running', { alive: alive(a.pid), rec });
   });
 
   await section('C', async () => {

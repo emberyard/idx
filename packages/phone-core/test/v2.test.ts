@@ -100,7 +100,7 @@ describe('Projects tab', () => {
 describe('Search', () => {
   const s = {
     projects: [proj('idx'), proj('idx-site')],
-    sessions: { a: session('a', { title: 'Phone v2 compat', projectId: 'idx', status: 'needs_you', lastEventAt: 10 * DAY }), b: session('b', { title: 'Pairing fix', projectId: 'videx', kind: 'gemini' as never, lastEventAt: 5 * DAY }), c: session('c', { title: 'old pairing', projectId: 'idx', lastEventAt: DAY }) },
+    sessions: { a: session('a', { title: 'Phone v2 compat', projectId: 'idx', status: 'needs_you', lastEventAt: 10 * DAY }), b: session('b', { title: 'Pairing fix', projectId: 'videx', kind: 'gemini' as never, model: 'gemini-flash', lastEventAt: 5 * DAY }), c: session('c', { title: 'old pairing', projectId: 'idx', lastEventAt: DAY }) },
     attention: [attn('a', 'permission', 1)],
   };
   const now = 10 * DAY;
@@ -116,6 +116,8 @@ describe('Search', () => {
     expect(searchLocal('phone', s, { state: 'needs' }, now).chats.map((x) => x.id)).toEqual(['a']);
     expect(searchLocal('pair', s, { days: 7 }, now).chats.map((x) => x.id)).toEqual(['b']);
     expect(searchLocal('idx', s, { cli: 'claude' }, now).projects).toEqual([]);
+    expect(searchLocal('gemini', s, {}, now).chats.map((x) => x.id)).toEqual(['b']);
+    expect(searchLocal('flash', s, {}, now).chats.map((x) => x.id)).toEqual(['b']);
   });
   it('chatState: an urgent item or needs_you wins, error is stopped', () => {
     expect(chatState(session('x', { status: 'error' }), new Set())).toBe('stopped');

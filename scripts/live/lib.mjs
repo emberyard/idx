@@ -4,8 +4,9 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
 
@@ -46,7 +47,10 @@ export function stallWatch(ms, cleanup = async () => {}) {
 
 export function results() {
   const list = [];
-  const check = (name, ok, detail) => {
+  const check = function (name, ok, detail) {
+    if (typeof name !== 'string' || arguments.length < 2 || typeof ok === 'string' || (ok && typeof ok.then === 'function')) {
+      throw new Error(`check() needs a name and a real result (a string or a promise always passes): ${JSON.stringify(name)}`);
+    }
     list.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) });
     touch(`check: ${name}`);
     log(ok ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail).slice(0, 300));
@@ -62,6 +66,125 @@ export async function until(what, fn, ms = 20000, every = 250) {
     await sleep(every);
   }
   throw new Error(`timeout waiting for ${what}: ${JSON.stringify(last)?.slice(0, 300)}`);
+}
+
+/**
+ * Playwright's expect: poll until `fn` is truthy, then return `{ ok: true, value }`.
+ * On timeout return `{ ok: false, value }` with the last look. It does not throw and it does not sleep a fixed gap first.
+ * A check then records that value, so a miss says what was on screen.
+ */
+export async function see(what, fn, ms = 8000, every = 100) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (last) return { ok: true, value: last };
+    } catch (e) {
+      if (e?.fatal) throw e;
+      last = String(e);
+    }
+    const left = end - Date.now();
+    if (left <= 0) break;
+    await sleep(Math.min(every, left));
+  }
+  return { ok: false, value: last };
+}
+
+/** The first-run offer is not part of these checks. Wait until its button is there, then skip it. If it never comes, the click is a no-op. */
+export async function skipIntro(page) {
+  const there = `!![...document.querySelectorAll('[data-first-run] button, [role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText || ''))`;
+  await see('intro', () => page.eval(there), 2000);
+  await page.eval(`[...document.querySelectorAll('[data-first-run] button, [role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText || ''))?.click()`);
+}
+
+/** Returns as soon as the launched app has exited. Close already asked it to quit. If it is still up when the wait ends, the run fails. */
+export async function settled(run, ms = 4000) {
+  const app = run?.app;
+  if (!app || app.exitCode !== null || app.signalCode !== null) return true;
+  await until('app exited', () => (app.exitCode !== null || app.signalCode !== null) ? true : null, ms, 50).catch(() => {});
+  const gone = app.exitCode !== null || app.signalCode !== null;
+  if (!gone) {
+    console.error('FAIL the app was still running when the quit wait ended');
+    process.exitCode = 1;
+  }
+  return gone;
+}
+
+/**
+ * Wait until `fn` is missing (null, false, 0, '').
+ * `until` returns on the first truthy value, so `until(() => !node)` never finishes: false is not an answer.
+ * Playwright and Cypress retry the assertion. This is the same idea for "it went away".
+ */
+export async function untilGone(what, fn, ms = 8000, every = 100) {
+  return until(what, async () => {
+    const value = await fn();
+    return value ? null : true;
+  }, ms, every);
+}
+
+/**
+ * Stay true for the whole window. Returns false on the first miss, so a double send fails at once
+ * instead of after a sleep that then reads the damage. The success path still waits `ms`: that wait is the assertion.
+ */
+/**
+ * Watch while `fn` stays true. A miss before `minMs` fails at once (the thing never really started).
+ * A miss after `minMs` ends the watch (the stream finished). The watch also ends at `maxMs`.
+ * The gap between looks is `every`, never a fixed sleep of the whole window.
+ */
+export async function whileLive(what, fn, { minMs = 400, maxMs = 8000, every = 200 } = {}) {
+  const start = Date.now();
+  const end = start + maxMs;
+  while (Date.now() < end) {
+    let ok = false;
+    try { ok = !!(await fn()); } catch { ok = false; }
+    if (!ok) return Date.now() - start >= minMs;
+    const left = end - Date.now();
+    if (left <= 0) break;
+    await sleep(Math.min(every, left));
+  }
+  return true;
+}
+
+/**
+ * The stream has to start, then stay live for at least `minMs`. A swallowed timeout used to let the
+ * next assertion run against a chat that never streamed. Throws instead.
+ */
+export async function watchUntilEnds(what, fn, { startMs = 15000, minMs = 400, maxMs = 8000, every = 200 } = {}) {
+  let started = false;
+  try { started = !!(await until(what, fn, startMs, every)); } catch { started = false; }
+  if (!started) throw new Error(`${what}: it never started`);
+  const lived = await whileLive(what, fn, { minMs, maxMs, every });
+  if (!lived) throw new Error(`${what}: it ended before it had really started`);
+  return true;
+}
+
+/** Teardown decision for the screen guard. No answer is a failure: an empty stand-in used to look like a clean screen. */
+export function guardVerdict(guarded) {
+  if (!guarded) return { answered: false, fail: true, quitAsked: 0 };
+  const dialogs = Array.isArray(guarded.dialogs) ? guarded.dialogs : [];
+  const visible = Array.isArray(guarded.visible) ? guarded.visible : [];
+  const allDialogs = Array.isArray(guarded.allDialogs) ? guarded.allDialogs : [];
+  const quitAsked = allDialogs.filter((d) => /still working/.test(String(d?.message ?? ''))).length;
+  return { answered: true, fail: dialogs.length > 0 || visible.length > 0, quitAsked };
+}
+
+export async function hold(what, fn, ms = 1500, every = 100) {
+  const end = Date.now() + ms;
+  let last = true;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (!last) return false;
+    } catch (err) {
+      last = err;
+      return false;
+    }
+    const left = end - Date.now();
+    if (left <= 0) break;
+    await sleep(Math.min(every, left));
+  }
+  return last === true || last === undefined ? true : !!last;
 }
 
 const json = async (url) => (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
@@ -166,7 +289,46 @@ function serveRenderer(port = 0, firstRun = false, whatsNew = false, projectTabs
  * Starts a hidden IDX Dev on `dir` (data in dir/data, HOME in dir/home: the login shell reads no user rc files).
  * `ports`: { cdp, inspector }. Returns { app, main (inspector Cdp), close() }.
  */
+/** Follow the path that exists, including a symlink, and keep the missing tail. */
+function canonical(dir) {
+  const abs = resolve(dir);
+  const missing = [];
+  let cur = abs;
+  while (!existsSync(cur)) {
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    missing.push(basename(cur));
+    cur = parent;
+  }
+  let real = cur;
+  try { real = realpathSync(cur); } catch { /* the root is not there */ }
+  return missing.length ? join(real, ...missing.reverse()) : real;
+}
+
+/** A live run that points at the installed app's data, or the dev app's data, is refused. Scratch dirs only. A symlink into either is the same directory. */
+export function assertScratchDir(dir) {
+  const abs = resolve(dir);
+  const paths = new Set([canonical(abs)]);
+  let cur = abs;
+  while (true) {
+    try {
+      if (lstatSync(cur).isSymbolicLink()) paths.add(canonical(resolve(dirname(cur), readlinkSync(cur))));
+    } catch { /* this piece is not on disk yet */ }
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  const home = homedir();
+  const banned = ['IDX', 'IDX-dev'].map((name) => canonical(join(home, 'Library', 'Application Support', name)));
+  for (const real of paths) {
+    for (const b of banned) {
+      if (real === b || real.startsWith(b + '/')) throw new Error(`refusing a real IDX directory: ${real}`);
+    }
+  }
+}
+
 export async function launch(dir, ports, extraEnv = {}) {
+  assertScratchDir(dir);
   if (!existsSync(join(DIST, 'index.html')) || !existsSync(join(DESKTOP, 'out/main/index.js'))) throw new Error('build first: pnpm build');
   const exec = execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }).trim().split('\n').at(-1);
   const server = await serveRenderer(ports.renderer ?? 0, extraEnv.IDX_LIVE_FIRST_RUN === '1', extraEnv.IDX_LIVE_WHATS_NEW === '1', extraEnv.IDX_LIVE_PROJECT_TABS === '1'); // a fixed port keeps the page origin (so localStorage) across a relaunch
@@ -180,6 +342,8 @@ export async function launch(dir, ports, extraEnv = {}) {
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
     ...extraEnv,
   };
+  assertScratchDir(env.IDX_DATA_DIR);
+  if (resolve(env.HOME) === resolve(homedir())) throw new Error('refusing to launch with the real home directory');
   // IDX-774: V8 coverage of the main process and the host it spawns (the host inherits this env). The renderer is CDP, below.
   let stopCoverage = null;
   if (process.env.IDX_COVERAGE_DIR) {
@@ -201,7 +365,8 @@ export async function launch(dir, ports, extraEnv = {}) {
   const target = await until('main inspector', async () => { if (exited()) throw Object.assign(new Error(`the app exited before its inspector answered (code ${app.exitCode}, signal ${app.signalCode})`), { fatal: true }); return (await json(`http://127.0.0.1:${ports.inspector}/json/list`))[0]; }, LAUNCH_MS)
     .catch((err) => { guard.reap(app); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-1500)}`); });
   const main = await Cdp.open(target.webSocketDebuggerUrl);
-  await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'), LAUNCH_MS);
+  await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'), LAUNCH_MS)
+    .catch((err) => { guard.reap(app); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-2000)}`); });
 
   /**
    * ticket 222: nothing of a scratch run may reach the user's screen. Native dialogs are stubbed (stealth.cjs) and recorded;
@@ -213,31 +378,36 @@ export async function launch(dir, ports, extraEnv = {}) {
     const dialogs = r.dialogs.filter((d) => !allow.some((a) => String(d.message ?? '').includes(a)));
     return { dialogs, visible: r.visible, allDialogs: r.dialogs };
   };
-  const close = async () => {
+  const close = async ({ budgetMs = 20000 } = {}) => {
     // Teardown never needs the quit-while-working confirm: stop every working chat (and, IDX-419, every chat waiting on an answer, which the quit guard also lists) first, then check nothing leaked.
-    // ticket 504: a hard 15 s cap, so a host that no longer answers can never hold the shared live lock through teardown.
+    // A wedged inspector used to sit on the 60 s CDP timeout after the pictures were already written. Every step below stops at the budget.
+    const deadline = Date.now() + budgetMs;
+    const left = () => Math.max(0, deadline - Date.now());
+    const within = (p, ms) => Promise.race([p, sleep(ms).then(() => undefined)]);
     try {
-      await Promise.race([(async () => {
+      await within((async () => {
         const host = await hostRpc(dir);
         const all = await host.call('session.list', {}).catch(() => []);
         for (const sess of Array.isArray(all) ? all : []) if (sess?.status === 'working' || sess?.status === 'needs_you') await host.call('session.interrupt', { id: sess.id }).catch(() => null);
         host.close();
-      })(), sleep(15000)]);
+      })(), Math.min(15000, left()));
     } catch { /* host not up */ }
-    const leaked = await screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean));
-    const quitAsked = leaked.allDialogs.filter((d) => /still working/.test(String(d.message ?? ''))).length;
-    if (leaked.dialogs.length > 0 || leaked.visible.length > 0) {
-      console.error('FAIL screen guard: a scratch run tried to show something on the real screen', JSON.stringify({ dialogs: leaked.dialogs, visible: leaked.visible }));
+    const guarded = await within(screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean)), left());
+    const verdict = guardVerdict(guarded);
+    if (!verdict.answered) console.error('note: the screen guard did not answer before the teardown budget');
+    if (verdict.fail) {
+      console.error('FAIL screen guard: a scratch run tried to show something on the real screen, or the guard never answered', JSON.stringify(guarded ?? { dialogs: [], visible: [] }));
       process.exitCode = 1;
-    } else if (quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
-    if (stopCoverage) { const stop = await stopCoverage; await stop().catch(() => {}); stopCoverage = null; }
-    try { await main.eval(`(() => { const v8 = process.getBuiltinModule('v8'); v8.takeCoverage(); return true; })()`); } catch { /* coverage not on */ }
-    try { await main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }); } catch { /* quitting */ }
+    } else if (verdict.quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
+    if (stopCoverage && left() > 0) { const stop = await stopCoverage; await within(stop().catch(() => {}), left()); stopCoverage = null; }
+    if (left() > 0) { try { await within(main.eval(`(() => { const v8 = process.getBuiltinModule('v8'); v8.takeCoverage(); return true; })()`), left()); } catch { /* coverage not on */ } }
+    if (left() > 0) { try { await within(main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }), Math.min(3000, left())); } catch { /* quitting */ } }
     main.close();
-    for (let i = 0; i < 40 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
-    if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
-    for (let i = 0; i < 20 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
-    if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
+    const gone = () => app.exitCode !== null || app.signalCode !== null;
+    if (!gone() && left() > 0) await until('app exit', () => (gone() ? true : null), left(), 100).catch(() => {});
+    if (!gone()) app.kill('SIGTERM');
+    if (!gone() && left() > 0) await until('app exit after term', () => (gone() ? true : null), Math.min(2000, left()), 100).catch(() => {});
+    if (!gone()) app.kill('SIGKILL');
     // IDX-567: no group reap here. The host outlives its app on purpose (the next launch adopts it: relaunch and restart checks depend on that), so killing the
     // group now broke every close-then-boot harness (stale host.json). Whatever the app left in its group is reaped at harness exit (reapAll + final check).
     server.close();

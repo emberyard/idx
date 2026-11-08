@@ -41,11 +41,12 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('open-new-chat')).toBeTruthy();
     expect(screen.getByTestId('open-results')).toBeTruthy();
     expect(screen.getByTestId('inbox-running')).toBeTruthy();
-    expect(screen.getByText(new RegExp(PHONE_V2.copy.running.toUpperCase()))).toBeTruthy();
-    expect(screen.getByText(new RegExp(PHONE_V2.copy.done.toUpperCase()))).toBeTruthy();
+    expect(screen.getByText(new RegExp(PHONE_V2.copy.running))).toBeTruthy();
+    expect(screen.getByText(new RegExp(PHONE_V2.copy.done))).toBeTruthy();
     // Round 2: the builder's rule line ("Nothing is approved by accident") is gone from the screen.
     expect(screen.queryByTestId('inbox-safety-rule')).toBeNull();
-    expect(screen.getByTestId('mac-card-online')).toHaveTextContent(PHONE_NATIVE.mac.connected, { exact: false });
+    // The connected Mac stays at the top even while a request is waiting, so the phone never hides which computer these lists came from.
+    expect(screen.getByTestId('mac-card-online')).toBeTruthy();
   });
   it('never says nothing needs you while loading, and says what it knows offline', async () => {
     useApp.setState({ conn: 'connecting', homeLoaded: false, homeAt: null, sessions: {}, attention: [] });
@@ -88,10 +89,11 @@ describe('v2 Inbox', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('allow-a')).toBeTruthy();
-    expect(screen.getByText(PHONE_V2.copy.risk.low)).toBeTruthy();
+    expect(screen.queryByText(PHONE_V2.copy.risk.low)).toBeNull();
     await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
     await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
-    expect(await screen.findByText(PHONE_V2.copy.risk.high)).toBeTruthy();
+    expect(await screen.findByText(PHONE_NATIVE.needs.seriousHint)).toBeTruthy();
+    expect(screen.queryByText(PHONE_V2.copy.risk.high)).toBeNull();
     expect(screen.getByTestId('review-a')).toBeTruthy();
   });
   it('Allow on a low risk row waits for Undo, then answers', async () => {
@@ -214,12 +216,14 @@ describe('the switch', () => {
 });
 
 describe('tabs and Activity', () => {
-  it('has the four tabs and switches', async () => {
+  it('shows Inbox and Projects, the same pair as the phone web', async () => {
     await render(wrap(<TabBar />));
-    for (const t of PHONE_V2.tabs) expect(screen.getByTestId(`tab-${t.id}`)).toBeTruthy();
-    await act(async () => { fireEvent.press(screen.getByTestId('tab-activity')); });
-    expect(useApp.getState().tab).toBe('activity');
-    await waitFor(() => expect(screen.getByTestId('tab-activity').props.accessibilityState.selected).toBe(true));
+    expect(screen.getByTestId('tab-inbox')).toBeTruthy();
+    expect(screen.getByTestId('tab-projects')).toBeTruthy();
+    expect(screen.queryByTestId('tab-search')).toBeNull();
+    expect(screen.queryByTestId('tab-activity')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId('tab-projects')); });
+    expect(useApp.getState().tab).toBe('projects');
     expect(screen.getByTestId('tab-inbox-count')).toBeTruthy();
   });
   it('Activity lists the chats newest first', async () => {

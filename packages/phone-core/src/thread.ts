@@ -1,4 +1,4 @@
-import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
 import type { ToolCardData } from './chatv2.ts';
@@ -22,7 +22,7 @@ export type RowPiece =
   | { kind: 'prose'; key: string; text: string }
   | { kind: 'fold'; key: string; cards: ToolCardData[]; label: string }
   | { kind: 'card'; key: string; card: ToolCardData }
-  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'error' };
+  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true };
 
 /** "Ran 2 commands, edited 1 file · Done". Consecutive same verbs add up. */
 export function foldLabel(cards: readonly { name: string }[]): string {
@@ -63,7 +63,10 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     if (p.type === 'text' && p.text.trim()) out.push({ kind: 'prose', key: `${messageId}:t:${n++}`, text: p.text.trim() });
     else if (p.type === 'files_changed') out.push({ kind: 'note', key: `${messageId}:f:${n++}`, text: A.changedFiles(p.files.length), tone: 'muted' });
     else if (p.type === 'worked') out.push({ kind: 'note', key: `${messageId}:w:${n++}`, text: A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount), tone: 'muted' });
-    else if (p.type === 'notice') out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: p.title, tone: p.tone === 'error' ? 'error' : 'muted' });
+    else if (p.type === 'notice') {
+      const stopped = p.kind === 'stopped';
+      out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: stopped ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title, tone: p.tone === 'error' ? 'error' : p.tone === 'warning' && !stopped ? 'warning' : 'muted', ...(stopped ? { stopped: true as const } : {}) });
+    }
     else if (p.type === 'image') out.push({ kind: 'note', key: `${messageId}:i:${n++}`, text: PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)), tone: 'muted' });
   }
   flush();
@@ -73,24 +76,72 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
 
 export type ThreadItem =
-  | { key: string; kind: 'user'; text: string }
+  | { key: string; kind: 'user'; text: string; files?: readonly { name: string; mark?: string }[]; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true }
   | { key: string; kind: 'agent'; pieces: RowPiece[] }
   | { key: string; kind: 'stream'; text: string }
   | { key: string; kind: 'working' };
 
+/** Continue belongs on the last row, and only when that row is the stop. A later prompt, stream, or spinner means the stop is history. */
+export function continuePieceKey(items: readonly ThreadItem[], ready: boolean): string | null {
+  if (!ready) return null;
+  const last = items.at(-1);
+  if (!last || last.kind !== 'agent') return null;
+  for (let i = last.pieces.length - 1; i >= 0; i--) {
+    const p = last.pieces[i]!;
+    if (p.kind === 'note' && p.stopped) return p.key;
+    if (p.kind !== 'note') return null;
+  }
+  return null;
+}
+
 /** The rows a virtualised thread paints. Tool-result messages are skipped (they live on the step). */
+const userRow = new WeakMap<Message, ThreadItem>();
+const agentRow = new WeakMap<Message, { sig: string; item: ThreadItem }>();
+
+/** Tool cards live on a later message, so an unchanged assistant row is keyed by those cards' state, not by the cards map. */
+function cardSig(parts: Message['parts'], cards: ReadonlyMap<string, ToolCardData>): string {
+  let sig = '';
+  for (const p of parts) {
+    if (p.type !== 'tool_use') continue;
+    const c = cards.get(p.id);
+    sig += c ? `${c.state}\0${c.output.length}\0` : '?\0';
+  }
+  return sig;
+}
+
 export function threadItems(messages: readonly Message[], cards: ReadonlyMap<string, ToolCardData>, streaming: readonly string[], working: boolean): ThreadItem[] {
   const items: ThreadItem[] = [];
   for (const m of messages) {
     if (m.role === 'tool') continue;
     if (m.role === 'user') {
+      const cached = userRow.get(m);
+      if (cached) { items.push(cached); continue; }
       // A picture the phone cannot show yet still says it is there (it used to vanish from the thread).
-      const text = m.parts.map((p) => (p.type === 'text' ? p.text : p.type === 'image' ? PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)) : '')).join('\n').trim();
-      if (text) items.push({ key: m.id, kind: 'user', text });
+      const warning = m.parts.find((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
+      const note = warning ?? m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
+      const held = warning !== undefined && m.parts.some((p) => p.type === 'image');
+      const text = m.parts.flatMap((p) => {
+        if (p.type === 'text') return [p.text];
+        if (p.type === 'image' && !held) return [PHONE_NATIVE.chat.pictureOnMac(baseName(p.path))];
+        return [];
+      }).join('\n').trim();
+      const files = held ? m.parts.flatMap((p) => (p.type === 'image' ? [{ name: baseName(p.path), mark: ACP_TURN.pictureMark }] : [])) : [];
+      if (text || files.length > 0 || note?.type === 'notice') {
+        const item: ThreadItem = { key: m.id, kind: 'user', text, ...(files.length > 0 ? { files } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}) };
+        userRow.set(m, item);
+        items.push(item);
+      }
       continue;
     }
+    const sig = cardSig(m.parts, cards);
+    const hit = agentRow.get(m);
+    if (hit && hit.sig === sig) { items.push(hit.item); continue; }
     const pieces = piecesOf(m.id, m.parts, cards);
-    if (pieces.length > 0) items.push({ key: m.id, kind: 'agent', pieces });
+    if (pieces.length > 0) {
+      const item: ThreadItem = { key: m.id, kind: 'agent', pieces };
+      agentRow.set(m, { sig, item });
+      items.push(item);
+    }
   }
   streaming.forEach((text, i) => { if (text.trim()) items.push({ key: `stream:${i}`, kind: 'stream', text }); });
   if (working && streaming.every((t) => !t.trim())) items.push({ key: 'working', kind: 'working' });

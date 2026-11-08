@@ -137,7 +137,7 @@ try {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
     await sleep(700);
     await openPalette('certificate');
-    await until('message rows narrow', async () => (await messageRows()).length >= 2, 8000).catch(() => null);
+    await until('message rows narrow', async () => (await messageRows()).length >= 2, 8000);
     const m = await C.eval(`(() => { const d = document.querySelector('[role=dialog]'); const dr = d.getBoundingClientRect();
       const rows = [...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')];
       return { rows: rows.length, dialogInside: dr.left >= 0 && dr.right <= innerWidth, spill: rows.filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > dr.right + 1).length, ageShown: rows.every((r) => /\\b\\d+[hdmy]$/.test(r.innerText.replace(/\\s+/g, ' ').trim())) }; })()`);
@@ -152,7 +152,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:3840,height:2160})`);
   await sleep(900);
   await openPalette('certificate');
-  await until('message rows 4k', async () => (await messageRows()).length >= 3, 8000).catch(() => null);
+  await until('message rows 4k', async () => (await messageRows()).length >= 3, 8000);
   await C.shot(join(OUT, 'palette-results-3840.png'));
   await C.eval('window.__idxTest.actions.setPaletteOpen(false)');
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
@@ -171,7 +171,7 @@ try {
   const off = await until('off', async () => { const s = await host.call('search.status', {}); return s.state === 'off' ? s : null; }, 8000).catch(() => null);
   check('settings: switching it off empties the index (nothing kept)', !!off && off.indexed === 0, off);
   check('settings: off, ⌘K still finds text (slow scan) and says nothing is hidden', (await host.call('session.search', { query: 'certificate' })).length >= 1);
-  await until('line off', () => C.eval(`/^Off\\./m.test(document.body.innerText) || /Off\\. /.test(document.body.innerText)`), 5000).catch(() => null);
+  await until('line off', () => C.eval(`/^Off\\./m.test(document.body.innerText) || /Off\\. /.test(document.body.innerText)`), 5000);
   await C.shot(join(OUT, 'settings-data-off-1440.png'));
   await C.eval(`${sw}.click()`);
   const back = await until('on again', async () => { const s = await host.call('search.status', {}); return s.state === 'ready' ? s : null; }, 30000, 300).catch(() => null);

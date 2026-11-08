@@ -43,18 +43,14 @@ describe('DshCliService (IDX-971)', () => {
 });
 
 describe('DeepSeek Harness account (IDX-971)', () => {
-  it('is not seeded; it exists after the switch is first turned on, and is listed only while the switch is on', () => {
+  it('is seeded with the other tools and listed without a switch', () => {
     const env = makeTestEnv();
     try {
       const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
-      let on = false;
-      profiles.dshEnabled = () => on;
-      expect(profiles.list().some((p) => p.provider === 'dsh')).toBe(false);
-      profiles.ensureDshDefault();
-      profiles.ensureDshDefault();
       expect(profiles.list().filter((p) => p.provider === 'dsh')).toHaveLength(1);
-      expect(profiles.listPublic().some((p) => p.provider === 'dsh')).toBe(false);
-      on = true;
+      expect(profiles.list().filter((p) => p.provider === 'kimi')).toHaveLength(1);
+      expect(profiles.list().filter((p) => p.provider === 'opencode')).toHaveLength(1);
+      profiles.ensureDshDefault();
       expect(profiles.listPublic().find((p) => p.provider === 'dsh')).toMatchObject({ id: 'dsh', kind: 'dsh-default', metered: false });
     } finally { env.cleanup(); }
   });

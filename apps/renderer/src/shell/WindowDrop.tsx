@@ -71,7 +71,7 @@ export function WindowDrop() {
   if (!over) return null;
   return (
     <div data-testid="window-drop-zone" role="status" aria-live="polite"
-      className="pointer-events-none fixed inset-1.5 z-50 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ring bg-background/75 text-foreground">
+      className="pointer-events-none fixed inset-1.5 z-50 flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-ring bg-background/75 text-foreground">
       <FolderInput aria-hidden className="size-8 text-ring" />
       <p className="text-base font-medium">{FOLDER_DROP.overlay}</p>
       <p className="text-sm text-muted-foreground">{FOLDER_DROP.overlayHint}</p>

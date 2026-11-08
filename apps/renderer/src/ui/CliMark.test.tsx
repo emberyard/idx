@@ -97,10 +97,12 @@ describe('CLI mark in every list (IDX-474)', () => {
     expect(row).toHaveTextContent(title);
   });
 
-  it('sidebar row of the default CLI has no mark when the line under the chat is off', () => {
+  it('sidebar row of the default CLI shows one mark when the line under the chat is off', () => {
     usePrefs.getState().update({ rowLine: false });
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    expect(document.querySelector('[data-cli-mark]')).toBeNull();
+    const marks = document.querySelectorAll('[data-cli-mark]');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveAttribute('data-cli-mark', 'claude');
     usePrefs.getState().update({ rowLine: null });
   });
 
@@ -212,7 +214,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { ro.restore(); }
   });
 
-  it('⌘K: a chat on another CLI carries its mark after the label; the default CLI stays unmarked', () => {
+  it('⌘K: every chat carries one mark, including the default CLI', () => {
     renderWithIdx(<CommandPalette />, {
       state: {
         profiles, paletteOpen: true, activeProjectId: 'p1',
@@ -222,10 +224,13 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     });
     // ticket 935: two chats of one project are drawn under that project.
     const chats = screen.getByRole('group', { name: 'Chats in idx' });
-    const marks = within(chats).getAllByRole('img', { name: /^Runs on / });
-    expect(marks).toHaveLength(1);
-    expect(marks[0]).toHaveAttribute('data-cli-mark', 'grok');
-    expect(marks[0]!.closest('[role="option"]')).toHaveTextContent('Grok work');
+    const options = within(chats).getAllByRole('option');
+    const grok = options.find((o) => o.textContent?.includes('Grok work'))!;
+    const claude = options.find((o) => o.textContent?.includes('Claude work'))!;
+    expect(within(grok).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
+    expect(within(claude).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
+    expect(within(grok).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'grok');
+    expect(within(claude).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'claude');
   });
 
   it('Settings ▸ Appearance ▸ CLI marks: preview of all six, Colour / Monochrome sets the pref', async () => {

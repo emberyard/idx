@@ -20,7 +20,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, settled, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-trust-'));
 mkdirSync(OUT, { recursive: true });
@@ -124,8 +124,7 @@ try {
     check(`IDX-643: at ${w}x${h} the question sits in the page flow and covers nothing (Browser panel open)`, !o.missing && o.browserTab && o.pos.every((p) => p !== 'fixed' && p !== 'absolute') && o.over.length === 0, o);
   }
   await M.send('Emulation.clearDeviceMetricsOverride').catch(() => null);
-  await sleep(300);
-  check('the question is not a modal (the window stays usable)', !(await M.eval(`!!document.querySelector('[role=dialog]')`)));
+  check('the question is not a modal (the window stays usable)', await hold('no dialog', () => M.eval(`!document.querySelector('[role=dialog]')`), 800));
   check('the question shows the file and the exact change', dlgText.includes(stateFile) && dlgText.includes('"hasTrustDialogAccepted": true') && dlgText.includes(QUIET_FILES.copy.once), dlgText.slice(0, 400));
   const pre = await host.call('session.create', { projectId: balanced.project.id, kind: 'claude', profileId: 'personal', permissionMode: TRUST_LEVELS.balanced.mode });
   await host.call('session.send', { id: pre.id, input: { text: 'hello' } });
@@ -251,7 +250,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* gone */ }
   try { await run?.close(); } catch { /* gone */ }
-  await sleep(1000);
+  await settled(run);
   const left = killLeftovers(DIR);
   if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'trust-results.json'), JSON.stringify(list, null, 2));

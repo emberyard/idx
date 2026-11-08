@@ -6,10 +6,12 @@ import type { Duplex } from 'node:stream';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
+import { DESKTOP_BROWSER } from '@idx/protocol/config-desktop-browser';
 import { PHONE_COMPAT, isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
 import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeRequest } from '@idx/protocol/rpc';
 import type { Log } from '../context.js';
 import { eventAllowed, type GuardResult } from './guard.js';
+import { desktopPage } from './desktop-page.js';
 import { notBuiltPage, pairPage } from './pair-page.js';
 import { type PairingCodes, TokenBucket } from './pairing.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
@@ -45,6 +47,8 @@ export interface GatewayDeps {
   onStop?: ((sessionId: string) => void) | undefined;
   /** IDX-732: a guarded phone call that names a chat (`id` / `sessionId`): the time ledger marks a wait clearing right after as answered from the phone. */
   onSessionCall?: ((sessionId: string) => void) | undefined;
+  /** IDX-997: Labs Browser chat. Off unless this returns true. */
+  desktopEnabled?: (() => boolean) | undefined;
 }
 
 export interface Gateway {
@@ -312,6 +316,16 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     // The Home Screen icon and manifest hold no data, and browsers fetch them without cookies (iOS when adding to the Home Screen).
     if (PUBLIC_FILES.has(pathname)) return serveStatic(req, res, pathname);
     const device = deviceOf(req);
+    if (pathname === DESKTOP_BROWSER.pagePath || pathname === `${DESKTOP_BROWSER.pagePath}/`) {
+      if (!deps.desktopEnabled?.()) {
+        securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
+        return send(res, S.notFound, DESKTOP_BROWSER.copy.off);
+      }
+      if (!device) return servePair(req, res, S.unauthorized);
+      const nonce = randomBytes(PHONE_REMOTE.nonceBytes).toString('base64');
+      securityHeaders(res, `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
+      return send(res, S.ok, desktopPage(nonce));
+    }
     if (pathname === '/pair' || !device) {
       if (device) {
         res.statusCode = S.found;
@@ -332,9 +346,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     try {
-      const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
+      const url = new URL(req.url ?? '/', 'http://phone');
+      const pathname = url.pathname;
+      const desktopSocket = pathname === DESKTOP_BROWSER.wsPath;
       if (misdirected(req)) return reject(socket, '421 Misdirected Request');
-      if (pathname !== '/ws') return reject(socket, '404 Not Found');
+      if (pathname !== '/ws' && !desktopSocket) return reject(socket, '404 Not Found');
+      // Browser chat is a separate socket. It stays closed until its Labs switch is on.
+      if (desktopSocket && !deps.desktopEnabled?.()) return reject(socket, '404 Not Found');
+      // A token in the address is never a credential (it would land in logs). The cookie or the bearer header is the proof.
+      if (url.searchParams.has('token')) return reject(socket, '401 Unauthorized');
       if (!originOk(req, allowed(), readBearer(req) !== null)) return reject(socket, '403 Forbidden');
       const device = deviceOf(req);
       if (!device) return reject(socket, '401 Unauthorized');
@@ -344,14 +364,14 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.
         if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-        onPhone(ws, device, via, origin);
+        onPhone(ws, device, via, origin, desktopSocket ? 'desktop' : 'phone');
       });
     } catch {
       socket.destroy();
     }
   });
 
-  function onPhone(ws: WebSocket, device: StoredDevice, via: Via, origin: string | undefined): void {
+  function onPhone(ws: WebSocket, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop' = 'phone'): void {
     const set = sockets.get(device.id) ?? new Set<WebSocket>();
     sockets.set(device.id, set);
     set.add(ws);
@@ -375,7 +395,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const decoded = decodeFrame(raw);
       if (!decoded) return;
       if (decoded.kind === 'notification') {
-        if (eventAllowed(decoded.frame.method)) toPhone(raw);
+        const eventOk = surface === 'desktop'
+          ? (DESKTOP_BROWSER.events as readonly string[]).includes(decoded.frame.method)
+          : eventAllowed(decoded.frame.method);
+        if (eventOk) toPhone(raw);
         return;
       }
       if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(raw);
@@ -392,6 +415,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const decoded = decodeFrame(data.toString());
       if (!decoded || decoded.kind !== 'request') return toPhone(encodeError(null, new RpcError(RpcErrorCode.InvalidRequest, 'Invalid request')));
       const { id, method, params } = decoded.frame;
+      if (surface === 'desktop' && !(DESKTOP_BROWSER.methods as readonly string[]).includes(method)) {
+        return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, DESKTOP_BROWSER.copy.unavailable)));
+      }
       if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
       if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
       touch(device, via);

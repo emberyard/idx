@@ -30,7 +30,7 @@ export function ProjectScreen({ id }: { id: string }) {
   const { listed: chats, snoozed } = splitSnoozed(chatsOf({ sessions }, id), { snoozes, attention });
   const unread = unreadIds({ attention, sessions });
   return (
-    <main className="screen">
+    <main className="screen screen-edge">
       <Header back title={project ? (project.quick ? GLOSSARY.chats : project.name) : GLOSSARY.projects} subtitle={project && !project.quick ? project.path : undefined}
         action={<button type="button" className="icon-btn" aria-label={GLOSSARY.newChat} data-testid="new-chat" onClick={() => go({ name: 'new-chat', projectId: id })}><Icon name="compose" /></button>} />
       <section className="section">

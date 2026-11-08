@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -46,12 +46,10 @@ function ToolBody({ card }: { card: ToolCardData }) {
     const shown = all ? lines : lines.slice(0, PHONE_CHAT_V2.diffMaxLines);
     return (
       <View style={st.body} testID="diff">
-        {card.diff.file ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1}>{card.diff.file}</T> : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]} contentContainerStyle={st.diffWell}>
-          <View style={st.diffCol}>
-            {shown.map((l, i) => <DiffRow key={i} l={l} n={i + 1} />)}
-          </View>
-        </ScrollView>
+        {card.diff.file ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} ellipsizeMode="middle">{card.diff.file}</T> : null}
+        <View style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]}>
+          {shown.map((l, i) => <DiffRow key={i} l={l} n={i + 1} />)}
+        </View>
         {lines.length > PHONE_CHAT_V2.diffMaxLines ? (
           <Pressable accessibilityRole="button" onPress={() => setAll((a) => !a)} testID="diff-more" hitSlop={SPACE.sm}>
             <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{all ? C.showLess : C.showMore(lines.length - shown.length)}</T>
@@ -77,14 +75,12 @@ function ToolBody({ card }: { card: ToolCardData }) {
         {out.lines.length === 0
           ? <T style={[TYPE.code, { color: c['well-muted'] }]}>{card.state === 'running' ? C.running : C.noOutput}</T>
           : (
-            <ScrollView horizontal showsHorizontalScrollIndicator>
-              <View>
-                {out.lines.map((l, i) => {
-                  const bad = card.state === 'failed' && /\b(error|fail|failed|exception)\b/i.test(l);
-                  return <T key={i} style={[TYPE.code, { color: bad ? c['error-foreground'] : c['well-foreground'] }]} selectable testID={bad ? 'output-error' : 'output-line'}>{l || ' '}</T>;
-                })}
-              </View>
-            </ScrollView>
+            <View>
+              {out.lines.map((l, i) => {
+                const bad = card.state === 'failed' && /\b(error|fail|failed|exception)\b/i.test(l);
+                return <T key={i} style={[TYPE.code, { color: bad ? c['error-foreground'] : c['well-foreground'] }]} selectable testID={bad ? 'output-error' : 'output-line'}>{l || ' '}</T>;
+              })}
+            </View>
           )}
       </View>
     </View>
@@ -99,7 +95,7 @@ function DiffRow({ l, n }: { l: DiffLine; n: number }) {
   return (
     <View style={[st.diffRow, { backgroundColor: bg }]} testID={`diff-${l.kind}`}>
       <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{hunk ? '' : n}</T>
-      <T style={[TYPE.code, { color }]} numberOfLines={1}>{l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : '  '}{l.text}</T>
+      <T style={[TYPE.code, s.grow, { color, flexShrink: 1 }]}>{l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : '  '}{l.text}</T>
     </View>
   );
 }
@@ -114,6 +110,6 @@ const st = StyleSheet.create({
   outHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: SPACE.xl },
   diffWell: { flexGrow: 1 },
   diffCol: { minWidth: '100%' },
-  diffRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
-  gutter: { width: SPACE.xl, textAlign: 'right', marginRight: SPACE.sm },
+  diffRow: { flexDirection: 'row', alignItems: 'flex-start', alignSelf: 'stretch' },
+  gutter: { width: SPACE.xxl, textAlign: 'right', marginRight: SPACE.sm },
 });

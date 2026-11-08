@@ -1,4 +1,4 @@
-import { ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
@@ -11,7 +11,7 @@ import { usePrefs } from '../theme/prefs';
 import { Badge, Button, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
-import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
+import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, stateLabel } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
 import { AccountInfoPanel } from '../accounts/AccountInfoPanel';
@@ -262,7 +262,7 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
         <Segmented label="Billing" value={mode} onValueChange={(v) => onChange('endpointMode', v)}
           options={CUSTOM.copy.modes.map(([value, label, hint]) => ({ value, label, hint }))} />
       </div>
-      <p className="text-2xs text-muted-foreground">{CUSTOM.copy.localRule}</p>
+      <p className="text-xs text-muted-foreground">{CUSTOM.copy.localRule}</p>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-foreground">Token header</span>
         <Segmented label="Token header" value={header} onValueChange={(v) => onChange('authHeader', v)}
@@ -275,7 +275,7 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
         ) : null}
       </div>
       {listed.length > 0 ? (
-        <p className="text-2xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Served: {listed.slice(0, 8).join(', ')}{listed.length > 8 ? '…' : ''}
           {' · '}
           <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => onChange('models', listed.join(', '))}>Use these</button>
@@ -437,9 +437,16 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
       toast({ title: "The account wasn't removed", description: errText(e), tone: 'error' });
     }
   };
+  const problem = !checking && status?.problem ? (
+    <span className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground" data-testid="account-problem">
+      <span>{problemReason(status)}</span>
+      <Button size="xs" variant="outline" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
+      {info.signIn ? null : <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
+    </span>
+  ) : null;
   return (
     <div data-account={account.id} data-account-kind={kind} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         <AccountIcon account={account} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* ticket 82: the row keeps the rename field's height, so starting a rename never shifts it. */}
@@ -460,15 +467,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             {autoLabel(account, details)}
           </p>
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
-          <StatusLine status={status} pending={checking} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
-          {/* ticket 274: a check that timed out or failed says what to do next, in place. */}
-          {!checking && status?.problem ? (
-            <span className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground" data-testid="account-problem">
-              <span>{status.detail}</span>
-              <Button size="xs" variant="outline" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
-              <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>
-            </span>
-          ) : null}
+          <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
+          {problem}
           {!checking && status?.state === 'not-signed-in' && info.signIn && !signIn ? (
             <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-signed-out-hint">
               <span>Sign in to use this account.</span>
@@ -578,7 +578,13 @@ function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
         {entries.map((e) => (
           <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-xs">
             <span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}</span>
-            <span className="text-muted-foreground">{e.billing} · <span data-testid="glance-headroom">{e.headroom}</span></span>
+            {e.billing === CAPABILITY_COPY.billing.varies && e.headroom === ACCOUNTS.info.glance.notReported ? null : (
+              <span className="text-muted-foreground">
+                {e.billing !== CAPABILITY_COPY.billing.varies ? e.billing : null}
+                {e.billing !== CAPABILITY_COPY.billing.varies && e.headroom !== ACCOUNTS.info.glance.notReported ? ' · ' : null}
+                {e.headroom !== ACCOUNTS.info.glance.notReported ? <span data-testid="glance-headroom">{e.headroom}</span> : null}
+              </span>
+            )}
             {e.sharesWith ? <span data-testid="glance-shares" className="text-muted-foreground">{ACCOUNTS.info.glance.sharesWith(e.sharesWith)}</span> : null}
           </li>
         ))}
@@ -588,6 +594,14 @@ function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
 }
 
 const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
+
+/** The status line already says the short label. The failure line keeps only the rest. */
+function problemReason(status: AccountStatus): string {
+  const detail = status.detail ?? '';
+  const label = stateLabel(status);
+  if (detail.toLowerCase().startsWith(label.toLowerCase())) return detail.slice(label.length).replace(/^[\s:·—-]+/, '');
+  return detail;
+}
 
 /** ticket 76: one provider's accounts, capped with "Show all N" and a filter once there are many. */
 function ProviderAccounts({ provider, accounts, row }: { provider: AgentChoice; accounts: Profile[]; row(a: Profile): ReactNode }) {

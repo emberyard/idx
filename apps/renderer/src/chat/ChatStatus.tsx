@@ -56,7 +56,7 @@ export function Popover({ anchor, open, onClose, label, children, side = 'bottom
   return (
     <Portal>
       <div ref={panel} role="dialog" aria-label={label} style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight, maxWidth: pos.maxWidth } : { visibility: 'hidden' }}
-        className="glass app-no-drag fixed z-50 w-tray animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none">
+        className="app-no-drag fixed z-50 w-tray animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm text-foreground shadow-menu outline-none">
         {children}
       </div>
     </Portal>
@@ -93,7 +93,7 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
     <li data-task={task.taskId} data-status={task.status} className={cn('flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-hover', nested && 'ml-4')}>
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-foreground/90" title={task.description}>{task.description || taskKind(task)}</span>
+        <span className="truncate text-foreground" title={task.description}>{task.description || taskKind(task)}</span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           <StatusGlyph kind={state.glyph} label={state.label} />
           <span>{state.label}</span>
@@ -176,11 +176,11 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">
-          {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Running</p> : null}
+          {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Running</p> : null}
           <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
-          {inTurn.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">{TASKS_CHIP.inTurn}</p> : null}
+          {inTurn.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">{TASKS_CHIP.inTurn}</p> : null}
           <ul>{inTurn.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
-          {finished.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Finished</p> : null}
+          {finished.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Finished</p> : null}
           <FinishedTray tasks={finished} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />
         </div>
       </Popover>
@@ -218,7 +218,7 @@ export function ChecklistItemRow({ text, activeText, status, blocked }: { text: 
     <li data-checklist-item={status} className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1 text-sm">
       <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', status === 'in_progress' ? 'text-status-working' : 'text-muted-foreground')} />
       <span className="min-w-0 flex-1">
-        <span className={cn('wrap-anywhere', status === 'completed' || status === 'cancelled' ? 'text-muted-foreground line-through' : 'text-foreground/90')}>{status === 'in_progress' && activeText ? activeText : text}</span>
+        <span className={cn('wrap-anywhere', status === 'completed' || status === 'cancelled' ? 'text-muted-foreground line-through' : 'text-foreground')}>{status === 'in_progress' && activeText ? activeText : text}</span>
         <span className="sr-only"> ({label})</span>
         {blocked && status !== 'blocked' ? <span className="block text-xs text-muted-foreground">Waiting on another item</span> : null}
       </span>
@@ -262,7 +262,7 @@ export function ChecklistChip({ sessionId }: { sessionId: string }) {
  * only from the warn level up; below it the chat menu's "Context window…" opens the same panel (`open` / `onOpenChange`, anchored to
  * `anchor` while the chip is hidden).
  */
-export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: anchorProp }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null> }) {
+export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: anchorProp, showChip = true }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null>; showChip?: boolean }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const ctx = useMemo(() => latestContext(messages), [messages]);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
@@ -278,7 +278,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
   // reports anything, the figure (or why there is none: ticket 473) is in Chat settings and the chat menu's "Context window…".
   if (!ctx || ctx.maxTokens === 0) return null;
   const pct = Math.round(ctx.percentage);
-  const chipShown = pct >= AGENT_ACTIVITY.contextWarnPercent;
+  const chipShown = showChip && pct >= AGENT_ACTIVITY.contextWarnPercent;
   const anchor = chipShown || !anchorProp ? chipRef : anchorProp;
   // ticket 630: amber and red belong to "Needs you"; a filling context is a neutral notice (showing up at all is the signal).
   const tone = 'text-foreground';
@@ -288,16 +288,16 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
   };
   return (
     <>
-      {chipShown ? (
+      {chip && chipShown ? (
         <button ref={chipRef} type="button" data-testid="context-meter" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-          aria-label={`Context ${pct}% used`} className={cn(chip, 'tabular-nums', tone)}>
+          aria-label={`Context ${pct}% used`} className={cn('tabular-nums', tone)}>
           <Gauge aria-hidden />
           <span>{`${pct}% context`}</span>
         </button>
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => { setOpen(false); setMapOpen(false); }} label={CLI_FEATURES.contextPanel}>
         <div className="flex flex-col gap-2 p-2">
-          <p className="text-sm text-foreground/90">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
+          <p className="text-sm text-foreground">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
           <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
             <div className={cn('h-full rounded-full bg-status-working', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-status-approval', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-status-error')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
           </div>

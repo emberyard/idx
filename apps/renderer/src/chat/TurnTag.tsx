@@ -23,7 +23,7 @@ const TONE: Record<TurnInfo['turn'], string> = {
   you: 'bg-primary/12 text-primary',
   ai: 'bg-hover text-muted-foreground',
   idle: 'bg-hover text-muted-foreground',
-  unknown: 'border border-dashed border-border text-muted-foreground',
+  unknown: 'border border-border text-muted-foreground',
 };
 
 /**
@@ -49,7 +49,8 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   // ticket 925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
   // its sidebar row still shows the error mark, so a blank header was the one surface saying nothing. Calm tone; Needs you stays for blockers.
   const ended = variant === 'header' && info.cause === 'error';
-  const shown = variant === 'row' ? false : ended || (!column ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler));
+  // The open chat already shows the request. A second "Needs you" chip repeats the sidebar list.
+  const shown = variant === 'row' ? false : ended || (column && (info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler)));
   const title = turnTitle(info, now);
   if (working) {
     return (
@@ -65,7 +66,7 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex items-center gap-1', variant === 'row' ? 'min-w-0' : 'shrink-0', className)}>
       {shown ? (
-        <span role="img" aria-label={label} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', info.cause === 'error' ? 'bg-hover text-attn-error-foreground' : TONE[info.turn])}>{label}</span>
+        <span role="img" aria-label={label} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-xs font-medium', info.cause === 'error' ? 'bg-hover text-attn-error-foreground' : TONE[info.turn])}>{label}</span>
       ) : null}
       {info.flagged ? <FlagMark info={info} header={variant === 'header'} compact={compact} /> : null}
     </span>
@@ -75,7 +76,7 @@ export function TurnTag({ info, variant, now, className, compact = false, column
 function FlagMark({ info, header, compact }: { info: TurnInfo; header: boolean; compact: boolean }) {
   const Flagged = info.reminderDue ? Bell : Flag;
   return (
-    <span role="img" aria-label={info.reminderDue ? TURN.flag.due : TURN.flag.label} data-turn-flag className={cn('inline-flex items-center gap-0.5 text-2xs font-medium', info.reminderDue ? 'text-warning-foreground' : 'text-muted-foreground')}>
+    <span role="img" aria-label={info.reminderDue ? TURN.flag.due : TURN.flag.label} data-turn-flag className={cn('inline-flex items-center gap-0.5 text-xs font-medium', info.reminderDue ? 'text-warning-foreground' : 'text-muted-foreground')}>
       <Flagged aria-hidden className="size-icon-status" />{header && !compact ? (info.reminderDue ? TURN.flag.due : TURN.flag.tag) : null}
     </span>
   );

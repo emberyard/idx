@@ -1,6 +1,5 @@
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { NoticePart } from '@idx/protocol/schemas';
-import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useClient } from '../store/context';
 import { Button, toast } from '../ui';
@@ -23,12 +22,11 @@ export function BypassOfferRow({ part, sessionId, messageId }: { part: NoticePar
     );
   };
   return (
-    <div data-bypass-offer={offer.key} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <ShieldCheck aria-hidden className="size-icon-sm shrink-0" />
+    <div data-bypass-offer={offer.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
       {offer.answer === undefined ? (
         <>
           <span className="min-w-0" title={C.offerHint}>{C.offer(offer.label, offer.project)}</span>
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => answer(true)}>{C.offerYes}</Button>
+          <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => answer(true)}>{C.offerYes}</Button>
           <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => answer(false)}>{C.offerNo}</Button>
         </>
       ) : <span data-bypass-offer-answer={offer.answer} className="min-w-0">{offer.answer === 'yes' ? C.offerDoneYes(offer.label) : C.offerDoneNo}</span>}

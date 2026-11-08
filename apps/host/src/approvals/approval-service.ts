@@ -164,6 +164,37 @@ export class ApprovalService {
     } catch (err) { this.d.log(`bypass notice failed: ${String(err)}`); }
   }
 
+  /**
+   * IDX-1002: the CLI sent the real command after Bypass had already let a placeholder through.
+   * Rewrites the audit row. A destructive command (the usual Bypass kinds: sudo, publish, force-push, a delete outside
+   * the project) is reported with the existing notice, even when that kind is set to Hold and ask: the call already ran.
+   */
+  revealCommand(sessionId: string, id: string, tool: string, input: unknown): BypassNotice[] | undefined {
+    const e = this.#entries.get(id);
+    if (!e || e.ruleId !== 'bash.pending') return undefined;
+    const info = this.d.session(sessionId);
+    if (!info) return undefined;
+    const v = this.bypassVerdict(tool, input, info.cwd);
+    const notices = v.notices ?? (v.held && v.category !== undefined && v.key !== undefined
+      ? [{ category: v.category, key: v.key, reason: v.reason, ruleId: v.ruleId }] : undefined);
+    this.#record({
+      ...e, tool, summary: summarizeTool(tool, input), level: notices && notices.length > 0 ? 'serious' : v.level, ruleId: v.ruleId, reason: notices?.[0]?.reason ?? v.reason,
+      ...(notices && notices.length > 0 ? { notices } : {}),
+    });
+    if (notices && notices.length > 0) this.ranInBypass(sessionId, { id, tool, input, notices });
+    return notices;
+  }
+
+  /** IDX-1002: the card is still open and the command just arrived. The audit row matches the command the person now sees. */
+  rejudge(sessionId: string, id: string, tool: string, input: unknown): void {
+    const e = this.#entries.get(id);
+    if (!e || (e.outcome !== 'asked' && e.outcome !== 'held')) return;
+    const info = this.d.session(sessionId);
+    if (!info) return;
+    const j = this.judge(tool, input, info.cwd);
+    this.#record({ ...e, tool, summary: summarizeTool(tool, input), level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked' });
+  }
+
   /** IDX-916: the kinds a request did in Bypass without a card (for its chat line), or undefined. */
   noticesOf(permissionId: string): BypassNotice[] | undefined {
     return this.#entries.get(permissionId)?.notices;
@@ -204,6 +235,11 @@ export class ApprovalService {
     if (v.notices) {
       this.#record({ ...entry, level: 'serious', outcome: 'allowed-bypass', notices: v.notices });
       this.ranInBypass(sessionId, { id: permission.id, tool: permission.tool, input: permission.input, notices: v.notices });
+      return 'noted';
+    }
+    // IDX-1002: the command is not in the request yet. Bypass still runs it (it does not ask) and the chat says so. The later command replaces this row.
+    if (v.pendingCommand) {
+      this.#record({ ...entry, ruleId: 'bash.pending', level: 'caution', outcome: 'allowed-bypass' });
       return 'noted';
     }
     // Routine commands (a safe or merely cautious one, e.g. `python3 -c`) run with no row in the chat; the log keeps them. Only the risky kinds above speak.

@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, settled as appSettled, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
@@ -139,7 +139,10 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await ready(M);
-  await sleep(3000); // the start-up model probes run and exit
+  const liveCli = () => { try { return execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(BIN)).length; } catch { return 0; } };
+  const probeSeen = await until('a startup probe', () => liveCli() > 0 ? true : null, 2500).catch(() => false);
+  if (probeSeen) await until('startup probes exited', () => liveCli() === 0 ? true : null, 8000);
+  else await hold('no startup probe left', () => liveCli() === 0, 1500);
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
@@ -165,7 +168,7 @@ try {
     const firstMs = await timeSend(M, cli, 'first send (new chat)', `first-${cli}-${++n}`);
     const created = await until(`${cli} session`, async () => (await sessions()).find((s) => !before.includes(s.id)), 30000);
     await settled(created.id);
-    await until(`${cli} reply`, () => M.eval(`document.querySelectorAll('main [data-answer], main [data-streaming]').length > 0`), 30000).catch(() => null);
+    await until(`${cli} reply`, () => M.eval(`document.querySelectorAll('main [data-answer], main [data-streaming]').length > 0`), 30000);
     const liveMs = await timeSend(M, cli, 'send (running chat)', `live-${cli}-${++n}`);
     await settled(created.id);
     // ⌘T (the composer has focus: a New chat draft in this project) and ⌘N (New chat with no project)
@@ -249,8 +252,14 @@ try {
     await arm(R, `document.querySelectorAll('main [data-bubble], main [data-answer]').length > 0`);
     await R.eval(`window.dispatchEvent(new MouseEvent('click')); window.__idxTest.actions.selectSession(${JSON.stringify(pid)}, ${JSON.stringify(sid)})`);
     record('real data', `open chat (${count} msgs)`, await read(R, 'big chat open', 60000));
-    await sleep(1500);
-    for (let i = 0; i < 3; i++) { await timeSend(R, 'real data', `send in big chat #${i + 1}`, `big-${i}`); await sleep(1500); }
+    const bubbles = () => R.eval(`document.querySelectorAll('main [data-bubble], main [data-answer]').length`);
+    let mounted = await bubbles();
+    await hold('big chat stopped mounting', async () => (await bubbles()) === mounted, 1500);
+    for (let i = 0; i < 3; i++) {
+      await timeSend(R, 'real data', `send in big chat #${i + 1}`, `big-${i}`);
+      mounted = await bubbles();
+      await hold('chat calm before the next timed send', async () => (await bubbles()) === mounted, 1500);
+    }
     await arm(R, draftView);
     await key(R, 't', 'KeyT', 84, META);
     record('real data', 'New chat (⌘T)', await read(R, 'real ⌘T'));
@@ -264,7 +273,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* gone */ }
   if (run) await run.close().catch(() => {});
-  await sleep(1500);
+  await appSettled(run);
   const left = killLeftovers(DIR);
   check('quit: no fake CLI left running', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   const firsts = table.filter((r) => r.ms !== null && r.cli !== 'real data').map((r) => r.ms).sort((a, b) => a - b);

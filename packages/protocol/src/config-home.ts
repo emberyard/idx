@@ -54,10 +54,10 @@ export const HOME_PAGE = {
     ticketNoJira: 'From chat titles and branches on this Mac; Jira is not read.',
     noProject: 'No project',
     /** IDX-790: an empty Home is one next step, not six zero cards. */
-    nextTitle: 'Open a folder to start',
+    nextTitle: 'A project is a folder on this Mac.',
     openFolder: 'Open a folder',
     newChat: 'New chat',
-    nextHint: 'A project is a folder on this Mac; its chats work in it. You can also drop a folder here, or start a chat without one.',
+    nextHint: 'Drop a folder here.',
     /** IDX-925: projects exist but none is open in this window. */
     closedTitle: 'No project is open in this window',
     closedHint: 'Your projects are closed in this window, not gone. Reopen one from Projects.',

@@ -27,7 +27,7 @@ export function DimmedChip({ label, reason, children, toolbar = false, className
   className?: string | undefined;
 } & Omit<ComponentProps<'button'>, 'className' | 'children' | 'aria-label' | 'onClick'>) {
   const descId = useId();
-  const dim = 'opacity-(--idx-effect-disabled-opacity) cursor-default';
+  const dim = 'cursor-default text-muted-foreground [&_svg]:text-muted-foreground';
   const toolbarLook = 'h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)';
   return (
     <>

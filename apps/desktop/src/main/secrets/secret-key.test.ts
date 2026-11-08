@@ -81,6 +81,11 @@ describe('provisionDataKey (IDX-34, safeStorage mocked)', () => {
     expect(io.data).toBeNull();
   });
 
+  it('fails closed on Windows basic_text and accepts DPAPI', async () => {
+    expect(await provisionDataKey(deps(fakeSafeStorage({ backend: 'basic_text' }), memIo(), 'win32'), { sealed: false })).toEqual({ unavailable: SECRETS.copy.reasonBasicText });
+    expect(await provisionDataKey(deps(fakeSafeStorage({ backend: 'dpapi' }), memIo(), 'win32'), { sealed: false })).toHaveProperty('key');
+  });
+
   it('fails closed on Linux basic_text (a hard-coded password is not a secret store)', async () => {
     expect(await provisionDataKey(deps(fakeSafeStorage({ backend: 'basic_text' }), memIo(), 'linux'), { sealed: false })).toEqual({ unavailable: SECRETS.copy.reasonBasicText });
     expect(await provisionDataKey(deps(fakeSafeStorage({ backend: 'gnome_libsecret' }), memIo(), 'linux'), { sealed: false })).toHaveProperty('key');

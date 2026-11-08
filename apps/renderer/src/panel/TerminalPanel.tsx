@@ -17,6 +17,7 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
 import { Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, menuModel, Tooltip } from '../ui';
+import { rovingTab } from '../ui/tablist';
 import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
 
@@ -129,10 +130,10 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   if (tabs.length === 0 || !current) {
     return (
       <>
-        <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder."
-          action={<div className="flex items-center gap-2">
+        <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder. A Claude terminal is the quieter button."
+          action={<div className="flex flex-col items-center gap-2">
             <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
-            <Button size="sm" variant="outline" onClick={() => void actions.startClaudeTerminal()}>New Claude terminal</Button>
+            <Button size="sm" variant="ghost" onClick={() => void actions.startClaudeTerminal()}>New Claude terminal</Button>
           </div>} />
         {confirmDialog}
       </>
@@ -140,14 +141,23 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1">
+      <div className="flex items-center gap-1 overflow-x-auto px-2 py-1">
+      <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1"
+        onKeyDown={(e) => {
+          const next = rovingTab(e.nativeEvent);
+          if (!next) return;
+          const id = next.getAttribute('data-tab-id');
+          if (id) setActive(id);
+          next.focus();
+        }}>
         {strip.visible.map(({ tab: t, i }) => (
-          <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
-            <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="inline-flex h-full items-center gap-1 px-2"
+          <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'text-foreground' : 'text-muted-foreground')}>
+            <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2"
               onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}><BrandIcon id="terminal" size="icon-status" />{labels[i]}</button>
-            <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
+            <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
           </div>
         ))}
+      </div>
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
         {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
@@ -167,7 +177,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           // ticket 69: a tab from before a relaunch never runs its launch again by itself (the host offers it instead).
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
-            <div key={t.id} role="tabpanel" hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
+            <div key={t.id} role="tabpanel" id={`terminal-panel-${t.id}`} aria-labelledby={`terminal-tab-${t.id}`} hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
               {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} />}
             </div>
           );

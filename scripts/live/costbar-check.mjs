@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { hold, hostRpc, launch, livePorts, openProject, rendererFor, results, sleep, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-costbar-'));
 mkdirSync(OUT, { recursive: true });
@@ -50,8 +50,7 @@ try {
   await until('ready again', () => C2.eval('!!window.__idxTest'), 30000);
   await openProject(C2, proj.id);
   await C2.eval(`window.__idxTest.actions.showChat(${JSON.stringify(session.id)})`);
-  await sleep(600);
-  check('the composer cost line is still gone once the ledger has dollars', await C2.eval(`document.querySelector('[data-testid=cost-bar]') === null`));
+  check('the composer cost line is still gone once the ledger has dollars', await hold('cost line stays gone', () => C2.eval(`document.querySelector('[data-testid=cost-bar]') === null`), 600));
   const priced = await host2.call('usage.costBar', { sessionId: session.id });
   check('CLI cost is $1.25 and the $99 estimate is not added', priced.chatUsd === 1.25 && priced.dayUsd === 1.25 && priced.chatUnpriced >= 1 && !JSON.stringify(priced).includes('99'), priced);
   const shot = await C2.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });

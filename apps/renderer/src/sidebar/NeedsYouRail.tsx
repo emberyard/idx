@@ -76,17 +76,17 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
       <div data-needs-row={a.sessionId} data-needs-reason={a.reason} className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowH }}>
         <button type="button" onClick={() => open(a)} title={wide ? undefined : full} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-px rounded-md py-1 pl-2.5 pr-2 text-left">
           <span className="flex min-w-0 items-center gap-2">
-            <StatusGlyph kind={kind} label={g.label} />
+            <span className="sr-only"><StatusGlyph kind={kind} label={g.label} /></span>
             <Truncate text={full} className="relative flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
               {title}
               {wide ? null : <span className="sr-only">{meta}</span>}
             </Truncate>
             <CliMark session={sessions[a.sessionId]} />
-            <span className="shrink-0 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
+            <span className="shrink-0 pr-6 text-xs text-sidebar-subtle-foreground"><Age at={a.since} now={now} what="Waiting since" /></span>
           </span>
           {wide ? (
-            <span data-preview className="flex min-w-0 pl-5">
-              <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-subtle-foreground">
+            <span data-preview className="flex min-w-0">
+              <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-muted-foreground">
                 {stopped ? <span className="text-warning-foreground">{stopped} · </span> : <><span data-needs-word className={lookOf({ state: 'needs_you', reason: a.reason }).text}>{need}</span>{' · '}</>}
                 {place}
               </Truncate>
@@ -113,7 +113,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
       <div className="flex h-control-sm items-center gap-1.5 pl-1.5 pr-2">
         <span aria-hidden className="size-icon shrink-0" />
         <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
-        <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge>
+        {items.length > 1 ? <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge> : <span className="sr-only">{SIDEBAR_NAV.copy.needsYouRow(items.length)}</span>}
       </div>
       {list.filterable && list.expanded ? <ListFilter label={NEEDS_YOU.filterChats} value={list.query} onChange={list.setQuery} className="mx-1" /> : null}
       {list.expanded ? (

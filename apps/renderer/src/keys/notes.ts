@@ -35,7 +35,7 @@ export function saveNote(id: ShortcutId, text: string, now: number = Date.now())
 export function notesAsText(notes: ShortcutNotes): string {
   const lines = SHORTCUTS.flatMap((s) => {
     const n = notes[s.id];
-    return n ? [`- ${shortcutInfo(s.id).label} [${s.id}] ${s.keys.map(formatShortcut).join(' / ')}: ${n.note}`] : [];
+    return n ? [`- ${shortcutInfo(s.id).label} [${s.id}] ${s.keys.map((k) => formatShortcut(k)).join(' / ')}: ${n.note}`] : [];
   });
   return lines.length === 0 ? '' : `Shortcut notes:\n${lines.join('\n')}`;
 }

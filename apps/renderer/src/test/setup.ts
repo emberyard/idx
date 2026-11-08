@@ -15,6 +15,11 @@ class RO {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= RO as unknown as typeof ResizeObserver;
+if (typeof CSS === 'undefined' || typeof CSS.escape !== 'function') {
+  const css = (typeof CSS === 'undefined' ? {} : CSS) as { escape: (value: string) => string };
+  css.escape = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, (ch) => `\\${ch}`);
+  Object.assign(globalThis, { CSS: css });
+}
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 window.matchMedia ??= ((query: string) => ({
   matches: false, media: query, onchange: null,

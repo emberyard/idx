@@ -1,4 +1,4 @@
-import { FILE_OPEN, editorLabel, type EditorChoice } from '#config';
+import { FILE_OPEN, editorLabel, otherClickHint, revealInFolderLabel, type EditorChoice } from '#config';
 import { AtSign, Code, Copy, ExternalLink, FolderOpen, PanelRight } from 'lucide-react';
 import { create } from 'zustand';
 import { fileOpenTarget, insideProject, isHtmlPath } from '../chat/links';
@@ -7,6 +7,7 @@ import { showInDetails } from '../details/useDetails';
 import { openPlaceNow } from './openPlace';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
+import { uiPlatform } from '../lib/format';
 import { resolveEditor, useInstalledEditors } from '../lib/editor';
 import type { Actions } from '../store/actions';
 import { noteOpen } from '../store/frecency';
@@ -120,14 +121,15 @@ export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []
   const C = FILE_OPEN.copy;
   const editor = currentEditor();
   const primary = usePrefs.getState().fileOpen;
-  const app: MenuEntry = { kind: 'item', id: 'file-open-idx', label: C.openIn, icon: PanelRight, ...(primary === 'idx' ? { tooltip: 'Click' } : { tooltip: '⌘-click' }), onSelect: () => openFile(d, t, { way: 'idx' }) };
-  const ed: MenuEntry = { kind: 'item', id: 'file-open-editor', label: C.openInEditor(editor.label), icon: Code, ...(primary === 'editor' ? { tooltip: 'Click' } : { tooltip: '⌘-click' }), onSelect: () => openFile(d, t, { way: 'editor' }) };
+  const other = otherClickHint(uiPlatform());
+  const app: MenuEntry = { kind: 'item', id: 'file-open-idx', label: C.openIn, icon: PanelRight, ...(primary === 'idx' ? { tooltip: 'Click' } : { tooltip: other }), onSelect: () => openFile(d, t, { way: 'idx' }) };
+  const ed: MenuEntry = { kind: 'item', id: 'file-open-editor', label: C.openInEditor(editor.label), icon: Code, ...(primary === 'editor' ? { tooltip: 'Click' } : { tooltip: other }), onSelect: () => openFile(d, t, { way: 'editor' }) };
   return [
     ...(primary === 'idx' ? [app, ed] : [ed, app]),
     // ticket 634: the macOS default app for the file type, one row away when the editor setting is something else.
     ...(editor.choice !== 'default' ? [{ kind: 'item' as const, id: 'file-open-default', label: C.openWithDefault, icon: ExternalLink, onSelect: () => { void preload().openInEditor(t.abs, 'default'); } }] : []),
     { kind: 'separator', id: 'file-sep-reveal' },
-    { kind: 'item', id: 'file-reveal', label: C.reveal, icon: FolderOpen, onSelect: () => { void preload().revealInFinder(t.abs); } },
+    { kind: 'item', id: 'file-reveal', label: revealInFolderLabel(uiPlatform()), icon: FolderOpen, onSelect: () => { void preload().revealInFinder(t.abs); } },
     { kind: 'item', id: 'file-copy-path', label: C.copyPath, icon: Copy, onSelect: () => { void copyText(t.abs, 'Path'); } },
     ...(t.line !== undefined ? [{ kind: 'item' as const, id: 'file-copy-path-line', label: C.copyPathLine, icon: Copy, onSelect: () => { void copyText(pathWithLine(t), 'Path'); } }] : []),
     ...(d.actions.mentionInComposer ? [{ kind: 'item' as const, id: 'file-mention', label: C.mention, icon: AtSign, onSelect: () => d.actions.mentionInComposer?.(`@${insideProject(d.root, t.abs) ?? t.abs}`) }] : []),

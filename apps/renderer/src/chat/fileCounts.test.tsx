@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -17,7 +17,7 @@ describe('ticket 505: the Worked row and the changed-files card count the same f
     const items = buildTimeline(messages, false);
     const work = items.find((i) => i.kind === 'work');
     expect(work && work.kind === 'work' ? work.fileCount : undefined).toBe(2);
-    render(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
+    renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
     expect(screen.getByRole('button', { name: /2 files/ })).toBeInTheDocument();
   });
   it('ticket 632: a file outside the project sits under one "Outside the project" sub-header; one inside does not', () => {

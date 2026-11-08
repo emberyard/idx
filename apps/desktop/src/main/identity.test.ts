@@ -11,7 +11,7 @@ describe('runtime identity (IDX-52)', () => {
   it('a packaged prod app is exactly IDX: name, title, notifications, no run-time icon', () => {
     const prod = runtimeIdentity({ isPackaged: true, bundleId: APP_ID });
     expect(prod).toEqual({
-      flavor: 'prod', productName: 'IDX', appId: APP_ID, dataDirName: 'IDX',
+      flavor: 'prod', productName: 'IDX', appId: APP_ID, dataDirName: 'IDX', updateChannel: 'latest',
       windowTitle: 'IDX', notificationTitle: 'IDX', dockIcon: undefined,
     });
     expect(PRODUCT_NAME).toBe('IDX');
@@ -34,6 +34,16 @@ describe('runtime identity (IDX-52)', () => {
       expect(runtimeIdentity({ isPackaged: true, bundleId }).productName).toBe('IDX');
       expect(runtimeIdentity({ isPackaged: true, bundleId }).dockIcon).toBeUndefined();
     }
+  });
+
+  it('IDX_BUILD_FLAVOR=nightly on an unpackaged app is the nightly identity, and a packaged stable app ignores that env (IDX-1113)', () => {
+    const nightly = runtimeIdentity({ isPackaged: false, bundleId: undefined, env: { IDX_BUILD_FLAVOR: 'nightly' } });
+    expect(nightly.productName).toBe(`${PRODUCT_NAME} Nightly`);
+    expect(nightly.dataDirName).toBe('IDX-nightly');
+    expect(nightly.updateChannel).toBe('nightly');
+    const stable = runtimeIdentity({ isPackaged: true, bundleId: APP_ID, env: { IDX_BUILD_FLAVOR: 'nightly' } });
+    expect(stable.productName).toBe('IDX');
+    expect(stable.dataDirName).toBe('IDX');
   });
 
   it('electron-vite dev is "IDX Dev" everywhere, with the DEV Dock icon', () => {

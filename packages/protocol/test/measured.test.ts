@@ -61,7 +61,7 @@ describe('IDX-755 one clock for a chat', () => {
     expect(TURN_ACTUALS.measured.chip('1h 2m')).toBe('Worked 1h 2m');
     expect(TURN_ACTUALS.measured.workingFor('1m 5s')).toBe('Working for 1m 5s');
   });
-  it('the open turn starts at the first message after the last summary, and a queued message does not start it', () => {
+  it('the open turn starts at the latest prompt after the last summary, and a queued message does not start it', () => {
     const summary = { role: 'system', ts: 50, parts: [{ type: 'worked' }] };
     expect(openTurnStartedAt([
       { role: 'user', ts: 10, parts: [{ type: 'text' }] },
@@ -71,6 +71,12 @@ describe('IDX-755 one clock for a chat', () => {
     ])).toBe(90);
     expect(openTurnStartedAt([{ role: 'user', ts: 10, parts: [] }, summary])).toBeNull();
     expect(openTurnStartedAt([{ role: 'user', ts: 10, parts: [] }])).toBe(10);
+    expect(openTurnStartedAt([
+      { role: 'user', ts: 10, parts: [] },
+      { role: 'assistant', ts: 20, parts: [] },
+      { role: 'user', ts: 30, parts: [] },
+      { role: 'assistant', ts: 40, parts: [] },
+    ])).toBe(30);
   });
 });
 

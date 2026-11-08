@@ -1,0 +1,31 @@
+# IDX-997: Android native project generation. Manual only. Not a required check.
+# It does not start an emulator and does not install the app.
+name: Android prebuild
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Expo prebuild (Android)
+        run: pnpm --dir apps/mobile exec expo prebuild --platform android --no-install
+      - name: Gradle assembleDebug
+        run: chmod +x apps/mobile/android/gradlew && apps/mobile/android/gradlew -p apps/mobile/android assembleDebug --no-daemon

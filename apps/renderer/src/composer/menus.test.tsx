@@ -1,4 +1,4 @@
-import { MODEL_MENU, MODELS } from '#config';
+import { MODEL_MENU } from '#config';
 import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
@@ -86,13 +86,12 @@ describe('composer menus', () => {
     await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
     // ticket 76: the provider label, Auto first and explained. ticket 710: then Latest (each family's newest), the older Fam A one level down.
     const menu = screen.getByRole('menu', { name: 'Model' });
-    expect(menu).toHaveTextContent(/^Claude/);
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
-    const none = MODELS.noCliDescription(MODELS.providerLabel.claude);
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
-      'Default modelClaude Code picks (now Fam A 5.5)', `Fam A 5.5${none}`, `Fam B 4.6${none}`, `Fam A 5.1${none}`,
-    ]);
+    expect(menu).toHaveTextContent(/Claude/);
     expect(screen.getByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
+      'Default modelClaude Code picks (now Fam A 5.5)', 'Fam A 5.5fam-a', 'Fam B 4.6fam-b-4-6', 'Fam A 5.1fam-a-5-1',
+    ]);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 5.1' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-5-1' } });
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
@@ -123,7 +122,7 @@ describe('slash and @ menus (composer input)', () => {
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     const box = screen.getByRole('textbox', { name: 'Message' });
     await user.type(box, 'fix @butn');
-    expect(await screen.findByRole('option', { name: 'src/components/Button.tsx' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('option', { name: /Button\.tsx/ })).toHaveAttribute('aria-selected', 'true');
     expect(client.calls.find((c) => c.method === 'files.scan')?.params).toEqual({ root: '/work/idx', depth: 8 });
     await user.keyboard('{Tab}');
     expect(box).toHaveValue('fix @src/components/Button.tsx ');
@@ -190,7 +189,7 @@ describe('menu edge cases (verifier findings)', () => {
     await user.type(box, 'see  please');
     box.setSelectionRange(4, 4);
     await user.type(box, '@butn', { initialSelectionStart: 4, initialSelectionEnd: 4 });
-    await screen.findByRole('option', { name: 'src/components/Button.tsx' });
+    await screen.findByRole('option', { name: /Button\.tsx/ });
     await user.keyboard('{Enter}');
     expect(box).toHaveValue('see @src/components/Button.tsx please');
   });

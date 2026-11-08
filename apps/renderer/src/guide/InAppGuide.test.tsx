@@ -66,7 +66,7 @@ describe('ticket 205 in-app guide', () => {
   });
 
   it('docs/KT.md matches the shortcut list, both Settings navs and the Labs list', () => {
-    const text = renderKnowledgeTransfer(pages(SECTIONS), pages(SIMPLER_SECTIONS));
+    const text = renderKnowledgeTransfer(pages(SECTIONS), pages(SIMPLER_SECTIONS), SIMPLER_SECTIONS.flatMap((s) => s.holds));
     if (process.env.UPDATE_KT === '1') writeFileSync(ktPath, text);
     expect(readFileSync(ktPath, 'utf8')).toBe(text);
     for (const f of LABS.features) expect(text).toContain(f.name);

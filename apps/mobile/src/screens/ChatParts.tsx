@@ -62,6 +62,11 @@ function Items({ items, depth }: { items: ListItem[]; depth: number }) {
   );
 }
 
+/** A wrap chance after punctuation, so a long line breaks at the syntax. Copy keeps the original text. */
+export function softBreaks(line: string): string {
+  return line.replace(/([,;:.()[\]{}])/g, '$1\u200b');
+}
+
 export function CodeBlock({ text, lang, open }: { text: string; lang?: string; open?: boolean }) {
   const { c } = useTheme();
   const [copied, setCopied] = useState(false);
@@ -87,22 +92,20 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
           <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{copied ? C.copied : C.copyCode}</T>
         </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={st.codeInner}>
-        <View>
-          {lines.map((line, i) => (
-            <View key={i} style={st.diffRow}>
-              {numbered ? <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{i + 1}</T> : null}
-              <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable>{line.length > 0 ? line : ' '}</T>
-            </View>
-          ))}
-        </View>
-      </ScrollView>
+      <View style={st.codeInner}>
+        {lines.map((line, i) => (
+          <View key={i} style={st.diffRow}>
+            {numbered ? <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{i + 1}</T> : null}
+            <T style={[TYPE.code, s.grow, { color: c['well-foreground'] }]} selectable>{line.length > 0 ? softBreaks(line) : ' '}</T>
+          </View>
+        ))}
+      </View>
       {every.length > CODE_SHOWN ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setAll((v) => !v)} testID="code-more" style={st.more}>
           <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{all ? C.showLess : C.showMore(every.length - CODE_SHOWN)}</T>
         </Pressable>
       ) : null}
-      {wide ? <T style={[TYPE.caption, st.hint, { color: c['well-muted'] }]}>{C.scrollHint}</T> : null}
+
       {/* Full screen: every line, wrapped, selectable (a long block is read here, not in a sideways scroll). */}
       {full ? <Sheet visible tall onClose={() => setFull(false)} testID="code-sheet">
         <View style={[st.sheetHead]}>
@@ -112,7 +115,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
           </Pressable>
         </View>
         <View style={[st.sheetWell, { backgroundColor: c.well, borderColor: c['well-border'] }]}>
-          <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="code-sheet-text">{text}</T>
+          <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="code-sheet-text">{softBreaks(text)}</T>
         </View>
       </Sheet> : null}
     </View>
@@ -134,16 +137,39 @@ export function columnWidths(head: Inline[][], rows: Inline[][][], fit = Infinit
   const scale = Math.max(fit - cols * TABLE_COL.min, 0) / Math.max(total - cols * TABLE_COL.min, 1);
   return want.map((w) => Math.floor(TABLE_COL.min + (w - TABLE_COL.min) * Math.min(1, scale)));
 }
-const TABLE_COL = { min: 72, max: 240, perChar: 8 } as const;
+const TABLE_COL = { min: 72, max: 280, perChar: 10 } as const;
 
 /**
- * A markdown table: one sideways scroll for the whole table (each row one line of cells, so rows stay level), with columns sized
- * to their text. The old split (first column fixed, the rest scrolling) let the two halves drift out of line.
+ * A markdown table: columns stay as wide as their text (they wrap only past the column maximum) and the whole table scrolls
+ * sideways inside the message width. Passing that width into columnWidths squeezed "not this app" onto two lines. Measuring
+ * the table itself reported the content width, so the scroll view grew and the card clipped the last column mid-word.
+ * The old split (first column fixed, the rest scrolling) let the two halves drift out of line.
  */
 function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const { c } = useTheme();
-  const { width } = useWindowDimensions();
-  const widths = columnWidths(head, rows, width - SPACE.lg * 2 - HAIRLINE * 2);
+  const frame = useWindowDimensions().width - SPACE.lg * 2;
+  const widths = columnWidths(head, rows);
+  const wide = widths.reduce((a, b) => a + b, 0) > frame;
+  // A wide grid hides the last column until a sideways scroll. On a phone each row becomes a record: the header is the label, the cell is the value, and nothing is cut off.
+  if (wide) {
+    return (
+      <View style={{ gap: SPACE.sm }} testID="md-table">
+        {rows.map((row, r) => (
+          <View key={r} style={[st.record, { backgroundColor: c.card, borderColor: c.separator }]}>
+            {widths.map((_, i) => {
+              const name = head[i]?.map((part) => ('s' in part ? part.s : part.href)).join('') ?? '';
+              return (
+                <View key={i} style={st.recordRow}>
+                  <T style={[TYPE.footnote, st.recordLabel, { color: c['muted-foreground'] }]}>{name}</T>
+                  <View style={s.grow}><Inlines items={row[i] ?? []} color={c.foreground} /></View>
+                </View>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    );
+  }
   const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
     <View key={key} style={[st.tr, { borderBottomColor: c.separator, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.muted : 'transparent' }]}>
       {widths.map((w, i) => (
@@ -154,8 +180,8 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
     </View>
   );
   return (
-    <View style={[st.table, { backgroundColor: c.card }]} testID="md-table">
-      <ScrollView horizontal showsHorizontalScrollIndicator>
+    <View style={[st.table, { backgroundColor: c.card, width: frame }]} testID="md-table">
+      <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: frame }}>
         <View>
           {line(head, true, 'h')}
           {rows.map((row, r) => line(row, false, `r${r}`, r === rows.length - 1))}
@@ -203,12 +229,15 @@ const st = StyleSheet.create({
   hint: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   table: { borderRadius: RADIUS.control, overflow: 'hidden' },
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },
-  td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, flexShrink: 0 },
+  record: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, gap: SPACE.xs },
+  recordRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
+  recordLabel: { width: SPACE.xxl * 2 + SPACE.lg },
   link: { textDecorationLine: 'underline' },
   sheetHead: { flexDirection: 'row', alignItems: 'center' },
   sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
   more: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md },
   copy: { minHeight: HIT, justifyContent: 'center', paddingLeft: SPACE.md },
-  diffRow: { flexDirection: 'row', alignItems: 'center' },
-  gutter: { width: SPACE.xl, textAlign: 'right', marginRight: SPACE.sm },
+  diffRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  gutter: { width: SPACE.xxl, textAlign: 'right', marginRight: SPACE.sm },
 });

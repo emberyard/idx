@@ -110,7 +110,7 @@ function AddTile({ ids, full }: { ids: string[]; full: boolean }) {
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-border px-2 py-1">
       <DropdownMenu label={TILES.copy.add} entries={full ? [] : entries}
-        trigger={(p) => <button {...p} type="button" disabled={full} data-tiles-add className="inline-flex h-control-sm items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-50"><Plus aria-hidden className="size-icon-sm" />{TILES.copy.addProject}</button>} />
+        trigger={(p) => <button {...p} type="button" disabled={full} data-tiles-add className="inline-flex h-control-sm items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-100"><Plus aria-hidden className="size-icon-sm" />{TILES.copy.addProject}</button>} />
       <span data-testid="tiles-more" className="text-xs text-muted-foreground">{full ? TILES.copy.full(TILES.max) : TILES.copy.moreOffBoard(ids.length)}</span>
     </div>
   );

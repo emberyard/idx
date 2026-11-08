@@ -37,6 +37,18 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('BrowserView', () => {
+  it('IDX-1000: ArrowRight moves to the next tab and only the front tab is in the tab order', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ id: 'a', title: 'Alpha', active: true }), tab({ id: 'b', title: 'Beta', active: false, url: 'https://b.example/' })])));
+    const alpha = screen.getByRole('tab', { name: 'Alpha' });
+    const beta = screen.getByRole('tab', { name: 'Beta' });
+    expect(alpha).toHaveAttribute('tabindex', '0');
+    expect(beta).toHaveAttribute('tabindex', '-1');
+    alpha.focus();
+    fireEvent.keyDown(alpha, { key: 'End' });
+    expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 'b');
+  });
+
   it('ticket 65: no page = the start page (dev servers one click, recents, address/search), never about:blank', async () => {
     const servers: DevServer[] = [{ url: 'http://localhost:5173', port: 5173, pid: 4100, process: 'node' }];
     vi.mocked(pm().browser.devServers).mockResolvedValue(servers);

@@ -31,6 +31,8 @@ export const PHONE_NATIVE = {
     offlineTitle: 'Your Mac is not reachable',
     offlineHint: 'Nothing is saved on this phone yet, so there is nothing to show. Your chats appear when the Mac is back.',
     loading: 'Loading what needs you',
+    /** One sentence, same ink as every other section. Not a tracked label. */
+    needYou: (n: number): string => (n === 1 ? '1 needs you' : `${n} need you`),
   },
   /** A needs-you card in the Inbox. */
   needs: {
@@ -85,5 +87,29 @@ export const PHONE_NATIVE = {
     appearance: 'Appearance',
     /** Short words for the one-row Appearance switch (the long "System default" did not fit a small iPhone). */
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
+    /** Said under Appearance while System is chosen, naming the look this phone is using right now. */
+    followsPhone: (look: string): string => `Follows this iPhone. It is ${look} right now.`,
+    stays: (look: string): string => `Stays ${look} on this iPhone, even when the iPhone changes.`,
+    alertsNotHere: 'Not on this iPhone',
+    alertsNotHereNote: 'This app does not send Apple notifications yet. Alerts you already turned on still reach a browser phone.',
+    alertsSaveFailed: 'That change did not save. Try again.',
+    alertsOffline: 'Alerts load when your Mac is reachable.',
+    loading: 'Loading…',
+    removeRow: 'Remove this Mac',
+    pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
+    oneMac: 'This iPhone keeps one Mac. Scanning a new code replaces it.',
+    pairHow: 'On your Mac, open Settings, then Phone, and show the code.',
+    thisApp: (version: string): string => `This app is ${version}.`,
+    onThisMac: (version: string): string => `On the Mac: ${version}`,
+    needsIdx: (version: string): string => `Needs ${version} or later`,
+    kindShort: {
+      approval: 'Needs you',
+      finished: 'A chat finished',
+      failed: 'A chat failed',
+      stopped: 'A chat was stopped',
+      supervisor: 'A chat looks stuck',
+      limit: 'A usage limit',
+      bypass: 'A risky action',
+    },
   },
 } as const;

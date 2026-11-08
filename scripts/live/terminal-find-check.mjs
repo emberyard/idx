@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { FIND } from './fake-copy-output.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termfind-'));
@@ -85,7 +85,6 @@ try {
 
   // toggles
   await W.eval(`document.querySelector('[data-testid=terminal-find-case]').click()`);
-  await sleep(1000);
   await until('case count', async () => new RegExp(`of ${FIND.lower.length}$`).test((await status()) ?? ''), 8000).catch(() => null);
   check(`Match case counts only the ${FIND.lower.length} lower-case rows`, new RegExp(`of ${FIND.lower.length}$`).test((await status()) ?? ''), await status());
   await W.eval(`document.querySelector('[data-testid=terminal-find-case]').click()`);
@@ -103,7 +102,7 @@ try {
 
   // close with Esc
   await key(W, 'Escape', 'Escape', 27);
-  await sleep(300);
+  await until('find bar closed', async () => (await barOpen()) ? null : true, 4000);
   check('Esc closes the bar', !(await barOpen()));
   check('Esc returns the focus to the terminal', await W.eval(`document.activeElement?.classList.contains('xterm-helper-textarea') === true`), await W.eval(`document.activeElement?.className`));
 
@@ -147,8 +146,7 @@ try {
   await mouse('mouseMoved', nope); await sleep(300); await mouse('mouseMoved', { x: nope.x + 1, y: nope.y }); await sleep(500);
   await mouse('mousePressed', nope, { button: 'left', clickCount: 1 });
   await mouse('mouseReleased', nope, { button: 'left', clickCount: 1 });
-  await sleep(600);
-  check('a path to a file that does not exist is not a link', (await W.eval(`window.__idxTest.getState().fileTarget`)) === null);
+  check('a path to a file that does not exist is not a link', await hold('missing path stays closed', async () => (await W.eval(`window.__idxTest.getState().fileTarget`)) === null, 600));
   const hello2 = await cell('paths-1', 'src/hello.ts:12:5', 4);
   await mouse('mouseMoved', hello2); await sleep(300); await mouse('mouseMoved', { x: hello2.x + 1, y: hello2.y }); await sleep(500);
   await mouse('mousePressed', hello2, { button: 'right', clickCount: 1 });
@@ -160,7 +158,7 @@ try {
   // The menu closes on a click outside it (Esc with focus in the terminal goes to the terminal, the same as in v0.1.30).
   await mouse('mousePressed', { x: 3, y: 3 }, { button: 'left', clickCount: 1 });
   await mouse('mouseReleased', { x: 3, y: 3 }, { button: 'left', clickCount: 1 });
-  await sleep(300);
+  await until('file menu closed', async () => (await W.eval(`document.querySelectorAll('[role=menuitem]').length`)) === 0 ? true : null, 4000);
   check('a click outside closes the file menu', (await W.eval(`document.querySelectorAll('[role=menuitem]').length`)) === 0, await W.eval(`document.querySelectorAll('[role=menuitem]').length`));
   // SCROLL TO BOTTOM (IDX-319): a terminal that keeps printing; scrolled up the button shows "New output"; a click brings the newest line back.
   await addTab('scroll-1', '--find --tick');
@@ -176,7 +174,7 @@ try {
   check('output that arrives while scrolled up changes it to "New output"', (await btn()) === 'New output', await btn());
   await W.shot(join(OUT, 'scroll-bottom.png'));
   await W.eval(`document.querySelector('[data-testid=terminal-scroll-bottom]').click()`);
-  await sleep(600);
+  await until('scroll button gone', async () => (await btn()) === null ? true : null, 4000);
   check('clicking it returns to the newest output and hides the button', (await btn()) === null && (await screen('scroll-1')).some((l) => /^tick \d+$/.test(l)), await screen('scroll-1'));
 
   // COPY ON SELECT (IDX-322): off by default; Settings ▸ General ▸ Copy on select On: a drag-selection is copied when the button comes up.
@@ -216,7 +214,7 @@ try {
 
   // RIGHT-CLICK MENU (IDX-323): Copy, Paste, Select all, Find…, Clear terminal, Copy output… over the text; Paste goes to the program, Find opens the bar.
   await addTab('menu-cat', '', '/bin/cat', []);
-  await sleep(1200);
+  await until('cat terminal painted', () => W.eval(`!![...document.querySelectorAll('[data-testid=terminal-view] .xterm-screen')].find((e) => e.offsetParent !== null)`), 8000);
   await W.eval(`navigator.clipboard.readText = () => Promise.resolve('pasted-text-42')`);
   const catBox = await W.eval(`(() => { const r = [...document.querySelectorAll('[data-testid=terminal-view] .xterm-screen')].find((e) => e.offsetParent !== null).getBoundingClientRect(); return { x: r.x + 80, y: r.y + 40 }; })()`);
   await mouse('mouseMoved', catBox);
@@ -244,7 +242,7 @@ try {
   await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
   await sleep(400);
   await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Clear terminal')).click()`);
-  await sleep(500);
+  await until('screen cleared', async () => (await screen('menu-cat')).every((l) => !l.includes('pasted-text-42')) ? true : null, 4000);
   check('Clear terminal in the menu empties the screen', (await screen('menu-cat')).every((l) => !l.includes('pasted-text-42')), await screen('menu-cat'));
 
   // Ticket 804: Reset terminal sends mode sequences to the pty. It does not clear the screen.
@@ -255,8 +253,7 @@ try {
   await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
   await sleep(400);
   await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Reset terminal')).click()`);
-  await sleep(400);
-  check('Reset terminal leaves the screen text in place', (await screen('menu-cat')).some((l) => l.includes('still-here-804')), await screen('menu-cat'));
+  check('Reset terminal leaves the screen text in place', await hold('reset keeps the marker', async () => (await screen('menu-cat')).some((l) => l.includes('still-here-804')), 400), await screen('menu-cat'));
 
   // TEXT SIZE (IDX-320): Terminal Text Bigger / Normal (⌃⌘= / ⌃⌘0) change the terminal's own size; Display size (⌘+) still scales it with the window.
   const menuItem = (label) => run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const walk = (items) => { for (const i of items) { if (i.label === ${JSON.stringify(label)}) return i; if (i.submenu) { const r = walk(i.submenu.items); if (r) return r; } } }; const it = walk(Menu.getApplicationMenu().items); it.click(); return it.accelerator; })()`);
@@ -266,19 +263,19 @@ try {
   const c0 = await colsOf('menu-cat');
   const bigAccel = await menuItem('Terminal Text Bigger');
   await menuItem('Terminal Text Bigger');
-  await sleep(800);
+  await until('bigger terminal text', async () => (await colsOf('menu-cat')) < c0 ? true : null, 5000);
   const c1 = await colsOf('menu-cat');
   check('Terminal Text Bigger (⌃⌘=) shrinks the columns that fit: the text is bigger', /^Ctrl\+Cmd\+=$/.test(bigAccel) && c1 < c0, { bigAccel, c0, c1 });
   await menuItem('Terminal Text Normal Size');
-  await sleep(800);
+  await until('terminal text back', async () => (await colsOf('menu-cat')) === c0 ? true : null, 5000);
   const c2 = await colsOf('menu-cat');
   check('Terminal Text Normal Size (⌃⌘0) puts it back', c2 === c0, { c0, c2 });
   await menuItem('Zoom In');
-  await sleep(1200);
+  await until('display zoom shrinks columns', async () => (await colsOf('menu-cat')) < c0 ? true : null, 5000);
   const c3 = await colsOf('menu-cat');
   check('Display size bigger (⌘+) scales the terminal text with the window', c3 < c0, { c0, c3 });
   await menuItem('Actual Size');
-  await sleep(1000);
+  await until('display size back', async () => (await colsOf('menu-cat')) === c0 ? true : null, 5000);
   host.close();
 } catch (e) {
   log('ERROR', e.stack ?? e);

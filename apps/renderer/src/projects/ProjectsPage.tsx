@@ -21,6 +21,7 @@ import { FoundFoldersPanel } from './FoundFolders';
 import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuickChat, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import type { ProjectsTab } from '../store/store';
 import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
+import { rovingTab } from '../ui/tablist';
 import { YantraHomeButton } from '../yantra-import/YantraPicker';
 import { CliMark } from '../ui/CliMark';
 
@@ -47,7 +48,7 @@ function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }
   return (
     <span className={cn(COL.about, 'flex-col justify-center')} data-project-about title={hoverText(card, now) || undefined}>
       <Truncate text={aboutLine(card)} className={cn('block text-sm', card?.description ? 'text-foreground' : 'text-muted-foreground')} />
-      {meta ? <Truncate text={meta} className="block text-xs text-subtle-foreground" /> : null}
+      {meta ? <Truncate text={meta} className="block text-xs text-muted-foreground" /> : null}
     </span>
   );
 }
@@ -63,7 +64,7 @@ function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: nu
       {card.unsaved ? <span data-project-unsaved title={why} className="block truncate text-xs font-medium text-foreground">{PROJECT_CARDS.copy.unsaved}</span> : null}
       {card.suggestArchive ? (
         <button type="button" data-project-suggest-archive={card.projectId} title={PROJECT_CARDS.copy.suggestArchiveHint} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}
-          onClick={() => void actions.archiveProject(card.projectId)} className="block max-w-full truncate rounded-sm text-left text-xs text-subtle-foreground underline-offset-2 transition-quick hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          onClick={() => void actions.archiveProject(card.projectId)} className="block max-w-full truncate rounded-sm text-left text-xs text-muted-foreground underline-offset-2 transition-quick hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {PROJECT_CARDS.copy.suggestArchive}
         </button>
       ) : null}
@@ -76,7 +77,7 @@ function Row({ i, now, where, active, card, onHover, showWindow }: { i: ProjectI
   const name = projectLabel(i.project);
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
   return (
-    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover data-[active]:bg-hover">
+    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover data-[active]:bg-tab-active">
       <span className={COL.status}>
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -84,13 +85,13 @@ function Row({ i, now, where, active, card, onHover, showWindow }: { i: ProjectI
         className={cn(COL.name, 'h-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring')}>
         <Truncate text={name} className="font-medium text-foreground" />
         <SandboxBadge project={i.project} />
-        {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-subtle-foreground" /> : null}
+        {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
       </button>
       <AboutCell card={card} now={now} />
       <StateCell card={card} now={now} name={name} />
       <span title={i.project.path} className={cn(COL.path, 'truncate text-xs text-muted-foreground')}>{shortPath(i.project.path)}</span>
       <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
-      <span className={cn(COL.activity, 'text-xs text-subtle-foreground')}>{formatAge(now - i.lastAt)}</span>
+      <span className={cn(COL.activity, 'text-xs text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
       {showWindow ? <span className={COL.window}><WindowCell where={where} /></span> : null}
       <div className={COL.actions}>
         <Button size="xs" variant="outline" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
@@ -108,7 +109,7 @@ function Row({ i, now, where, active, card, onHover, showWindow }: { i: ProjectI
 /** ticket 925: the Window column only when another window holds a project; with one window every row said "This window". */
 function TableHeader({ showWindow }: { showWindow: boolean }) {
   return (
-    <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-subtle-foreground">
+    <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-muted-foreground">
       <span aria-hidden className={COL.status} />
       <span role="columnheader" className={COL.name}>{PROJECTS_PAGE.columns.name}</span>
       <span role="columnheader" className={COL.about}>{PROJECT_CARDS.copy.column}</span>
@@ -195,7 +196,7 @@ function RecentChats() {
                   </span>
                   <span className="min-w-0 truncate text-xs text-muted-foreground">{quick || !p ? PROJECTS_PAGE.noProject : projectLabel(p)}</span>
                 </span>
-                <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{formatAge(now - x.lastEventAt)}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatAge(now - x.lastEventAt)}</span>
               </button>
             </li>
           );
@@ -209,9 +210,9 @@ function Tab({ id, current, count, children }: { id: ProjectsTab; current: Proje
   const store = useIdxStore();
   const on = id === current;
   return (
-    <button type="button" role="tab" aria-selected={on} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
-      className={cn('flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-      {children}{count === null ? null : <span className="tabular-nums text-subtle-foreground">{count}</span>}
+    <button type="button" id={`projects-tab-${id}`} role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
+      className={cn('idx-tab flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+      {children}{count === null ? null : <span className="tabular-nums text-muted-foreground">{count}</span>}
     </button>
   );
 }
@@ -250,7 +251,7 @@ export function ProjectsPage() {
   return (
     <section ref={root} aria-label={PROJECTS_PAGE.title} data-projects-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-base font-semibold text-foreground">{PROJECTS_PAGE.title}</h1>
+        <h1 className="mr-auto text-sm font-medium text-foreground">{PROJECTS_PAGE.title}</h1>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
           <Button size="xs" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
         </Tooltip>
@@ -259,13 +260,20 @@ export function ProjectsPage() {
         </Tooltip>
         <YantraHomeButton />
       </header>
-      <div role="tablist" aria-label="Projects page" className="flex items-center gap-1">
+      <div role="tablist" aria-label="Projects page" className="flex items-center gap-1"
+        onKeyDown={(e) => {
+          const next = rovingTab(e.nativeEvent);
+          if (!next) return;
+          const id = next.getAttribute('data-projects-tab');
+          if (id === 'projects' || id === 'noProject' || id === 'found') store.setState({ projectsTab: id });
+          next.focus();
+        }}>
         <Tab id="projects" current={shownTab} count={total}>{PROJECTS_PAGE.tabs.projects}</Tab>
         <Tab id="noProject" current={shownTab} count={noProject}>{PROJECTS_PAGE.tabs.noProject}</Tab>
         {foundOn ? <Tab id="found" current={shownTab} count={foundCount}>{FOUND_FOLDERS.copy.tab}</Tab> : null}
       </div>
       <div className="flex min-h-0 flex-1 gap-4">
-        <div role="tabpanel" className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
+        <div role="tabpanel" aria-labelledby={`projects-tab-${shownTab}`} className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
           {shownTab === 'projects' ? <ProjectsTable /> : shownTab === 'found' ? <FoundFoldersPanel onCount={setFoundCount} /> : <ChatBrowserList key="none" projectId={null} onDone={() => undefined} />}
         </div>
         {wide ? <RecentChats /> : null}

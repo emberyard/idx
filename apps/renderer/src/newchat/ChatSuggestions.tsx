@@ -69,7 +69,7 @@ export function ChatSuggestions() {
                 title={stripInlineMarkdown(tip)} aria-label={stripInlineMarkdown(`${label}. ${tip}`)}
                 onClick={() => { void continueInChat(actions, store, h, draftKey, live.text); }}
                 className={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-control border border-border bg-popover px-2.5 py-1 text-left text-xs transition-quick hover:bg-hover',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:opacity-100',
                   h.tier === 'words' ? 'text-muted-foreground' : 'text-foreground')}>
                 <span className="min-w-0 truncate"><InlineMarkdown text={label} /></span>
                 <span className="shrink-0 text-muted-foreground">{SUGGEST.copy.tier[h.tier]} · {formatAge(now - h.lastAt)}{where}</span>

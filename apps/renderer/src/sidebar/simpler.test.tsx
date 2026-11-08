@@ -162,7 +162,8 @@ describe('one attention vocabulary', () => {
   const info = (turn: 'you' | 'ai' | 'idle' | 'unknown', cause = 'approval') => ({ turn, cause, text: 'x', basis: 'exact', flagged: false, remindAt: null, reminderDue: false }) as unknown as Parameters<typeof TurnTag>[0]['info'];
   it('the header says Needs you (never Your turn); an unfocused column says Working, Not sure, and nothing for idle', () => {
     const { container, rerender } = render(<TurnTag info={info('you')} variant="header" now={now} />);
-    expect(container.textContent).toBe('Needs you');
+    // The open chat already shows the request. The header does not repeat Needs you.
+    expect(container.textContent).toBe('');
     rerender(<TurnTag info={info('unknown', 'none')} variant="header" now={now} column />);
     expect(container.textContent).toBe('Not sure');
     rerender(<TurnTag info={info('idle', 'none')} variant="header" now={now} column />);
@@ -177,15 +178,15 @@ describe('one attention vocabulary', () => {
 
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists every section, with Labs between Data and About', () => {
+  it('the nav lists eight sections, and About follows Data', () => {
     renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent).slice(0, SIMPLER.sections.length);
     expect(labels).toEqual(SIMPLER.sections.map((g) => g.label));
     const data = labels.indexOf('Data');
-    expect(labels[data + 1]).toBe('Labs');
-    expect(labels[data + 2]).toBe('Diagnostics');
-    expect(labels[data + 3]).toBe('About');
+    expect(labels[data + 1]).toBe('About');
+    expect(labels).not.toContain('Labs');
+    expect(labels).not.toContain('Diagnostics');
   });
   it(`General and Chats show at most ${SIMPLER.maxVisibleRows} rows together before Advanced is opened; Advanced opens the rest`, async () => {
     let total = 0;
@@ -201,24 +202,29 @@ describe('Settings sections', () => {
     await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
     expect(document.querySelectorAll('[data-settings-row]').length).toBeGreaterThan(before);
     expect(screen.getByRole('switch', { name: 'Copy on select' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chats' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Chats' })).toBeNull();
   });
   it('the Chat header and Show usage switches are gone; the line under each chat is one switch on Chats', () => {
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'chats' } });
     expect(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel })).toBeChecked();
     expect(screen.queryByRole('switch', { name: 'Chat header' })).toBeNull();
     expect(screen.queryByText('Watch')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /minutes/ })).toBeNull();
   });
-  it('Diagnostics is its own section; the time view opens from it; a page tab does not repeat the sidebar name', () => {
+  it('Labs and Diagnostics are tabs under About; a page tab does not repeat the sidebar name', () => {
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'about' } });
-    expect(screen.queryByRole('tab', { name: 'Diagnostics' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Diagnostics' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Labs' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'About' })).toBeNull();
     expect(SIMPLER_SECTIONS.every((g) => g.holds.every((h) => h !== 'time'))).toBe(true);
     const { unmount } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'diagnostics' } });
     expect(screen.getByTestId('time-open')).toBeInTheDocument();
     unmount();
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(screen.getByRole('tab', { name: 'Accounts' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Accounts' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Accounts & CLIs' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Connections' })).toBeInTheDocument();
   });
   it('General has no way back to an old layout', () => {
     usePrefs.getState().update({ simplerSeenAt: now });

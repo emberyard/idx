@@ -1,6 +1,7 @@
-import { ABOUT, FOLDS, GUIDE, UPDATE_UI } from '#config';
+import { ABOUT, appIdentity, FOLDS, GUIDE, UPDATE_UI } from '#config';
 import { openInAppGuide } from '../guide/guideStore';
 import { useGuideOn } from '../store/labs';
+import { nightlyFlavor } from '../lib/devMarker';
 import { productName } from '../lib/productName';
 import { ArrowLeft, ExternalLink, PackageOpen, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -44,7 +45,7 @@ function AppLicence() {
           <span>Licence text</span>
         </button>
         {fold.open ? (
-          <pre {...fold.panelProps} data-testid="app-licence-text" className="ml-6 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-2xs text-muted-foreground">
+          <pre {...fold.panelProps} data-testid="app-licence-text" className="ml-6 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs text-muted-foreground">
             {text.data ?? '…'}
           </pre>
         ) : null}
@@ -80,9 +81,10 @@ export function About() {
         <Row label={productName()} description={BUILD_COMMIT ? undefined : ABOUT.devBuildLabel}>
           <div className="flex flex-col items-end">
             <span className="text-sm tabular-nums">{preload().appVersion}</span>
-            <span data-testid="build-id" className="font-mono text-2xs text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
+            <span data-testid="build-id" className="font-mono text-xs text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
           </div>
         </Row>
+        {nightlyFlavor() ? <Row label="Chats" description="Not the stable app, and not the dev app."><span className="font-mono text-sm text-muted-foreground">{appIdentity('nightly').dataDirName}</span></Row> : null}
         <Row label={ABOUT.serviceLabel}><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
         <Row label="Updates" description={failure ? undefined : describeUpdate(status).text}>
           {note ? null : <UpdateControls status={status} withCheck />}
@@ -147,7 +149,7 @@ function NoticeRow({ n, memory }: { n: Notice; memory: FoldMemory }) {
               <IconButton size="xs" label={`Open source of ${n.name}`} onClick={() => void preload().openExternal(n.repository)}><ExternalLink /></IconButton>
             </div>
           ) : null}
-          <pre className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-2xs text-muted-foreground">{n.licenseText || `Licensed under ${n.license}; the package ships no licence file.`}</pre>
+          <pre className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs text-muted-foreground">{n.licenseText || `Licensed under ${n.license}; the package ships no licence file.`}</pre>
         </div>
       ) : null}
     </li>

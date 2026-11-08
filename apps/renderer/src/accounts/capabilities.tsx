@@ -10,7 +10,12 @@ import { accountKind } from './parts';
  * checks an account's kind for a feature. Controls that do not apply are greyed with a one-line reason, never hidden; a cell the
  * docs do not state stays enabled and says "Not confirmed for this account".
  */
-export const capabilitiesOf = (p: Pick<Profile, 'kind' | 'provider'>): AccountCapabilities => ACCOUNT_CAPABILITIES[accountKind(p)];
+export const capabilitiesOf = (p: Pick<Profile, 'kind' | 'provider'> & { config?: { endpointMode?: string | undefined } | null | undefined }): AccountCapabilities => {
+  const caps = ACCOUNT_CAPABILITIES[accountKind(p)];
+  // A local model is free. The tokens-cost line would show a pay-per-token meter that does not apply.
+  if (accountKind(p) === 'claude-custom' && p.config?.endpointMode === 'local') return { ...caps, usageStyle: 'none' };
+  return caps;
+};
 
 export interface CapabilityView { id: CapabilityId; label: string; hint: string; enabled: boolean; cell: CapabilityCell; note: string | undefined }
 
@@ -58,7 +63,7 @@ export function UsageArea({ account, meter }: { account: Pick<Profile, 'kind' | 
   const style = capabilitiesOf(account).usageStyle;
   return (
     <>
-      {style === 'plan-windows' ? meter : <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-2xs text-muted-foreground">{CAPABILITY_COPY.usage[style]}</p>}
+      {style === 'plan-windows' ? meter : <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-xs text-muted-foreground">{CAPABILITY_COPY.usage[style]}</p>}
       {account.id ? <GeminiShellKey account={account} /> : null}
     </>
   );
@@ -72,7 +77,7 @@ function GeminiShellKey({ account }: { account: Pick<Profile, 'kind' | 'provider
   if (account.env?.GEMINI_API_KEY || saved) return null;
   if (!shell.data?.imported.includes('GEMINI_API_KEY')) return null;
   return (
-    <p data-testid="gemini-shell-key" className="mt-1 text-2xs text-muted-foreground">
+    <p data-testid="gemini-shell-key" className="mt-1 text-xs text-muted-foreground">
       {USAGE_READERS.gemini.shellKey}{' '}
       <button type="button" className="underline" onClick={() => { void client.call('gemini.adoptShellKey', { id: account.id }).then((r) => { if (r.saved) setSaved(true); }); }}>
         {USAGE_READERS.gemini.useIt}

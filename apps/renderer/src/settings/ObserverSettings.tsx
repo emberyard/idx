@@ -8,7 +8,7 @@ import { Row } from './parts';
 const whole = (id: ObserverRuleId, v: string): boolean => /^\d+$/.test(v.trim()) && resolveObserverLimit(id, Number(v)) === Number(v);
 
 /** ticket 514, Settings ▸ General ▸ Watch alerts: each rule has an On/Off switch and, where it has one, a threshold with its default and Reset. */
-export function ObserverSettings({ only }: { /** ticket 737 (Simpler layout): just these rules (Stuck and Failing, the Needs you reasons). */ only?: readonly ObserverRuleId[] } = {}) {
+export function ObserverSettings({ only }: { /** Simpler Chats: Stuck and Failing only, switches without minute knobs. */ only?: readonly ObserverRuleId[] } = {}) {
   const C = OBSERVER.copy;
   const off = usePrefs((p) => p.observerOff);
   const onList = usePrefs((p) => p.observerOn);
@@ -29,7 +29,7 @@ export function ObserverSettings({ only }: { /** ticket 737 (Simpler layout): ju
             <Row label={`${r.word}: ${r.label}`} description={r.help}>
               <Switch aria-label={`${r.word}: ${r.label}`} checked={isOn} onChange={(e) => set(e.target.checked)} />
             </Row>
-            {r.limits.max > 0 && isOn ? (
+            {!only && r.limits.max > 0 && isOn ? (
               <PrefRow label={`${r.word}: ${r.unit}`} help="" value={limits[id] === undefined ? null : String(limits[id])} placeholder={String(r.defaultValue)} invalid={C.invalid(r.limits.min, r.limits.max)} resetLabel={C.reset}
                 check={(v) => whole(id, v)}
                 onCommit={(v) => update({ observerLimits: parseObserverLimits({ ...limits, [id]: v === '' ? undefined : Number(v) }) })}

@@ -1,9 +1,9 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, memo, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -31,10 +31,12 @@ import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { CliMark } from '../ui/CliMark';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
 import { lastAnswerMarkdown, transcriptMarkdown } from './transcriptMarkdown';
-import { hasCost, latestUsage, useMetered } from './usage';
+import { hasCost, latestUsage, modelsUsed, useMetered } from './usage';
+import { quietModelName } from '../composer/models';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
@@ -61,7 +63,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
     <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
       disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
       className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        phone.status === 'connecting' && 'text-subtle-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
+        phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
       <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
     </button>
   );
@@ -72,11 +74,11 @@ import { ChatHeaderMeter } from './ChatHeaderMeter';
 import { CacheWarmChip } from './CacheWarmChip';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
+import { agentOfSession } from '../ui/CliMark';
 import { buildChatMenu } from './chatMenu';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
-import { CliMark } from '../ui/CliMark';
 import { useSimpler } from '../store/labs';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
@@ -118,9 +120,29 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, handedOff: s.handoff !== undefined };
+  return s && { id: s.id, projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, handedOff: s.handoff !== undefined };
+}
+
+/** The model this chat is on. Full id on hover; several models list them. */
+function ModelChip({ session, className }: { session: Pick<Session, 'id' | 'model'>; className?: string | undefined }) {
+  const models = useIdx((s) => s.models);
+  const messages = useIdx((s) => s.messages[session.id]);
+  const name = quietModelName(session.model, models);
+  if (!name) return null;
+  const used = messages ? modelsUsed(messages) : [];
+  const names = used.map((u) => quietModelName(u.model, models) ?? u.model);
+  const tip = [session.model ?? name, used.length > 1 ? CHAT_IDENTITY.copy.modelsUsed(used.length) : '', ...names].filter(Boolean).join('\n');
+  return <span data-model-chip title={tip} className={cn('min-w-0 max-w-1/4 shrink truncate text-xs text-muted-foreground', className)}>{name}</span>;
+}
+
+/** The turn tag owns the age clock, so a tick does not re-measure the title. */
+function HeaderTurn({ sessionId, hidden, column, className, compact }: { sessionId: string | null; hidden: boolean; column: boolean; className?: string | undefined; compact: boolean }) {
+  const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
+  const turn = useTurn(sessionId, now);
+  if (hidden) return null;
+  return <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} />;
 }
 
 /**
@@ -128,7 +150,7 @@ function headerFields(s: Session | undefined): HeaderFields | undefined {
  * twice (bar + row). It is then always shown (the window has no other title), borderless, and its controls opt out
  * of the window drag region.
  */
-export function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
+export const SessionHeader = memo(function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
   const scope = useChatScope();
   // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
   const multi = (scope?.columns ?? 1) > 1;
@@ -136,14 +158,15 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const simplerHeader = useSimpler();
   const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi || simplerHeader;
   const sessionId = useChatSessionId();
+  const headerNow = useNow(RENDERER.ageTickMs);
+  const turn = useTurn(sessionId, headerNow);
   const focused = useChatFocused();
   const pendingHere = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));
-  // ticket 502: whose turn it is (one answer for every CLI; the row in the sidebar says the same).
-  const turnNow = useNow(RENDERER.ageTickMs);
-  const turn = useTurn(sessionId, turnNow);
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
+  const profiles = useIdx((s) => s.profiles);
+  const headerAgent = session ? agentOfSession(session, profiles) : null;
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const metered = useMetered(sessionId);
@@ -278,7 +301,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
-      className={embedded ? 'flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'flex min-h-row-slim shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-border px-3 py-0.5'}>
+      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-nowrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim shrink-0 flex-nowrap items-center gap-x-2 border-b border-border bg-background px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
@@ -292,28 +315,29 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-xs min-w-12 max-w-full flex-1 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-xs min-w-12 max-w-full flex-1 items-center rounded-md px-1 font-medium text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
             </button>
           </Tooltip>
         )}
-        {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
-        {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
-        {rowW !== null && rowW < CLI_MARK.headerHideBelow ? null : <CliMark session={session} always size="md" surface="panel" words className="ml-0.5" />}
+        {/* One CLI mark. A second copy without the agent name sat beside this one after a merge. */}
+        {session && headerAgent && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} agent={headerAgent} always words size="md" surface="panel" {...(noDrag ? { className: noDrag } : {})} /> : null}
+        {session ? <ModelChip session={session} className={noDrag} /> : null}
         {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
         {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
       </div>
       {/* ticket 798: weekly, 5-hour and context left, after the title and its CLI. Hidden until a report exists. Ticket 954: its own item in the
           wrapping header, never inside the one-line title row (ticket 817), where a narrow window squeezed it until its segments spilled out. */}
-      {sessionId ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
+      {/* While the turn is yours the header has one status. Context stays on the composer ring and in the chat menu. */}
+      {sessionId && turn?.turn !== 'you' ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
-      {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" sessionId={sessionId} column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
+      <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
-        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
+        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')} title="This chat is waiting on you">
           <ShieldAlert aria-hidden />{pendingHere}
         </span>
       ) : null}
@@ -322,7 +346,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           totalTokens is every turn's input + output summed (each turn re-sends the conversation), so it is labelled
           "processed", never shown as if it were the context size. */}
       {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
-      {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
+      {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
+      {sessionId && turn?.turn !== 'you' && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
       {usage && metered ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)
@@ -331,10 +356,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)}` : `${formatTokens(usage.totalTokens)} processed`}
         </span>
       ) : null}
-      {toggle.state !== 'hidden' ? (
+      {/* A turn that is yours (Needs you, an error) is the status. Chat | CLI is a view switch, and it is still in the chat menu. */}
+      {toggle.state !== 'hidden' && turn?.turn !== 'you' ? (
         // ticket 115 / ticket 468: Claude, Gemini, Grok and Cursor chats can run in their own CLI (same conversation); the switch says why when it cannot yet.
         // ticket 577: one line always (the control wraps by default, and two lines made the header taller than its row, over the transcript at narrow widths); the title gives way instead.
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
+        <Segmented<ChatSurface> label="Show this chat as" className={cn('w-0 min-w-0 shrink-0 flex-nowrap overflow-hidden p-0 opacity-0 transition-quick group-hover/hdr:w-auto group-hover/hdr:overflow-visible group-hover/hdr:opacity-100 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
           options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[session.kind] ?? CHAT_TERMINAL.name.claude!), hint: toggle.state === 'disabled' && !chatTerm ? toggle.reason : toggle.hint, disabled: toggle.state === 'disabled' && !chatTerm }]}
           onValueChange={(v) => {
             if (v === 'terminal' && !chatTerm) {
@@ -353,7 +379,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             the agent's checklist, work left running (while its list at the foot is out of view), a context past the warn level. */}
         <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} />
-        <ContextMeter sessionId={sessionId} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
+        {/* The header meter already draws the percent. This stays for the chat menu's Context window, with no second chip. */}
+        <ContextMeter sessionId={sessionId} showChip={false} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
         {/* ticket 626: a quiet "cache warm ~Nm" / "cache cold" after a Claude turn, only when the CLI reported the cache lifetime. */}
         <CacheWarmChip sessionId={sessionId} />
       </span>
@@ -376,4 +403,4 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ) : null}
     </Row>
   );
-}
+});

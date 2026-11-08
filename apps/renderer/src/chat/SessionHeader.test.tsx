@@ -68,7 +68,8 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
   it('IDX-954: the usage meter is its own item in the wrapping header, not squeezed inside the one-line title row (its segments spilled out at laptop widths)', () => {
     const gem = makeSession({ ...s1, kind: 'gemini', profileId: 'gemini', title: 'AVeryLongUnbrokenTitleWithoutAnySpacesThatKeepsGoingAndGoingAndGoingUntilItOverflowsEverything' });
     const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles } });
+    const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles, messages: withContext } });
     const meter = screen.getByTestId('chat-header-meter');
     const titleRow = screen.getByRole('button', { name: /^Rename chat: AVeryLong/ }).closest('.text-sm')!;
     expect(titleRow.contains(meter)).toBe(false);
@@ -97,12 +98,13 @@ describe('SessionHeader', () => {
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
   });
 
-  it('shows the title alone (the project is the tab above) and leaves the model, account and mode to the composer (ticket 58, 230)', () => {
+  it('shows the title and the model (the project is the tab above) and leaves the mode control to the composer (ticket 58, 230)', () => {
     setup();
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(header).not.toHaveTextContent('site');
     expect(within(header).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
-    expect(within(header).queryByText('Big Model')).toBeNull();
+    expect(within(header).getByText('Big Model')).toBeInTheDocument();
+    expect(within(header).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
     expect(within(header).queryByText('Plan only')).toBeNull();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
   });

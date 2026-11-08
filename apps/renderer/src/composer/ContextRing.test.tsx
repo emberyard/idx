@@ -43,14 +43,11 @@ describe('ticket 810: context ring', () => {
     expect(contextRingRows({ ...map, level: 'none', slices: [{ key: 'messages', tokens: 10 }] })).toEqual([]);
   });
 
-  it('sits beside Send, stays calm under the warn level, and opens a used/limit popover', async () => {
+  it('the ring opens a used/limit popover and stays calm under the warn level', async () => {
     const map = claudeContextMap(captured(), 's1', 1)!;
     const client = createFakeHost({ 'session.contextMap': () => map } as never);
-    const { user } = renderWithIdx(<Composer />, { state: chat('claude', 40_000, 1_000_000), client });
+    const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: chat('claude', 40_000, 1_000_000), client });
     const ring = screen.getByTestId('context-ring');
-    const send = screen.getByRole('button', { name: 'Send' });
-    expect(ring.closest('[data-actions]')).toBe(send.closest('[data-actions]'));
-    expect(ring.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(ring).toHaveAttribute('title', CONTEXT_RING.tooltip('40k', '1M'));
     expect(ring).toHaveAttribute('data-tone', 'calm');
     expect(ring.className).not.toMatch(/transition|animate/);
@@ -63,6 +60,13 @@ describe('ticket 810: context ring', () => {
     expect(list).toHaveTextContent('89.5%');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Context 40k/1M' })).toBeNull();
+  });
+
+  it('steps aside once the header shows the percent', () => {
+    renderWithIdx(<Composer />, { state: chat('claude', 40_000, 1_000_000) });
+    expect(screen.queryByTestId('context-ring')).toBeNull();
+    renderWithIdx(<Composer />, { state: chat('claude', 720_000, 1_000_000) });
+    expect(screen.queryByTestId('context-ring')).toBeNull();
   });
 
   it('turns amber only near the limit', () => {

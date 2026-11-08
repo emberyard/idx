@@ -1,0 +1,13 @@
+{
+  "improved": [
+    "The message box and command palette are quieter",
+    "Stop beside Send is an ink button on the Mac and on the phone. The confirm still asks before a turn ends.",
+    "The message box keeps two chips, model and mode. Effort, CLI, and chat options are in the command palette.",
+    "A chat of one turn keeps the box in the centre. The usage footer stays blank until a reading exists.",
+    "Sidebar chat names wrap onto two lines. The command palette draws a hairline on the selected row.",
+    "A queued message is a short chip, not a second bubble.",
+    "Command palette shows how many results are on screen. The query is easier to read.",
+    "Early and Billed sit in a quiet mark on the model chip. The context ring steps aside once the header meter is showing.",
+    "On the phone, the chat header leads with what the chat is doing, then the model."
+  ]
+}

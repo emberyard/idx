@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { usePrefs } from '../theme/prefs';
 import type { MetricsWeek } from '@idx/protocol/observability';
@@ -38,7 +38,7 @@ describe('ticket 155 model per turn: footer', () => {
   it('a Gemini turn reads by its id shape; the Worked row title carries it (no store needed)', () => {
     const items = buildTimeline(turn(usage({ model: 'gemini-4-argon' }), true), false);
     const work = items.find((i) => i.kind === 'work') as Extract<typeof items[number], { kind: 'work' }>;
-    render(<WorkRow item={work} now={0} />);
+    renderWithIdx(<WorkRow item={work} now={0} />);
     expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', 'Gemini 4 Argon · 21.8k in · 13 out · 6s · cost not measured');
   });
 

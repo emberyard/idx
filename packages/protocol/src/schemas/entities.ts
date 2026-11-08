@@ -1268,6 +1268,8 @@ export const HostSettings = z.object({
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
   recallIndex: z.boolean().optional(),
   recallTools: z.boolean().optional(),
+  /** IDX-1127: a chat may search and read its own project's chats and text files. Absent = on. */
+  projectMemory: z.boolean().optional(),
   /** ticket 458: Grok chats also load the user's Claude Code MCP servers, skills and hooks. Absent / false = lean (the default). */
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */
@@ -1309,7 +1311,7 @@ export const HostSettings = z.object({
   /** IDX-660: retired by IDX-916 (the secret kind's Bypass row decides); kept so an old stored value still parses. Never read. */
   approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-916 (was ticket 838): the kinds set to "Hold and ask" in Bypass (default: BYPASS_HELD.defaultHeld, none: every kind runs and is reported). */
-  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'])).max(10).optional(),
+  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download'])).max(11).optional(),
   /** IDX-916: where Bypass emails what it ran (absent or empty = no email), the sender, and an optional file holding RESEND_API_KEY. */
   bypassNoticeEmail: z.string().max(200).optional(),
   bypassNoticeEmailFrom: z.string().max(200).optional(),

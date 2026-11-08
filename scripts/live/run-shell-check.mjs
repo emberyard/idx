@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, killLeftovers, launch, log, openProject, livePorts, rendererFor, results, sleep, until } from './lib.mjs';
+import { hold, hostRpc, killLeftovers, launch, log, openProject, livePorts, rendererFor, results, settled, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
@@ -117,7 +117,7 @@ try {
   await until('a terminal tab opened', async () => (await tabs(proj.id)).length === 1, 15000);
   const t1 = (await tabs(proj.id))[0];
   await seesLine(t1, 'runblock-ok');
-  check('Run opened a terminal in the project folder and the command ran (its output is on screen)', true);
+  check('Run opened a terminal in the project folder and the command ran (its output is on screen)', (await tabs(proj.id)).length === 1 && await hasLine(t1, 'runblock-ok'));
   const cwdOk = await M.eval(`window.__idxTest.getState().projects[${q(proj.id)}].path`);
   check('the terminal belongs to the project (its folder)', cwdOk === path, cwdOk);
   await until('note shown', async () => (await note()).some((n) => /^Sent to Terminal 1\b/.test(n)), 8000).catch(() => null);
@@ -127,15 +127,14 @@ try {
   // ticket 639: Paste without running is a button on the block (the one-row ⌄ menu is gone).
   await blockButton(1, '[data-run-paste]');
   await until('pasted', async () => (await screenLines(t1)).some((l) => l.includes('echo multi-two')), 8000);
-  await sleep(700);
-  check('Paste without running: the two lines wait at the prompt and nothing ran', !(await hasLine(t1, 'multi-one')) && !(await hasLine(t1, 'multi-two')), await screenLines(t1));
+  check('Paste without running: the two lines wait at the prompt and nothing ran', await hold('paste does not run', async () => !(await hasLine(t1, 'multi-one')) && !(await hasLine(t1, 'multi-two')), 700), await screenLines(t1));
   check('the note says Pasted', (await note()).some((n) => /^Pasted in Terminal 1\b/.test(n)), await note());
   await host.call('terminal.write', { terminalId: t1, data: '\x03' }); // clear the prompt line (Ctrl-C)
   await sleep(500);
   await blockButton(1, '[data-run-shell]');
   await seesLine(t1, 'multi-one');
   await seesLine(t1, 'multi-two');
-  check('Run on a multi-line block runs it as one pasted block (both lines ran)', true);
+  check('Run on a multi-line block runs it as one pasted block (both lines ran)', (await hasLine(t1, 'multi-one')) && (await hasLine(t1, 'multi-two')));
 
   // ---- 4. a $ prompt is stripped, the output line of the block is not sent ----
   await blockButton(4, '[data-run-shell]');
@@ -148,8 +147,7 @@ try {
   let c = await confirmBox();
   check('sudo asks first and shows the exact text', c?.text === 'sudo echo never-confirmed' && /administrator/i.test(c.all), c);
   check('Cancel has the focus (Return does not run it)', c?.focus === true, c);
-  await sleep(600);
-  check('nothing was sent while it asked', !(await hasLine(t1, 'never-confirmed')));
+  check('nothing was sent while it asked', await hold('confirm sends nothing', async () => !(await hasLine(t1, 'never-confirmed')), 600));
   if (SHOTS) {
     await themes(async (theme) => {
       await M.eval(`document.querySelector('[data-run-confirm]')?.scrollIntoView({ block: 'center' })`);
@@ -162,8 +160,8 @@ try {
   await blockButton(2, '[data-run-shell]');
   await until('confirm again', async () => (await confirmBox()) !== null, 5000);
   await key('Escape', 'Escape', 27);
-  await sleep(300);
-  check('Esc closes it and sends nothing', (await confirmBox()) === null && !(await hasLine(t1, 'never-confirmed')));
+  await until('confirm closed', async () => (await confirmBox()) === null ? true : null, 4000);
+  check('Esc closes it and sends nothing', (await confirmBox()) === null && await hold('esc sends nothing', async () => !(await hasLine(t1, 'never-confirmed')), 300));
 
   // ---- 6. a long block asks once; the next long one runs at once ----
   await blockButton(3, '[data-run-shell]');
@@ -174,10 +172,9 @@ try {
   await seesLine(t1, 'longa-11');
   check('Run anyway ran the whole block', (await hasLine(t1, 'longa-1')) && (await hasLine(t1, 'longa-11')));
   await blockButton(6, '[data-run-shell]');
-  await sleep(500);
-  check('the same kind is not asked again this session', (await confirmBox()) === null, await confirmBox());
+  check('the same kind is not asked again this session', await hold('long block is not asked again', async () => (await confirmBox()) === null, 500), await confirmBox());
   await seesLine(t1, 'longb-11');
-  check('the second long block ran at once', true);
+  check('the second long block ran at once', await hasLine(t1, 'longb-11'));
 
   // ---- 7. a shell that is busy is never typed into ----
   await blockButton(5, '[data-run-shell]'); // sleep 25
@@ -186,7 +183,7 @@ try {
   await until('second tab', async () => (await tabs(proj.id)).length === 2, 15000);
   const t2 = (await tabs(proj.id))[1];
   await seesLine(t2, 'runblock-ok');
-  check('Terminal 1 was busy (sleep): the command went to a new Terminal 2 and ran there', true);
+  check('Terminal 1 was busy (sleep): the command went to a new Terminal 2 and ran there', (await tabs(proj.id)).length === 2 && await hasLine(t2, 'runblock-ok'));
   check('Terminal 1 got nothing while busy', (await screenLines(t1)).filter((l) => l.trim() === 'runblock-ok').length <= 1, await screenLines(t1));
   await until('note names Terminal 2', async () => (await note()).some((n) => /^Sent to Terminal 2\b/.test(n)), 6000).catch(() => null);
   check('the note names Terminal 2', (await note()).some((n) => /^Sent to Terminal 2 Show$/.test(n)), await note());
@@ -205,7 +202,7 @@ try {
   const before = (await screenLines(t2)).filter((l) => l.trim() === 'longb-11').length;
   await key('r', 'KeyR', 82, 4 | 1); // ⌘ + ⌥
   await until('shortcut ran the last block', async () => (await screenLines(t2)).filter((l) => l.trim() === 'longb-11').length > before || (await screenLines(t1)).some((l) => l.trim() === 'longb-11'), 12000);
-  check('⌥⌘R ran the last shell block (the long kind was confirmed already)', true);
+  check('⌥⌘R ran the last shell block (the long kind was confirmed already)', (await screenLines(t2)).filter((l) => l.trim() === 'longb-11').length > before || (await screenLines(t1)).some((l) => l.trim() === 'longb-11'));
 
   // ---- 10. screenshots of a block with Run ----
   if (SHOTS) {
@@ -239,7 +236,7 @@ try {
 } finally {
   try { host?.close(); } catch { /* closed */ }
   if (run) await run.close();
-  await sleep(2500);
+  await settled(run);
   const left = killLeftovers(DIR);
   check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(-200)));
 }

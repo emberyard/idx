@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { createInterface } from 'node:readline'
-import { AGY_CHAT, GEMINI_ERRORS } from '@idx/protocol/config'
+import { AGY_CHAT, GEMINI_ERRORS, INTERRUPT } from '@idx/protocol/config'
 import type {
   CommandInfo, DriverEvents, DriverMessage, FileChange, IdxPermissionMode, ModelOption, Part, PermissionAnswer,
   ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -475,7 +475,11 @@ export class AgyStreamDriver implements SessionDriver {
       if (parts.length > 0) this.events.emit('message', { id: `turn:${this.#id()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     })
     if (failure) { this.events.emit('failure', failure); this.#setStatus('error', failure.message); return }
-    if (turn.interrupted || result.status === 'CANCELED' || result.status === 'INTERRUPTED') { this.#setStatus('idle'); return }
+    if (turn.interrupted || result.status === 'CANCELED' || result.status === 'INTERRUPTED') {
+      this.events.emit('message', { id: `stopped:${this.#id()}`, sessionId: this.sessionId, role: 'system', ts: now(), parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] })
+      this.#setStatus('idle')
+      return
+    }
     if (result.status === 'ERROR' || result.status === 'INVALID') {
       const raw = result.error ?? 'Antigravity ended the turn with an error.'
       const cause = /auth/i.test(raw) ? 'not_signed_in' : classifyGeminiError(raw)

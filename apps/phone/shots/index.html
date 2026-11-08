@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>IDX phone</title>
+<script>
+  const theme = new URLSearchParams(location.search).get('theme');
+  try {
+    if (theme === 'light' || theme === 'dark') localStorage.setItem('idx.phone.theme', theme);
+    else localStorage.removeItem('idx.phone.theme');
+  } catch { /* private */ }
+</script>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="./shots.tsx"></script>
+</body>
+</html>

@@ -12,7 +12,7 @@ import { type LessonDraft, useLessonsUi } from './lessonsUi';
 
 const C = LESSONS.copy;
 const L = LESSONS.limits;
-const field = 'w-full rounded-lg border border-field-border bg-background px-2.5 py-1.5 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const field = 'w-full rounded-lg border border-field-border bg-background px-2.5 py-1.5 text-sm text-foreground shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** ticket 522: mounted once in the app. Both dialogs exist only while Labs ▸ Lessons is on. */
 export function Lessons() {
@@ -196,7 +196,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
               </div>
               <p className="whitespace-pre-wrap break-words text-muted-foreground">{r.symptom}</p>
               <p className="whitespace-pre-wrap break-words">{r.fix}</p>
-              <p className="text-xs text-subtle-foreground">
+              <p className="text-xs text-muted-foreground">
                 {[r.projectId ? (projects[r.projectId] ? projectLabel(projects[r.projectId]!) : '') : C.noProject, r.cli ?? '', relativeAge(r.createdAt), r.tags.length > 0 ? `${C.tagsLabel}: ${r.tags.join(', ')}` : ''].filter(Boolean).join(' · ')}
                 {r.status === 'disputed' && r.byId ? ` · ${C.disputedBy(titleOf(r.byId) || '…')}` : ''}
                 {r.status === 'superseded' && r.byId ? ` · ${C.supersededBy(titleOf(r.byId) || '…')}` : ''}

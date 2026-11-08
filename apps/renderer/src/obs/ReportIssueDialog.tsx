@@ -52,7 +52,7 @@ export function ReportIssueDialog() {
           What happened? (optional)
           <textarea ref={noteRef} value={note} maxLength={OBSERVABILITY.bundle.noteMaxChars} rows={4} aria-label="What happened"
             onChange={(e) => { setNote(e.target.value); setPreview(null); }}
-            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-xs placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             placeholder="What you were doing, what you expected, what you saw." />
         </label>
         {preview ? (
@@ -62,12 +62,12 @@ export function ReportIssueDialog() {
               {preview.files.map((f) => (
                 <li key={f.name}>
                   <Button size="xs" variant={f.name === shown ? 'secondary' : 'ghost'} aria-pressed={f.name === shown} onClick={() => setShown(f.name)}>
-                    {f.name} <span className="text-subtle-foreground">{formatBytes(f.bytes)}</span>
+                    {f.name} <span className="text-muted-foreground">{formatBytes(f.bytes)}</span>
                   </Button>
                 </li>
               ))}
             </ul>
-            <pre aria-label={`Contents of ${shown ?? ''}`} className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 font-mono text-2xs text-well-foreground">
+            <pre aria-label={`Contents of ${shown ?? ''}`} className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 font-mono text-xs text-well-foreground">
               {file?.preview || '(empty)'}
             </pre>
           </div>

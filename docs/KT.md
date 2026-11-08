@@ -13,7 +13,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ## Where config lives
 
 - Words, limits and the shortcut list: `packages/protocol/src/config.ts`. Smaller areas have their own `config-*.ts` beside it.
-- Labs switches: `LABS.features` in that file (11 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
+- Labs switches: `LABS.features` in that file (13 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
 - Shortcut rows: `SHORTCUTS` in the same file. Menus, Settings and this guide read that list. Do not type a key anywhere else.
 
 ### Labs switches
@@ -28,14 +28,16 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Turn snapshots (`files.turn-snapshots`) ships on
 - Guide (`help.guide`) ships on
 - A copy per chat (`chats.worktree-per-task`) ships on
+- Project memory vectors (`chats.memory-vectors`) ships off
 - Let CLIs talk to IDX (`settings.cli-bridge`) ships off
+- Browser chat (`desktop.browser`) ships off
 
 ### Settings, full list
 
 - General (`general`)
 - Trust & permissions (`permissions`)
 - Appearance (`appearance`)
-- Accounts (`profiles`)
+- Accounts & CLIs (`profiles`)
 - Connections (`connections`)
 - Phone (`phone`)
 - Working rules (`rules`)
@@ -53,16 +55,12 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ### Settings, shorter list
 
 - General (`general`)
-- Chats (`chats`)
 - Appearance (`appearance`)
-- Shortcuts (`shortcuts`)
 - Accounts & CLIs (`profiles`)
 - Phone (`phone`)
 - Rules & memory (`rules`)
 - Trust (`permissions`)
 - Data (`data`)
-- Labs (`labs`)
-- Diagnostics (`diagnostics`)
 - About (`about`)
 
 ### Keys the guide names

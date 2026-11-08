@@ -1,5 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { LAYOUT } from '#config';
+import { FILES_PANEL, LAYOUT } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
@@ -67,7 +67,10 @@ describe('FilesView', () => {
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/shot.png', 'cursor');
     const before = client.calls.filter((c) => c.method === 'files.tree').length;
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'new.txt' }] }));
-    await waitFor(() => expect(client.calls.filter((c) => c.method === 'files.tree').length).toBe(before + 1));
+    act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'two.txt' }] }));
+    expect(await screen.findByRole('treeitem', { name: 'new.txt' })).toBeInTheDocument();
+    expect(screen.getByRole('treeitem', { name: 'two.txt' })).toBeInTheDocument();
+    expect(client.calls.filter((c) => c.method === 'files.tree').length).toBe(before);
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: true, owner: expect.any(String) } });
   }, LAZY_RENDER_TIMEOUT_MS * 3);
   it('loads directory children one level at a time when the host sends a flat listing', async () => {
@@ -103,7 +106,7 @@ describe('FilesView', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true');
     await user.click(item);
     expect(client.calls.some((c) => c.method === 'files.read')).toBe(false);
-    expect(screen.getByText('Pick a file to preview')).toBeInTheDocument();
+    expect(screen.getByText(FILES_PANEL.copy.previewEmpty)).toBeInTheDocument();
   });
 });
 
@@ -118,7 +121,7 @@ describe('FilesView placement (IDX-15)', () => {
     const treeEl = await screen.findByRole('tree', { name: 'Project files' });
     const preview = screen.getByRole('region', { name: 'Preview' });
     expect(treeEl.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const hint = within(preview).getByText('Pick a file to preview');
+    const hint = within(preview).getByText(FILES_PANEL.copy.previewEmpty);
     expect(hint.tagName).toBe('P');
     expect(hint).toHaveClass('text-muted-foreground');
     expect(within(preview).queryByRole('status')).toBeNull(); // no big EmptyState block

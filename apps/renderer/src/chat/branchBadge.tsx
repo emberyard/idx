@@ -23,6 +23,12 @@ function publish(): void {
   for (const l of listeners) l();
 }
 
+function sameBadge(a: Badge | null, b: Badge | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.branch === b.branch && a.worktree === b.worktree && a.dirty === b.dirty && a.ahead === b.ahead && a.behind === b.behind && a.copy === b.copy;
+}
+
 /** One poll for every badge on screen. A chat with nothing to show is cached as null. */
 function usePoller(client: ReturnType<typeof useClient>): void {
   useEffect(() => {
@@ -32,8 +38,15 @@ function usePoller(client: ReturnType<typeof useClient>): void {
       const ids = [...wanted];
       void client.call('branch.badges', { ids }).then((r) => {
         const seen = new Set(r.badges.map((b) => b.sessionId));
-        for (const id of ids) cache.set(id, seen.has(id) ? r.badges.find((b) => b.sessionId === id)! : null);
-        publish();
+        let changed = false;
+        for (const id of ids) {
+          const next = seen.has(id) ? r.badges.find((b) => b.sessionId === id)! : null;
+          const prev = cache.get(id) ?? null;
+          if (sameBadge(prev, next)) continue;
+          cache.set(id, next);
+          changed = true;
+        }
+        if (changed) publish();
       }).catch(() => undefined).finally(() => { inflight = false; });
     };
     tick();
@@ -67,7 +80,7 @@ export function BranchBadge({ sessionId, className }: { sessionId: string; class
   const text = branchBadgeText(badge);
   return (
     <span data-branch-badge={sessionId} data-branch={badge.branch} data-dirty={badge.dirty ? '1' : '0'} data-copy={badge.copy ? '1' : '0'}
-      title={text} className={cn('inline-flex max-w-40 shrink-0 items-center truncate rounded-full border border-border px-1.5 text-2xs text-muted-foreground', className)}>
+      title={text} className={cn('inline-flex max-w-40 shrink-0 items-center truncate rounded-full border border-border px-1.5 text-xs text-muted-foreground', className)}>
       {text}
     </span>
   );
@@ -90,7 +103,7 @@ export function ResolveConflicts({ sessionId, cli }: { sessionId: string; cli: s
   if (!prompt) return null;
   const label = WORKTREE_TASK.copy.resolveWith(cli);
   return (
-    <button type="button" data-resolve-conflicts={sessionId} className="inline-flex h-control-xs shrink-0 items-center rounded-full border border-border px-2 text-2xs text-foreground hover:bg-hover"
+    <button type="button" data-resolve-conflicts={sessionId} className="inline-flex h-control-xs shrink-0 items-center rounded-full border border-border px-2 text-xs text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => {
         store.setState((s) => ({ composerPut: { key: sessionId, text: prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
       }}>

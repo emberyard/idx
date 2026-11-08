@@ -65,7 +65,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   const profiles = useIdx((s) => s.profiles);
   const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
   const details = useAccountMeta((s) => s.details);
-  const messages = useIdx((s) => (chatId ? s.messages[chatId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const ctx = useIdx((s) => latestContext(chatId ? s.messages[chatId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const { cli, model, options, loaded } = state;
   if (cli === null) return null;
 
@@ -156,7 +156,6 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     });
   }
 
-  const ctx = latestContext(messages);
   const ctxSupport = featureState(cli, 'context');
   if (!ctxSupport.supported) rows.push(dim('context', R.context, ctxSupport.reason, Gauge));
   else if (!ctx || ctx.maxTokens === 0) rows.push(dim('context', R.context, CLI_FEATURES.contextWaiting, Gauge));
@@ -194,7 +193,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
       <RowIcon row={row} account={account} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-xs text-muted-foreground">{row.label}</span>
-        <span className={cn('flex min-w-0 items-center gap-1 text-sm text-foreground/90', row.tone && TONE[row.tone])}><span className={cn('truncate', row.tone && 'font-medium')} title={row.value}>{row.value}</span>{row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}</span>
+        <span className={cn('flex min-w-0 items-center gap-1 text-sm text-foreground', row.tone && TONE[row.tone])}><span className={cn('truncate', row.tone && 'font-medium')} title={row.value}>{row.value}</span>{row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}</span>
         {row.meter !== undefined ? (
           <span aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
             <span className={cn('block h-full rounded-full bg-status-working', row.tone === 'warning' && 'bg-status-approval', row.tone === 'error' && 'bg-status-error')} style={{ width: `${row.meter}%` }} />
@@ -223,7 +222,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
               <button type="button" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}
                 className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Check aria-hidden className={cn('mt-0.5 size-icon-sm shrink-0 text-status-working', !o.checked && 'invisible')} />
-                <span className="flex min-w-0 flex-col"><span className="text-sm text-foreground/90">{o.label}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
+                <span className="flex min-w-0 flex-col"><span className="text-sm text-foreground">{o.label}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
               </button>
             </li>
           ))}
@@ -234,7 +233,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
 }
 
 /** `toolbar` is the composer chip (measured by toolbarFit.ts); otherwise a quiet header chip (a chat with no composer, e.g. Antigravity). */
-export function ChatSettingsChip({ compact = false, toolbar = true }: { compact?: boolean; toolbar?: boolean }) {
+export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?: boolean; toolbar?: boolean }) {
   const view = useChatSettingsRows();
   const [open, setOpen] = useState(false);
   const [row, setRow] = useState<string | null>(null);
@@ -254,7 +253,7 @@ export function ChatSettingsChip({ compact = false, toolbar = true }: { compact?
       </Button>
       <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title}>
         <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
-          <p className="px-2 pt-1 text-xs font-medium text-subtle-foreground">{CHAT_SETTINGS.title}</p>
+          <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>
           <ul className="flex flex-col">
             {view.rows.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={row === r.id} onToggle={() => setRow(row === r.id ? null : r.id)} onClose={close} />)}
           </ul>

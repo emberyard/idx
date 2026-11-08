@@ -22,12 +22,12 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
   return (
     <div data-approval-row data-level={a.level} data-bypass-ran={ran ? ran.kinds.join(' ') : undefined} className="text-xs text-muted-foreground">
       <button {...fold.buttonProps} aria-expanded={more ? fold.open : undefined} disabled={!more} title={more ? (fold.open ? C.hideCommand : C.showCommand) : undefined}
-        className={cn(FOLD_HEADER, 'min-h-control-xs text-xs enabled:hover:text-foreground')}>
+        className={cn(FOLD_HEADER, 'min-h-control-xs rounded-md px-1 text-xs enabled:hover:bg-hover enabled:hover:text-foreground')}>
         {more ? <FoldChevron open={fold.open} /> : <span aria-hidden className="size-icon shrink-0" />}
         <Icon aria-hidden className={cn('size-icon-sm shrink-0', ran && 'text-error-foreground')} />
         <span className={cn('shrink-0', ran && 'font-medium text-foreground')}>{part.title}</span>
         {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}
-        <span data-approval-level className={cn('shrink-0 rounded-full border px-1.5', a.level === 'safe' ? 'border-border' : a.level === 'caution' ? 'border-warning-border text-warning-foreground' : 'border-error text-error-foreground')}>{C.levelWords[a.level]}</span>
+        <span data-approval-level className="shrink-0">{C.levelWords[a.level]}</span>
         <span data-approval-reason className="min-w-0 truncate">· {a.reason}</span>
       </button>
       {fold.open ? null : <p data-approval-command className="ml-6 min-w-0 truncate font-mono text-code-inline">{firstLine(a.command)}{a.command.includes('\n') ? C.moreLines(a.command.split('\n').length - 1) : ''}</p>}

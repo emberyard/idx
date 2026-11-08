@@ -30,6 +30,17 @@ export const chatOptionsForProject = (projectId: string | null, provider?: strin
   return effort === undefined ? undefined : { effort };
 };
 
+/** Ticket 1126: drop this CLI's remembered options (project and global). */
+export function forgetChatOptions(provider?: string): void {
+  try {
+    const all = read();
+    for (const key of Object.keys(all)) {
+      if (provider === 'grok' ? key.endsWith('#grok') : !key.includes('#')) delete all[key];
+    }
+    localStorage.setItem(CHAT_OPTIONS.prefsStorageKey, JSON.stringify(all));
+  } catch { /* storage unavailable */ }
+}
+
 /** Remembers the project's choice (an empty set forgets it). */
 export function rememberChatOptions(projectId: string | null, options: ChatOptions, provider?: string): void {
   try {

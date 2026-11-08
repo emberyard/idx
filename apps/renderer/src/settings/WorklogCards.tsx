@@ -5,7 +5,8 @@ import { preload } from '../host/preload';
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Input, toast } from '../ui';
+import { ClipboardList } from 'lucide-react';
+import { Button, EmptyState, Input, toast } from '../ui';
 import { Card } from './parts';
 
 const C = TIME_LEDGER.copy;
@@ -44,7 +45,7 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
         <Button size="sm" variant="ghost" onClick={() => setAsking({ open: null })}>{base ? C.trackerChange : C.trackerSave}</Button>
       </div>
       {asking ? <TrackerPrompt initial={base} onSave={(a) => save(a, asking.open)} onCancel={() => setAsking(null)} /> : null}
-      {cards.length === 0 ? <p className="text-sm text-muted-foreground" data-worklog-none>{C.worklogNone}</p> : (
+      {cards.length === 0 ? <div data-worklog-none><EmptyState compact icon={ClipboardList} title={C.worklogNone} /></div> : (
         <div className="grid grid-cols-1 gap-2 @3xl:grid-cols-2 @6xl:grid-cols-3">
           {cards.map((c) => (
             <Card key={`${c.day}:${c.ticketKey}`}>
@@ -55,11 +56,11 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
                 </div>
                 <dl className="grid grid-cols-2 gap-x-3 text-xs">
                   <dt className="text-muted-foreground">{C.worklogYou}</dt>
-                  <dd className="text-right font-mono tabular-nums" data-worklog-you>{c.youMs >= TIME_LEDGER.worklog.minMs ? dur(c.youMs) : '—'}{c.reviewMs >= TIME_LEDGER.worklog.minMs ? <span className="text-subtle-foreground"> · {C.worklogReview(dur(c.reviewMs))}</span> : null}</dd>
+                  <dd className="text-right font-mono tabular-nums" data-worklog-you>{c.youMs >= TIME_LEDGER.worklog.minMs ? dur(c.youMs) : '—'}{c.reviewMs >= TIME_LEDGER.worklog.minMs ? <span className="text-muted-foreground"> · {C.worklogReview(dur(c.reviewMs))}</span> : null}</dd>
                   <dt className="text-muted-foreground">{C.worklogAgent}</dt>
                   <dd className="text-right font-mono tabular-nums" data-worklog-agent>{c.agentMs >= TIME_LEDGER.worklog.minMs ? dur(c.agentMs) : '—'}</dd>
                 </dl>
-                <p className="text-2xs text-subtle-foreground">{C.worklogSuggest}: <span className="font-mono text-foreground">{c.spent}</span></p>
+                <p className="text-xs text-muted-foreground">{C.worklogSuggest}: <span className="font-mono text-foreground">{c.spent}</span></p>
                 <p className="line-clamp-2 text-xs" title={c.comment} data-worklog-comment>{c.comment}</p>
                 <div className="flex flex-wrap gap-2 pt-0.5">
                   <Button size="sm" variant="outline" onClick={() => copy(c.copyText)}>{C.copy}</Button>

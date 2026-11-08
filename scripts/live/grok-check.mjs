@@ -24,7 +24,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { press, pressNamed } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
@@ -124,7 +124,7 @@ try {
   const listed = await host.call('account.models', { id: grok.id });
   check('IDX-532: account.models answers the real list with no chat ever started (promptless probe)', listed.source === 'acp' && listed.models.map((m) => m.value).includes('fake-grok-a') && !listed.stale && !listed.refreshing, listed);
   check('IDX-532: the probe sent no prompt, no model switch and no authenticate; it created no chat', events().every((e) => !['prompt', 'set_model', 'set_config_option', 'authenticate'].includes(e.event)) && (await host.call('session.list', {})).length === 0, events().map((e) => e.event));
-  await sleep(1200);
+  await until('probe gone', async () => grokProcs().length === 0 ? true : null, 8000);
   check('IDX-532: the probe process is gone (killed by its own handle)', grokProcs().length === 0, grokProcs());
 
   const proj = join(DIR, 'projects', 'alpha');
@@ -243,18 +243,18 @@ try {
   await host.call('session.answerPermission', { id: s.id, permissionId: perm.id, decision: 'allow' });
   await until('allowed answer', () => events().some((e) => e.event === 'permission_answer' && e.allowed === true), 10000);
   await until('done again', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 10000);
-  check('Allow ran the tool', true);
+  check('Allow ran the tool', events().some((e) => e.event === 'permission_answer' && e.allowed === true));
   await host.call('session.send', { id: s.id, input: { text: '!permission echo no' } });
   const perm2 = await until('second card', async () => (await host.call('session.messages', { id: s.id })).pendingPermissions[0], 15000);
   await host.call('session.answerPermission', { id: s.id, permissionId: perm2.id, decision: 'deny' });
   await until('denied answer', () => events().some((e) => e.event === 'permission_answer' && e.allowed === false), 10000);
-  check('Deny did not run the tool', true);
+  check('Deny did not run the tool', events().some((e) => e.event === 'permission_answer' && e.allowed === false));
   await until('done after deny', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 10000);
   await host.call('session.send', { id: s.id, input: { text: '!slow' } });
   await until('working', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working', 10000);
   await host.call('session.interrupt', { id: s.id });
   await until('stopped → idle', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'idle', 10000);
-  check('Stop ends the turn and the chat is idle again', true);
+  check('Stop ends the turn and the chat is idle again', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'idle');
 
   // ---------- 4b. IDX-505: Grok queues a message itself (fake behaves like the real 24 Oct 2026 capture) ----------
   const statusOf = async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status;
@@ -279,7 +279,10 @@ try {
   // IDX-948 (#782): a Stop from a tool or the phone takes Grok's own queue back too. Nothing runs after it; the messages go back to the box.
   await host.call('session.interrupt', { id: s.id });
   await until('4b stopped → idle', async () => (await statusOf()) === 'idle', 10000);
-  await sleep(2500); // Grok starts each queued prompt a few ms after the Stop and IDX cancels it at once (the fake logs that start; the chat never shows it)
+  await hold('nothing from the queue shows after Stop', async () => {
+    const m = (await host.call('session.messages', { id: s.id })).messages;
+    return (await statusOf()) === 'idle' && !m.some((x) => x.queued || x.id === q2.messageId || x.id === q3.messageId);
+  }, 2500);
   const m2 = (await host.call('session.messages', { id: s.id })).messages;
   const ranAfterStop = events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text);
   check('4b: Stop hands the two queued messages back: none left queued or in the chat, no turn of theirs shows in the chat, the chat is idle', !m2.some((m) => m.queued || m.id === q2.messageId || m.id === q3.messageId) && m2.filter((m) => m.role === 'user').at(-1)?.parts[0]?.text === '!slow queue head' && (await statusOf()) === 'idle', { ranAfterStop, users: m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text) });
@@ -326,8 +329,9 @@ try {
     // Stop button: asks; Esc keeps going; Enter stops.
     await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
     check('4c: the Stop button asks "Stop this turn?" and nothing is stopped yet', await until('confirm', () => confirmShown(), 5000).then(() => true, () => false) && (await statusOf()) === 'working');
-    await pressNamed(M, 'Escape'); await sleep(300);
-    check('4c: Esc on the question is Keep going (a second Esc never confirms a stop)', !(await confirmShown()) && (await statusOf()) === 'working');
+    await pressNamed(M, 'Escape');
+    await until('confirm gone', async () => !(await confirmShown()) ? true : null, 4000);
+    check('4c: Esc on the question is Keep going (a second Esc never confirms a stop)', await hold('esc does not stop', async () => !(await confirmShown()) && (await statusOf()) === 'working', 400));
     await M.eval(`document.querySelector('button[aria-label="Stop"]')?.click()`);
     await until('confirm again', () => confirmShown(), 5000);
     await press(M, 'Enter', { vk: 13, text: '\r' }); // a real Enter (keydown with text) activates the focused Stop button
@@ -350,7 +354,8 @@ try {
     const box = await until('box filled', async () => { const v = await M.eval(`document.querySelector('textarea[aria-label="Message"]')?.value ?? ''`); return v.includes('give me back') ? v : null; }, 8000).catch(() => '');
     check('4c: Stop with a message queued hands it back into the message box', /give me back/.test(box), box);
     if (!/give me back/.test(box)) log('4c evidence', JSON.stringify(events().slice(-8).map((e) => [e.t % 100000, e.event, e.text ?? e.held])));
-    await sleep(9500);
+    const stopsAtGuard = await stops();
+    await hold('idle past the stop guard', async () => (await statusOf()) === 'idle' && (await stops()) === stopsAtGuard, 9500);
     const after = (await msgs()).filter((m) => m.role === 'user' && !m.queued).map((m) => m.parts[0]?.text);
     check('4c: nothing ran after the Stop and the chat stayed idle past the Stop guard (no phantom "Stopped by you")', (await statusOf()) === 'idle' && after.at(-1) === '!slow 4c second head' && (await stops()) === stopsBefore + 2, { status: await statusOf(), last: after.at(-1), stops: await stops() });
     await M.eval(`(() => { const b = document.querySelector('textarea[aria-label="Message"]'); if (!b) return; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(b, ''); b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -432,7 +437,7 @@ try {
   await host.call('terminal.write', { terminalId: tid, data: 'hello from the terminal\r' });
   await until('status from the terminal output: working', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working', 15000);
   await until('status from the terminal output: done', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 20000);
-  check('5b: no hooks, so working → done came from the terminal\'s output', true);
+  check('5b: no hooks, so working → done came from the terminal\'s output', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done');
   await clickRadio('Chat');
   await until('terminal CLI closed', () => tuiProcs().length === 0, 15000);
   check('5b: Chat closed the terminal CLI and the lock is gone', events().some((e) => e.event === 'terminal_exit') && tuiProcs().length === 0 && (await host.call('session.list', {})).find((x) => x.id === s.id)?.handoff === undefined, tuiProcs());
@@ -492,8 +497,7 @@ try {
   }
   const spawnsBefore = events().filter((e) => e.event === 'spawn').length;
   await host.call('session.send', { id: s.id, input: { text: 'is it there?' } }).catch(() => undefined);
-  await sleep(1500);
-  check('missing: nothing was started and nothing was run', events().filter((e) => e.event === 'spawn').length === spawnsBefore && grokProcs().length === 0);
+  check('missing: nothing was started and nothing was run', await hold('missing grok starts nothing', async () => events().filter((e) => e.event === 'spawn').length === spawnsBefore && grokProcs().length === 0, 1500));
   renameSync(join(BIN, 'grok.off'), join(BIN, 'grok'));
   const back = await host.call('grok.check', {});
   check('putting it back is picked up by the next check', back.found === true, back);
@@ -566,7 +570,7 @@ try {
   // ---------- 8. quit ----------
   await run.close();
   run = null;
-  await sleep(1000);
+  await until('grok processes gone', async () => grokProcs().length === 0 ? true : null, 8000);
   check('after quit no fake grok process remains', grokProcs().length === 0, grokProcs());
 } catch (err) {
   log('FAILED', err.stack ?? err);

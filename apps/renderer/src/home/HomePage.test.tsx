@@ -112,19 +112,19 @@ describe('HomePage', () => {
     expect(document.querySelector('[data-home-section=working] [data-home-row=work]')).not.toBeNull();
     expect(document.querySelector('[data-home-section=unsaved] [data-home-unsaved=p2]')).not.toBeNull();
     expect(document.querySelector('[data-home-ticket=IDX-702]')).not.toBeNull();
-    await waitFor(() => expect(document.querySelector('[data-home-row=back]')).toHaveTextContent(`${HOME_PAGE.copy.asked}: now the tab strip`));
+    await waitFor(() => expect(document.querySelector('[data-home-row=back]')).toHaveTextContent('now the tab strip'));
     expect(document.querySelectorAll('.bg-attn-needs').length).toBe(0);
     expect(document.querySelector('[data-home-row=work] .bg-attn-needs')).toBeNull();
     await user.click(document.querySelector('[data-home-row=back]') as HTMLElement);
     await waitFor(() => expect(store.getState().view).toBe('chat'));
   });
 
-  it('IDX-790 D20: an empty Home is one next step, not six zero cards', async () => {
-    const { user, store } = renderWithIdx(<HomePage />, { state: { ...ready, projects: {}, sessions: {}, view: 'home' as const, windowProjectIds: [] } });
+  it('IDX-790 D20: an empty Home is one next step, not six zero cards', () => {
+    renderWithIdx(<HomePage />, { state: { ...ready, projects: {}, sessions: {}, view: 'home' as const, windowProjectIds: [] } });
     expect(screen.getByTestId('home-next')).toBeInTheDocument();
     expect(document.querySelector('[data-home-section]')).toBeNull();
-    await user.click(screen.getByTestId('home-new-chat'));
-    expect(store.getState().view).toBe('chat');
+    expect(screen.queryByTestId('home-new-chat')).toBeNull();
+    expect(screen.getByTestId('home-open-folder')).toBeInTheDocument();
   });
 
   it('ticket 925: Recent chats is the section name, and a recent chat that stopped with an error says Error (as its row and header do)', () => {

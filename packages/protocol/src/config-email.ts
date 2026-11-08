@@ -30,8 +30,8 @@ export const EMAIL_COLORS = {
     routine: '#66635c', routineBar: '#d8d4cc', routineSurface: '#f8f5f1',
   },
   dark: {
-    page: '#1a1917', card: '#2a2926', ink: '#eae7e2', strong: '#f9f6f2', muted: '#c1bdb6', subtle: '#aba7a0',
-    border: '#403f3c', rule: '#363532', well: '#1f1e1c', wellBorder: '#3a3936', wellInk: '#e7e4df',
+    page: '#171613', card: '#272624', ink: '#eae7e2', strong: '#f9f6f2', muted: '#c1bdb6', subtle: '#aba7a0',
+    border: '#f1eee7', rule: '#363532', well: '#1f1e1c', wellBorder: '#3a3936', wellInk: '#eae7e2',
     button: '#e8e4dd', buttonInk: '#181612', link: '#82c7f0',
     urgent: '#fb979a', urgentBar: '#cc323e', urgentSurface: '#412a29',
     notable: '#f8c384', notableBar: '#f8ab4f', notableSurface: '#3b342a',
@@ -56,7 +56,7 @@ export const EMAIL = {
    */
   tierOf: {
     secret: 'urgent', 'force-push': 'urgent', spend: 'urgent', 'delete-outside': 'urgent', 'remote-delete': 'urgent', publish: 'urgent',
-    system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', 'always-ask': 'notable',
+    system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', download: 'notable', 'always-ask': 'notable',
   } as Readonly<Record<HeldCategory, 'urgent' | 'notable'>>,
   /** Where the host remembers which version's release email it handled last (in its data folder). */
   releaseSeenFile: 'email-release-seen.txt',
@@ -111,7 +111,7 @@ export const EMAIL = {
     noReason: 'The agent gave no reason for this step.',
     undoVerdict: { yes: 'Can be undone', partly: 'Partly undoable', no: 'Cannot be undone', unknown: 'No undo known' } as Readonly<Record<UndoVerdict, string>>,
     statusNow: {
-      working: 'Still working', needs_you: 'Waiting for you', done: 'Finished', error: 'Stopped with an error', idle: 'Nothing running', gone: 'Chat closed',
+      working: 'Still working', needs_you: 'Needs you', done: 'Finished', error: 'Stopped with an error', idle: 'Nothing running', gone: 'Chat closed',
     } as Readonly<Record<string, string>>,
     /** Settings ▸ Trust & permissions ▸ Bypass ▸ email (folded part). */
     settings: {
@@ -138,7 +138,7 @@ export const EMAIL = {
     toInspect: 'To see what it does (this only reads):',
     ifNotMeant: 'If you did not mean this, act now: it cannot be undone.',
     statusSentence: (cli: string, status: string, at: string): string => ({
-      working: `${cli} is still working (${at}).`, needs_you: `${cli} is waiting for you (${at}).`, done: `${cli} has finished (${at}).`,
+      working: `${cli} is still working (${at}).`, needs_you: `${cli} needs you (${at}).`, done: `${cli} has finished (${at}).`,
       error: `${cli} stopped with an error (${at}).`, idle: `${cli} is idle (${at}).`, gone: 'The chat is closed.',
     } as Record<string, string>)[status] ?? '',
   },

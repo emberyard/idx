@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { GEMINI_CLI, HARNESS_VERIFIED, REAL_SMOKE, UNITS, geminiVersionStatus, type RealSmokeCliId } from '@idx/protocol/config';
+import { GEMINI_CLI, HARNESS_VERIFIED, REAL_SMOKE, UNITS, fallbackShellFor, geminiVersionStatus, loginShellInvocation, type RealSmokeCliId } from '@idx/protocol/config';
 import { SmokeRun, type SmokeCliResult } from '@idx/protocol/observability';
 
 /** IDX-709: the result of one process run (the real one spawns; tests pass fakes). */
@@ -20,7 +20,14 @@ export const afterMark = (out: string): string => { const i = out.indexOf(START_
 
 export const realExec: Exec = (file, args, o) => new Promise((resolve) => {
   const t0 = Date.now();
-  const child = spawn('/bin/zsh', ['-ilc', `printf '%s\\n' ${START_MARK}; command "$0" "$@"`, file, ...args], { cwd: o.cwd, env: { ...process.env, ...o.env, NO_COLOR: '1', TERM: 'dumb' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  // macOS stays `/bin/zsh -ilc` with the CLI as `$0`. Linux uses `$SHELL` or `/bin/sh` the same way. Windows cannot pass `$0`.
+  const platform = process.platform;
+  const shell = platform === 'darwin' ? '/bin/zsh' : (process.env.SHELL || fallbackShellFor(platform));
+  const command = platform === 'win32'
+    ? `Write-Output '${START_MARK}'; & '${file.replace(/'/g, "''")}'`
+    : `printf '%s\\n' ${START_MARK}; command "$0" "$@"`;
+  const inv = loginShellInvocation(platform, shell, command);
+  const child = spawn(inv.file, platform === 'win32' ? [...inv.args] : [...inv.args, file, ...args], { cwd: o.cwd, env: { ...process.env, ...o.env, NO_COLOR: '1', TERM: 'dumb' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   let stdout = ''; let stderr = ''; let timedOut = false; let done = false;
   child.stdout.on('data', (d: Buffer) => { stdout += d.toString('utf8'); });
   child.stderr.on('data', (d: Buffer) => { stderr += d.toString('utf8'); });

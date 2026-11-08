@@ -39,6 +39,18 @@ it('marks a live turn and its trailing text as streaming', () => {
   expect(t.kind === 'text' && t.streaming).toBe(true);
 });
 
+it('replacing the streaming message keeps the closed turn the same objects', () => {
+  const u1 = makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 });
+  const a1 = makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('done'), { type: 'worked', durationMs: 10, toolCount: 0 }], ts: 2 });
+  const u2 = makeMessage({ id: 'u2', role: 'user', parts: [textPart('two')], ts: 3 });
+  const a2 = makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('partial')], ts: 4 });
+  const first = buildTimeline([u1, a1, u2, a2], true);
+  const second = buildTimeline([u1, a1, u2, makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('partial more')], ts: 4 })], true);
+  expect(second[0]).toBe(first[0]);
+  expect(second[1]).toBe(first[1]);
+  expect(second.map((i) => i.kind)).toEqual(first.map((i) => i.kind));
+});
+
 it('reuses the item objects of turns whose messages did not change (rows can skip re-rendering)', () => {
   const m = [
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 }),
@@ -102,6 +114,14 @@ it('ticket 80: the context meter skips a reading without usable numbers and show
     makeMessage({ id: 'c2', role: 'system', parts: [bad], ts: 2 }),
   ];
   expect(latestContext(messages)).toEqual(good);
+  const base = [
+    makeMessage({ id: 'c1', role: 'system', parts: [good], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('done')], ts: 2 }),
+  ];
+  const first = latestContext(base);
+  (good as { usedTokens: number }).usedTokens = Number.NaN;
+  const tail = makeMessage({ id: 'stream', role: 'assistant', parts: [textPart('still')], ts: 3 });
+  expect(latestContext([...base.slice(0, -1), tail])).toBe(first);
 });
 
 it("ticket 380: files Claude sent come under the turn's last text, not above it; with no text they stay under the work row", () => {
@@ -227,6 +247,15 @@ it('ticket 823: a prompt typed on the phone carries its origin', () => {
   expect(items[0]).toMatchObject({ kind: 'user', via: 'phone' });
 });
 
+it('IDX-999: Not sent is only for a warning on a picture', () => {
+  const picture = { type: 'image' as const, path: '/tmp/pic.png' };
+  const warned = buildTimeline([makeMessage({ id: 'u1', role: 'user', parts: [textPart('look'), picture, { type: 'notice', kind: 'info', tone: 'warning', title: 'left out' }], ts: 1 })], false);
+  expect(warned[0]).toMatchObject({ kind: 'user', held: true, note: 'left out', noteTone: 'warning' });
+  const plain = buildTimeline([makeMessage({ id: 'u2', role: 'user', parts: [textPart('look'), picture, { type: 'notice', kind: 'info', title: 'saved' }], ts: 1 })], false);
+  expect(plain[0]).toMatchObject({ kind: 'user', note: 'saved' });
+  expect(plain[0]).not.toHaveProperty('held');
+});
+
 describe('IDX-941: Bypass lines', () => {
   const risky = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', tone: 'warning', title: 'Ran in Bypass: Publish or deploy', bypassRan: { kinds: ['publish'] }, approval: { command: 'npm publish', level: 'serious', reason: 'Publishes a package' } }] });
   const routine = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: 'Allowed by Bypass', approval: { command: "python3 -c '", level: 'caution', reason: 'Runs a program: python3 -c', ruleId: 'bash.script' } }] });
@@ -246,4 +275,14 @@ describe('IDX-941: Bypass lines', () => {
     expect(n).toHaveLength(1);
     expect(n[0]!.repeat).toBe(3);
   });
+});
+
+it('IDX-1043: the same message array builds once', () => {
+  const messages = Array.from({ length: 80 }, (_, i) => makeMessage({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user', parts: [textPart(`line ${i}`)], ts: i + 1 }));
+  const first = buildTimeline(messages, false);
+  const t0 = performance.now();
+  const second = buildTimeline(messages, false);
+  const againMs = performance.now() - t0;
+  expect(second).toBe(first);
+  expect(againMs).toBeLessThan(5);
 });

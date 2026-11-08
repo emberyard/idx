@@ -72,7 +72,7 @@ export function ChangesScreen({ id, summaryId }: { id: string; summaryId: string
   useEffect(() => { if (online) load(); }, [online, load]);
   const total = files?.reduce((n, f) => ({ add: n.add + f.add, del: n.del + f.del }), { add: 0, del: 0 });
   return (
-    <main className="screen">
+    <main className="screen screen-edge">
       <Header back title={A.changesTitle} subtitle={session?.title || GLOSSARY.newChat} />
       <section className="section">
         {files && total ? <p className="changes-total" data-testid="changes-total">{A.filesCount(files.length)} · <span className="add">+{total.add}</span> <span className="del">−{total.del}</span></p> : null}

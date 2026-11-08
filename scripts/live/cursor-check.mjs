@@ -25,7 +25,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-cursor-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -79,8 +79,8 @@ try {
   check('IDX-532: account.models answers the CLI\'s real list with no chat ever started', listed.source === 'acp' && listed.models.length > 5 && listed.models.some((m) => m.value === 'composer-2.5') && !listed.stale && !listed.refreshing, listed.models.length);
   check('IDX-532: the probe sent no prompt, no model or mode switch, and created no chat', events().length > 0 && events().every((e) => e.event === 'start') && (await host.call('session.list', {})).length === 0, events().map((e) => e.event));
   const probePid = events().find((e) => e.event === 'start')?.pid;
-  await sleep(1200);
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  await until('probe gone', () => (probePid && !alive(probePid) ? true : null), 4000).catch(() => {});
   check('IDX-532: the probe process is gone (killed by its own handle)', probePid !== undefined && !alive(probePid), probePid);
 
   // ---- a chat
@@ -151,7 +151,6 @@ try {
   await openProject(M, project.id);
   const inStore = await until('window knows the Cursor account', () => M.eval(`(() => { const p = window.__idxTest.getState().profiles.find((x) => x.id === 'cursor'); return p ? { provider: p.provider, kind: p.kind } : null; })()`), 15_000).catch(() => null);
   check('the window lists the Cursor account (provider cursor) beside Claude and Gemini', inStore?.provider === 'cursor' && inStore.kind === 'cursor-default', inStore);
-  await sleep(1500);
   if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 10_000);
   await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
@@ -183,7 +182,7 @@ try {
   await host.call('terminal.write', { terminalId: held.handoff.terminalId, data: 'typed in the terminal\r' });
   await statusIs(s.id, 'working');
   await statusIs(s.id, 'done');
-  check('Terminal switch: working → done came from the terminal\'s output (no hooks)', true);
+  check('Terminal switch: working → done came from the terminal\'s output (no hooks)', (await getSession(s.id))?.status === 'done', (await getSession(s.id))?.status);
   await clickRadio('Chat');
   await until('terminal CLI closed', () => tuiProcs().length === 0, 15_000);
   check('Terminal switch: Chat closed the terminal CLI and the lock is gone', events().some((e) => e.event === 'terminal_exit') && (await getSession(s.id)).handoff === undefined, tuiProcs());
@@ -324,8 +323,7 @@ try {
   const bs = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'cursor', permissionMode: 'ask' });
   await statusIs(bs.id, 'idle');
   const refused = await host.call('session.send', { id: bs.id, input: { text: 'hi' } }).then(() => false, () => true);
-  await sleep(500);
-  check('billed models only: the chat starts but refuses to send, and nothing was prompted', refused && !events().some((e) => e.event === 'prompt' && e.text === 'hi' && e.model === 'gpt-5.2'), events().slice(-3));
+  check('billed models only: the chat starts but refuses to send, and nothing was prompted', await hold('no billed prompt', () => refused && !events().some((e) => e.event === 'prompt' && e.text === 'hi' && e.model === 'gpt-5.2'), 500), events().slice(-3));
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {

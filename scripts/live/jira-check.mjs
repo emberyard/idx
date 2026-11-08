@@ -17,7 +17,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-jira-shots');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-jira-scratch-')));
@@ -140,8 +140,7 @@ try {
 
   // Finished: labs.set off does not hide chips or refuse the host.
   await host.call('labs.set', { id: LAB, state: 'off' });
-  await sleep(600);
-  check('finished: chips stay after labs.set off', await C.eval(`!!document.querySelector('[data-testid=link-chips]')`));
+  check('finished: chips stay after labs.set off', await hold('chips stay', () => C.eval(`!!document.querySelector('[data-testid=link-chips]')`), 600));
   const still = await host.call('jira.issue', { key: 'IDX-1', projectId: pA.id }).then((v) => v, (e) => String(e.message ?? e));
   check('finished: jira.issue still runs after labs.set off', still?.summary === 'Fix the login redirect' && !/switch is off/.test(String(still?.summary ?? still)), typeof still === 'string' ? still : still?.summary);
   const prStill = await host.call('pr.status', { sessionId: chat.id }).then((v) => v, (e) => String(e.message ?? e));

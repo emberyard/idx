@@ -14,6 +14,7 @@ import type { GrokCliService } from './grok/grok-cli-service.js';
 import type { CursorCliService } from './cursor/cursor-cli-service.js';
 import type { KimiCliService } from './kimi/kimi-cli-service.js';
 import type { OpenCodeCliService } from './opencode/opencode-cli-service.js';
+import { openCodeConfigPath, readCustomProviders, saveCustomProvider } from '@idx/adapter-opencode';
 import type { DshCliService } from './dsh/dsh-cli-service.js';
 import type { ShellEnvService } from './env/shell-env.js';
 import { loginEnvReady } from './env/login-shell.js';
@@ -655,11 +656,11 @@ export function registerCoreHandlers(
     if (has('grokPath')) s.grokCli.invalidate();
     if (has('cursorPath')) s.cursorCli?.invalidate();
     if (has('kimiPath')) s.kimiCli?.invalidate();
-    if (has('kimiEnabled')) s.profiles.syncKimi(s.settings.get().kimiEnabled === true); // IDX-969: Kimi is listed only while its switch is on
+    if (has('kimiEnabled')) s.profiles.syncKimi(true);
     if (has('opencodePath')) s.opencodeCli?.invalidate();
-    if (has('opencodeEnabled')) s.profiles.syncOpenCode(s.settings.get().opencodeEnabled === true); // IDX-970: OpenCode is listed only while its switch is on
+    if (has('opencodeEnabled')) s.profiles.syncOpenCode(true);
     if (has('dshPath')) s.dshCli?.invalidate();
-    if (has('dshEnabled') && s.settings.get().dshEnabled === true) s.profiles.ensureDshDefault();
+    if (has('dshEnabled')) s.profiles.ensureDshDefault();
     if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
   };
   server.handle('settings.set', (p) => {
@@ -699,6 +700,16 @@ export function registerCoreHandlers(
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.opencodeCli) return { found: false, tried: [], error: OPENCODE_CLI.notFoundMessage };
     return s.opencodeCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+  });
+  server.handle('opencode.providers', () => {
+    const path = openCodeConfigPath(process.env);
+    return { path, providers: readCustomProviders(path) };
+  });
+  server.handle('opencode.saveProvider', (p) => {
+    const path = openCodeConfigPath(process.env);
+    const r = saveCustomProvider(path, p);
+    if (r.ok) { s.accounts?.forgetModels(ACCOUNTS.defaultIds.opencode); void s.accounts?.warm([ACCOUNTS.defaultIds.opencode]); }
+    return r.ok ? { ok: true, path: r.path } : { ok: false, error: r.error };
   });
   server.handle('cursor.check', async (p) => {
     // IDX-459: the built-in Cursor account unless asked. status/--version only: never a login.

@@ -79,7 +79,7 @@ function FileCard({ abs, info }: { abs: string; info: FileInfo | null }) {
       <button ref={menu.ref} type="button" data-sent-file={abs} data-missing={missing || undefined} aria-label={FILE_OPEN.copy.chipTitle(basename(abs))} title={missing ? `${FILE_OPEN.copy.missingTitle}: ${abs}` : abs}
         style={{ width: SENT_FILES.fileCardWidth }}
         onClick={(e) => links?.openFile(abs, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' })} onContextMenu={menu.onContextMenu}
-        className={cn(cardBase, 'flex max-w-full items-center gap-2.5 px-2.5 py-2', missing ? 'border-dashed border-border text-muted-foreground' : 'border-border')}>
+        className={cn(cardBase, 'flex max-w-full items-center gap-2.5 border-border px-2.5 py-2', missing && 'text-muted-foreground')}>
         <span className="flex size-control shrink-0 items-center justify-center rounded-md bg-well"><Icon aria-hidden className="size-icon text-muted-foreground" /></span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={cn('truncate text-sm', missing ? 'text-muted-foreground' : 'font-medium text-foreground')}>{basename(abs)}</span>
@@ -108,7 +108,7 @@ export function SentFilesCard({ call }: { call: ToolCall }) {
   const preview = sent.display !== 'attach';
   return (
     <div data-sent-files={call.id} className="flex min-w-0 flex-col gap-2 py-2">
-      <p className="text-xs font-medium text-muted-foreground">{SENT_FILES.copy.heading(sent.files.length)}</p>
+      <p className="text-xs font-normal text-muted-foreground">{SENT_FILES.copy.heading(sent.files.length)}</p>
       {sent.caption ? <p className="text-sm text-muted-foreground">{sent.caption}</p> : null}
       <ul aria-label="Files sent to you" className="flex min-w-0 flex-wrap items-start gap-3">
         {sent.files.map((f) => {

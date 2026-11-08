@@ -7,6 +7,7 @@ import { acceptTileDelta, resetTileStreamStats, tileStreamStats } from '../store
 import { useTerminalRegistry } from '../terminal';
 import { useAccountMeta } from '../accounts/meta';
 import { usePrefs } from '../theme/prefs';
+import { useLearn } from '../keys/learnStore';
 
 /**
  * ticket 117 live checks (`pnpm live:terminals`): a Dev build exposes this window's store and actions to CDP, as
@@ -22,6 +23,7 @@ export function DevTestHook() {
     w.__idxTest = {
       getState: store.getState, setState: store.setState, actions, prefs: usePrefs, accountMeta: useAccountMeta,
       bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) },
+      learn: useLearn,
       setTileDisplay,
       tileActions,
       tileStream: {

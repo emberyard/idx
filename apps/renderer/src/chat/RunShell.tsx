@@ -102,7 +102,7 @@ export function useRunShell(code: string, lang: string | undefined, wanted: bool
   };
 }
 
-const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)';
+const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-100';
 
 /** In the block's header: the note, Run, and Paste without running. */
 export function RunButtons({ run }: { run: RunShell }) {
@@ -142,7 +142,7 @@ export function RunConfirm({ run }: { run: RunShell }) {
       className="border-b border-well-border bg-well px-3 py-2 font-sans text-xs text-well-foreground">
       <p className="font-medium">{C.confirmTitle}</p>
       <p className="text-well-muted">{why}</p>
-      <pre data-run-confirm-text className="code-scroll mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-well-border bg-well-raised p-2 font-mono text-code">{run.text}</pre>
+      <pre data-run-confirm-text className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-well-border bg-well-raised p-2 font-mono text-code">{run.text}</pre>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button size="xs" variant="primary" data-run-confirm-run onClick={run.confirm}>{C.confirmRun}</Button>
         <Button ref={cancel} size="xs" variant="outline" data-run-confirm-cancel onClick={run.cancel}>{C.confirmCancel}</Button>

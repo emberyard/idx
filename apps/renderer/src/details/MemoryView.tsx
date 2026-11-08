@@ -85,9 +85,9 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
             onKeyDown={(ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setEditing(false); setDraft(e.text); } }}
             className="w-full rounded-lg border border-field-border bg-background px-2 py-1 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
         ) : (
-          <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground/90">{e.text}</span>
+          <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{e.text}</span>
         )}
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-2xs text-subtle-foreground">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           {detail ? <span>{detail}</span> : null}
           <span data-memory-source={e.source.kind}>{sourceLabel(e)}</span>
           <span title={new Date(e.source.ts).toLocaleString()}>{relativeAge(Date.now() - e.source.ts)}</span>

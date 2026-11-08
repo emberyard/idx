@@ -19,14 +19,40 @@ import { useFoldRegion } from '../store/foldRegions';
 import { AsyncBoundary, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
 import { FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
+import { applyRootChanges, splitChanges } from './filesRefresh';
+import type { FileList, FsChange } from '../host/rpc';
 
 export function FilesView({ projectId }: { projectId: string }) {
   useEditor(); // loads the installed editors, so the file menu names the right one the first time it opens
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
+  const [dirTicks, setDirTicks] = useState<Record<string, number>>({});
+  const [overlay, setOverlay] = useState<FileList | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [filterStop, setFilterStop] = useState<string | null>(null);
+  const [previewGen, setPreviewGen] = useState(0);
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selected;
+  const [scanGen, setScanGen] = useState(0);
   const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
+  const listed = useRef<FileList | null>(null);
+  listed.current = overlay ?? tree.data;
+  const listing = useRef(false);
+  listing.current = tree.status === 'loading';
+  const reloadQueued = useRef(false);
+  useEffect(() => {
+    if (tree.status === 'loading' || !reloadQueued.current) return;
+    reloadQueued.current = false;
+    setVersion((v) => v + 1);
+  }, [tree.status]);
+  // A full re-list replaces any rows we patched by hand.
+  const seenList = useRef(tree.data);
+  useEffect(() => {
+    if (tree.data === seenList.current) return;
+    seenList.current = tree.data;
+    setOverlay(null);
+  }, [tree.data]);
 
   // ticket 512: a listing that failed because the host was restarted (Connection closed) loads again by itself once the host is back.
   const failed = tree.status === 'error';
@@ -52,7 +78,20 @@ export function FilesView({ projectId }: { projectId: string }) {
     const off = client.on('files.changed', (e) => {
       if (e.root !== root) return;
       if (e.fallback) setFallback(e.fallback);
-      if (e.changes.length > 0) setVersion((v) => v + 1);
+      if (e.changes.length === 0) return;
+      const { root: rootChanges, dirs } = splitChanges(e.changes);
+      // Root rows patch in place so a new file shows without a second listing. Nested paths refresh that folder.
+      if (rootChanges.length > 0 && listed.current) {
+        const patched = applyRootChanges(listed.current, rootChanges);
+        if (patched) setOverlay(patched);
+      }
+      if (dirs.length > 0) {
+        setDirTicks((t) => {
+          const n = { ...t };
+          for (const d of dirs) n[d] = (n[d] ?? 0) + 1;
+          return n;
+        });
+      }
     });
     return () => {
       live = false;
@@ -82,7 +121,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const filtering = query.trim().length > 0;
   const all = useAsync(
     () => (root && filtering ? client.call('files.scan', { root, depth: FILES_PANEL.filterDepth }) : Promise.resolve(null)),
-    [root, version, filtering],
+    [root, scanGen, filtering],
   );
   const matches = useMemo(() => {
     if (!filtering || !all.data) return [];
@@ -173,19 +212,30 @@ export function FilesView({ projectId }: { projectId: string }) {
           ) : null}
         </div>
         <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto">
-        {fallback ? <p role="note" className="px-3 py-1 text-2xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
-        {filtering && capped ? <p role="note" className="px-3 py-1 text-2xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
+        {fallback ? <p role="status" className="px-3 py-1 text-xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
+        {filtering && capped ? <p role="note" className="px-3 py-1 text-xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
             skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}
-            empty={<p className="p-3 text-xs text-muted-foreground">{ACTION_COPY.noMatch('files', query)}</p>}>
-            <ul aria-label="Matching files" className="flex flex-col p-1">
+            empty={<p role="status" className="p-3 text-xs text-muted-foreground">{ACTION_COPY.noMatch('files', query)}</p>}>
+            <ul aria-label="Matching files" className="flex flex-col p-1" onKeyDown={(e) => {
+              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+              const buttons = [...e.currentTarget.querySelectorAll('button')];
+              const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+              if (i < 0) return;
+              e.preventDefault();
+              const n = e.key === 'ArrowDown' ? (i + 1) % buttons.length : (i - 1 + buttons.length) % buttons.length;
+              const next = buttons[n];
+              next?.focus();
+              const label = next?.getAttribute('aria-label');
+              if (label) { setSelected(label); if (!narrow) setShowPreview(true); }
+            }}>
               {matches.map((path) => (
                 <li key={path}>
-                  <button type="button" aria-label={path} aria-current={path === selected || undefined} onClick={(e) => pick(path, e.metaKey)}
+                  <button type="button" aria-label={path} aria-current={path === selected || undefined} tabIndex={path === (matches.includes(filterStop ?? '') ? filterStop : matches[0]) ? 0 : -1} onFocus={() => setFilterStop(path)} onClick={(e) => pick(path, e.metaKey)}
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
-                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-2 text-left text-xs transition-quick hover:bg-hover', path === selected && 'bg-hover text-foreground')}>
+                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-2 text-left text-xs transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', path === selected && 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]')}>
                     <File aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                     <TruncatePath path={path} className="flex-1" />
                   </button>
@@ -194,10 +244,10 @@ export function FilesView({ projectId }: { projectId: string }) {
             </ul>
           </AsyncBoundary>
         ) : (
-        <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
+        <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!(overlay ?? tree.data) || (overlay ?? tree.data)!.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
-          <FileTree root={root} projectId={projectId} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
+          <FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>
         )}
         </div>
@@ -211,13 +261,13 @@ export function FilesView({ projectId }: { projectId: string }) {
               {previewOnly ? (
                 <div className="flex h-control items-center gap-1 border-b border-border px-2">
                   <IconButton label="Back to files" size="xs" variant="ghost-muted" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
-                  <TruncatePath path={selected} className="flex-1 font-mono text-2xs text-muted-foreground" />
+                  <TruncatePath path={selected} className="flex-1 font-mono text-xs text-muted-foreground" />
                 </div>
               ) : null}
-              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={abs} root={root} path={abs} /></div>}
+              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} /></div>}
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>
+            <div className="flex flex-1 items-start justify-start p-4"><p className="text-xs text-muted-foreground">{FILES_PANEL.copy.previewEmpty}</p></div>
           )}
         </section>
       )}

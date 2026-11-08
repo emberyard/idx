@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FoundFolder, FoundListResult } from '../host/rpc';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
-import { formatAge } from '../lib/format';
+import { formatAge, uiPlatform } from '../lib/format';
+import { showHereLabel } from '@idx/protocol/config';
 import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
 import { Button, DropdownMenu, IconButton, Loader, Tooltip, toast, Truncate } from '../ui';
@@ -52,18 +53,18 @@ function Row({ f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { f: Fou
           ) : null}
           <Truncate text={name} className="font-medium text-foreground" />
         </span>
-        <Truncate text={flags || shortPath(f.path)} data-found-flags={flags ? '' : undefined} className={cn('block text-xs', flags ? 'text-foreground' : 'text-subtle-foreground')} />
+        <Truncate text={flags || shortPath(f.path)} data-found-flags={flags ? '' : undefined} className={cn('block text-xs', flags ? 'text-foreground' : 'text-muted-foreground')} />
       </span>
       <span className={COL.about} data-found-about title={[aboutLine(f.card), meta, unsaved, f.path].filter(Boolean).join('\n')}>
         <Truncate text={f.card.computedAt === null ? PROJECT_CARDS.copy.reading : f.card.description ?? (f.kind === 'folder' && !f.card.git ? C.folderOnly : PROJECT_CARDS.copy.noDescription)} className={cn('block text-sm', f.card.description ? 'text-foreground' : 'text-muted-foreground')} />
-        {meta ? <Truncate text={meta} className="block text-xs text-subtle-foreground" /> : null}
+        {meta ? <Truncate text={meta} className="block text-xs text-muted-foreground" /> : null}
       </span>
       <span className={COL.clis} data-found-clis={f.clis.map((c) => c.cli).join(',')}>
-        {f.clis.length === 0 ? <span className="text-xs text-subtle-foreground">-</span> : f.clis.slice(0, 5).map((c) => (
+        {f.clis.length === 0 ? <span className="text-xs text-muted-foreground">-</span> : f.clis.slice(0, 5).map((c) => (
           <span key={c.cli} title={`${FOUND_CLI_NAMES[c.cli as FoundCli]}${c.lastAt ? `: ${formatAge(now - c.lastAt)} ago` : ''}`}><CliMark agent={c.cli} always size="sm" surface="panel" /></span>
         ))}
       </span>
-      <span className={cn(COL.activity, 'text-xs text-subtle-foreground')} title={f.lastActivityAt === null ? undefined : new Date(f.lastActivityAt).toLocaleString()}>
+      <span className={cn(COL.activity, 'text-xs text-muted-foreground')} title={f.lastActivityAt === null ? undefined : new Date(f.lastActivityAt).toLocaleString()}>
         {f.lastActivityAt === null ? PROJECT_CARDS.copy.never : `${PROJECT_CARDS.copy.states[f.state]} · ${formatAge(now - f.lastActivityAt)}`}
       </span>
       <div className={COL.actions}>
@@ -85,10 +86,10 @@ function Worktrees({ f, now }: { f: FoundFolder; now: number }) {
     <ul data-found-worktrees={f.path} className="mb-1 ml-10 flex flex-col gap-px border-l border-border pl-3">
       {f.worktrees.map((w) => (
         <li key={w.path} data-found-worktree={w.path} className="flex h-8 items-center gap-3 text-xs text-muted-foreground">
-          <span className="w-40 shrink-0 truncate text-subtle-foreground">{C.worktreeOf} {f.path.split("/").pop()}</span>
+          <span className="w-40 shrink-0 truncate text-muted-foreground">{C.worktreeOf} {f.path.split("/").pop()}</span>
           <Truncate text={w.branch ?? shortPath(w.path)} className="w-40 shrink-0 text-foreground" />
           <Truncate text={w.path} className="min-w-0 flex-1" />
-          <span className="shrink-0 tabular-nums text-subtle-foreground">{w.lastAt === null ? '' : formatAge(now - w.lastAt)}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">{w.lastAt === null ? '' : formatAge(now - w.lastAt)}</span>
           <IconButton label={`${C.reveal}: ${w.path}`} size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(w.path)}><FolderOpen /></IconButton>
         </li>
       ))}
@@ -145,9 +146,9 @@ export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }
     <div className="@container flex min-h-0 flex-1 flex-col" data-found-panel data-found-scanning={s.running || s.reading > 0 ? '' : undefined}>
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">{C.intro}</p>
-        <span role="status" data-found-status className="text-xs tabular-nums text-subtle-foreground">{status}</span>
+        <span role="status" data-found-status className="text-xs tabular-nums text-muted-foreground">{status}</span>
         {res.ignored > 0 ? (
-          <span className="flex items-center gap-1 text-xs text-subtle-foreground" data-found-ignored={res.ignored}>
+          <span className="flex items-center gap-1 text-xs text-muted-foreground" data-found-ignored={res.ignored}>
             {C.ignored(res.ignored)}
             <Button size="xs" variant="ghost" data-found-restore onClick={() => void run(() => client.call('found.restore', {}))}>{C.restoreIgnored}</Button>
           </span>
@@ -160,7 +161,7 @@ export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }
         <p role="status" data-found-empty className="px-4 py-6 text-sm text-muted-foreground">{s.running || s.finishedAt === null ? '' : C.empty}</p>
       ) : (
         <div role="table" aria-label={C.tab} className="flex min-h-0 flex-1 flex-col">
-          <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-subtle-foreground">
+          <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-muted-foreground">
             <span role="columnheader" className={COL.folder}>{C.column}</span>
             <span role="columnheader" className={COL.about}>{PROJECT_CARDS.copy.column}</span>
             <span role="columnheader" className={COL.clis}>{C.cliColumn}</span>

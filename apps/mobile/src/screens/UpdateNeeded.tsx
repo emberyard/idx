@@ -1,7 +1,9 @@
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { APP_VERSION } from '../appInfo';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Screen, T, s } from '../ui';
+import { Btn, Screen, T } from '../ui';
 
 export type UpdateKind = 'macPairing' | 'macOld' | 'appOld';
 
@@ -23,16 +25,22 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
   return (
     <Screen testID="screen-update-needed">
       <ScrollView contentContainerStyle={st.page}>
-        <View style={st.text}>
-          <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="update-title">{title}</T>
-          <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]} testID="update-body">{body}</T>
-        </View>
-        <View style={s.grow} />
-        <View style={st.actions}>
-          {kind === 'appOld'
-            ? <Btn big kind="primary" label={C.openTestFlight} onPress={() => void Linking.openURL(PHONE_COMPAT.testflightUrl)} testID="update-testflight" />
-            : <Btn big kind="primary" label={C.tryAgain} onPress={onTryAgain} testID="update-retry" />}
-          <Btn kind="plain" label={C.useInSafari} onPress={() => void openInSafari(origin)} testID="update-safari" />
+        <View style={st.cluster}>
+          <T style={[TYPE.title, st.center, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="update-title">{title}</T>
+          <T style={[TYPE.body, st.center, { color: c['muted-foreground'] }]} testID="update-body">{body}</T>
+          {kind === 'appOld' ? null : (
+            <View style={st.facts} testID="update-facts">
+              {hostVersion ? <T style={[TYPE.subhead, st.center, { color: c['foreground-strong'] }]} testID="update-mac">{PHONE_NATIVE.settings.onThisMac(hostVersion)}</T> : null}
+              <T style={[TYPE.subhead, st.center, { color: c['foreground-strong'] }]} testID="update-needs">{PHONE_NATIVE.settings.needsIdx(minVersion)}</T>
+            </View>
+          )}
+          {kind === 'appOld' ? <T style={[TYPE.footnote, st.center, { color: c['muted-foreground'] }]} testID="update-app-version">{PHONE_NATIVE.settings.thisApp(APP_VERSION)}</T> : null}
+          <View style={st.actions}>
+            {kind === 'appOld'
+              ? <Btn big kind="primary" label={C.openTestFlight} onPress={() => void Linking.openURL(PHONE_COMPAT.testflightUrl)} testID="update-testflight" />
+              : <Btn big kind="primary" label={C.tryAgain} onPress={onTryAgain} testID="update-retry" />}
+            <Btn kind="plain" label={C.useInSafari} onPress={() => void openInSafari(origin)} testID="update-safari" />
+          </View>
         </View>
       </ScrollView>
     </Screen>
@@ -40,7 +48,9 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
 }
 
 const st = StyleSheet.create({
-  page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
-  text: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.xxl, paddingHorizontal: SPACE.sm },
-  actions: { gap: SPACE.xs, paddingBottom: SPACE.sm },
+  page: { flexGrow: 1, justifyContent: 'center', padding: SPACE.lg, paddingVertical: SPACE.xxl },
+  cluster: { gap: SPACE.md },
+  center: { textAlign: 'center' },
+  facts: { gap: SPACE.xs },
+  actions: { gap: SPACE.xs, marginTop: SPACE.sm },
 });

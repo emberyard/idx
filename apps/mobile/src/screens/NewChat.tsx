@@ -6,7 +6,7 @@ import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneSt
 import { back, go, upsertSession, useApp } from '../store';
 import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
-import { Bar, Btn, Chip, Screen, SectionTitle, T, s, useKeyboardUp } from '../ui';
+import { Bar, Btn, Chip, Screen, T, s, useKeyboardUp } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -66,19 +66,19 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline autoFocus value={text} onChangeText={setText}
+        <ScrollView style={{ flex: 1, marginBottom: SPACE.xxl * 3 + insets.bottom }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+          <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
             maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
-          <SectionTitle title={A.agent} inset={false} />
-          <View style={st.chips}>
+          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.agent}</T>
+          <View style={st.chips} accessibilityLabel={A.agent}>
             {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
               <Chip key={k} on={agent === k} mark={k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
             ))}
           </View>
           {models.length > 0 ? (
             <>
-              <SectionTitle title={V.model} inset={false} />
-              <View style={st.chips}>
+              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{V.model}</T>
+              <View style={st.chips} accessibilityLabel={V.model}>
                 <Chip on={model === ''} label={V.modelDefault} onPress={() => setModel('')} testID="model-default" />
                 {models.map((m) => (
                   <Chip key={m.id} on={model === m.id} label={m.label || m.id} onPress={() => setModel(m.id)} testID={`model-${m.id}`} />
@@ -86,37 +86,42 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               </View>
             </>
           ) : null}
-          <SectionTitle title={A.mode} inset={false} />
-          <View style={st.chips}>
+          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.mode}</T>
+          <View style={st.chips} accessibilityLabel={A.mode}>
             {NATIVE_START_MODES.map((m) => (
               <Chip key={m} on={startMode === m} label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} />
             ))}
           </View>
-          <SectionTitle title={V.templates} inset={false} />
-          <View style={st.starters}>
+          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{V.templates}</T>
+          <View style={st.starters} accessibilityLabel={V.templates}>
             {V.templatesList.map((t) => (
               <Chip key={t.id} on={text === t.text} label={t.label} onPress={() => setText(t.text)} testID={`template-${t.id}`} />
             ))}
           </View>
-          <SectionTitle title={N.project} inset={false} />
           {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
             : choices.length > N.projectChipMax ? (
-              <View style={st.starters}>
+              <>
+              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{N.project}</T>
+              <View style={st.starters} accessibilityLabel={N.project}>
                 <Chip on label={(choices.find((p) => p.id === pid)?.quick ? GLOSSARY.noProject : choices.find((p) => p.id === pid)?.name) ?? N.project} onPress={() => setProjectsOpen((v) => !v)} testID="project-picker" />
                 {projectsOpen ? choices.map((p) => (
                   <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => { setProjectId(p.id); setProjectsOpen(false); }} testID={`project-${p.id}`} />
                 )) : null}
               </View>
+              </>
             ) : (
-              <View style={st.chips}>
+              <>
+              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{N.project}</T>
+              <View style={st.chips} accessibilityLabel={N.project}>
                 {choices.map((p) => (
                   <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
                 ))}
               </View>
+              </>
             )}
           {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
-        <View style={[st.bottom, { borderTopColor: c.separator, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
+        <View style={[st.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           <Btn big kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
         </View>
       </KeyboardAvoidingView>
@@ -125,9 +130,10 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
 }
 
 const st = StyleSheet.create({
-  page: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.xl, gap: SPACE.sm },
+  page: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.lg, gap: SPACE.sm },
+  cap: { marginTop: SPACE.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
-  field: { minHeight: TYPE.body.lineHeight! * 5, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.lg, paddingTop: SPACE.md, textAlignVertical: 'top' },
+  field: { minHeight: TYPE.body.lineHeight! * 3, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.lg, paddingTop: SPACE.md, textAlignVertical: 'top' },
   starters: { gap: SPACE.sm },
   bottom: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, borderTopWidth: HAIRLINE },
 });

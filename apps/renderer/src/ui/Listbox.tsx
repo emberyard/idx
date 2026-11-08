@@ -6,19 +6,26 @@ import { Kbd } from './Kbd';
 
 export interface ListboxOption { id: string; label: string; description?: string; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's CLI mark). */ trail?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode }
 
+function enabledIds(options: readonly ListboxOption[]): string[] {
+  return options.filter((o) => !o.disabled).map((o) => o.id);
+}
+
 export function moveActive(options: readonly ListboxOption[], activeId: string | null, delta: number): string | null {
-  if (options.length === 0) return null;
-  const i = options.findIndex((o) => o.id === activeId);
-  const next = i === -1 ? (delta > 0 ? 0 : options.length - 1) : (i + delta + options.length) % options.length;
-  return options[next]?.id ?? null;
+  const ids = enabledIds(options);
+  if (ids.length === 0) return null;
+  const i = ids.indexOf(activeId ?? '');
+  const next = i === -1 ? (delta > 0 ? 0 : ids.length - 1) : (i + delta + ids.length) % ids.length;
+  return ids[next] ?? null;
 }
 /** PageUp/PageDown (`delta` = ±1 page) and Home/End (`to`): clamped, never wrapping. */
 export function jumpActive(options: readonly ListboxOption[], activeId: string | null, move: 'pageUp' | 'pageDown' | 'first' | 'last'): string | null {
-  if (options.length === 0) return null;
-  const last = options.length - 1;
-  const i = Math.max(0, options.findIndex((o) => o.id === activeId));
+  const ids = enabledIds(options);
+  if (ids.length === 0) return null;
+  const last = ids.length - 1;
+  const at = ids.indexOf(activeId ?? '');
+  const i = at === -1 ? 0 : at;
   const next = move === 'first' ? 0 : move === 'last' ? last : move === 'pageDown' ? Math.min(last, i + MENUS.pageStep) : Math.max(0, i - MENUS.pageStep);
-  return options[next]?.id ?? null;
+  return ids[next] ?? null;
 }
 export const optionDomId = (listId: string, optionId: string) => `${listId}-opt-${optionId}`;
 
@@ -43,13 +50,19 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
     if (activeId === null) return;
     document.getElementById(optionDomId(id, activeId))?.scrollIntoView?.({ block: 'nearest' });
   }, [id, activeId]);
-  if (options.length === 0) return <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>;
+  if (options.length === 0) {
+    return (
+      <div id={id} role="listbox" aria-label={label} className={cn('flex flex-col p-1', className)}>
+        <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>
+      </div>
+    );
+  }
   const groups = [...new Set(options.map((o) => o.group ?? ''))];
   return (
     <div id={id} role="listbox" aria-label={label} className={cn('flex flex-col p-1', className)}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
-          {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-subtle-foreground">{g}</div> : null}
+          {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g}</div> : null}
           {options.filter((o) => (o.group ?? '') === g).map((o) => (
             <div
               key={o.id}
@@ -59,15 +72,15 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               aria-disabled={o.disabled || undefined}
               onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onSelect(o.id)}
-              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 text-sm aria-selected:bg-hover aria-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
+              onClick={() => { if (!o.disabled) onSelect(o.id); }}
+              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-hover aria-selected:shadow-[inset_0_0_0_1px_var(--idx-foreground)] aria-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
             >
               {o.icon}
               <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
               {o.trail}
               {o.tag ? <Badge>{o.tag}</Badge> : null}
               {o.description ? <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">{o.description}</span> : null}
-              {o.meta ? <span data-option-meta className="shrink-0 text-xs tabular-nums text-subtle-foreground">{o.meta}</span> : null}
+              {o.meta ? <span data-option-meta className="shrink-0 text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>
           ))}
@@ -85,7 +98,7 @@ export function Marked({ text, marks }: { text: string; marks: ReadonlyArray<rea
     if (start < at || start >= text.length) return;
     const end = Math.min(text.length, start + len);
     if (start > at) parts.push(text.slice(at, start));
-    parts.push(<mark key={i} data-search-match className="rounded-xs bg-primary/25 px-0 text-foreground">{text.slice(start, end)}</mark>);
+    parts.push(<mark key={i} data-search-match className="rounded-xs bg-selection px-0 text-foreground">{text.slice(start, end)}</mark>);
     at = end;
   });
   if (at < text.length) parts.push(text.slice(at));

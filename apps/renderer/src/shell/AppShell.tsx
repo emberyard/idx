@@ -72,7 +72,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             <main hidden={maximized && panel ? true : undefined} className="flex min-w-0 flex-1 flex-col">{main}</main>
             {/* ticket 926: a floating panel (overlay) dims the chat under it too, so the cut-off lines read as "behind", and a click there closes it. */}
             {panelOpen && panel && placement !== 'dock' && !maximized ? (
-              <div data-testid="details-scrim" aria-label={details ? DETAILS.copy.drawerScrim : PANEL_MENU.close} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 bg-background/60" />
+              <div data-testid="details-scrim" aria-label={details ? DETAILS.copy.drawerScrim : PANEL_MENU.close} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 dialog-backdrop" />
             ) : null}
             {panelFolded && panel ? <PanelRail /> : null}
             {panelOpen && panel ? (
@@ -116,7 +116,7 @@ function SidebarBody({ children }: { children: ReactNode }) {
   return <div className={cn('flex min-h-0 flex-1', useEnterMotion('animate-sidebar-in'))}>{children}</div>;
 }
 function OverlaySidebar({ children }: { children: ReactNode }) {
-  return <div className={cn('absolute inset-y-0 left-0 z-40 flex w-sidebar shadow-menu', useEnterMotion('animate-sidebar-in'))}>{children}</div>;
+  return <div className={cn('absolute inset-y-0 left-0 z-40 flex w-sidebar shadow-none', useEnterMotion('animate-sidebar-in'))}>{children}</div>;
 }
 /** The right panel: its width snaps once (one layout), its content eases in from the right edge (transform + opacity). */
 function PanelAside({ placement, maximized, width, children }: { placement: 'dock' | 'overlay' | 'drawer'; maximized: boolean; width: number; children: ReactNode }) {
@@ -124,7 +124,7 @@ function PanelAside({ placement, maximized, width, children }: { placement: 'doc
   return (
     <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} style={maximized ? undefined : { width }}
       className={cn('flex flex-col border-border bg-background', enter, maximized ? 'relative flex-1' : 'shrink-0 border-l',
-        !maximized && (placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-menu'))}>
+        !maximized && (placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-none'))}>
       {children}
     </aside>
   );

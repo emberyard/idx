@@ -10,8 +10,8 @@ const byId = (id: string, input = {}) => resolveRules(input).find((r) => r.id ==
 describe('IDX-547 working rules: resolution layers', () => {
   it('built-in: parallel thinking, verify before done, no unverified claims, expected vs actual, answer every question, short and answer-first and bounded waits are on; the two suggestions are off', () => {
     const on = resolveRules().filter((r) => r.on).map((r) => r.id);
-    expect(on).toEqual(['parallel-thinking', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'bounded-waits']);
-    expect(resolveRules()).toHaveLength(9);
+    expect(on).toEqual(['parallel-thinking', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'project-memory', 'bounded-waits']);
+    expect(resolveRules()).toHaveLength(10);
     expect(resolveRules().every((r) => r.source === 'built-in' && !r.edited)).toBe(true);
   });
   it('user layer beats built-in, project layer beats user, per rule', () => {
@@ -38,7 +38,7 @@ describe('IDX-547 working rules: resolution layers', () => {
 describe('IDX-547 working rules: the pack', () => {
   it('contains the header and only enabled rules, in table order, with their exact text', () => {
     const { text, ruleIds } = composePack({ user: { 'capture-real-behaviour': { on: true } } });
-    expect(ruleIds).toEqual(['parallel-thinking', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'bounded-waits']);
+    expect(ruleIds).toEqual(['parallel-thinking', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'project-memory', 'bounded-waits']);
     expect(text.startsWith(WORKING_RULES.packHeader)).toBe(true);
     expect(text).toContain(`## ${WORKING_RULES.rules[0]!.title}\n${WORKING_RULES.rules[0]!.text}`);
     expect(text).not.toContain('Human wall-clock first');

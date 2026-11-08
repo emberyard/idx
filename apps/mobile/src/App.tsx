@@ -17,8 +17,7 @@ import { InboxV2 } from './screens/InboxV2';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
 import { SearchScreen } from './screens/Search';
-import { TabBar } from './tabs';
-import { View } from 'react-native';
+import { ShellFrame } from './tabs';
 import { NewChatScreen } from './screens/NewChat';
 import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
@@ -87,12 +86,7 @@ function Root({ conn }: { conn: Connection }) {
 function Shell({ children }: { children: React.ReactNode }) {
   const v2 = useApp((x) => x.v2);
   if (!v2) return <>{children}</>;
-  return (
-    <View style={{ flex: 1 }} testID="shell-v2">
-      <View style={{ flex: 1 }}>{children}</View>
-      <TabBar />
-    </View>
-  );
+  return <ShellFrame>{children}</ShellFrame>;
 }
 
 /** Round 2: show the lists saved on this phone until the Mac answers, and save each fresh load from the Mac. */

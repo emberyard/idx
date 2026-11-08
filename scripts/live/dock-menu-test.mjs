@@ -13,7 +13,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, productWindowTitle, results, sleep, until, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, productWindowTitle, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-dock-'));
 mkdirSync(OUT, { recursive: true });
@@ -67,10 +67,10 @@ try {
   const idxOf = async (label) => labels(await main.eval('__idxWindows.dockRows()')).indexOf(label);
   const wins0 = await main.eval('__idxWindows.list()');
   await main.eval(`__idxWindows.dockClick(${await idxOf('beta')}, false)`);
-  await sleep(1500);
+  await hold('no copy after the first click', async () => (await main.eval('__idxWindows.list()')).length === wins0.length, 1500);
   const wins1 = await main.eval('__idxWindows.list()');
   await main.eval(`__idxWindows.dockClick(${await idxOf('beta')}, false)`);
-  await sleep(1500);
+  await hold('no copy after the second click', async () => (await main.eval('__idxWindows.list()')).length === wins1.length, 1500);
   const wins2 = await main.eval('__idxWindows.list()');
   check('open rule: a project row opens it (in the main window), clicking again never makes a copy', wins1.length === wins0.length && wins2.length === wins1.length, { before: wins0.length, after1: wins1.length, after2: wins2.length });
   await main.eval(`__idxWindows.dockClick(${await idxOf('gamma')}, true)`);
@@ -78,8 +78,10 @@ try {
   check('⌥-click on a project open nowhere opens it in a new window', !!wins3, wins3?.length);
 
   // Titles.
-  await sleep(2000);
-  const titles = await Promise.all((await main.eval('__idxWindows.list()')).map((w) => main.eval(`__idxWindows.title(${JSON.stringify(w.id)})`)));
+  const titles = await until('window titles', async () => {
+    const list = await Promise.all((await main.eval('__idxWindows.list()')).map((w) => main.eval(`__idxWindows.title(${JSON.stringify(w.id)})`)));
+    return list.length > 0 && list.every((t) => t) ? list : null;
+  }, 4000).catch(() => []);
   log(`window titles: ${JSON.stringify(titles)}`);
   // IDX-577 (PR #368): the title carries the GLOBAL waiting count ("(1) beta") on purpose, the same number as the Needs you rail, so the name is checked with the optional count in front.
   const named = (name) => titles.some((t) => new RegExp(`^(\\(\\d+\\) )?${name}$`).test(productWindowTitle(t)));

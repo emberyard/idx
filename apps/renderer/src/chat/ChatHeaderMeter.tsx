@@ -21,26 +21,23 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const now = useNow(USAGE_STRIP.tickMs);
+  const clocks = useAccountMeta((s) => Object.keys(s.usage).length > 0);
+  const now = useNow(clocks ? USAGE_STRIP.tickMs : 0);
+  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now));
+  const ctxFull = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const asked = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).some((m) => m.role === 'user'));
   const windows = useMemo(() => {
     const mine = profiles.filter((p) => p.id === profileId);
     return headerMeterWindows(stripAccounts(mine, usage, details, now)[0]);
   }, [profiles, profileId, usage, details, now]);
-  const context = useMemo(() => {
-    const ctx = latestContext(messages);
-    if (!ctx || ctx.maxTokens <= 0 || !Number.isFinite(ctx.percentage)) return undefined;
-    return Math.round(ctx.percentage);
-  }, [messages]);
+  const context = ctxFull && ctxFull.maxTokens > 0 && Number.isFinite(ctxFull.percentage) ? Math.round(ctxFull.percentage) : undefined;
   const profile = profiles.find((p) => p.id === profileId);
   const kind = profile ? (accountKind(profile).split('-')[0] as string) : undefined;
-  const totals = useMemo(() => chatTotals(messages, now), [messages, now]);
-  const asked = messages.some((m) => m.role === 'user');
+
   // A CLI that reports no context says so; one that does says it is waiting for its first reading. Nothing is guessed.
   const reports = kind === undefined ? undefined : CHAT_HEADER_METER.reports[kind];
   const gap = context !== undefined || reports === undefined ? undefined : reports ? (asked ? CHAT_HEADER_METER.waiting : undefined) : CHAT_HEADER_METER.none;
   const cost = totals.reported || totals.estimated ? formatUsd(totals.costUsd) : undefined;
-  const ctxFull = useMemo(() => latestContext(messages), [messages]);
   const cliName = kind === undefined ? '' : CLI_FEATURES.names[kind as 'cursor'] ?? '';
   // Hover: everything this chat has used, with the source of every figure. Nothing is guessed; a CLI that reports nothing says so.
   const detail = [
@@ -49,20 +46,21 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
     cost !== undefined ? `${CHAT_TOTALS.cost(`≈ ${cost}`)} (${totals.estimated && !totals.reported ? CHAT_TOTALS.estimate(totals.pricedAs ?? '', PRICE_TABLE.checked) : totals.reported && !totals.estimated ? CHAT_TOTALS.reported : `${CHAT_TOTALS.reported}; the rest ${CHAT_TOTALS.estimate(totals.pricedAs ?? '', PRICE_TABLE.checked)}`})` : totals.unpriced > 0 ? CHAT_TOTALS.noPrice(totals.unpricedModel ?? cliName) : undefined,
     totals.unpriced > 0 && cost !== undefined ? CHAT_TOTALS.partial(totals.unpriced) : undefined,
   ].filter((x): x is string => x !== undefined);
-  if (windows.length === 0 && context === undefined && gap === undefined && cost === undefined && totals.unpriced === 0) return null;
+  // A waiting sentence ("Context after the next reply") is not a meter. Show the line only when a number exists.
+  if (windows.length === 0 && context === undefined && cost === undefined && totals.unpriced === 0) return null;
   const bits = [
     ...windows.map((w) => CHAT_HEADER_METER.segment(w.short, w.percent ?? 100)),
     ...(context !== undefined ? [CHAT_HEADER_METER.segment(CHAT_HEADER_METER.context, context)] : []),
   ];
   return (
-    <button type="button" data-testid="chat-header-meter" aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail].join('. ')}. ${CHAT_HEADER_METER.open}`}
-      title={[...detail, CHAT_HEADER_METER.open].join('\n')} onClick={() => setUsagePanelOpen(true)}
-      className={cn('inline-flex h-auto min-h-control-xs min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md px-1 text-xs tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+    <button type="button" data-testid="chat-header-meter" aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail, gap].filter((x): x is string => !!x).join('. ')}. ${CHAT_HEADER_METER.open}`}
+      title={[...detail, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n')} onClick={() => setUsagePanelOpen(true)}
+      className={cn('inline-flex h-control-xs min-w-0 max-w-full flex-nowrap items-center gap-x-2 overflow-hidden rounded-md px-1 text-xs tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
       {windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />)}
       {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
       {cost !== undefined ? <span data-testid="chat-header-cost">{`≈ ${cost}${totals.estimated ? ` ${CHAT_TOTALS.estimateShort}` : ''}`}</span> : null}
       {cost === undefined && totals.unpriced > 0 ? <span data-testid="chat-header-unpriced">{CHAT_TOTALS.unpricedShort}</span> : null}
-      {gap !== undefined ? <span data-testid="chat-header-context-gap" title={reports === false ? CHAT_HEADER_METER.noneWhy(CLI_FEATURES.names[kind as 'cursor']) : undefined}>{gap}</span> : null}
+      {gap !== undefined ? <span data-testid="chat-header-context-gap" title={reports === false ? CHAT_HEADER_METER.noneWhy(CLI_FEATURES.names[kind as 'cursor']) : gap}>{reports ? CHAT_HEADER_METER.context : gap}</span> : null}
     </button>
   );
 }
@@ -72,11 +70,7 @@ function Seg({ name, percent }: { name: string; percent: number }) {
   return (
     <span className="inline-flex items-center gap-1">
       <span>{name}</span>
-      <span role="meter" aria-label={CHAT_HEADER_METER.segment(name, p)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
-        className="relative h-1 w-9 overflow-hidden rounded-full bg-muted">
-        <span className="absolute inset-y-0 left-0 rounded-full bg-foreground/50" style={{ width: `${p}%` }} />
-      </span>
-      <span>{p}%</span>
+      <span role="meter" aria-label={CHAT_HEADER_METER.segment(name, p)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>{p}%</span>
     </span>
   );
 }

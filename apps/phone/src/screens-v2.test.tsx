@@ -79,7 +79,7 @@ describe('New chat sheet', () => {
       return {};
     }, <NewChat projectId="p1" />);
     const user = userEvent.setup();
-    await screen.findByRole('option', { name: 'Opus' });
+    await screen.findByRole('option', { name: 'Opus (opus)' });
     expect((screen.getByTestId('start-chat') as HTMLButtonElement).disabled).toBe(true); // no prompt yet
     expect(screen.queryByTestId('sheet-agents')).toBeNull();
     await user.click(screen.getByTestId('template-review'));

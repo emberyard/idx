@@ -94,7 +94,11 @@ try {
     // Calm: the lines change every second at the source; the tree must not redraw for them (only for a change of state).
     const ats = new Set();
     const t0 = Date.now();
-    while (Date.now() - t0 < 6000) { const x = await tree(a.id); if (x) ats.add(x.at); await sleep(500); }
+    while (Date.now() - t0 < 6000) {
+      const x = await tree(a.id);
+      if (x) ats.add(x.at);
+      await sleep(500);
+    }
     check('B: over 6 s of per-second progress the tree redrew at most once (once-a-minute rule)', ats.size <= 2, [...ats]);
     const done = await until('states', async () => { const x = await tree(a.id); const e = x?.rows.find((r) => r.name === 'explorer'); const r = x?.rows.find((q) => q.name === 'reviewer'); return e?.state === 'done' && r?.state === 'failed' ? x : null; }, 60000).catch(() => null);
     check('B: the finish and the failure show promptly (state change is not held to a minute)', !!done, await tree(a.id));
@@ -115,7 +119,7 @@ try {
     await pressNamed(M, 'Enter');
     const board = await until('board', () => M.eval(`!!document.querySelector('[data-testid=subagent-board]')`), 8000).catch(() => false);
     check('C: choosing it opens the Sub-agents board in Details', board === true && (await panel()).tab === 'details', await panel());
-    await sleep(1500);
+    await until('board filled', () => M.eval(`document.querySelectorAll('[data-board-chat], [data-board-silent]').length >= 1`), 8000).catch(() => null);
     const b = await M.eval(`(() => { const el = document.querySelector('[data-testid=subagent-board]'); return { total: el.querySelector('[data-board-total]')?.textContent, chats: [...el.querySelectorAll('[data-board-chat]')].map((c) => ({ id: c.getAttribute('data-board-chat'), rows: c.querySelectorAll('[data-sub-row]').length })), silent: [...el.querySelectorAll('[data-board-silent]')].map((s) => ({ id: s.getAttribute('data-board-silent'), text: s.textContent })) }; })()`);
     check('C: the board lists the Claude chat with its rows and the running count', b.chats.length === 1 && b.chats[0].id === a.id && b.chats[0].rows === 3 && b.total === '1 running', b);
     check('C: the working Grok chat is named "not reported", not shown as an empty list', b.silent.length === 1 && b.silent[0].id === g.id && /Grok Build does not report sub-agents/.test(b.silent[0].text), b);

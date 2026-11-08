@@ -180,7 +180,8 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
       const images = p.attachments.filter((a) => a.kind === 'image').map((a) => a.path);
       const files = p.attachments.filter((a) => a.kind === 'file').map((a) => a.path);
       // Non-image files are referenced by path in the prompt (the CLI reads them with its own tools).
-      const text = files.length ? `${p.text}\n\n${files.map((f) => `@${f}`).join(' ')}` : p.text;
+      // One path per line so a name with spaces stays one file (the chat already reads mentions that way).
+      const text = files.length ? `${p.text}\n\n${files.map((f) => `@${f}`).join('\n')}` : p.text;
       return { id: p.sessionId, input: { text, ...(images.length ? { images } : {}), ...(p.delivery ? { delivery: p.delivery } : {}) } };
     },
     result: ok,

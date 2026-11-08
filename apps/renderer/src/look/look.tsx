@@ -4,14 +4,12 @@ import { useEffect, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { useTheme } from '../theme/theme';
-
 /**
  * ticket 670 New look, phase P0: the scaffolding every later phase uses.
  *
  * Settings ▸ Labs ▸ New look (`NEW_LOOK.labId`, ships Off) decides per window: On = every window, Limited = only windows whose project
  * in front is one of the chosen ones, Off = the old look. `<LookRoot />` (one per window, inside the store provider) puts
- * `data-look="v2"` on the root while it applies, and `data-tone="balanced"` when the Balanced scheme is picked; `@idx/tokens` holds the
+ * `data-look="v2"` on the root while it applies. Appearance is only System, Light and Dark (ticket 962); there is no Balanced tone. `@idx/tokens` holds the
  * CSS for both, scoped under that attribute, so with the switch Off nothing changes. A flip arrives over `labs.changed` and applies at
  * once, with no restart.
  *
@@ -35,23 +33,22 @@ export function ByLook({ next, children }: { phase: NewLookPhase; next: ReactNod
 }
 
 /** Puts the look on the root element (or takes it off). Pure, so tests and the hidden live check can drive it. */
-export function applyLook(on: boolean, balanced: boolean, root: HTMLElement = document.documentElement): void {
+export function applyLook(on: boolean, root: HTMLElement = document.documentElement): void {
   const look = LOOK.attr.replace(/^data-/, '');
   const tone = LOOK.toneAttr.replace(/^data-/, '');
   if (on) root.dataset[look] = LOOK.value; else delete root.dataset[look];
-  if (on && balanced) root.dataset[tone] = LOOK.balanced; else delete root.dataset[tone];
+  delete root.dataset[tone];
 }
 
-/** One per window: follows the Labs switch, the project in front (Limited) and the colour scheme (Balanced). */
+/** One per window: follows the Labs switch and the project in front. */
 export function LookRoot() {
   const lab = useLab(NEW_LOOK.labId);
   const projectId = useIdx((s) => s.activeProjectId ?? null);
-  const balanced = useTheme((t) => t.preference === 'balanced');
   const on = lab.allows({ projectId });
   useEffect(() => {
     useLookStore.setState({ on });
-    applyLook(on, balanced);
-  }, [on, balanced]);
-  useEffect(() => () => { useLookStore.setState({ on: false }); applyLook(false, false); }, []);
+    applyLook(on);
+  }, [on]);
+  useEffect(() => () => { useLookStore.setState({ on: false }); applyLook(false); }, []);
   return null;
 }

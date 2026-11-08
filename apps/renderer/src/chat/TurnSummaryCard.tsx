@@ -9,7 +9,7 @@ const C = END_OF_TURN.copy;
 function Section({ name, heading, children }: { name: string; heading: string; children: React.ReactNode }) {
   return (
     <section data-summary-part={name} aria-label={heading} className="flex min-w-0 flex-col gap-0.5">
-      <h4 className="text-xs font-medium text-muted-foreground">{heading}</h4>
+      <h4 className="text-xs font-normal text-muted-foreground">{heading}</h4>
       {children}
     </section>
   );
@@ -65,7 +65,7 @@ export function TurnSummaryCard({ id, summary }: { id: string; summary: TurnSumm
   const { fixed, failed, running } = summary;
   return (
     <section aria-label={C.title} data-turn-summary className="transcript-card border-border bg-card">
-      <Fold id={id} defaultOpen label={<span className="text-xs font-medium text-foreground">{C.title}</span>} headerClassName="h-control px-3"
+      <Fold id={id} defaultOpen label={<span className="text-xs font-normal text-muted-foreground">{C.title}</span>} headerClassName="h-control px-3"
         panelClassName="flex flex-col gap-2 px-3 pb-3">
         {failed.length > 0 ? <Problems name="failed" heading={C.failed(failed.length)} steps={failed} /> : null}
         {fixed.length > 0 ? <Problems name="fixed" heading={C.fixed(fixed.length)} steps={fixed} /> : null}

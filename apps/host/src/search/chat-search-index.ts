@@ -116,8 +116,7 @@ export class ChatSearchIndex {
     this.generation++;
     this.building = false;
     this.clearTimer();
-    this.clear();
-    this.db.prepare('UPDATE search_state SET enabled = ?, backfilled = 0, cursor = 0, updated_at = ? WHERE id = 1').run(enabled ? 1 : 0, Date.now());
+    this.clear(enabled ? 1 : 0);
     if (enabled) this.startBackfill({ immediate: true });
     return this.status();
   }
@@ -127,14 +126,20 @@ export class ChatSearchIndex {
     this.building = false;
     this.clearTimer();
     this.clear();
-    this.db.prepare('UPDATE search_state SET backfilled = 0, cursor = 0, updated_at = ? WHERE id = 1').run(Date.now());
     this.startBackfill({ immediate: true });
     return this.status();
   }
 
-  private clear(): void {
+  /** Empty the index and reset the backfill flag in one transaction, so a crash cannot leave an empty index marked ready. */
+  private clear(enabled?: number): void {
+    const now = Date.now();
     this.db.transaction(() => {
       this.db.exec('DELETE FROM chat_fts; DELETE FROM chat_fts_map;');
+      if (enabled === undefined) {
+        this.db.prepare('UPDATE search_state SET backfilled = 0, cursor = 0, updated_at = ? WHERE id = 1').run(now);
+      } else {
+        this.db.prepare('UPDATE search_state SET enabled = ?, backfilled = 0, cursor = 0, updated_at = ? WHERE id = 1').run(enabled, now);
+      }
     })();
     this.epoch++;
   }
@@ -204,7 +209,7 @@ export class ChatSearchIndex {
    * Ranked hits (bm25, best first), with a snippet around the match and every match inside it marked. Filters: `in:` (project
    * name contains) and `cli:` (chat kind). Archived chats are included (a thing you said is yours).
    */
-  search(rawQuery: string, opts: { limit: number }): SessionSearchHit[] {
+  search(rawQuery: string, opts: { limit: number; projectId?: string }): SessionSearchHit[] {
     const q = parseSearchQuery(rawQuery);
     const match = matchExpression(q.text);
     if (!match) return [];
@@ -215,6 +220,7 @@ export class ChatSearchIndex {
       where.push(`s.kind IN (${q.clis.map((_, i) => `@c${i}`).join(', ')})`);
       q.clis.forEach((c, i) => { args[`c${i}`] = c; });
     }
+    if (opts.projectId) { where.push('s.project_id = @projectId'); args.projectId = opts.projectId; }
     const rows = this.db.prepare(`SELECT chat_fts.message_id, chat_fts.session_id, chat_fts.role, chat_fts.ts, s.project_id, s.kind,
         snippet(chat_fts, 0, char(1), char(2), '…', @tokens) AS snip
       FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id

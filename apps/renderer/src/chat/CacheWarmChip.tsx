@@ -1,5 +1,4 @@
 import { CACHE_WARM } from '#config';
-import { Flame, Snowflake } from 'lucide-react';
 import { useMemo } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
@@ -26,7 +25,6 @@ export function CacheWarmChip({ sessionId }: { sessionId: string }) {
   return (
     <span data-testid="cache-warm" data-state={state.state} data-ttl={state.ttl} role="status" title={tip} aria-label={tip}
       className={cn(chip, 'cursor-default tabular-nums hover:bg-transparent', warm ? 'hover:text-muted-foreground' : 'text-subtle-foreground hover:text-subtle-foreground')}>
-      {warm ? <Flame aria-hidden /> : <Snowflake aria-hidden />}
       <span>{warm ? C.warm(state.minutes) : C.cold}</span>
     </span>
   );

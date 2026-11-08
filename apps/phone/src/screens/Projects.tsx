@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { projectRows, type ProjectRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -7,7 +7,7 @@ import { chatsOf, unreadIds, usePhone } from '../store';
 import { MacCard } from '../parts/MacCard';
 import { Icon } from '../parts/icons';
 import { when } from '../parts/ui';
-import { Skeleton, useListsKnown } from './Home';
+import { Skeleton, useListsKnown, useWide } from './Home';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -42,21 +42,29 @@ export function ProjectsScreen() {
   const quick = projects.filter((p) => p.quick && !p.archived).map((p) => ({ p, chats: chatsOf({ sessions }, p.id) })).filter((x) => x.chats.length > 0);
   const all = [...rows.pinned, ...rows.rest];
   const freshOf = (id: string) => chatsOf({ sessions }, id).filter((c) => unread.has(c.id)).length;
+  const noProjects = loadedAt !== null && known && all.length === 0 && quick.length === 0;
+  const wide = useWide();
+  const desk = wide && all.length > 0;
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-desk', desk);
+    return () => document.documentElement.removeAttribute('data-desk');
+  }, [desk]);
 
   return (
-    <main className="screen screen-root">
+    <main className={`screen screen-root${desk ? ' is-desk' : ''}`}>
+      <div className="desk-col">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
-        <button type="button" className="icon-btn" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>
+        {noProjects ? null : <button type="button" className="icon-btn icon-btn-ink" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>}
       </header>
-      <MacCard />
+      {state === 'online' ? null : <MacCard />}
       {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
         <section className="section">
-          {all.length === 0 && quick.length === 0 ? (known ? <p className="empty" data-testid="no-projects">{W.projectsEmpty}</p> : null) : (
+          {all.length === 0 && quick.length === 0 ? (known ? <div className="quiet-cta"><p className="empty empty-lead" data-testid="no-projects">{W.projectsEmpty}</p><button type="button" className="btn btn-primary" onClick={() => go({ name: 'new-project' })}>{A.newProject}</button></div> : null) : (
             <ul className="list" data-testid="projects">
-              {all.map((r) => (
+              {all.map((r, i) => (
                 <li key={r.project.id}>
-                  <a className="row row-two" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined}>
+                  <a className="row row-two" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined} data-open={wide && i === 0 ? '' : undefined}>
                     <span className="row-main">
                       <span dir="auto" className="row-title">{r.project.name}</span>
                       <Facts row={r} fresh={freshOf(r.project.id)} />
@@ -80,6 +88,22 @@ export function ProjectsScreen() {
           )}
         </section>
       )}
+      </div>
+      {desk ? (
+        <aside className="desk-stage" data-testid="desk-stage">
+          {all[0] ? (
+            <div className="desk-read">
+              <h2 dir="auto">{all[0].project.name}</h2>
+              <p className="desk-kicker">{W.projectFacts.chats(chatsOf({ sessions }, all[0].project.id).length)}</p>
+              <ul className="desk-chats">
+                {chatsOf({ sessions }, all[0].project.id).slice(0, 8).map((c) => (
+                  <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}><span>{c.title || GLOSSARY.newChat}</span><span className="row-meta">{when(c.lastEventAt)}</span>{c.preview ? <span className="rail-line">{c.preview}</span> : null}</a></li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </aside>
+      ) : null}
     </main>
   );
 }

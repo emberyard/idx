@@ -13,7 +13,7 @@ import type { ModeBadgeInfo } from './rowDetail';
  * Recency: always the time since the LAST ACTIVITY (never created), in one short form, with the full date on hover. The one exception
  * is Needs you, whose rows count from when the request came in (`what` says so on hover).
  */
-export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string }) {
+export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string | undefined }) {
   const when = new Date(at);
   return (
     <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="tabular-nums">
@@ -28,7 +28,7 @@ export function ModeBadge({ info, neutral = false }: { info: ModeBadgeInfo; neut
   const Icon = info.danger ? ShieldAlert : Shield;
   return (
     <span data-mode-badge={info.danger ? 'danger' : 'mode'} role="img" aria-label={info.hint} title={info.hint}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-0.5 rounded-sm px-1 text-2xs font-medium',
+      className={cn('inline-flex h-badge shrink-0 items-center gap-0.5 rounded-sm px-1 text-xs font-medium',
         info.danger && !neutral ? 'bg-error-surface text-error-foreground' : 'bg-sidebar-row-hover text-sidebar-muted-foreground')}>
       <Icon aria-hidden className="hidden size-icon-status @3xs:block" />{info.label}
     </span>
@@ -39,8 +39,8 @@ export function ModeBadge({ info, neutral = false }: { info: ModeBadgeInfo; neut
 export function SectionLabel({ label, count }: { label: string; count?: ReactNode }) {
   return (
     <>
-      <span className="group-label shrink-0 whitespace-nowrap text-sidebar-subtle-foreground">{label}</span>
-      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap text-xs tabular-nums text-sidebar-subtle-foreground">{' '}{count}</span> : null}
+      <span className="group-label shrink-0 whitespace-nowrap text-sidebar-muted-foreground">{label}</span>
+      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap text-xs tabular-nums text-sidebar-muted-foreground">{' '}{count}</span> : null}
     </>
   );
 }

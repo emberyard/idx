@@ -21,7 +21,7 @@ type Row = (typeof SHORTCUTS)[number];
 export function matchesGuide(s: Row, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (q === '') return true;
-  const hay = [s.label, SHORTCUT_GUIDE_GROUPS[SHORTCUT_GUIDE[s.id].group].label, ...s.keys.map(formatShortcut), ...s.keys.map((k) => k.replace(/mod/g, 'cmd command'))].join(' ').toLowerCase();
+  const hay = [s.label, SHORTCUT_GUIDE_GROUPS[SHORTCUT_GUIDE[s.id].group].label, ...s.keys.map((k) => formatShortcut(k)), ...s.keys.map((k) => k.replace(/mod/g, 'cmd command'))].join(' ').toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
 
@@ -42,8 +42,8 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
         <span className="min-w-0 flex-1 text-sm">{s.label}</span>
         {/* ticket 638 (audit F13): no per-row "Mac" mark: the "Standard on a Mac" filter already sorts them. */}
         {learned ? <span data-testid="learned" className="inline-flex items-center gap-0.5 text-xs text-success-foreground"><Check aria-hidden className="size-icon-sm" />{C.learned}</span> : null}
-        {learned && !muted && (learn.since[s.id] ?? 0) > 0 ? <span data-testid="still-clicking" className="text-xs text-subtle-foreground">{C.stillClicking(learn.since[s.id] ?? 0)}</span> : null}
-        {muted ? <span data-testid="muted" className="text-xs text-subtle-foreground">{C.muted}</span> : null}
+        {learned && !muted && (learn.since[s.id] ?? 0) > 0 ? <span data-testid="still-clicking" className="text-xs text-muted-foreground">{C.stillClicking(learn.since[s.id] ?? 0)}</span> : null}
+        {muted ? <span data-testid="muted" className="text-xs text-muted-foreground">{C.muted}</span> : null}
         {muted || clicked > 0 ? <Button size="xs" variant="ghost-muted" onClick={() => muteShortcut(s.id, !muted)}>{muted ? C.unmute : C.mute}</Button> : null}
         <span role="group" aria-label={`${s.label} keys`} className="flex shrink-0 items-center gap-1">{s.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
         {/* ticket 638 (audit F13): "Feels wrong" shows on the row's hover or keyboard focus only (it stays in the tab order); a row with a note or an open editor keeps it. */}
@@ -76,7 +76,7 @@ function LearnNext({ onTry }: { onTry: (id: ShortcutId) => void }) {
   const rows = learnNext(state);
   return (
     <section aria-label={C.learnNextTitle} data-testid="learn-next" className="flex flex-col gap-1">
-      <h3 className="px-4 text-xs font-medium text-muted-foreground">{C.learnNextTitle} <span className="font-normal text-subtle-foreground">· {C.learnNextBlurb}</span></h3>
+      <h3 className="px-4 text-xs font-medium text-muted-foreground">{C.learnNextTitle} <span className="font-normal text-muted-foreground">· {C.learnNextBlurb}</span></h3>
       {rows.length === 0 ? <p className="mx-4 text-xs text-muted-foreground">{C.learnNextEmpty}</p> : (
         <ul className="mx-4 rounded-xl border border-border bg-card">
           {rows.map(({ id, clicks }) => {
@@ -84,7 +84,7 @@ function LearnNext({ onTry }: { onTry: (id: ShortcutId) => void }) {
             if (!info) return null;
             return (
               <li key={id} data-learn={id} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
-                <span className="min-w-0 flex-1 text-sm">{info.label} <span className="text-xs text-subtle-foreground">· {C.clickedTimes(clicks)}</span></span>
+                <span className="min-w-0 flex-1 text-sm">{info.label} <span className="text-xs text-muted-foreground">· {C.clickedTimes(clicks)}</span></span>
                 <span role="group" aria-label={`${info.label} keys`} className="flex shrink-0 items-center gap-1">{info.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
                 <Button size="xs" variant="outline" onClick={() => onTry(id)}>{C.tryIt}</Button>
               </li>
@@ -131,7 +131,7 @@ export function ShortcutsGuide() {
         {query.trim() === '' && kind === 'all' ? <LearnNext onTry={tryIt} /> : null}
         {sections.map(({ g, rows }) => (
           <section key={g} aria-label={SHORTCUT_GUIDE_GROUPS[g].label} data-group={g} className="flex flex-col gap-1">
-            <h3 className="px-4 text-xs font-medium text-muted-foreground">{SHORTCUT_GUIDE_GROUPS[g].label} <span className="font-normal text-subtle-foreground">· {SHORTCUT_GUIDE_GROUPS[g].blurb}</span></h3>
+            <h3 className="px-4 text-xs font-medium text-muted-foreground">{SHORTCUT_GUIDE_GROUPS[g].label} <span className="font-normal text-muted-foreground">· {SHORTCUT_GUIDE_GROUPS[g].blurb}</span></h3>
             <ul className="mx-4 rounded-xl border border-border bg-card">{rows.map((s) => <RowView key={s.id} s={s} notes={notes} onNotes={setNotes} />)}</ul>
           </section>
         ))}
@@ -144,7 +144,7 @@ export function ShortcutsGuide() {
         ) : null}
         {kind !== 'standard' && query.trim() === '' ? (
           <section aria-label={FOLDS.listKeys.title} data-testid="guide-list-keys" className="flex flex-col gap-1">
-            <h3 className="px-4 text-xs font-medium text-muted-foreground">{FOLDS.listKeys.title} <span className="font-normal text-subtle-foreground">· {FOLDS.listKeys.blurb}</span></h3>
+            <h3 className="px-4 text-xs font-medium text-muted-foreground">{FOLDS.listKeys.title} <span className="font-normal text-muted-foreground">· {FOLDS.listKeys.blurb}</span></h3>
             <ul className="mx-4 rounded-xl border border-border bg-card">
               {FOLDS.listKeys.rows.map((r) => (
                 <li key={r.label} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
@@ -157,7 +157,7 @@ export function ShortcutsGuide() {
         ) : null}
         {kind !== 'idx' && query.trim() === '' ? (
           <section aria-label="Handled by macOS" className="flex flex-col gap-1">
-            <h3 className="px-4 text-xs font-medium text-muted-foreground">Handled by macOS <span className="font-normal text-subtle-foreground">· work in {PRODUCT_NAME} as in every Mac app</span></h3>
+            <h3 className="px-4 text-xs font-medium text-muted-foreground">Handled by macOS <span className="font-normal text-muted-foreground">· work in {PRODUCT_NAME} as in every Mac app</span></h3>
             <ul className="mx-4 rounded-xl border border-border bg-card">
               {MAC_SYSTEM_SHORTCUTS.filter((m) => m.handled).map((m) => (
                 <li key={m.keys} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
