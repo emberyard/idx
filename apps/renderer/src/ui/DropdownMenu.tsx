@@ -1,6 +1,7 @@
-import { MENUS } from '#config';
+import { MENUS, MODEL_MENU } from '#config';
 import type { LucideIcon } from 'lucide-react';
-import { Check, ChevronLeft, ChevronRight, ShieldAlert, X } from 'lucide-react';
+import { modelQueryRank } from '@idx/protocol/model-search';
+import { Check, ChevronLeft, ChevronRight, ShieldAlert, Star, X } from 'lucide-react';
 import { Loader } from './Loader';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -16,7 +17,7 @@ import { Portal } from './Portal';
 import { usePresence } from './presence';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; destructive?: boolean; /** Amber row (a mode that runs without asking). Never the error colour. */ caution?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; destructive?: boolean; /** Amber row (a mode that runs without asking). Never the error colour. */ caution?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; /** IDX-1125: the raw model id, shown small and used by id search. */ code?: string; /** IDX-1125: a quiet count, not part of the name. */ quiet?: string; /** IDX-1125: extra search text (provider, capability). */ searchExtra?: string; pinned?: boolean; onPin?: () => void; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean; /** Ticket 813: a company mark beside the heading. */ glyph?: ReactNode };
 
@@ -68,7 +69,7 @@ export interface DropdownMenuProps {
    * Ticket 812: a search box pinned to the top. Typing filters the rows (the box, or keys while the menu is focused).
    * Arrows and Enter still move and choose. Rows with `pin: 'end'` stay under the list.
    */
-  search?: { label: string; placeholder: string; empty: string };
+  search?: { label: string; placeholder: string; empty: string; /** IDX-1125: rank by model id (exact, prefix, word, subsequence). */ rank?: 'model'; sort?: { value: 'recent' | 'most' | 'az'; set: (v: 'recent' | 'most' | 'az') => void; labels: { recent: string; most: string; az: string; group: string } } };
 }
 
 /** ticket 143: the menu open right now (its close), app-wide. */
@@ -112,16 +113,28 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const pinned = filtering ? shown.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && e.pin === 'end') : [];
   const body = useMemo(() => {
     const base = filtering ? shown.filter((e) => !(e.kind === 'item' && e.pin === 'end')) : shown;
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     if (!filtering || q === '') return base;
+    if (search.rank === 'model') {
+      const scored: Array<{ e: MenuEntry; rank: number }> = [];
+      for (const e of base) {
+        if (e.kind !== 'item') continue;
+        const rank = modelQueryRank(q, { id: e.code ?? e.id, name: e.label, extra: `${e.description ?? ''} ${e.searchExtra ?? ''} ${e.tag ?? ''}` });
+        if (rank === null) continue;
+        scored.push({ e, rank });
+      }
+      scored.sort((a, b) => b.rank - a.rank);
+      return scored.length > 0 ? scored.map((s) => s.e) : [{ kind: 'label', id: 'search-empty', label: search.empty } satisfies MenuEntry];
+    }
+    const ql = q.toLowerCase();
     const out: MenuEntry[] = [];
     let section: Extract<MenuEntry, { kind: 'label' }> | null = null;
     let sectionUsed = false;
     for (const e of base) {
       if (e.kind === 'separator') continue;
       if (e.kind === 'label') { section = e; sectionUsed = false; continue; }
-      const hay = `${e.id} ${e.label} ${e.description ?? ''}`.toLowerCase();
-      if (!hay.includes(q)) continue;
+const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searchExtra ?? ''}`.toLowerCase();
+      if (!hay.includes(ql)) continue;
       if (section && !sectionUsed) { out.push(section); sectionUsed = true; }
       out.push(e);
     }
@@ -271,6 +284,17 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 className="sticky top-0 z-10 mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
             ) : null}
+            {filtering && search?.sort ? (
+              <div role="group" aria-label={search.sort.labels.group} className="mb-1 flex gap-1">
+                {(['recent', 'most', 'az'] as const).map((id) => (
+                  <button key={id} type="button" aria-pressed={search.sort!.value === id}
+                    className="rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground aria-pressed:bg-tab-active aria-pressed:text-foreground"
+                    onClick={() => search.sort!.set(id)}>
+                    {id === 'recent' ? search.sort!.labels.recent : id === 'most' ? search.sort!.labels.most : search.sort!.labels.az}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className={filtering ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'contents'}>
             {rows.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
@@ -309,6 +333,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null)}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
+                    {e.code && e.code !== e.label ? <span aria-hidden className="truncate font-mono text-xs text-muted-foreground">{e.code}</span> : null}
+                    {e.quiet ? <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{e.quiet}</span> : null}
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
@@ -317,6 +343,11 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden /> : null}
                   {e.keys ? <Kbd keys={e.keys} /> : null}
+                  {e.onPin ? (
+                    <button type="button" aria-label={e.pinned ? MODEL_MENU.copy.unpin : MODEL_MENU.copy.pin} aria-pressed={e.pinned === true} data-testid={`pin:${e.id}`}
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover"
+                      onClick={(ev) => { ev.stopPropagation(); e.onPin?.(); }}><Star aria-hidden className={e.pinned ? 'fill-current' : ''} /></button>
+                  ) : null}
                   {e.onRemove ? (
                     <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
                       className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

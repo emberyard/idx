@@ -108,7 +108,7 @@ const state = (model: string | null, kind: 'claude' | 'cursor' = 'claude') => ({
 const host = (list: ModelInfo[] = claudeList) => createFakeHost({ 'session.models': () => list });
 
 describe('Searchable model menu (ticket 812)', () => {
-  const names = () => screen.getAllByRole('menuitemcheckbox').map((e) => e.getAttribute('aria-labelledby') ? within(e).getByText(/./, { selector: 'span.truncate' }).textContent : e.textContent);
+  const names = () => screen.getAllByRole('menuitemcheckbox').map((e) => e.querySelector('[id$="-label"] > span')?.textContent ?? e.textContent);
   it('search stays on top, newest models come first, typing filters, Enter picks', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state('default') });
@@ -178,6 +178,6 @@ describe('Searchable model menu (ticket 812)', () => {
     expect(within(menu).getByText(MODELS.cursorGroups.included)).toBeInTheDocument();
     expect(within(menu).getByText(MODELS.cursorGroups.billed)).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /^Effort:/ })).toBeNull();
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => within(e).getAllByText(/./)[0]!.textContent)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8', 'claude-opus-9', 'zz-unfeatured-3']);
+    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.querySelector('[id$="-label"] span')?.textContent)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8', 'claude-opus-9', 'zz-unfeatured-3']);
   });
 });

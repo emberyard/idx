@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
 import { go, hrefOf, loadSafety, useConn } from '../app';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -36,6 +37,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const agent = kind ?? agents[0] ?? null;
   const account = agent ? accountFor(profiles, agent) : undefined;
   const [model, setModel] = useState('');
+  const [modelQuery, setModelQuery] = useState('');
   const models = useV2((s) => (account ? s.models[account.id] : undefined));
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
   const touched = useRef(false);
@@ -117,9 +119,10 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         <details className="fold">
           <summary>{PHONE_WEB.copy.howItRuns}</summary>
         <label className="pick-row"><span className="pick-label">{N.model}</span>
+          <input className="field" data-testid="sheet-model-search" aria-label={N.model} value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={N.model} />
           <select className="field select" data-testid="sheet-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={!account}>
             <option value="">{N.modelDefault}</option>
-            {(models?.models ?? []).filter((m) => !m.isDefault).map((m) => <option key={m.value} value={m.value}>{m.displayName}</option>)}
+            {(models?.models ?? []).filter((m) => !m.isDefault && modelQueryRank(modelQuery, { id: m.value, name: m.displayName }) !== null).map((m) => <option key={m.value} value={m.value}>{m.displayName} ({m.value})</option>)}
           </select>
           {models?.loading ? <small className="notice">{N.modelsLoading}</small> : models && models.models.length === 0 ? <small className="notice">{N.modelsNone}</small> : null}
         </label>

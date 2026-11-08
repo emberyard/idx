@@ -55,7 +55,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
       ...MODELS.early.gemini.map((e) => e.name), // IDX-153: built-in early models follow the CLI's list
     ].map((n) => expect.stringContaining(n) as unknown as string));
     const none = MODELS.noCliDescription(MODELS.providerLabel.gemini);
-    expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).toHaveTextContent(none);
+    expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).not.toHaveTextContent(none);
     expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).not.toHaveTextContent(MODELS.gemini.topHint);
     expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 2\.5 Pro/ })).toHaveTextContent(`${B}-2.5-pro`);
   });
