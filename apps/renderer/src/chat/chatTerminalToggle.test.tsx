@@ -93,6 +93,13 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
     expect(chatTerminalTab(store.getState(), 'p1', 's1')).toBeUndefined();
   });
 
+  it('after a reply the switch stays (your turn to type is not Needs you)', async () => {
+    const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, status: 'done', providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID, lastEventAt: 5 });
+    renderWithIdx(<ChatView />, { state: state(s) });
+    expect(await screen.findByRole('radio', { name: 'Chat' })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) })).toBeInTheDocument();
+  });
+
   it('mid-reply it is disabled with "Wait for the reply to finish"', async () => {
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, status: 'working', providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
     renderWithIdx(<ChatView />, { state: state(s) });

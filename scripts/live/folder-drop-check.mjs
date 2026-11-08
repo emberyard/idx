@@ -184,8 +184,15 @@ try {
   if (term) {
     const before = (await projects()).length;
     await dropOn({ x: term.x, y: term.y }, [dirs.dock]);
-    await until('path typed in the terminal', () => M.eval(`(document.querySelector('.xterm')?.innerText ?? '').includes('drop-dock')`), 8000);
-    check('terminal: a dropped folder types its path and does not open a project', (await projects()).length === before && (await M.eval(`document.querySelector('.xterm')?.innerText ?? ''`)).includes('drop-dock'));
+    // WebGL draws the screen on a canvas. The path is on xterm's buffer (and the accessibility text), not only .innerText.
+    const termHasPath = () => M.eval(`(() => {
+      const dom = document.querySelector('.xterm')?.innerText ?? '';
+      const tabs = Object.values(window.__idxTest?.getState?.().terminals ?? {}).flat();
+      const lines = tabs.flatMap((t) => window.__idxTerm?.inspect?.(t.id)?.lines ?? []);
+      return (dom + '\\n' + lines.join('\\n')).includes('drop-dock');
+    })()`);
+    await until('path typed in the terminal', termHasPath, 8000);
+    check('terminal: a dropped folder types its path and does not open a project', (await projects()).length === before && await termHasPath());
   }
 
   // ---- 7. macOS open-file (Dock icon, open -a) ----

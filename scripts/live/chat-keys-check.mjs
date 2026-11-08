@@ -65,7 +65,8 @@ try {
 
   // 2. a new chat (draft) recalls the project's prompts too
   await press(M, 't', { mods: 4 });
-  await until('draft chat', () => M.eval(`/Start a chat in keys|Message ·|Start a chat/.test(document.querySelector('[data-testid=composer-slot] textarea')?.placeholder ?? '') && !/check the build/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  // A project draft says "Message". A quick chat says "Start a chat". The old "Start a chat in <name>" line moved to the title.
+  await until('draft chat', () => M.eval(`(/^(Message|Start a chat)$/.test(document.querySelector('[data-testid=composer-slot] textarea')?.placeholder ?? '') && !/check the build/.test(document.querySelector('[role=log]')?.innerText ?? ''))`));
   await sleep(400);
   await focus();
   const n1 = await up(); const n2 = await up();
