@@ -139,8 +139,15 @@ try {
   await click(sel(NOTES));
   const det = await M.eval(`({ panel: __idxTest.getState().rightPanel, item: document.querySelector('[data-testid=file-view] [data-testid=item-title]')?.innerText ?? null })`);
   check('(c) click on notes/README.md:2: the project text file opens in Details', det.panel.tab === 'details' && det.item === 'README.md', det);
+  const webUrl = 'http://127.0.0.1:9/never.json';
+  const extBefore = await run.main.eval('globalThis.__idxOpenedExternal.slice()');
   await click('[role=log] a[data-code-link][data-web-link]');
-  check('click on the URL in the code block: it opens in the Browser panel', await opened('http://127.0.0.1:9/never.json'), await tabsMain());
+  // Settings default is the Mac browser (ticket 294). The click must still open the address; the live stub records it and does not launch a real browser.
+  const extOpened = await until('external web open', async () => {
+    const ext = await run.main.eval('globalThis.__idxOpenedExternal.slice()');
+    return ext.length === extBefore.length + 1 && ext.at(-1) === webUrl ? true : null;
+  }, 8000).catch(() => false);
+  check('click on the URL in the code block: it opens in the default browser (recorded), the Settings default', extOpened, { ext: await run.main.eval('globalThis.__idxOpenedExternal.slice()'), tabs: await tabsMain() });
 
   step('the other ways');
   const before = (await editorCalls()).length;

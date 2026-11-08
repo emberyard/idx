@@ -1,6 +1,6 @@
 {
   "fixed": [
-    "A chat that is waiting on you is listed at the top of the sidebar again, and opening that row brings its project forward.",
-    "The chat header keeps its title, the Chat or CLI switch, and the more button inside the window when the window is narrow."
+    "The chat header keeps its title, the Chat or CLI switch, and the more button inside the window when the window is narrow.",
+    "A new window shows the project name once that project is attached, instead of staying on the product name."
   ]
 }

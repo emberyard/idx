@@ -263,6 +263,8 @@ try {
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(800);
   if (await M.eval(`/Accounts/.test(document.body.innerText)`)) await allMenus(M, { tag: '[settings 1440x900]' });
+  await M.eval(`([...document.querySelectorAll('button')].find((b) => (b.innerText || '').trim() === 'Back to chats') || {}).click?.()`);
+  await sleep(500);
   await openChat(M, 'chat-a');
   // file tree row context menu
   await M.eval(`[...document.querySelectorAll('button, [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);

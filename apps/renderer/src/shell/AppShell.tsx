@@ -62,14 +62,14 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
               className="app-no-drag absolute inset-y-0 right-0 translate-x-1/2" />
           </div>
         ) : null}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {topBar}
           <div className="relative flex min-h-0 flex-1">
             {!wide && overlayOpen ? (
               <OverlaySidebar>{sidebar}</OverlaySidebar>
             ) : null}
             {/* Maximized panel: the chat stays mounted (scroll position, draft) but hidden. */}
-            <main hidden={maximized && panel ? true : undefined} className="flex min-w-0 flex-1 flex-col">{main}</main>
+            <main hidden={maximized && panel ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">{main}</main>
             {/* ticket 926: a floating panel (overlay) dims the chat under it too, so the cut-off lines read as "behind", and a click there closes it. */}
             {panelOpen && panel && placement !== 'dock' && !maximized ? (
               <div data-testid="details-scrim" aria-label={details ? DETAILS.copy.drawerScrim : PANEL_MENU.close} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 dialog-backdrop" />

@@ -82,7 +82,7 @@ export function BackupsCard() {
         );
       })}
       {s ? (
-        <details className="border-b border-border">
+        <details className="flex flex-col border-b border-border">
           <summary className="cursor-pointer px-4 py-3 text-sm text-foreground">{C.keepLabel}</summary>
           <Row label={C.shortenLabel} description={C.shortenHint} compact>
             <div className="flex items-center gap-2">
