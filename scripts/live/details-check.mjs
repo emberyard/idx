@@ -332,11 +332,14 @@ try {
   await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(500);
   const tv = await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`);
   check('8 the to-do list opens with its progress (1 of 2 done)', /1 of 2 done/.test(tv) && /Add a backoff test/.test(tv), tv);
-  // IDX-272: the header's To-do list opens at full size, live, in Details
+  // IDX-272: the header's To-do list opens at full size, live, in Details.
+  // A CDP click on the chip is dropped under load (same as IDX-955). Retry until the list is open; a second click on an open chip would close it.
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
-  await mouseClick(`[data-testid=checklist-chip]`); await sleep(300);
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Open in Details/.test(b.getAttribute('aria-label') ?? ''))?.click()`);
-  await until('todos from the header', () => M.eval(`!!document.querySelector('[data-testid=todos-view]')`));
+  await clickUntil('todos from the header', async () => {
+    const open = await M.eval(`!!document.querySelector('[role=dialog][aria-label="Checklist of this chat"]')`);
+    if (!open) await mouseClick(`[data-testid=checklist-chip]`);
+    else await M.eval(`[...document.querySelectorAll('[role=dialog][aria-label="Checklist of this chat"] button')].find((b) => /Open in Details/.test(b.getAttribute('aria-label') ?? ''))?.click()`);
+  }, () => M.eval(`!!document.querySelector('[data-testid=todos-view]')`));
   check('8 the To-do chip in the chat header opens the list at full size in Details and its small list closes', await M.eval(`!document.querySelector('[role=dialog][aria-label="Checklist of this chat"]')`), await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? null`));
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await setBounds(1000, 700); await sleep(500);
