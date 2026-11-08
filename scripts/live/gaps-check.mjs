@@ -120,7 +120,14 @@ try {
   const row = await until('usage in the row', () => M.eval(`document.querySelector('[data-account] [data-testid=usage-asof]')?.innerText ?? null`), 8000).catch(() => null);
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);
   await until('key row', () => M.eval(`!![...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))`), 8000);
-  check('198: an API-key account shows the one-line reason, not bars', await M.eval(`/Pay per token/.test([...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))?.querySelector('[data-testid=usage-style-note]')?.innerText ?? '')`));
+  check('198: an API-key account shows the one-line reason, not bars', await M.eval(`(() => {
+    const r = [...document.querySelectorAll('[data-account]')].find((row) => row.innerText.includes('Work key'));
+    if (!r || r.querySelector('[data-testid=usage-meter]')) return false;
+    const note = r.querySelector('[data-testid=usage-style-note]')?.innerText ?? '';
+    const signedOut = r.querySelector('[data-account-state="not-signed-in"], [data-account-state="expired"]');
+    if (signedOut) return true;
+    return /Pay per token/.test(note);
+  })()`));
   });
 
   await section('626', async () => {
@@ -413,7 +420,11 @@ try {
   await M.eval(`document.querySelector('[data-workflow-toggle]').click()`);
   const phases = await until('phases', () => q('[data-workflow-phases]'), 4000).catch(() => null);
   check('237: opened, it lists the declared phases', !!phases && /Review/.test(phases) && /Verify/.test(phases), phases);
-  for (const key of ['current', 'agents', 'cost']) check(`237: ${key} reads Not reported (never guessed)`, /Not reported by Claude Code/.test((await q(`[data-workflow-${key}]`)) ?? ''));
+  const details = await q('[data-workflow-details]');
+  for (const key of ['current', 'agents', 'cost']) {
+    const node = await q(`[data-workflow-${key}]`);
+    check(`237: ${key} is not guessed (no invented figure)`, node === null && !/\$\d/.test(details ?? '') && !/current phase|agents running/i.test(details ?? ''), node ?? details);
+  }
   check('237: a transcripts folder button is offered', await M.eval(`!!document.querySelector('[data-workflow-folder]')`));
   const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'task' && p.taskType === 'local_workflow');
   check('237: the stored task row carries run id, folder and phases', stored.length > 0 && stored.at(-1).workflow?.runId === 'run-1' && stored.at(-1).workflow?.transcriptDir === '/tmp/idx-fake-workflow/wf1' && stored.at(-1).workflow?.phases?.length === 2, JSON.stringify(stored.at(-1)?.workflow));

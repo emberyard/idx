@@ -65,8 +65,8 @@ const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { ses
   // ticket 755: a wait is dropped by the parent, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
-  // ticket 793 + ticket 839: with the work fold open the step row names the running tool, but a stalled turn is still said here.
-  if (onlyStalled && quiet !== 'quiet') return null;
+  // ticket 793: a bare "Working" repeats the open work fold. A named step, an agent countdown and a quiet line stay (tickets 347, 755).
+  if (onlyStalled && quiet !== 'quiet' && quiet !== 'age' && s.kind === 'working' && !s.step) return null;
   const text = liveStatusText(s, level, now, false);
   const spoken = liveStatusText(s, level, now, false);
   if (quiet === 'quiet' && s.quietMs !== null) {

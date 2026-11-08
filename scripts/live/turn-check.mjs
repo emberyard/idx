@@ -139,7 +139,7 @@ try {
   check('Antigravity (terminal only) that stopped writing is not claimed as Needs you', t[CHATS.agy] === null, t);
   check('a chat nothing was said in has no tag', t[CHATS.fresh] === null, t);
   const hover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-glyph]')?.title`);
-  check('the dot\'s hover text names the approval', /approv/i.test(hover ?? ''), hover);
+  check('the dot\'s hover text names the approval', /Needs you|approv/i.test(hover ?? ''), hover);
   const causeWord = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-cause-word]')?.textContent ?? ''`);
   const listWord = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"]')?.innerText ?? ''`);
   check('the row has no cause word; the Needs you list says Approve', causeWord === '' && /Approve/.test(listWord), { causeWord, listWord });

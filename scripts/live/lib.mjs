@@ -381,6 +381,11 @@ export async function launch(dir, ports, extraEnv = {}) {
   const close = async ({ budgetMs = 20000 } = {}) => {
     // Teardown never needs the quit-while-working confirm: stop every working chat (and, IDX-419, every chat waiting on an answer, which the quit guard also lists) first, then check nothing leaked.
     // A wedged inspector used to sit on the 60 s CDP timeout after the pictures were already written. Every step below stops at the budget.
+    // IDX-1143: a blocked event loop (or a promise waited outside the race) ignores that budget. chatstream sat in close() for 30 minutes;
+    // stallWatch is not armed by every harness, and watchdog.mjs only reaps after the harness is already dead. A separate process SIGKILLs this one.
+    const alarm = spawn(process.execPath, ['-e', `setTimeout(() => { try { process.kill(${process.pid}, 'SIGKILL'); } catch { /* gone */ } }, ${budgetMs + 8000})`], { detached: true, stdio: 'ignore' });
+    alarm.unref();
+    const disarm = () => { try { alarm.kill('SIGKILL'); } catch { /* gone */ } };
     const deadline = Date.now() + budgetMs;
     const left = () => Math.max(0, deadline - Date.now());
     const within = (p, ms) => Promise.race([p, sleep(ms).then(() => undefined)]);
@@ -399,7 +404,7 @@ export async function launch(dir, ports, extraEnv = {}) {
       console.error('FAIL screen guard: a scratch run tried to show something on the real screen, or the guard never answered', JSON.stringify(guarded ?? { dialogs: [], visible: [] }));
       process.exitCode = 1;
     } else if (verdict.quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
-    if (stopCoverage && left() > 0) { const stop = await stopCoverage; await within(stop().catch(() => {}), left()); stopCoverage = null; }
+    if (stopCoverage && left() > 0) { const stop = await within(stopCoverage, left()); if (stop) await within(stop().catch(() => {}), left()); stopCoverage = null; }
     if (left() > 0) { try { await within(main.eval(`(() => { const v8 = process.getBuiltinModule('v8'); v8.takeCoverage(); return true; })()`), left()); } catch { /* coverage not on */ } }
     if (left() > 0) { try { await within(main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }), Math.min(3000, left())); } catch { /* quitting */ } }
     main.close();
@@ -408,6 +413,7 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (!gone()) app.kill('SIGTERM');
     if (!gone() && left() > 0) await until('app exit after term', () => (gone() ? true : null), Math.min(2000, left()), 100).catch(() => {});
     if (!gone()) app.kill('SIGKILL');
+    disarm();
     // IDX-567: no group reap here. The host outlives its app on purpose (the next launch adopts it: relaunch and restart checks depend on that), so killing the
     // group now broke every close-then-boot harness (stale host.json). Whatever the app left in its group is reaped at harness exit (reapAll + final check).
     server.close();

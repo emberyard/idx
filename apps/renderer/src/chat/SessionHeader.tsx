@@ -331,7 +331,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 798: weekly, 5-hour and context left, after the title and its CLI. Hidden until a report exists. Ticket 954: its own item in the
           wrapping header, never inside the one-line title row (ticket 817), where a narrow window squeezed it until its segments spilled out. */}
       {/* While the turn is yours the header has one status. Context stays on the composer ring and in the chat menu. */}
-      {sessionId && turn?.turn !== 'you' ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
+      {sessionId ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
@@ -348,7 +348,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           "processed", never shown as if it were the context size. */}
       {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
       {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
-      {sessionId && turn?.turn !== 'you' && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
+      {sessionId && !isBlocker(turn) && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
       {usage && metered ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)

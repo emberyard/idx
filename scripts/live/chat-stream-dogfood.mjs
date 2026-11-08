@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, ROOT, sleep, until, watchUntilEnds, openAllProjects, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, ROOT, sleep, stallWatch, until, watchUntilEnds, openAllProjects, livePorts } from './lib.mjs';
 import { press, pressNamed, seedMessy, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stream-'));
@@ -22,6 +22,7 @@ chmodSync(join(BIN, 'claude'), 0o755);
 const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin`, FAKE_DELTAS: '180', FAKE_DELTA_EVERY_MS: '16', FAKE_CHUNK: '6', FAKE_FIRST_MS: '300' };
 
 let run;
+const stopWatch = stallWatch(120000, async () => { try { run?.app.kill('SIGKILL'); } catch { /* gone */ } });
 try {
   run = await launch(DIR, PORTS);
   let host = await hostRpc(DIR);
@@ -131,5 +132,6 @@ try {
   writeFileSync(join(OUT, 'stream.json'), JSON.stringify(obs, null, 2));
   process.exitCode = 1;
 } finally {
+  stopWatch();
   if (run) await run.close().catch(() => {});
 }

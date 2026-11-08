@@ -1,0 +1,10 @@
+{
+  "fixed": [
+    "A chat that is waiting on you is listed again in the sidebar, with what it needs.",
+    "The header keeps the plan meter and the measured time after a turn finishes.",
+    "A quiet tool still says when it last produced output, even while the step list is open."
+  ],
+  "behind": [
+    "Live checks follow the new empty-chat wording, the two-line chat title, and a teardown that cannot sit for half an hour."
+  ]
+}

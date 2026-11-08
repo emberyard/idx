@@ -75,8 +75,8 @@ try {
   await page.eval("window.__idxTest.setState({ view: 'projects' })"); // a window lands on Home now; the project row is on the Projects page
   await until('project row', () => page.eval("[...document.querySelectorAll('button')].some((b) => /^alpha/.test(b.innerText.trim()))"), 10_000);
   await page.eval("[...document.querySelectorAll('button')].find((b) => /^alpha/.test(b.innerText.trim())).click()");
-  const rowInfo = (id) => `(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const t = r.querySelector('.truncate'); const b = r.querySelector('button');
-    return { text: t?.textContent ?? '', tip: t?.getAttribute('title') ?? '', lines: Math.round(r.getBoundingClientRect().height), overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null }; })()`;
+  const rowInfo = (id) => `(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const t = r.querySelector('.truncate, .line-clamp-2'); const b = r.querySelector('button');
+    return { text: (t?.textContent ?? '').trim(), tip: t?.getAttribute('title') || b?.getAttribute('title') || '', lines: Math.round(r.getBoundingClientRect().height), overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null }; })()`;
   const row = await until('sidebar row', () => page.eval(rowInfo(a.id)), 15_000);
   // IDX-608: a window under the wide threshold (LAYOUT.wide.minWidth, 2200 CSS px) keeps one-line rows, so the about line is not shown: the short title and the full first message in the tooltip.
   check('sidebar row in a window under the wide threshold shows the short title on one line, full text in the tooltip', row.text === SHORT && row.tip.startsWith('Please refactor the authentication middleware') && row.tip.length > SHORT.length && row.lines <= 56 && row.overflowX === false, row);

@@ -89,10 +89,14 @@ try {
     obs[name] = sum; writeFileSync(join(OUT, `trace-${name}.json`), JSON.stringify({ ...sum, samples: sm })); log(name, JSON.stringify(sum)); return sum;
   });
   const sendHost = (id, text) => host.call('session.send', { id, input: { text, attachments: [] } });
-  const waitDone = async () => { await until('turn done', () => M.eval(`(() => { const s = ${sc}; return /Done\\. The tests pass\\./.test(document.querySelector('[role=log]')?.innerText ?? '') && !/Working/.test(document.querySelector('main')?.innerText ?? ''); })()`).catch(() => false), 30000); await sleep(800); };
+  const waitDone = async () => { await until('turn done', () => M.eval(`(() => { const s = ${sc}; const st = window.__idxTest?.getState?.().sessions?.long?.status; return /Done\\. The tests pass\\./.test(document.querySelector('[role=log]')?.innerText ?? '') && st !== 'working' && !/Working/.test(document.querySelector('main')?.innerText ?? ''); })()`).catch(() => false), 30000); await sleep(800); };
   const blur = () => M.eval(`(() => { window.dispatchEvent(new Event('blur')); })()`);
   const focus = () => M.eval(`(() => { window.dispatchEvent(new Event('focus')); })()`);
-  const working = () => M.eval(`/Working/.test(document.querySelector('main')?.innerText ?? '')`);
+  const working = () => M.eval(`(() => {
+    const st = window.__idxTest?.getState?.().sessions?.long?.status;
+    if (st === 'working') return true;
+    return /Working/.test(document.querySelector('main')?.innerText ?? '');
+  })()`);
   const watchStream = (maxMs) => watchUntilEnds('answer still streaming', working, { startMs: 15000, minMs: 300, maxMs });
 
   // a. at the bottom while streaming

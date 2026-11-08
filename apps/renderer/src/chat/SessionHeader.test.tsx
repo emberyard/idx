@@ -76,6 +76,12 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     expect(meter).toHaveClass('shrink-0');
     expect(meter.parentElement).toBe(screen.getByRole('banner', { name: 'Chat' }));
   });
+  it('a finished chat still shows the plan meter (a turn that is yours does not hide it)', () => {
+    const done = makeSession({ ...s1, status: 'idle' });
+    const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: done }, messages: withContext } });
+    expect(screen.getByTestId('chat-header-meter')).toBeInTheDocument();
+  });
 });
 
 describe('SessionHeader', () => {

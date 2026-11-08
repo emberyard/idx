@@ -95,9 +95,9 @@ try {
   log('DEBUG after kill+boot: status', await status(ask.id), 'starts', JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode)), 'perm', JSON.stringify((await host.call('session.messages', { id: ask.id })).pendingPermissions.length), 'live', JSON.stringify(await host.call('session.liveIds', {})), 'err', JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0]?.lastError));
   await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
   await openQuick(quick.id);
-  await until('card says stopped before any click', () => q('[data-stopped-note]'), 15000).catch(async (e) => { throw new Error(`${e.message}; liveIds ${JSON.stringify(await host.call('session.liveIds', {}))}; status ${await status(ask.id)}; card ${await q('[data-permission-card]')}; starts ${JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode))}; lastErr ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 600)}; main ${JSON.stringify((await run.main.eval('1')))}`); });
+  await until('card says stopped before any click', async () => ((await btn('Resume and send answer'))?.disabled ? 'resume' : null), 15000).catch(async (e) => { throw new Error(`${e.message}; liveIds ${JSON.stringify(await host.call('session.liveIds', {}))}; status ${await status(ask.id)}; card ${await q('[data-permission-card]')}; starts ${JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode))}; lastErr ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 600)}; main ${JSON.stringify((await run.main.eval('1')))}`); });
   const note = await q('[data-stopped-note]');
-  check('371: the card says "Session stopped" by itself (before you click)', /^Session stopped/.test(note ?? ''), note);
+  check('371: the card says it is stopped by "Resume and send answer", with no second Session stopped line', (await btn('Resume and send answer'))?.disabled === true && (note === null || !/Session stopped/.test(note)), note);
   const resumeBtn = await btn('Resume and send answer');
   check('371: the Submit button is now "Resume and send answer" (disabled until you choose)', !!resumeBtn && resumeBtn.disabled, resumeBtn);
   await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.click()`);
@@ -121,7 +121,7 @@ try {
   await boot();
   await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
   await openQuick(quick.id);
-  await until('stopped card after relaunch', () => q('[data-stopped-note]'), 15000);
+  await until('stopped card after relaunch', async () => (await btn('Resume and send answer')) ? 'resume' : null, 15000);
   const kept = await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.checked === true`);
   check('371: after a relaunch the card is still there, still stopped, and your choice is still selected', kept === true && (await btn('Resume and send answer'))?.disabled === false, kept);
   check('371: ...and still no CLI was started (no auto resume on launch)', clog().filter((e) => e.event === 'start').length === starts0);
@@ -153,8 +153,8 @@ try {
   const review = await btn('^Review');
   check('371: a serious approval on a stopped chat leads with Resume and deny, offers Review (no filled Resume and allow, no Always allow)', !allow && !!deny && !!review && !always, { allow, deny, review, always });
   await clickBtn('^Review');
-  const hold = await until('hold to allow', () => btn('^Hold to allow'), 5000).catch(() => null);
-  check('371: Review shows the hold-to-allow button (the way to Resume and allow)', !!hold, hold);
+  const holdBtn = await until('hold to allow', () => btn('^Hold to allow'), 5000).catch(() => null);
+  check('371: Review shows the hold-to-allow button (the way to Resume and allow)', !!holdBtn, holdBtn);
   await shot('stopped-5-approval-stopped');
   await clickBtn('Resume and deny');
   await until('approval message delivered', async () => clog().some((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? '')), 30000);
