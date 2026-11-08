@@ -460,9 +460,10 @@ nav[aria-label='Sidebar'] { padding-top: 0.25rem; }
 [data-placement='center'] { justify-content: center; }
 [data-placement='center'] > .relative { flex: 0 1 auto; }
 [data-placement='center'] [data-transcript-scroller] { flex: 0 1 auto; justify-content: flex-start; }
-/* A thread with messages keeps the box on the floor. Short content sits on that floor; a long one scrolls from the top (auto margin is zero once it overflows). */
+/* A thread with messages keeps the box on the floor. Rows start at the top of the scroller.
+   Packing them to the bottom (margin-top: auto / justify-end) walked every row upward as a reply grew, which is a layout shift on every token (IDX-1139). */
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
-[data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: auto; }
+[data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: 0; }
 /* order:-1 only on the New chat page. On an existing empty chat it pulled the composer over the header. */
 [data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }

@@ -430,8 +430,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
       <div className="flex min-w-0 items-center gap-0.5 rounded-md hover:bg-hover">
         <button {...fold.buttonProps} className={headClass}>{head}</button>
-        {filePath ? <span className="opacity-0 transition-quick group-hover/step:opacity-100 group-focus-within/step:opacity-100"><OpenFile path={filePath} /></span> : null}
-        {detailsItem ? <span className="opacity-0 transition-quick group-hover/step:opacity-100 group-focus-within/step:opacity-100"><OpenChip item={detailsItem} /></span> : null}
+        {filePath ? <span className="shrink-0"><OpenFile path={filePath} /></span> : null}
+        {detailsItem ? <span className="shrink-0"><OpenChip item={detailsItem} /></span> : null}
       </div>
       {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
       <ToolImages call={call} />

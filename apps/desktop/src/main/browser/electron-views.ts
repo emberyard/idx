@@ -232,6 +232,15 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     },
     snapshot: async () => {
       const dt = native.devtools && !native.devtools.webContents.isDestroyed() ? native.devtools.webContents : null;
+      // Device emulation does not present a frame capturePage can copy, and capturePage then never returns
+      // (the overlay stays blank). CDP renders one. The box is still the centred page (IDX-1139).
+      if (device) {
+        const wasAttached = debug.attached();
+        const shot = await debug.send('Page.captureScreenshot', { format: 'jpeg', quality: BROWSER.snapshotJpegQuality }).catch(() => undefined) as { data?: string } | undefined;
+        if (!wasAttached && throttle === 'none') debug.detach();
+        const d = dt ? await still(dt).catch(() => '') : '';
+        return { page: shot?.data ? `data:image/jpeg;base64,${shot.data}` : '', devtools: d || null };
+      }
       const [p, d] = await Promise.all([still(wc).catch(() => ''), dt ? still(dt).catch(() => '') : Promise.resolve('')]);
       if (p) return { page: p, devtools: d || null };
       // No presented frame to copy (window hidden or fully covered: "display surface not available"): Chromium renders one for CDP.

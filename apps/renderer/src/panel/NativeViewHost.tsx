@@ -52,7 +52,7 @@ function useCovered(ref: React.RefObject<HTMLElement | null>): boolean {
  * still of the page (`snapshot`) stands in at the same place and size, and the live page is back the moment it closes.
  * The still is taken on the press or shortcut that opens the overlay, so it is ready when the overlay appears.
  */
-export function NativeViewHost({ place, snapshot }: { place: (bounds: Bounds | null) => void; snapshot?: () => Promise<BrowserSnapshot | null> }) {
+export function NativeViewHost({ place, snapshot, layoutKey = '' }: { place: (bounds: Bounds | null) => void; snapshot?: () => Promise<BrowserSnapshot | null>; /** Changes when chrome around the host changes size (the device toolbar). Re-measures in the same commit, before a later frame can place the page in the old box. */ layoutKey?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   // The first `place` is kept for this host's life: callers key the host by what it places, so a cleanup always
   // hides the placement this host made, never a newer one.
@@ -168,7 +168,7 @@ export function NativeViewHost({ place, snapshot }: { place: (bounds: Bounds | n
       placeRef.current(null);
       useOverlayStore.getState().setNativeLeft(null);
     };
-  }, [hidden]);
+  }, [hidden, layoutKey]);
 
   return (
     <div ref={ref} data-testid="native-view-host" data-native={hidden ? (still ? 'still' : 'hidden') : 'live'} className="relative min-h-0 flex-1 overflow-hidden bg-well">
