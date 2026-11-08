@@ -189,7 +189,7 @@ try {
   const b = await C.eval(AMBER);
   // IDX-955: #736 (one mark per blocked row): the row shows its dot only, no cause-word tag and no rail; the Needs you list says what it needs.
   const dot = await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
-  check('4 one approval is loud in exactly 2 places: one Needs you row and its own row (its dot, no tag or rail); no Watch line', b.needsYou === 1 && b.turnTags === 0 && b.rails === 0 && b.watch === 0 && !!dot && !['idle', 'done', 'unread', 'working'].includes(dot), { ...b, dot });
+  check('4 one approval is loud on its own row only (its dot, no second inbox, no tag or rail); no Watch line', b.needsYou === 0 && b.turnTags === 0 && b.rails === 0 && b.watch === 0 && !!dot && !['idle', 'done', 'unread', 'working'].includes(dot), { ...b, dot });
   await T(C, `const st = s.getState(); s.setState({ attention: [], sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'done' } } }); return 1`);
   await sleep(800);
 

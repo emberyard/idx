@@ -116,7 +116,7 @@ try {
     const err = await until('job failure', async () => { const x = await attn(b); return x?.kind === 'error' ? x : null; }, 20000).catch(() => null);
     check('B: a failed job is Needs you (error) with its line', err?.summary === 'Background job failed: python3 pull2.py --all', err);
     const nr = await until('needs row', () => needsRow(b), 8000).catch(() => null);
-    check('B: the Needs you rail lists it as an error, saying the job failed', nr?.reason === 'error' && /Background job failed: python3 pull2\.py --all/.test(nr.text), nr);
+    check('B: the failure is the attention record, not a second sidebar inbox', nr === null && err?.kind === 'error' && /Background job failed: python3 pull2\.py --all/.test(err?.summary ?? ''), { nr, err });
     const n = await until('notification', async () => { const all = await notes(); return all.length > before ? all.slice(before) : null; }, 8000).catch(() => []);
     check('B: one notification, with the failure line (not "Stopped with an error")', n.length === 1 && /Background job failed: python3 pull2\.py --all/.test(n[0]?.body ?? ''), n);
     await host.call('session.send', { id: b.id, input: { text: 'ok, carry on' } });

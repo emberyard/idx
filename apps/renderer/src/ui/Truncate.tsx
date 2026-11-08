@@ -64,13 +64,14 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
     if (lines === 1) return;
     const el = ref.current;
     if (!el) return;
-    const check = () => setOver2(el.scrollHeight > el.clientHeight + 1);
+    // Line clamp reports the unwrapped width as scrollWidth, so a title is owed whenever either axis is cut.
+    const check = () => setOver2(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
     check();
     return watchResize(el, check);
   }, [text, className, lines]);
   const over = lines > 1 ? over2 : over1;
   const title = full && full !== text ? full : over ? text : undefined;
-  return <span ref={ref} {...data} title={title} className={cn('min-w-0', lines > 1 ? 'line-clamp-2 whitespace-normal break-words' : 'truncate', className)}>{children ?? text}</span>;
+  return <span ref={ref} {...data} title={title} className={cn('min-w-0', lines > 1 ? 'line-clamp-2 text-ellipsis whitespace-normal break-words' : 'truncate', className)}>{children ?? text}</span>;
 });
 
 /** Splits a path into its folder part (with the trailing slash) and its last segment. */

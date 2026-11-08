@@ -139,17 +139,17 @@ try {
   check('Antigravity (terminal only) that stopped writing is not claimed as Needs you', t[CHATS.agy] === null, t);
   check('a chat nothing was said in has no tag', t[CHATS.fresh] === null, t);
   const hover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-glyph]')?.title`);
-  check('the dot\'s hover text names the approval', /approv/i.test(hover ?? ''), hover);
+  check('the dot\'s hover text names the approval', /Needs you|approv/i.test(hover ?? ''), hover);
   const causeWord = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-cause-word]')?.textContent ?? ''`);
   const listWord = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"]')?.innerText ?? ''`);
-  check('the row has no cause word; the Needs you list says Approve', causeWord === '' && /Approve/.test(listWord), { causeWord, listWord });
+  check('the row has no cause word and no second Needs you inbox (the dot names it)', causeWord === '' && listWord === '' && /Needs you|approv/i.test(hover ?? ''), { causeWord, listWord, hover });
   check('nothing amber on a finished row (no Waiting mark, no Needs you tag)', !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.geminiDone)) && !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.claudeDone)));
 
   // 2. (the chat header tag is covered by sidebar/TurnFilter.test.tsx)
 
   // 3. Needs you lists the blocked chat. There is no Your turn / Working filter to count.
   const railRows = await C.eval(`[...document.querySelectorAll('[data-needs-row]')].map((r) => r.dataset.needsRow)`);
-  check('Needs you lists the chat that is blocked on you', railRows.includes(CHATS.claudeAsk) && !railRows.includes(CHATS.claudeDone) && !railRows.includes(CHATS.claudeWorking), railRows);
+  check('Needs you is not a second inbox; the blocked chat stays in the list with its dot', railRows.length === 0 && (await C.eval(`!!document.querySelector('[data-chat-row="${CHATS.claudeAsk}"]')`)) && (await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`)).startsWith('approval'), railRows);
 
   // 4. Put away, not Come back / Mark as handled.
   await contextMenu(C, CHATS.fresh);

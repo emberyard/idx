@@ -49,19 +49,29 @@ try {
   await until('renderer', () => M.eval(`!!window.__idxTest`), 30000);
   await openProject(M, project.id);
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(chat.id)})`);
-  const ringTitle = await until('context ring', () => M.eval(`document.querySelector('[data-testid=context-ring]')?.getAttribute('title') || ''`), 15000);
-  check('810: the composer ring says how much of the window is used', /^Context .+ of .+$/.test(ringTitle), ringTitle);
-  await M.eval(`document.querySelector('[data-testid=context-ring]').click()`);
-  const ringText = await until('ring breakdown', async () => {
-    const t = await M.eval(`document.querySelector('[data-testid=context-ring-rows]')?.innerText ?? ''`);
-    return t.includes('Messages') && t.includes('Skills') ? t : null;
+  // Ticket 810 / 632: with the chat header up the ring steps aside. The same readout is the chat menu's Context window.
+  const ringGone = await M.eval(`!document.querySelector('[data-testid=context-ring]')`);
+  check('810: the ring steps aside while the header is showing', ringGone === true, ringGone);
+  await M.eval(`document.querySelector('[aria-label="More chat actions"]')?.click()`);
+  await until('chat menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 8000);
+  await M.eval(`(() => { const row = [...document.querySelectorAll('[role^=menuitem]')].find((e) => /^More\\b/.test(e.innerText ?? '')); row?.click(); })()`);
+  const opened = await until('context window row', async () => {
+    const hit = await M.eval(`(() => { const row = [...document.querySelectorAll('[role^=menuitem]')].find((e) => /Context window/.test(e.innerText ?? '')); if (!row) return false; row.click(); return true; })()`);
+    return hit ? true : null;
   }, 8000);
-  check('810: the ring popover lists the categories the CLI sent, as shares', /Messages/.test(ringText) && /Skills/.test(ringText) && /%/.test(ringText), ringText);
-  await M.eval(`document.querySelector('[data-testid=context-ring]').click()`);
-  await until('meter', () => M.eval(`!!document.querySelector('[data-testid=context-meter]')`), 15000);
-  await M.eval(`document.querySelector('[data-testid=context-meter]').click()`);
+  check('810: the chat menu opens Context window', opened === true, opened);
+  const usage = await until('context usage', async () => {
+    const t = await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`);
+    return /of .+ tokens in context/.test(t) ? t : null;
+  }, 8000);
+  check('810: Context window says how much of the window is used', /of .+ tokens in context/.test(usage), usage);
   await sleep(200);
-  await M.eval(`document.querySelector('[data-testid=context-map-toggle]').click()`);
+  await M.eval(`document.querySelector('[data-testid=context-map-toggle]')?.click()`);
+  const shares = await until('map shares', async () => {
+    const t = await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`);
+    return t.includes('Messages') && t.includes('Skills') && t.includes('%') ? t : null;
+  }, 8000);
+  check('810: Context window lists the categories the CLI sent, as shares', /Messages/.test(shares) && /Skills/.test(shares) && /%/.test(shares), shares);
   const text = await until('popover diff', async () => {
     const t = await M.eval(`document.querySelector('[data-testid=context-changes]')?.innerText ?? ''`);
     return t.includes('1 added') && t.includes('CLAUDE.md edited') ? t : null;

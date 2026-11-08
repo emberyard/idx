@@ -278,6 +278,13 @@ function sameRefs(a: readonly Message[], b: readonly Message[]): boolean {
   return true;
 }
 
+/** `span` is the same message objects as `list` from `from` on (a reference walk: cheap next to rebuilding the turn). */
+function sameSpan(list: readonly Message[], from: number, span: readonly Message[]): boolean {
+  if (from + span.length > list.length) return false;
+  for (let k = 0; k < span.length; k++) if (list[from + k] !== span[k]) return false;
+  return true;
+}
+
 /** ticket 148: a pasted image is saved as `<uuid>.png`: that id is no name for a person. */
 const GENERATED_NAME = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64})\.[a-z0-9]+$/i; // a clipboard paste (uuid) or an image from the CLI's record (sha256)
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -513,7 +520,9 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       const hit = closedSpan.get(m);
       const end = hit ? i + 1 + hit.msgs.length : -1;
       const afterMsg = hit && end <= messages.length ? (end < messages.length ? messages[end]! : null) : undefined;
-      if (hit && hit.msgs.length > 0 && end <= messages.length && messages[i + 1] === hit.msgs[0] && messages[end - 1] === hit.msgs[hit.msgs.length - 1] && afterMsg === hit.after) {
+      // Every row must be the same object, not only the ends: a background task's row is replaced in place inside a finished turn
+      // (its progress and its end arrive after the turn closed), and a stale copy kept its sub-agent "running" (ticket 1143).
+      if (hit && hit.msgs.length > 0 && end <= messages.length && afterMsg === hit.after && sameSpan(messages, i + 1, hit.msgs)) {
         rememberClosed(m);
         for (const child of hit.msgs) noteSide(child);
         g = { prompt: m, startedAt: hit.startedAt, msgs: hit.msgs as Message[], closed: true };

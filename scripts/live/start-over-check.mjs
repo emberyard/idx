@@ -53,9 +53,9 @@ try {
   await act(W, `a.selectSession(${JSON.stringify(project.id)}, ${JSON.stringify(chat.id)})`);
 
   // 1. honest empty copy
-  await until('empty chat copy', async () => /This chat has no messages yet/.test(await text(W)), 15000).catch(() => null);
+  await until('empty chat copy', async () => /This chat is empty/.test(await text(W)), 15000).catch(() => null);
   const t1 = await text(W);
-  check('1. an existing empty chat says it has no messages yet', /This chat has no messages yet/.test(t1), t1.slice(0, 300));
+  check('1. an existing empty chat says it has no messages yet', /This chat is empty/.test(t1) && !/Start a chat/.test(t1), t1.slice(0, 300));
   check('1. ... and does not pretend to be a new draft ("Start a chat")', !/Start a chat in/.test(t1), t1.slice(0, 300));
   await shot(W, 'startover-1-empty-chat');
 

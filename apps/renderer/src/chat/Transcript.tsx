@@ -115,6 +115,17 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   shownLen.current = shown.length;
   const prevStart = useRef(start);
   const heightBefore = useRef(0);
+  const tailAnchor = useRef<{ el: Element; top: number } | null>(null);
+  // Before the larger tail commits: remember the row in view. A page mounted above must not also add height that arrived below.
+  if (start < prevStart.current) {
+    const log = logRef.current;
+    const scroller = scrollParent(log);
+    if (log && scroller) {
+      const edge = scroller.getBoundingClientRect().top;
+      const row = [...log.children].find((c) => c.getBoundingClientRect().bottom > edge + 1);
+      tailAnchor.current = row ? { el: row, top: row.getBoundingClientRect().top } : null;
+    }
+  }
   useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder && start === 0, loadOlder });
   const slowFirstPage = useDelayedFlag(load?.status === 'loading' || load === undefined, HISTORY.skeletonDelayMs);
   // ticket 61: rows present when the transcript first loads (and older pages prepended later) are already there; only
@@ -133,7 +144,12 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const scroller = scrollParent(logRef.current);
     const before = prevStart.current;
     prevStart.current = start;
-    if (scroller && start < before && heightBefore.current > 0) {
+    const held = tailAnchor.current;
+    tailAnchor.current = null;
+    if (scroller && start < before && held?.el.isConnected) {
+      const delta = held.el.getBoundingClientRect().top - held.top;
+      if (delta) scroller.scrollTop += delta;
+    } else if (scroller && start < before && heightBefore.current > 0) {
       scroller.scrollTop += scroller.scrollHeight - heightBefore.current;
     }
     if (scroller) heightBefore.current = scroller.scrollHeight;

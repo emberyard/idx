@@ -95,22 +95,22 @@ try {
   log('DEBUG after kill+boot: status', await status(ask.id), 'starts', JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode)), 'perm', JSON.stringify((await host.call('session.messages', { id: ask.id })).pendingPermissions.length), 'live', JSON.stringify(await host.call('session.liveIds', {})), 'err', JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0]?.lastError));
   await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
   await openQuick(quick.id);
-  await until('card says stopped before any click', () => q('[data-stopped-note]'), 15000).catch(async (e) => { throw new Error(`${e.message}; liveIds ${JSON.stringify(await host.call('session.liveIds', {}))}; status ${await status(ask.id)}; card ${await q('[data-permission-card]')}; starts ${JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode))}; lastErr ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 600)}; main ${JSON.stringify((await run.main.eval('1')))}`); });
+  await until('card says stopped before any click', async () => ((await btn('Resume and send answer'))?.disabled ? 'resume' : null), 15000).catch(async (e) => { throw new Error(`${e.message}; liveIds ${JSON.stringify(await host.call('session.liveIds', {}))}; status ${await status(ask.id)}; card ${await q('[data-permission-card]')}; starts ${JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode))}; lastErr ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 600)}; main ${JSON.stringify((await run.main.eval('1')))}`); });
   const note = await q('[data-stopped-note]');
-  check('371: the card says "Session stopped" by itself (before you click)', /^Session stopped/.test(note ?? ''), note);
+  check('371: the card says it is stopped by "Resume and send answer", with no second Session stopped line', (await btn('Resume and send answer'))?.disabled === true && (note === null || !/Session stopped/.test(note)), note);
   const resumeBtn = await btn('Resume and send answer');
   check('371: the Submit button is now "Resume and send answer" (disabled until you choose)', !!resumeBtn && resumeBtn.disabled, resumeBtn);
   await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.click()`);
   await until('resume enabled', async () => ((await btn('Resume and send answer'))?.disabled === false ? true : null), 4000);
   check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
   const rail = await q('[data-sidebar-section=needs-you]');
-  check('371: Needs you says "Stopped · question waiting" and does not add a second name for the approval', /Stopped · question waiting/.test(rail ?? '') && !/Needs your OK/.test(rail ?? ''), rail);
-  const railCount = await M.eval(`document.querySelector('[data-sidebar-section=needs-you] h2 + *')?.innerText ?? null`);
+  check('371: the sidebar has no second Needs you inbox; the card is where the stopped question is answered', rail === null && (await btn('Resume and send answer'))?.disabled === false, rail);
+  const railCount = null;
   if (!(await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat]')`))) await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`);
   const qHead = await q('[data-sidebar-section=quick-chats] button[aria-expanded]');
   // IDX-955: #737 (IDX-879) removed the quick-chats fold's separate "N waiting" badge: the waiting chat keeps its row and dot, the Needs you list counts it, once.
   const qDot = await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
-  check('371: the Needs you count (2) is the one count: the Chats fold carries no second "waiting" badge, and its waiting chat keeps its dot', railCount === '2' && !/waiting/.test(qHead ?? '') && !!qDot && !['idle', 'done'].includes(qDot), { railCount, qHead, qDot });
+  check('371: the Chats fold carries no second "waiting" badge, and its waiting chat keeps its dot', !/waiting/.test(qHead ?? '') && !!qDot && !['idle', 'done'].includes(qDot), { railCount, qHead, qDot });
   check('371: nothing resumed by itself (no new CLI start since the kill)', clog().filter((e) => e.event === 'start').length === starts0, clog().filter((e) => e.event === 'start').length - starts0);
   await shot('stopped-2-question-stopped-with-choice');
 
@@ -121,7 +121,7 @@ try {
   await boot();
   await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
   await openQuick(quick.id);
-  await until('stopped card after relaunch', () => q('[data-stopped-note]'), 15000);
+  await until('stopped card after relaunch', async () => (await btn('Resume and send answer')) ? 'resume' : null, 15000);
   const kept = await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.checked === true`);
   check('371: after a relaunch the card is still there, still stopped, and your choice is still selected', kept === true && (await btn('Resume and send answer'))?.disabled === false, kept);
   check('371: ...and still no CLI was started (no auto resume on launch)', clog().filter((e) => e.event === 'start').length === starts0);
@@ -147,14 +147,14 @@ try {
 
   // ---- approval: Resume and allow / deny ----
   await openChat(appr.id);
-  await until('approval card stopped', () => q('[data-stopped-note]'), 15000);
+  await until('approval card stopped', async () => (await btn('Resume and deny')) || (await btn('^Review')) ? true : null, 15000);
   const allow = await btn('Resume and allow'); const deny = await btn('Resume and deny'); const always = await btn('Always allow');
   // IDX-955: #753 (IDX-937/916): this request (sudo rm -rf) is serious, so Deny leads (here "Resume and deny") and Allow sits behind Review + hold; there is no filled "Resume and allow".
   const review = await btn('^Review');
   check('371: a serious approval on a stopped chat leads with Resume and deny, offers Review (no filled Resume and allow, no Always allow)', !allow && !!deny && !!review && !always, { allow, deny, review, always });
   await clickBtn('^Review');
-  const hold = await until('hold to allow', () => btn('^Hold to allow'), 5000).catch(() => null);
-  check('371: Review shows the hold-to-allow button (the way to Resume and allow)', !!hold, hold);
+  const holdBtn = await until('hold to allow', () => btn('^Hold to allow'), 5000).catch(() => null);
+  check('371: Review shows the hold-to-allow button (the way to Resume and allow)', !!holdBtn, holdBtn);
   await shot('stopped-5-approval-stopped');
   await clickBtn('Resume and deny');
   await until('approval message delivered', async () => clog().some((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? '')), 30000);

@@ -566,6 +566,27 @@ describe('WindowManager window-state sequence numbers (IDX-731)', () => {
     expect(JSON.stringify(wm.getState('w1')?.layout ?? null)).not.toMatch(/rev|seenSeq/);
   });
 
+  it('IDX-1143: the save a move writes at once carries the number of the push that went with it (a late host echo is a duplicate)', async () => {
+    const { wm, handle, persister } = await restored();
+    const stamped: Array<{ id: string; seq: number | undefined }> = [];
+    const real = persister.scheduleNow.bind(persister);
+    vi.spyOn(persister, 'scheduleNow').mockImplementation((id, snap) => { stamped.push({ id, seq: (snap() as { seq?: number } | undefined)?.seq }); real(id, snap); });
+    wm.moveProject('p2', 'w3');
+    const w3 = stamped.find((s) => s.id === 'w3');
+    const w1 = stamped.find((s) => s.id === 'w1');
+    expect(w3?.seq).toBe(pushes(handle('w3')).at(-1)!.seq);
+    expect(w1?.seq).toBe(pushes(handle('w1')).at(-1)!.seq);
+  });
+
+  it('a tab list from before the latest push cannot drop a project main just moved in', async () => {
+    const { wm, handle } = await restored();
+    wm.moveProject('p2', 'w3');
+    const seq = pushes(handle('w3')).at(-1)!.seq;
+    wm.update('w3', { projectIds: ['p3'], activeProjectId: 'p3', rev: 12, seenSeq: seq - 1 });
+    expect(wm.getState('w3')?.projectIds).toEqual(['p3', 'p2']);
+    expect(pushes(handle('w3')).at(-1)!.projectIds).toEqual(['p3', 'p2']);
+  });
+
   it('a change made before the window saw main\'s latest push gets the merged state sent back; one made after does not', async () => {
     const { wm, handle } = await restored();
     wm.moveProject('p2', 'w3'); // w3 push 1

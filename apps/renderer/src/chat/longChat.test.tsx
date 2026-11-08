@@ -72,6 +72,16 @@ describe('IDX-802 background list', () => {
   });
 });
 
+function RailHostEmpty() {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div>
+      <div ref={ref} data-transcript-scroller />
+      <PromptRail scroller={ref} />
+    </div>
+  );
+}
+
 function RailHost() {
   const ref = useRef<HTMLDivElement>(null);
   return (
@@ -91,6 +101,21 @@ describe('IDX-802 prompt rail', () => {
     expect(rail.querySelectorAll('[data-prompt-tick]')).toHaveLength(8);
     expect(rail.querySelector('[data-prompt-tick="1"]')).toHaveAttribute('aria-label', 'Jump to prompt 2');
     fireEvent.click(rail.querySelector('[data-prompt-tick="7"]') as HTMLElement);
+  });
+
+  it('counts prompts that land after the rail mounts', async () => {
+    renderWithIdx(<RailHostEmpty />, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } } });
+    expect(screen.queryByTestId('prompt-rail')).toBeNull();
+    act(() => {
+      const el = document.querySelector('[data-transcript-scroller]')!;
+      for (const text of ['one', 'two']) {
+        const row = document.createElement('div');
+        row.setAttribute('data-user-row', '');
+        row.textContent = text;
+        el.append(row);
+      }
+    });
+    expect((await screen.findByTestId('prompt-rail')).querySelectorAll('[data-prompt-tick]')).toHaveLength(2);
   });
 });
 

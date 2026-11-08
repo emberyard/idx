@@ -4,6 +4,7 @@ import { productName } from '../lib/productName';
 import { useActions, useIdxStore } from '../store/context';
 import { setTileDisplay, tileActions, useTilesStore } from '../store/tiles';
 import { acceptTileDelta, resetTileStreamStats, tileStreamStats } from '../store/tileStream';
+import { windowEchoTrail } from '../store/adoptEcho';
 import { useTerminalRegistry } from '../terminal';
 import { useAccountMeta } from '../accounts/meta';
 import { usePrefs } from '../theme/prefs';
@@ -24,6 +25,7 @@ export function DevTestHook() {
       getState: store.getState, setState: store.setState, actions, prefs: usePrefs, accountMeta: useAccountMeta,
       bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) },
       learn: useLearn,
+      windowEcho: () => windowEchoTrail.slice(),
       setTileDisplay,
       tileActions,
       tileStream: {

@@ -352,7 +352,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           "processed", never shown as if it were the context size. */}
       {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
       {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
-      {sessionId && turn?.turn !== 'you' && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
+      {sessionId && !isBlocker(turn) && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
       {usage && metered ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)

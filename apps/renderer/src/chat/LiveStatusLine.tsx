@@ -65,8 +65,9 @@ const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { ses
   // ticket 755: a wait is dropped by the parent, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
-  // ticket 793 + ticket 839: with the work fold open the step row names the running tool, but a stalled turn is still said here.
-  if (onlyStalled && quiet !== 'quiet') return null;
+  // ticket 793: the open work fold already names the step, so this line stays away until the turn goes quiet.
+  // An agent countdown is not that step (ticket 347), and the stall line is the silence the fold does not say (ticket 839).
+  if (onlyStalled && quiet !== 'quiet' && quiet !== 'age' && s.kind !== 'agents') return null;
   const text = liveStatusText(s, level, now, false);
   const spoken = liveStatusText(s, level, now, false);
   if (quiet === 'quiet' && s.quietMs !== null) {
@@ -116,11 +117,15 @@ const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { ses
 function itemsSig(items: readonly TimelineItem[]): string {
   const last = items[items.length - 1];
   let live = '';
+  let agents = 0;
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
-    if (it && it.kind === 'work' && it.live) { live = `${it.id}:${it.entries.length}`; break; }
+    if (!it) continue;
+    if (it.kind === 'agent' && it.live) agents += 1;
+    if (!live && it.kind === 'work' && it.live) live = `${it.id}:${it.entries.length}`;
   }
-  return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}`;
+  // A finished sub-agent does not add a row. The countdown still has to move from 3 to 2 to 1.
+  return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}:a${agents}`;
 }
 
 export function LiveStatusLine({ sessionId, items, besideClock = false }: { sessionId: string; items: readonly TimelineItem[]; besideClock?: boolean }) {

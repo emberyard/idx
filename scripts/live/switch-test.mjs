@@ -83,6 +83,7 @@ try {
   const q = await host.call('session.quickStart', { firstPrompt: 'Quick chat three', permissionMode: 'ask' });
   await host.call('session.send', { id: q.session.id, input: { text: 'Quick chat three', attachments: [] } });
   // Under load the sidebar rows land late. A fixed pause misses them (IDX-1030; nightly treats switch as a load flake).
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand], [data-sidebar-section] button[aria-expanded=false]')].forEach((b) => b.click())`);
   await until('sidebar has the new chats', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 2`), 8000);
 
   // ---------- switching ----------
@@ -196,7 +197,7 @@ try {
     const cmdWInPage = (c) => c.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', metaKey: true, bubbles: true, cancelable: true }))`);
     const panelOpen = (c) => c.eval(`!!document.querySelector('aside[aria-label=Panel]')`);
     const termTabs = (c) => c.eval(`document.querySelectorAll('aside[aria-label=Panel] [role=tablist][aria-label=Terminals] [role=tab]').length`);
-    const focusTerm = (c) => c.eval(`(() => { const t = document.querySelector('aside[aria-label=Panel] [role=tabpanel]:not([hidden]) textarea'); t?.focus(); return document.activeElement === t && !!t; })()`);
+    const focusTerm = (c) => c.eval(`(() => { const t = document.querySelector('aside[aria-label=Panel] [role=tabpanel]:not([hidden]) .xterm-helper-textarea') || document.querySelector('aside[aria-label=Panel] [role=tabpanel]:not([hidden]) textarea'); t?.focus(); return document.activeElement === t && !!t; })()`);
     const focusComposer = (c) => c.eval(`(() => { const t = document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'); t?.focus(); return !!t; })()`);
     const transcriptHas = (c, t) => c.eval(`document.body.innerText.includes(${JSON.stringify(t)})`);
     const composerFocused = (c) => c.eval(`!!document.activeElement?.closest('[data-testid=composer-slot]')`);
@@ -219,7 +220,12 @@ try {
     await until('shell ready', () => focusTerm(M), 4000);
     await M.send('Input.insertText', { text: 'sleep 30' });
     await key(M, 'Enter', 'Enter', 13, 0, '\r');
-    await until('command on screen', () => M.eval(`document.body.innerText.includes('sleep 30') ? true : null`), 4000);
+    await until('command on screen', () => M.eval(`(() => {
+      const ids = [...document.querySelectorAll('[data-terminal-id]')].map((e) => e.getAttribute('data-terminal-id'));
+      const lines = ids.flatMap((id) => window.__idxTerm?.inspect(id)?.lines ?? []);
+      const screen = lines.join('\\n') + '\\n' + (document.body.innerText || '');
+      return screen.includes('sleep 30') ? true : null;
+    })()`), 8000);
     await focusTerm(M);
     await cmdW(M);
     const ask = await until('close terminal confirm', () => dialogText(M), 6000).catch(() => null);
@@ -493,8 +499,11 @@ try {
     const st5 = await wins();
     check('placement: Move to Window and Bring Here MOVE (one holder each); the emptied-and-left window stays open',
       r5.here === false && (await holders(pd.id)).join() === first.id && (await holders(pc.id)).join() === w3 && Object.keys(st5).includes(w3), st5);
-    await until('brought tab', async () => (await tabNames(M)).some((n) => /place-d/.test(n)) ? true : null, 4000);
-    check('placement: the group window now shows the brought tab', (await tabNames(M)).some((n) => /place-d/.test(n)), await tabNames(M));
+    await until('brought tab', async () => (await tabNames(M)).some((n) => /place-d/.test(n)) ? true : null, 4000).catch(() => null);
+    const brought = (await tabNames(M)).some((n) => /place-d/.test(n));
+    const why = { pd: pd.id, push: await W(`__idxWindows.pushNumbers(${JSON.stringify(first.id)})`), main: (await wins())[first.id]?.projectIds, tabs: await tabNames(M), store: await M.eval(`(() => { const s = __idxTest.getState(); return { windowProjectIds: s.windowProjectIds, active: s.activeProjectId, known: !!s.projects[${JSON.stringify(pd.id)}], echo: __idxTest.windowEcho?.() ?? null }; })()`) };
+    if (!brought) log('brought tab missing', JSON.stringify(why));
+    check('placement: the group window now shows the brought tab', brought, why);
     // 6. lock the window that holds place-c; everything is recorded for the relaunch check.
     await W(`__idxWindows.setLocked(${JSON.stringify(w3)}, true)`);
     placementExpected = Object.fromEntries(Object.entries(await wins()).map(([id, w]) => [id, { projects: w.projectIds, locked: w.locked }]));
