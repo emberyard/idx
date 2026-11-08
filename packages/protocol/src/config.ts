@@ -7338,6 +7338,8 @@ export const PERF = {
   eagerResumeConcurrency: 2,
   /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
   deltaFlushFallbackMs: 100,
+  /** Renderer (ticket 1143): window-state push decisions kept for the Dev live checks (`__idxTest.windowEcho()`). */
+  windowEchoTrailMax: 30,
   /**
    * Polish A (IDX-60) budgets, measured on a hidden scratch instance (CDP + main-process timers). Numbers and method:
    * docs/perf/perf-report.md ("Pass 2"). `perf-budgets.test.ts` guards the ones a unit test can see.

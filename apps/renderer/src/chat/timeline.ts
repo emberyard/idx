@@ -521,7 +521,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       const end = hit ? i + 1 + hit.msgs.length : -1;
       const afterMsg = hit && end <= messages.length ? (end < messages.length ? messages[end]! : null) : undefined;
       // Every row must be the same object, not only the ends: a background task's row is replaced in place inside a finished turn
-      // (its progress and its end arrive after the turn closed), and a stale copy kept its sub-agent "running" (IDX-1143).
+      // (its progress and its end arrive after the turn closed), and a stale copy kept its sub-agent "running" (ticket 1143).
       if (hit && hit.msgs.length > 0 && end <= messages.length && afterMsg === hit.after && sameSpan(messages, i + 1, hit.msgs)) {
         rememberClosed(m);
         for (const child of hit.msgs) noteSide(child);

@@ -1,3 +1,5 @@
+import { PERF } from '#config';
+
 // Ticket 569: a window state that MAIN or the host pushed (window.changed, windowState) must not be written straight back.
 // The renderer persists every change of its tab strip; echoing a pushed state returns a possibly stale copy to main, which
 // then drops a tab opened a moment later (main saves tab changes at once since ticket 431, so two quick changes broadcast twice).
@@ -41,7 +43,7 @@ export function noteWindowSeq(seq: number | undefined): void { if (seq !== undef
 export const windowEchoTrail: { seq: number | null; rev: number | null; seenSeq: number; sentRev: number; ok: boolean; why: string }[] = [];
 const note = (p: { seq?: number | undefined; rev?: number | undefined }, ok: boolean, why: string): boolean => {
   windowEchoTrail.push({ seq: p.seq ?? null, rev: p.rev ?? null, seenSeq, sentRev, ok, why });
-  if (windowEchoTrail.length > 30) windowEchoTrail.shift();
+  if (windowEchoTrail.length > PERF.windowEchoTrailMax) windowEchoTrail.shift();
   return ok;
 };
 
