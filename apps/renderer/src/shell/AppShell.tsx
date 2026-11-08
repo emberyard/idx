@@ -51,7 +51,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
     <ShellContext.Provider value={{ wide, overlayOpen, setOverlayOpen }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
           the top bar sits over the main column only. */}
-      <div className="relative flex h-full bg-background text-foreground">
+      <div className="relative flex h-dvh max-h-dvh overflow-hidden bg-background text-foreground">
         {sidebarDocked ? (
           <div data-testid="sidebar-column" className="relative flex shrink-0 flex-col" style={{ width: sidebarWidth }}>
             <div aria-hidden className="app-drag surface-grain h-topbar shrink-0 border-r border-sidebar-border bg-sidebar" />
@@ -69,7 +69,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
               <OverlaySidebar>{sidebar}</OverlaySidebar>
             ) : null}
             {/* Maximized panel: the chat stays mounted (scroll position, draft) but hidden. */}
-            <main hidden={maximized && panel ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">{main}</main>
+            <main hidden={maximized && panel ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
             {/* ticket 926: a floating panel (overlay) dims the chat under it too, so the cut-off lines read as "behind", and a click there closes it. */}
             {panelOpen && panel && placement !== 'dock' && !maximized ? (
               <div data-testid="details-scrim" aria-label={details ? DETAILS.copy.drawerScrim : PANEL_MENU.close} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 dialog-backdrop" />

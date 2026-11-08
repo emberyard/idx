@@ -1,5 +1,5 @@
 import { FolderOpen } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { DB_RECOVERY, type BackupInfo } from '@idx/protocol/config-db-safety';
 import { preload } from '../host/preload';
 import { formatAge, formatBytes } from '../lib/format';
@@ -22,6 +22,19 @@ function blocked(b: BackupInfo, appSchema: number | undefined): string | null {
   if (!b.usable) return DB_RECOVERY.screen.unusableBackup;
   if (appSchema != null && b.schema != null && b.schema > appSchema) return DB_RECOVERY.screen.newerBackup;
   return null;
+}
+
+/** Closed by default. The fields mount only while open, so they cannot paint over the folder row. */
+function BackupKeep({ openLabel, children }: { openLabel: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border-b border-border">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-row-slim w-full items-center px-4 py-3 text-left text-sm text-foreground">
+        {openLabel}
+      </button>
+      {open ? children : null}
+    </div>
+  );
 }
 
 /** Settings ▸ Data ▸ Backups. The copies are the screen, the way Time Machine lists snapshots. Confirm names only the one you picked. */
@@ -82,8 +95,9 @@ export function BackupsCard() {
         );
       })}
       {s ? (
-        <details className="flex flex-col border-b border-border">
-          <summary className="cursor-pointer px-4 py-3 text-sm text-foreground">{C.keepLabel}</summary>
+        // A flex (or any display) on a child of <details> beats the browser rule that hides a closed disclosure, so the
+        // fields painted on top of the next row. Render them only while open.
+        <BackupKeep openLabel={C.keepLabel}>
           <Row label={C.shortenLabel} description={C.shortenHint} compact>
             <div className="flex items-center gap-2">
               <Input type="number" aria-label={C.shortenLabel} className="w-20" min={s.shortenMin} max={s.shortenMax} value={s.shortenDays}
@@ -99,7 +113,7 @@ export function BackupsCard() {
               <Button size="xs" variant="ghost-muted" disabled={s.keep === s.keepDefault} onClick={() => setKeep(null)}>{C.reset}</Button>
             </div>
           </Row>
-        </details>
+        </BackupKeep>
       ) : null}
       {s ? (
         <Row label={C.folderLabel} description={s.asides > 0 ? `${C.onThisMac}. ${C.asideLine(s.asides)}` : C.onThisMac} compact>
