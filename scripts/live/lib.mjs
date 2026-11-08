@@ -545,11 +545,15 @@ export const clickClaudeTerminalStart = (c) => c.eval(`(() => {
  * can fail on it. Never touches processes outside this checkout and scratch dir.
  */
 // IDX-536: IDX_LIVE_SHARDED=1 (display shards run side by side): only this run's own scratch dir matches, never a sibling shard's terminal helpers.
-export function killLeftovers(dir) {
-  const rows = execFileSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+export function listLeftovers(dir) {
+  return execFileSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     .split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
     .map((m) => ({ pid: Number(m[1]), pgid: Number(m[2]), command: m[3] }))
     .filter((r) => r.pid !== process.pid && (r.command.includes(dir) || (r.command.includes('spawn-helper') && r.command.includes(ROOT) && !process.env.IDX_LIVE_SHARDED)));
+}
+
+export function killLeftovers(dir) {
+  const rows = listLeftovers(dir);
   // IDX-422: never signal the harness's own process group (a run started from a background shell shares it with the app it launched).
   const ownPgid = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' }).trim());
   for (const r of rows) {
