@@ -148,6 +148,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   );
   const modelBit = !slim && showModel ? quietModelName(session.model, models) : null;
   const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode);
+  const activeTag = useSmartTag();
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -182,7 +183,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 617: the row shows title, a quiet age and a mark only when it needs you; the CLI mark, the second line and the mode badge are
   // Settings ▸ General ▸ Sidebar switches (CLI mark and second line off by default). Whatever is hidden is in the row's hover text.
   const smartHover = [session.smart?.summary, session.smart ? `${SMART_TITLES.copy.updatedWhen}` : ''].filter(Boolean).join(' · ');
-  const activeTag = useSmartTag();
   const hoverText = simpler
     ? [named, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== rowLine)].filter(Boolean).join(' \u00b7 ')
     : [named, smartHover, cliName, ...(showMeta ? [] : meta), modelBit ?? ''].filter(Boolean).join(' \u00b7 ');

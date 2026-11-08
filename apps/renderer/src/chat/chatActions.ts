@@ -110,7 +110,7 @@ export interface ChatActionOps {
   expectTime?(minutes: number): void;
   expectCost?(usd: number): void;
   clearExpect?(): void;
-  /** IDX-1132: summarise this chat now. */
+  /** Summarise this chat now. */
   summarise?(): void;
 }
 

@@ -9,7 +9,7 @@ import { migrate, migrations, openDatabase } from '../src/db/database.js';
 const mode = (f: string): number => statSync(f).mode & 0o777;
 
 /** IDX-653 / IDX-702 / IDX-739: v28 adds sessions.last_activity_at, v31 sessions.labels and v34 messages.delivered; tests of older steps compare every row they had, without the column added later. */
-const withoutLater = <T,>(rows: T): T => JSON.parse(JSON.stringify(rows, (k, v) => (k === 'last_activity_at' || k === 'labels' || k === 'delivered' ? undefined : v))) as T;
+const withoutLater = <T,>(rows: T): T => JSON.parse(JSON.stringify(rows, (k, v) => (k === 'last_activity_at' || k === 'labels' || k === 'delivered' || k === 'smart' ? undefined : v))) as T;
 
 describe('database', () => {
   it('resolves @idx/protocol from source', () => {
