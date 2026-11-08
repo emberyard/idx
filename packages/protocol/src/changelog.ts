@@ -216,6 +216,15 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.81', date: '2026-11-08',
+    headlines: [
+      'Registering a phone for alerts still matches the token shape the host expects.',
+    ],
+    fixed: [
+      'Registering a phone for alerts still matches the token shape the host expects.',
+    ],
+  },
+  {
     version: '0.1.80', date: '2026-11-08',
     headlines: [
       'A chat you are working in can get a short title, a two or three line description and a few topic tags. Settings, Chats, Smart titles stays off until you pick a local model or Gemini Flash. A name you typed is kept. Search and the command menu find the description and the tags.',
