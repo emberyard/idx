@@ -216,6 +216,19 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.80', date: '2026-11-08',
+    headlines: [
+      'A chat you are working in can get a short title, a two or three line description and a few topic tags. Settings, Chats, Smart titles stays off until you pick a local model or Gemini Flash. A name you typed is kept. Search and the command menu find the description and the tags.',
+    ],
+    fixed: [
+      'A deploy you told Bypass to stop asking about still runs with no card, and a folder named in a chat still opens in Finder, even when the Mac is busy.',
+      'Open diff on a finished turn, and the search field in the command palette, are full-height targets and stay easy to press.',
+    ],
+    behind: [
+      'The details check waits until the narrow drawer is on screen, and a release check runs three live suites at a time.',
+    ],
+  },
+  {
     version: '0.1.79', date: '2026-11-08',
     headlines: [
       'The page is cooler and reading type is larger',
