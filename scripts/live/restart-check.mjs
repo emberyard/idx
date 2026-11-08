@@ -135,9 +135,11 @@ async function chatPhase() {
   check('1 chat view: the calm row "Interrupted by restart" with Continue and Dismiss', /Interrupted by restart/.test(row ?? '') && /Continue/.test(row ?? '') && /Dismiss/.test(row ?? ''), row);
   await shot('restart-1-interrupted-row');
   await openChat(W.id);
-  await until('W row', () => q('[data-notice=restarted]'), 15000);
+  // The open request card already says Resume. A second "Interrupted by restart" row would say the same fact twice, so the row stays off while the card is open (RestartedRow).
+  await until('W permission card', () => M.eval(`!!document.querySelector('[data-permission-card]')`), 15000);
   const wrow = await q('[data-notice=restarted]');
-  check('1 chat view (was waiting): the row has no Continue; the request is asked again (stopped card), nothing answered for you', /Interrupted by restart/.test(wrow ?? '') && !/Continue/.test(wrow ?? ''), wrow);
+  const cont = await M.eval(`!!document.querySelector('[data-action=continue-restart]')`);
+  check('1 chat view (was waiting): the row has no Continue; the request is asked again (stopped card), nothing answered for you', wrow === null && cont === false, { wrow, cont });
   check('1 chat view (was waiting): the pending request is still there to answer', (await M.eval(`!!document.querySelector('[data-permission-card]')`)) === true, null);
   await shot('restart-2-waiting-row');
   await openChat(A.id);
@@ -266,7 +268,8 @@ async function terminalPhase() {
   check('4 terminal chat: nothing is typed into the CLI before Continue', typed(tA).every((s) => !s.includes('IDX restarted')), typed(tA));
   await shot('restart-5-terminal-banner');
   await M.eval(`document.querySelector('[data-testid=restarted-banner] [data-action=continue-restart]').click()`);
-  await until('note typed', () => typed(tA).some((s) => s.includes(NOTE)), 20000).catch(() => null);
+  // The host types the note, waits terminalTypeDelayMs (600), then writes Enter as its own chunk so the CLI does not treat them as one paste. Sampling the instant the note appears misses that Enter.
+  await until('note typed then Enter', () => { const t = typed(tA); return t.some((s) => s.includes(NOTE)) && t.some((s) => s === '\r'); }, 20000).catch(() => null);
   const ta = typed(tA);
   check('4 Continue: the note was typed into A\'s CLI exactly once, followed by Enter', ta.filter((s) => s.includes(NOTE)).length === 1 && ta.some((s) => s === '\r'), ta);
   check('4 Continue: the finished chat B\'s CLI got nothing', typed(tB).every((s) => !s.includes('IDX restarted')), typed(tB));
