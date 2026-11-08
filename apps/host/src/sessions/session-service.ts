@@ -133,9 +133,9 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-459: when set, every Cursor session first checks the Cursor CLI exists. */
   readonly cursorCli?: (Pick<CursorCliService, 'ensure'> & Partial<Pick<CursorCliService, 'path'>>) | undefined;
   /** IDX-969: when set, every Kimi session first checks the Kimi CLI exists. */
-  readonly kimiCli?: Pick<KimiCliService, 'ensure'> | undefined;
+  readonly kimiCli?: (Pick<KimiCliService, 'ensure'> & Partial<Pick<KimiCliService, 'path'>>) | undefined;
   /** IDX-970: when set, every OpenCode session first checks the OpenCode CLI exists. */
-  readonly opencodeCli?: Pick<OpenCodeCliService, 'ensure'> | undefined;
+  readonly opencodeCli?: (Pick<OpenCodeCliService, 'ensure'> & Partial<Pick<OpenCodeCliService, 'path'>>) | undefined;
   /** IDX-971: when set, every DeepSeek Harness launch first checks a `dsh` exists. */
   readonly dshCli?: Pick<DshCliService, 'ensure'> | undefined;
   /** ticket 476: the models one account lists (remembered), so a fresh Cursor terminal can start on an included one. Absent = none known. */
@@ -2205,7 +2205,7 @@ export class SessionService {
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
     // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
-    if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
+    if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
       this.showSynced(id, [], { count: 0, note: CHAT_SYNC.unseenNote(CHAT_TERMINAL.name[session.kind]!), key: `handoff-${h.since}`, now: this.deps.now() });
     }
     this.followed.delete(id);
@@ -2354,8 +2354,8 @@ export class SessionService {
   private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
-    if (session.kind === 'grok' || session.kind === 'cursor') return this.stopForAcpTerminal(id, session.kind);
-    if (session.kind !== 'claude') throw invalid(`Only Claude, Gemini, Grok and Cursor sessions can be opened in a terminal (this one is ${session.kind})`);
+    if (session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode') return this.stopForAcpTerminal(id, session.kind);
+    if (session.kind !== 'claude') throw invalid(`Only Claude, Gemini, Grok, Cursor, Kimi and OpenCode sessions can be opened in a terminal (this one is ${session.kind})`);
     const cwd = this.cwdFor(session);
     const entry = this.live.get(id);
     if (entry && !entry.paused && isClaudeDriver(entry.driver)) {
@@ -2422,13 +2422,13 @@ export class SessionService {
    * (Grok: the dir name under ~/.grok/sessions, measured; Cursor: the chat id = store dir, bundle). A chat nobody has answered yet has
    * no stored conversation, so it cannot be resumed. Sending from the chat later reloads it (Grok session/load, Cursor --resume).
    */
-  private async stopForAcpTerminal(id: string, kind: 'grok' | 'cursor'): Promise<HandoffTarget> {
+  private async stopForAcpTerminal(id: string, kind: 'grok' | 'cursor' | 'kimi' | 'opencode'): Promise<HandoffTarget> {
     if (this.live.has(id)) await this.stop(id);
     const latest = this.get(id);
     // ticket 476: a chat nobody has said anything in (no turn in the chat, none read back) started as the CLI's own terminal UI.
-    const terminalFirst = !this.store.hasUserMessage(id);
+    const terminalFirst = kind === 'grok' || kind === 'cursor' ? !this.store.hasUserMessage(id) : false;
     if (!latest.providerSessionId && !terminalFirst) throw conflict('Session has no provider session to open in a terminal yet');
-    const svc = kind === 'grok' ? this.deps.grokCli : this.deps.cursorCli;
+    const svc = kind === 'grok' ? this.deps.grokCli : kind === 'cursor' ? this.deps.cursorCli : kind === 'kimi' ? this.deps.kimiCli : this.deps.opencodeCli;
     let cliPath: string | undefined;
     try { cliPath = await svc?.path?.(); } catch { cliPath = undefined; }
     const env = kind === 'grok' ? { ...GROK_CLI.privacyEnv, ...(this.deps.settings?.get().grokUseClaudeSetup === true ? {} : GROK_CLI.leanEnv) } : undefined;

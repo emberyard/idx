@@ -5942,6 +5942,11 @@ export const KIMI_CLI = {
   modeConfigId: 'mode',
   /** Kimi session folders, read-only for past-chat recall: ~/.kimi-code/sessions/wd_<folder>_<hash>/<session id>/. */
   sessionsDir: '~/.kimi-code/sessions',
+  /** `kimi --help`: `-S, --session [id]` resumes that session in the TUI. The id is the ACP session id. */
+  resumeFlag: '--session',
+  /** `kimi --help`: `--plan` and `--auto` are launch flags. Other modes stay the CLI's own default (ask). */
+  planFlag: '--plan',
+  autoFlag: '--auto',
   /** Settings: the switch that offers Kimi Code in the CLI picker (off until the user turns it on). */
   settings: {
     switchLabel: 'Kimi Code',
@@ -6020,6 +6025,8 @@ export const OPENCODE_CLI = {
   modeConfigId: 'mode',
   /** OpenCode keeps its sessions in one SQLite file, read-only for past-chat recall: `<data home>/opencode/opencode.db` (XDG data home, default ~/.local/share). */
   dbRelPath: 'opencode/opencode.db',
+  /** `opencode --help`: `-s, --session` continues that session id in the TUI (same id as ACP `session/new`). */
+  resumeFlag: '--session',
   /**
    * The permission rules IDX hands OpenCode per start, as OPENCODE_CONFIG_CONTENT (seen: with bash and edit set to "ask" OpenCode sends
    * `session/request_permission`; in its default config the shell tool ran with no request). Highest precedence, so a chat in IDX asks the
@@ -11208,8 +11215,10 @@ export const OPEN_MODE = {
  * (`grok --help` 1.0.67; the id is the ACP session id, measured). Cursor: `cursor-agent --resume <chat id>` (`--help`; bundle).
  */
 export const CHAT_TERMINAL = {
-  cli: { claude: 'claude', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent' } as Readonly<Record<string, string>>,
-  name: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' } as Readonly<Record<string, string>>,
+  cli: { claude: 'claude', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,
+  name: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Readonly<Record<string, string>>,
+  /** CLIs whose own terminal can open the same stored session. DeepSeek Harness is absent: it has no resume flag and no session/load. */
+  resumeKinds: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode'] as const,
   copy: {
     /** IDX-925: the header switch shows the same conversation in the chat view or in the CLI's own terminal; the label names the CLI so it never reads as "open a terminal". */
     chatLabel: 'Chat',

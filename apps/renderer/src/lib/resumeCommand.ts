@@ -25,5 +25,5 @@ export function resumeCommand(session: Pick<Session, 'kind' | 'providerSessionId
   return null;
 }
 
-/** Sessions the host can hand to their CLI in a terminal (`claude-handoff` also runs `gemini` / `grok` / `cursor-agent` with `--resume`). */
-export const canHandOff = (session: Pick<Session, 'kind'>): boolean => session.kind === 'claude' || session.kind === 'gemini' || session.kind === 'grok' || session.kind === 'cursor';
+/** Sessions the host can hand to their CLI in a terminal. */
+export const canHandOff = (session: Pick<Session, 'kind'>): boolean => (CHAT_TERMINAL.resumeKinds as readonly string[]).includes(session.kind);
