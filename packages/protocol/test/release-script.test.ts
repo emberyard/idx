@@ -239,6 +239,40 @@ describe('release flags (IDX-771)', () => {
     }
     expect(policy.mayPromote('pending')).toBe(false);
     expect(policy.mayPromote('red')).toBe(false);
+  });
+
+  it('IDX-1136: pending or failed regression must not publish; success plus a green gate does; the skip flag waives', () => {
+    const d = (gate: string, regression: string, skipRegression = false) => policy.publishDecision({ gate, regression, skipRegression });
+    expect(d('green', 'pending').publish).toBe(false);
+    expect(d('green', 'pending').reason).toContain('NOT PUBLISHED');
+    expect(d('green', 'missing').publish).toBe(false);
+    expect(d('green', 'failure').publish).toBe(false);
+    expect(d('green', 'error').kind).toBe('refused');
+    expect(d('pending', 'success').publish).toBe(false);
+    expect(d('red', 'success').publish).toBe(false);
+    const ok = d('green', 'success');
+    expect(ok.publish).toBe(true);
+    expect(ok.kind).toBe('promote');
+    const waived = d('green', 'pending', true);
+    expect(waived.publish).toBe(true);
+    expect(waived.kind).toBe('waived');
+    expect(waived.reason).toContain('WAIVED');
+    expect(d('red', 'pending', true).publish).toBe(false);
+    const cli = spawnSync('node', ['scripts/release/parallel-policy.mjs', 'may-publish', 'green', 'pending'], { cwd: ROOT, encoding: 'utf8' });
+    expect(cli.status).not.toBe(0);
+    expect(cli.stdout).toContain('NOT PUBLISHED');
+    const waive = spawnSync('node', ['scripts/release/parallel-policy.mjs', 'may-publish', 'green', 'failure', '--skip-regression'], { cwd: ROOT, encoding: 'utf8' });
+    expect(waive.status).toBe(0);
+    expect(waive.stdout).toContain('WAIVED');
+    const watch = readFileSync(`${ROOT}scripts/release/release-watch.sh`, 'utf8');
+    const yml = readFileSync(`${ROOT}.github/workflows/release.yml`, 'utf8');
+    expect(watch).toContain('NOT PUBLISHED');
+    expect(watch).toContain('--skip-regression');
+    expect(watch).toContain('WAIVED');
+    expect(watch).not.toContain("regression is the agent's job");
+    expect(watch.indexOf('NOT PUBLISHED')).toBeLessThan(watch.indexOf('publish-draft.sh'));
+    expect(yml).toContain('NOT PUBLISHED. release/regression');
+    expect(yml.indexOf('"$REG" != "success"')).toBeLessThan(yml.indexOf('draft=false'));
     const no = spawnSync('node', ['scripts/release/parallel-policy.mjs', 'may-promote', 'red'], { cwd: ROOT, encoding: 'utf8' });
     expect(no.status).toBe(1);
     expect(no.stdout.trim()).toBe('no');
@@ -251,14 +285,14 @@ describe('release flags (IDX-771)', () => {
     const lines = policy.formatTimelines();
     expect(lines).toContain('timeline --serial:');
     expect(lines).toContain('timeline --parallel:');
-    expect(lines.indexOf('timeline --serial:')).toBeLessThan(lines.indexOf('promote only after gate is green'));
+    expect(lines.indexOf('timeline --serial:')).toBeLessThan(lines.indexOf('release/regression is success'));
     const [maj, min, pat] = (JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).version as string).split('.').map(Number) as [number, number, number];
     const next = `${maj}.${min}.${pat + 1}`; // newer than the package.json of whatever release just shipped
     const r = spawnSync('node', ['scripts/release/release.mjs', next, '--ticket', 'IDX-771', '--dry-run', '--parallel'], { cwd: ROOT, encoding: 'utf8' });
     const out = `${r.stdout}\n${r.stderr}`;
     expect(out).toContain('timeline --serial:');
     expect(out).toContain('timeline --parallel:');
-    expect(out).toContain('promote only after gate is green');
+    expect(out).toContain('release/regression is success');
     expect(out).toContain('tag immediately');
     expect(out).toContain('skipping local pnpm typecheck, pnpm test and pnpm build');
     expect(out).toContain(`scripts/release/release-watch.sh ${next} --parallel`);

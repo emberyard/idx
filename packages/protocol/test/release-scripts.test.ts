@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const PROMOTE = join(ROOT, 'scripts/release/promote.sh');
+const PUBLISH = join(ROOT, 'scripts/release/publish-draft.sh');
 const ASSETS = (v: string) => [`IDX-${v}-arm64-mac.zip`, `IDX-${v}-arm64-mac.zip.blockmap`, `IDX-${v}-arm64.dmg`, `IDX-${v}-arm64.dmg.blockmap`, 'latest-mac.yml'].sort().join(',');
 
 /** Fake gh: prints the fixture file named after the endpoint (/ ? = & become _); logs every call; after a PATCH, `<fixture>.after` wins. */
@@ -26,8 +27,8 @@ exit 0
   for (const [k, v] of Object.entries(fixtures)) writeFileSync(join(dir, k), v);
   return dir;
 }
-const run = (dir: string, args: string[]) => {
-  const r = spawnSync('bash', [PROMOTE, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, IDX_REPO: 'o/idx', IDX_FEED_REPO: 'o/feed' }, encoding: 'utf8' });
+const run = (dir: string, args: string[], script = PROMOTE) => {
+  const r = spawnSync('bash', [script, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, IDX_REPO: 'o/idx', IDX_FEED_REPO: 'o/feed' }, encoding: 'utf8' });
   const out = `${r.stdout}${r.stderr}`;
   return { code: r.status, out, result: /RESULT: (.*)/.exec(out)?.[1] ?? '', calls: existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8') : '' };
 };
@@ -118,5 +119,41 @@ describe('promote.sh gates', () => {
     expect(decide).toBeGreaterThan(-1);
     expect(decide).toBeLessThan(promote);
     expect(decide).toBeLessThan(publish);
+    expect(watch).toContain('NOT PUBLISHED');
+    expect(watch).not.toContain("regression is the agent's job");
+  });
+});
+
+describe('publish-draft.sh regression gate (IDX-1136)', () => {
+  it('does not publish while release/regression is pending', () => {
+    const d = setup(base({ 'repos_o_idx_commits_abc1234567890_statuses_per_page_100': 'pending' }));
+    const r = run(d, ['0.1.42'], PUBLISH);
+    expect(r.out).toContain('NOT PUBLISHED');
+    expect(r.calls).not.toMatch(/PATCH/);
+    expect(r.result).toMatch(/^NOT_READY/);
+  });
+  it('does not publish when release/regression failed', () => {
+    const d = setup(base({ 'repos_o_idx_commits_abc1234567890_statuses_per_page_100': 'failure' }));
+    const r = run(d, ['0.1.42'], PUBLISH);
+    expect(r.out).toContain('NOT PUBLISHED');
+    expect(r.code).toBe(1);
+    expect(r.calls).not.toMatch(/PATCH/);
+  });
+  it('publishes when regression is success and the CI gate is green', () => {
+    const d = setup(base({ 'repos_o_feed_releases_latest.after': 'v0.1.42' }));
+    const r = run(d, ['0.1.42'], PUBLISH);
+    expect(r.result).toBe('PROMOTED');
+    expect(r.calls).toMatch(/-X PATCH repos\/o\/feed\/releases\/77/);
+  });
+  it('prints WAIVED and records a waiver status when --skip-regression is typed', () => {
+    const d = setup(base({
+      'repos_o_idx_commits_abc1234567890_statuses_per_page_100': 'pending',
+      'repos_o_feed_releases_latest.after': 'v0.1.42',
+    }));
+    const r = run(d, ['0.1.42', '--skip-regression'], PUBLISH);
+    expect(r.out).toContain('WAIVED');
+    expect(r.result).toBe('PROMOTED');
+    expect(r.calls).toMatch(/release\/regression-waiver/);
+    expect(r.calls).toMatch(/-X PATCH repos\/o\/feed\/releases\/77/);
   });
 });
