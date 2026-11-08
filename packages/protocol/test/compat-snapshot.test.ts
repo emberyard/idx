@@ -139,6 +139,10 @@ describe('IDX-746 P2 samples and the validator', () => {
       for (const [name, e] of Object.entries(s.events)) for (const v of samples(e)) expect(validate(e, v), `${s.version} ${name}`).toEqual([]);
     }
   });
+  it('a string pattern is a value the host accepts (IDX-1133: an Expo push token, not "x")', () => {
+    const schema: JsonSchema = { type: 'string', pattern: '^ExponentPushToken\\[[A-Za-z0-9_-]{10,180}\\]$' };
+    expect(sample(schema)).toBe('ExponentPushToken[AAAAAAAAAA]');
+  });
   it('samples walk every value of an enum and every union branch', () => {
     const schema: JsonSchema = { type: 'object', required: ['a', 'b'], properties: { a: { enum: ['x', 'y', 'z'] }, b: { anyOf: [{ type: 'string' }, { type: 'number' }] } } };
     const got = samples(schema) as Array<{ a: string; b: unknown }>;
