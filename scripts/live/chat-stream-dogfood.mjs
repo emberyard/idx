@@ -118,7 +118,7 @@ try {
   // 5. input stays responsive while streaming (typing latency)
   await size(1440, 960); await toBottom(); await sleep(300);
   await M.eval(`(() => { window.__lat = []; let t0 = 0; addEventListener('keydown', (e) => { t0 = e.timeStamp; }, true);
-    addEventListener('input', () => { const k = t0; requestAnimationFrame(() => { const ch = new MessageChannel(); ch.port1.onmessage = () => window.__lat.push(performance.now() - k); ch.port2.postMessage(0); }); }, true); })()`);
+    addEventListener('input', () => { if (!t0) return; const k = t0; t0 = 0; requestAnimationFrame(() => { const ch = new MessageChannel(); ch.port1.onmessage = () => window.__lat.push(performance.now() - k); ch.port2.postMessage(0); }); }, true); })()`);
   await send('stream five');
   await sleep(700);
   await M.eval(`${box}.focus()`);
