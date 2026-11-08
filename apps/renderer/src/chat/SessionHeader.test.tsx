@@ -98,12 +98,13 @@ describe('SessionHeader', () => {
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
   });
 
-  it('shows the title alone (the project is the tab above) and leaves the model, account and mode to the composer (ticket 58, 230)', () => {
+  it('shows the title and the model (the project is the tab above) and leaves the mode control to the composer (ticket 58, 230)', () => {
     setup();
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(header).not.toHaveTextContent('site');
     expect(within(header).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
-    expect(within(header).queryByText('Big Model')).toBeNull();
+    expect(within(header).getByText('Big Model')).toBeInTheDocument();
+    expect(within(header).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
     expect(within(header).queryByText('Plan only')).toBeNull();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
   });

@@ -34,7 +34,7 @@ describe('sidebar layout (ticket 617)', () => {
   it('row details are off by default and their words are in the row hover text', () => {
     renderWithIdx(<Sidebar />, { state });
     const row = document.querySelector('[data-chat-row="a"] > button')!;
-    expect(row.querySelector('[data-cli-mark]')).toBeNull();
+    expect(row.querySelectorAll('[data-cli-mark]')).toHaveLength(1);
     expect(row.getAttribute('title')).toMatch(/Fix login · .*Grok/);
   });
 
@@ -50,11 +50,13 @@ describe('sidebar layout (ticket 617)', () => {
     expect(box).not.toBeChecked();
     await user.click(box);
     expect(sections()).toContain('other-projects');
+    expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
     await user.click(screen.getByRole('switch', { name: 'CLI mark on chat rows' }));
-    expect(document.querySelector('[data-chat-row="a"] [data-cli-mark]')).not.toBeNull();
+    // The mark stays on the row. Hiding it would leave a chat with no CLI.
+    expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: SIDEBAR_LAYOUT.copy.reset }));
     expect(usePrefs.getState().sidebarItems).toEqual({});
-    expect(document.querySelector('[data-chat-row="a"] [data-cli-mark]')).toBeNull();
+    expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
   });
 
   it('Move section up / down from the header menu reorders the sections and is remembered', async () => {

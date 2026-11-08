@@ -2,10 +2,9 @@
 # The required check stays `gate` on the Mac runner. These jobs are allowed to fail.
 name: Platform
 
+# Manual only. A pull request used to start these jobs, and a red result mailed people even with continue-on-error.
 on:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read

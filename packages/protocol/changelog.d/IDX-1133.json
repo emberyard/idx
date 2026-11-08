@@ -1,0 +1,8 @@
+{
+  "fixed": [
+    "Settings search finds Reset to defaults, the control that clears what a CLI remembers for the next chat."
+  ],
+  "behind": [
+    "The release check matches the CLI mark on every chat, the colour scheme control, and the published tool list. Linux and Windows checks start only when someone runs them by hand."
+  ]
+}

@@ -324,7 +324,7 @@ function humanModelId(model: string): string {
 }
 
 /**
- * IDX-1131: the short name on a chat row and the header chip. Nothing for a missing model, the default alias, or a label the app
+ * The short name on a chat row and the header chip. Nothing for a missing model, the default alias, or a label the app
  * does not know (never the word "default"). A custom id the list cannot name is the last part of the id, cut to CHAT_IDENTITY.quietMax.
  */
 export function quietModelName(model: string | null | undefined, models: readonly ModelInfo[]): string | null {

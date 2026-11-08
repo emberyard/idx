@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, KEEP_AWAKE, LABS, LONG_REPLY, NEW_CHAT_CLI, OPEN_MODE, PRODUCT_NAME, RECALL, SETTINGS_SEARCH, SIMPLER, type DisplaySizeId } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, KEEP_AWAKE, LABS, LAST_USED, LONG_REPLY, NEW_CHAT_CLI, OPEN_MODE, PRODUCT_NAME, RECALL, SETTINGS_SEARCH, SIMPLER, type DisplaySizeId } from '#config';
 import { EMAIL } from '@idx/protocol/config-email';
 import type { HostSettings } from '../host/rpc';
 import { matchScore } from '../palette/palette';
@@ -86,6 +86,8 @@ const ROWS: SettingEntry[] = [
   // General
   { id: 'new-chat-cli', page: 'general', title: NEW_CHAT_CLI.label, words: 'default cli agent claude gemini grok cursor antigravity kimi opencode deepseek',
     value: (c) => (c.prefs.newChatCli === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[c.prefs.newChatCli as keyof typeof AGENT_CHOICE_LABEL] ?? null) },
+  { id: 'reset-cli-memory', page: 'general', title: LAST_USED.reset, words: 'forget last model mode effort account remembered cli',
+    value: () => null },
   { id: 'open-mode', page: 'general', title: OPEN_MODE.copy.section, words: 'chat or terminal surface tui', value: (c) => OPEN_MODE.labels[c.prefs.chatSurface] },
   { id: 'notify-needs', page: 'general', title: 'Notify when a chat needs me', words: 'notifications alerts approval banner', value: host('notifyAttention', true, onOff) },
   { id: 'notify-finished', page: 'general', title: 'Notify when a chat finishes', words: 'notifications alerts done complete', value: host('notifyFinished', false, onOff) },

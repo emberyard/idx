@@ -51,11 +51,11 @@ export interface Prefs {
   showLongAnswersInFull: boolean;
   /** ticket 710: the model menu lists each CLI's newest models first and older ones under More models (On by default). */
   latestModelsFirst: boolean;
-  /** IDX-1125: model menu order. */
+  /** Model menu order. */
   modelListSort: 'recent' | 'most' | 'az';
-  /** IDX-1125: starred model ids. */
+  /** Starred model ids. */
   pinnedModels: string[];
-  /** IDX-1125: models picked in this app, newest first. Not a use count. */
+  /** Models picked in this app, newest first. Not a use count. */
   recentModelIds: string[];
   /** Last profile used for a new session, per project id. */
   profileByProject: Record<string, string>;
@@ -215,7 +215,7 @@ export interface Prefs {
   chatAboutChars: number | null;
   /** ticket 712 / ticket 837: Settings ▸ Appearance ▸ CLI marks: false = monochrome; null or true = each CLI in its vendor's own colours (the default). */
   cliMarkColour: boolean | null;
-  /** IDX-1131: Settings ▸ Appearance. null = show the short model on chat rows; false = CLI mark only. */
+  /** Settings ▸ Appearance. null = show the short model on chat rows; false = CLI mark only. */
   showRowModel: boolean | null;
   /** ticket 402: Settings ▸ General ▸ End-of-turn summary: seconds and steps before a turn ends with a summary card. null = the END_OF_TURN default. */
   endOfTurnSeconds: number | null;

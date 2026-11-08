@@ -125,7 +125,7 @@ function headerFields(s: Session | undefined): HeaderFields | undefined {
   return s && { id: s.id, projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, handedOff: s.handoff !== undefined };
 }
 
-/** IDX-1131: the model this chat is on. Full id on hover; several models list them. */
+/** The model this chat is on. Full id on hover; several models list them. */
 function ModelChip({ session, className }: { session: Pick<Session, 'id' | 'model'>; className?: string | undefined }) {
   const models = useIdx((s) => s.models);
   const messages = useIdx((s) => s.messages[session.id]);
