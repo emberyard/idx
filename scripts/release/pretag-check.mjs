@@ -15,6 +15,8 @@ export const PRETAG = {
   head: 'origin/main',
   /** The live-lock priority the release regression already uses (IDX-546). */
   priority: 'release',
+  /** IDX-1151: live slots for the run, the same as the release regression. */
+  slots: 3,
 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -46,6 +48,20 @@ export function selectorCommand({ base, list }) {
   return ['node', PRETAG.selector, '--release-gate', '--base', base, '--no-worktree', list ? '--list' : '--run'];
 }
 
+/** Pure (IDX-1151): the selector command split for execFileSync / spawnSync. main() passed the whole command as the arguments of `node`, which ran `node node scripts/...` and died. */
+export function selectorSpawn({ base, list }) {
+  const [cmd, ...args] = selectorCommand({ base, list });
+  return { cmd, args };
+}
+
+/**
+ * Pure (IDX-1151): the environment the suites run with. Same as scripts/release/regression.sh (IDX-1147): the release priority, and 3 live
+ * slots unless the caller set IDX_LIVE_SLOTS (six slots drop clicks on a loaded Mac; the conf's 6 is for normal live-lock use).
+ */
+export function pretagEnv(env) {
+  return { ...env, LIVE_PRIORITY: PRETAG.priority, IDX_LIVE_SLOTS: env.IDX_LIVE_SLOTS === undefined ? String(PRETAG.slots) : env.IDX_LIVE_SLOTS };
+}
+
 /** Pure: the red suites named in the selector's output. */
 export function redSuites(output) {
   return [...new Set([...String(output).matchAll(/FAIL live:([A-Za-z0-9]+)/g)].map((m) => m[1]))];
@@ -65,11 +81,14 @@ export async function main(argv) {
     if (!base) { console.error(`pretag: no published release tag reachable from ${o.head} (git fetch origin main --tags)`); return 2; }
     console.log(`pretag: last published release ${base}${feedTag && feedTag !== base ? ` (feed says ${feedTag}, not reachable from ${o.head})` : ''}`);
   }
-  const listed = sh('node', selectorCommand({ base, list: true })).split('\n').filter(Boolean);
+  const ls = selectorSpawn({ base, list: true });
+  const listed = sh(ls.cmd, ls.args).split('\n').filter(Boolean);
   console.log(`pretag: ${listed.length} live suite(s) affected since ${base} on ${o.head}: ${listed.join(', ') || 'none'}`);
   if (o.list || o.dry || listed.length === 0) return 0;
-  const [cmd, ...args] = selectorCommand({ base, list: false });
-  const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', env: { ...process.env, LIVE_PRIORITY: PRETAG.priority }, maxBuffer: 64 * 1024 * 1024 });
+  const run = selectorSpawn({ base, list: false });
+  const env = pretagEnv(process.env);
+  console.log(`pretag: live slots ${env.IDX_LIVE_SLOTS}`);
+  const r = spawnSync(run.cmd, run.args, { cwd: root, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
   process.stdout.write(r.stdout ?? ''); process.stderr.write(r.stderr ?? '');
   if (r.status === 0) { console.log('pretag: all affected suites green'); return 0; }
   const red = redSuites(`${r.stdout}\n${r.stderr}`);

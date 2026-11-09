@@ -40,3 +40,26 @@ describe('pretag-check: selector and verdict', () => {
     expect(pretag.redSuites('all green')).toEqual([]);
   });
 });
+
+describe('pretag-check: how the selector is started (IDX-1151)', () => {
+  it('spawns node with the script as its first argument, never `node node ...`', () => {
+    for (const list of [true, false]) {
+      const s = pretag.selectorSpawn({ base: 'v0.1.79', list });
+      expect(s.cmd).toBe('node');
+      expect(s.args[0]).toBe('scripts/live/select-suites.mjs');
+      expect(s.args).not.toContain('node');
+      expect(s.args.at(-1)).toBe(list ? '--list' : '--run');
+    }
+  });
+  it('main() starts the selector through selectorSpawn only', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../../../scripts/release/pretag-check.mjs', import.meta.url), 'utf8');
+    const body = src.slice(src.indexOf('export async function main'));
+    expect(body).not.toMatch(/sh\('node',\s*selectorCommand/);
+    expect(body.match(/selectorSpawn\(/g)?.length).toBe(2);
+  });
+  it('runs at 3 live slots with the release priority, like the regression, unless the caller set IDX_LIVE_SLOTS', () => {
+    expect(pretag.pretagEnv({ PATH: '/bin' })).toMatchObject({ PATH: '/bin', LIVE_PRIORITY: 'release', IDX_LIVE_SLOTS: '3' });
+    expect(pretag.pretagEnv({ IDX_LIVE_SLOTS: '2' }).IDX_LIVE_SLOTS).toBe('2');
+  });
+});

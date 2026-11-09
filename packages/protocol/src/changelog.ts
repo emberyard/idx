@@ -216,12 +216,18 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
-    version: '0.1.81', date: '2026-11-08',
+    version: '0.1.81', date: '2026-11-09',
     headlines: [
-      'Registering a phone for alerts still matches the token shape the host expects.',
+      'Details no longer breaks into "This panel hit a problem" when the chat in front closes or changes while the panel is open.',
     ],
     fixed: [
+      'Details no longer breaks into "This panel hit a problem" when the chat in front closes or changes while the panel is open.',
       'Registering a phone for alerts still matches the token shape the host expects.',
+    ],
+    behind: [
+      'The approval-card check waits until its test CLIs have exited before it looks for leftovers.',
+      'The approvals check sets "away" through the app\'s own presence reporter, so the app\'s regular presence update no longer undoes it.',
+      'The pre-tag release check starts its suite runner correctly and runs three live suites at a time, like the release regression.',
     ],
   },
   {

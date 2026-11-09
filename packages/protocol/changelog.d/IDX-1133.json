@@ -1,6 +1,0 @@
-{
-  "headline": "Small fixes.",
-  "behind": [
-    "The approval-card check waits until its test CLIs have exited before it looks for leftovers."
-  ]
-}
