@@ -220,16 +220,18 @@ export function DetailsView({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (chat && runningId && details.follow && !details.paused) detailsMemory.followTo(chat, { kind: 'agent', id: runningId });
   }, [chat, runningId, details.follow, details.paused, details.active]);
-  if (!chat) return board ? <div data-testid="details-panel" className="min-h-0 flex-1 overflow-y-auto"><SubagentBoard /></div> : <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
+  // ticket 1151: every hook runs before the no-chat return. A useMemo after it crashed the panel (React error 300/310) whenever the chat in
+  // front went away or came back with Details mounted (New chat, a closed chat, a project switch), and the panel stayed on its error card.
   const active = details.active;
-  const resolved = active ? resolveItem(timeline, active) : undefined;
   const same = useMemo(() => (active ? itemsOfKind(timeline, active.kind, project?.path ?? '') : []), [timeline, active, project?.path]);
+  const hasAgents = useMemo(() => agentItemsOf(timeline).length > 0, [timeline]);
+  if (!chat) return board ? <div data-testid="details-panel" className="min-h-0 flex-1 overflow-y-auto"><SubagentBoard /></div> : <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
+  const resolved = active ? resolveItem(timeline, active) : undefined;
   const at = active ? same.findIndex((a) => sameItem(a, active)) : -1;
   const step = (d: 1 | -1) => {
     const next = same[at < 0 ? (d === 1 ? 0 : same.length - 1) : at + d];
     if (next) open(next, 'keyboard');
   };
-  const hasAgents = useMemo(() => agentItemsOf(timeline).length > 0, [timeline]);
   const hasHistory = detailsMemory.canGo(chat, -1) || detailsMemory.canGo(chat, 1);
   const pinned = !!active && details.pinned.some((p) => sameItem(p, active));
   const onKeyDown = (e: KeyboardEvent) => {

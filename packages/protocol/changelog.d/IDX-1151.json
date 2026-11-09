@@ -1,0 +1,6 @@
+{
+  "headline": "Small fixes.",
+  "fixed": [
+    "Details no longer breaks into \"This panel hit a problem\" when the chat in front closes or changes while the panel is open."
+  ]
+}
