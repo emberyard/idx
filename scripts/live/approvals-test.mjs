@@ -33,7 +33,14 @@ const events = () => readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((
 let run;
 let host;
 try {
-  run = await launch(DIR, PORTS, { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: LOG, PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` });
+  run = await launch(DIR, PORTS, { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: LOG, IDX_TEST_POWER_HOOK: '1', PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` });
+  // IDX-1151: presence goes through desktop main's reporter (the test override), never straight to the host. Main sends its REAL sample
+  // every 15 s; a `time.presence` call from here was overwritten by the next tick (real Mac: not locked), so the away answer waited for
+  // another 15 s recheck and the 30 s wait ran out about one run in three. The override also pins idle time, so the person at the Mac
+  // (active or away) cannot change what these checks see. Hidden windows are never key, so appFocused is false until a step says otherwise.
+  await until('presence hook', () => run.main.eval('typeof globalThis.__idxPresence === "object"'), 10000);
+  const presence = (o) => run.main.eval(`__idxPresence.override(${JSON.stringify(o)})`);
+  await presence({ idleMs: 0, locked: false, asleep: false, appFocused: false });
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const path = join(DIR, 'projects', 'p');
@@ -175,11 +182,11 @@ try {
   await until('focus chat idle', () => replied(focusChat), 20000);
   await host.call('approvals.focus', { windowId: 'w1', focused: true, sessionId: focusChat.id });
   await host.call('settings.set', { approvalAwayMinutes: 0.05 });
-  await host.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: true });
+  await presence({ idleMs: 0, locked: false, asleep: false, appFocused: true });
   await host.call('session.send', { id: focusChat.id, input: { text: '!ask' } });
   await until('in-focus question waits', async () => (await pending(focusChat)) === 1, 15000);
   check('IDX-742: with a window in front and you active, the question keeps waiting past the time', await hold('in-focus question stays', async () => (await pending(focusChat)) === 1, 7000));
-  await host.call('time.presence', { idleMs: 0, locked: true, asleep: false, appFocused: true }); // screen locked = away
+  await presence({ idleMs: 0, locked: true, asleep: false, appFocused: true }); // screen locked = away
   await until('locked: answered with the recommended option', async () => (await pending(focusChat)) === 0, 30000);
   const got = events().filter((e) => e.event === 'asked' && e.tool === 'AskUserQuestion' && e.command === '!ask').at(-1);
   check('IDX-742: away (locked) -> IDX answered the recommended option', got?.behavior === 'allow' && got?.answers?.['Which test runner?'] === 'vitest (Recommended)', got);
