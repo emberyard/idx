@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "A long chat title no longer sits on top of the CLI name in the chat header, so Rename stays clickable."
+  ]
+}

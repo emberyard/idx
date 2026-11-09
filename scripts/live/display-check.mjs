@@ -476,12 +476,15 @@ try {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
       check(`narrow Settings: choosing ${label} closes the drawer and covers nothing`, !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
-    // Shortcuts is its own section. Archive is a button on Data, not a tab.
+    // Shortcuts is a tab under Appearance (Simpler settings), not its own drawer row. Picking Appearance closes the drawer; the tab must not open it again.
     if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-    await click('^Shortcuts$', 'nav[aria-label=Settings] button'); await sleep(400);
+    await click('^Appearance$', 'nav[aria-label=Settings] button'); await sleep(400);
+    // Appearance keeps one companion page. With only Shortcuts left, it is a button on the page, not a tab.
+    await click('^Shortcuts$'); await sleep(400);
     {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      check('narrow Settings: Shortcuts closes the drawer and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+      const onShortcuts = await M.eval(`!![...document.querySelectorAll('button')].find((b) => /^Open the shortcuts guide$/.test((b.innerText || '').trim()))`);
+      check('narrow Settings: Shortcuts closes the drawer and covers nothing', !(await navUp('Settings')) && bad.length === 0 && onShortcuts, { drawerStillOpen: await navUp('Settings'), onShortcuts, bad: bad.slice(0, 2) });
     }
     if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
     await click('^Data$', 'nav[aria-label=Settings] button'); await sleep(400);
@@ -545,7 +548,8 @@ try {
     const sbw = LAYOUT.sidebar;
     // IDX-617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); the geometry below is checked with them ON (the crowded case).
     const defaultMarks = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
-    check('sidebar rows: by default no CLI mark on a chat row (IDX-617: it is in the row hover text)', defaultMarks === 0, defaultMarks);
+    // IDX-617 hid the mark by default. Every chat now shows which CLI it runs on (the row hover text still names it). The Settings switch cannot turn that off.
+    check('sidebar rows: every chat row shows its CLI mark by default', defaultMarks >= 3, defaultMarks);
     await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
     for (const [w, h] of [[2560, 1440], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
@@ -655,6 +659,9 @@ try {
       window.__card = (sessionId, id) => ({ id, sessionId, tool: 'Bash', input: { command: 'rm -rf ./build && make' }, suggestions: [], ts: Date.now(), allowAlways: true, defaultToNo: false, isQuestion: false }); })()`);
     await setCols(['chat-claude', cA, cB], 0);
     await until('three columns', () => M.eval(`document.querySelectorAll('[data-chat-column]').length >= 3`), 8000).catch(() => null);
+    // Opening a column loads its history, and that load replaces the chat's pending list with what the host has. Wait until both loads have finished, then plant the cards, or the later load wipes the one just planted.
+    await act('focusColumn', 1); await act('focusColumn', 2); await act('focusColumn', 0);
+    await until('column histories loaded', () => M.eval(`(() => { const t = window.__idxTest.getState().messagesLoad; return ${JSON.stringify([cA, cB])}.every((id) => t[id]?.status === 'ready'); })()`), 8000).catch(() => null);
     await M.eval(`(() => { const t = window.__idxTest; t.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } })); })()`); await sleep(700);
     const cards = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => ({ i: +c.dataset.chatColumn, cards: c.querySelectorAll('section[role=group]').length, pending: !!c.querySelector('[data-testid=column-pending]') })))`).then(JSON.parse);
     check('columns: a pending approval in an unfocused column shows as a badge on its header', cards[1].pending && cards[2].pending && !cards[0].pending && cards[1].cards >= 1, cards);

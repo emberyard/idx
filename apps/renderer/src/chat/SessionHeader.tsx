@@ -315,10 +315,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
           <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
-          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
-            {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
+          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-12 max-w-full shrink overflow-hidden">
+            {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen.
+                The box must shrink with the row: a title that kept its full width painted under the CLI mark (IDX-1152). */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-xs min-w-12 max-w-full items-center rounded-md px-1 font-medium text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-xs w-full min-w-0 max-w-full items-center overflow-hidden rounded-md px-1 font-medium text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
             </button>

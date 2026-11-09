@@ -74,6 +74,11 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     expect(title.compareDocumentPosition(mark!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(title).not.toHaveClass('flex-1');
     expect(title.parentElement).not.toHaveClass('flex-1');
+    // The title box shrinks inside its wrapper, so it cannot paint across the CLI mark beside it.
+    expect(title.parentElement).toHaveClass('overflow-hidden');
+    expect(title).toHaveClass('overflow-hidden');
+    expect(title).toHaveClass('min-w-0');
+    expect(title).toHaveClass('w-full');
   });
   it('IDX-954: the usage meter is its own item in the wrapping header, not squeezed inside the one-line title row (its segments spilled out at laptop widths)', () => {
     const gem = makeSession({ ...s1, kind: 'gemini', profileId: 'gemini', title: 'AVeryLongUnbrokenTitleWithoutAnySpacesThatKeepsGoingAndGoingAndGoingUntilItOverflowsEverything' });
