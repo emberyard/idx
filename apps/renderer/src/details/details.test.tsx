@@ -172,6 +172,16 @@ describe('ticket 258: the sub-agent chip and the Details view', () => {
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn()) });
     expect(screen.getAllByText(DETAILS.copy.gone).length).toBeGreaterThan(0);
   });
+  it('IDX-1151: the chat in front going away and coming back keeps Details alive (no hook-order crash, React error 300/310)', () => {
+    detailsMemory.open('s1', A);
+    const { store } = renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn(), { rightPanel: { open: true, tab: 'details' } }) });
+    expect(screen.getByTestId('agent-view')).toBeInTheDocument();
+    // New chat, a closed chat, or a project switch: no chat in front while the panel stays open.
+    act(() => { store.setState({ activeSessionByProject: {} }); });
+    expect(screen.getAllByText(DETAILS.copy.empty).length).toBeGreaterThan(0);
+    act(() => { store.setState({ activeSessionByProject: { p1: 's1' } }); });
+    expect(screen.getByTestId('agent-view')).toBeInTheDocument();
+  });
   it('IDX-631: nothing open says "Nothing open" once (the body), the header stays empty', () => {
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn()) });
     expect(screen.getAllByText(DETAILS.copy.empty)).toHaveLength(1);
