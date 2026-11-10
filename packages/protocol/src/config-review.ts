@@ -388,6 +388,18 @@ export const REVIEW = {
     undoRevert: 'Undo revert',
     needWhitespace: 'Show whitespace to revert',
     revertRefused: 'Changed since this turn. Revert it in Since last commit, or by hand.',
+    /** IDX-1166 lane B: the other reasons a revert writes nothing. */
+    revertErrors: {
+      stale: 'The changes were updated since you looked at them. Reload them and try again.',
+      noUndo: 'A copy to undo from could not be saved, so nothing was changed.',
+      outside: 'That file is not inside this chat\'s folder.',
+      notCreatedHere: 'This file was not created by this chat, so it is not deleted.',
+      stagedInGit: 'This file is staged in git. Unstage it first, then revert it.',
+      noSnapshot: 'A copy of the folder could not be saved first, so the file was not deleted.',
+      notGit: 'This folder is not a git repository.',
+      nothingToRevert: 'There is nothing to revert in that file.',
+      cannotRevert: (path: string): string => `${path} cannot be reverted here.`,
+    },
     showInSinceLastCommit: 'Show in Since last commit',
     untrackedRevert: 'This file is not in git; it will be deleted',
     unchangedLines: (n: number): string => `${n} unchanged lines`,
@@ -429,6 +441,9 @@ export const REVIEW = {
       head: AGENT_NOTE.head,
       file: (path: string, turn: number): string => `${path}: whole file put back to before turn ${turn}.`,
       hunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back (lines ${from}-${to}).`,
+      /** IDX-1166 lane B: the same two sentences for a revert in "Since last commit" (the file went back to the last commit, not to before a turn). */
+      commitFile: (path: string): string => `${path}: whole file put back to the last commit.`,
+      commitHunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back to the last commit (lines ${from}-${to}).`,
       tail: AGENT_NOTE.tail,
       /** The note, a blank line, then the owner's own message. */
       build: (entries: readonly string[], message: string): string => `${AGENT_NOTE.head} ${entries.join(' ')} ${AGENT_NOTE.tail}\n\n${message}`,

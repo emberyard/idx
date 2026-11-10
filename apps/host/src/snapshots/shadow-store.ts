@@ -248,10 +248,10 @@ export class ShadowStore {
   }
 
   /** One file's unified diff between two snapshots (`from` → `to`), capped. Read-only. */
-  fileDiff(projectId: string, from: string, to: string, path: string): Promise<{ patch: string; binary: boolean; truncated: boolean }> {
+  fileDiff(projectId: string, from: string, to: string, path: string, ignoreWhitespace = false): Promise<{ patch: string; binary: boolean; truncated: boolean }> {
     return this.enqueue(projectId, async () => {
       const dir = this.gitDir(projectId);
-      const r = await this.git(dir, this.opts.root, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--unified=3', from, to, '--', path]);
+      const r = await this.git(dir, this.opts.root, ['diff', '--no-color', '--no-ext-diff', '--no-renames', ...(ignoreWhitespace ? ['--ignore-all-space'] : []), '--unified=3', from, to, '--', path]);
       if (r.code !== 0) throw new Error(`git diff failed: ${r.stderr.trim().slice(0, SNAPSHOTS.errorChars)}`);
       const text = r.stdout.toString('utf8');
       const binary = /^Binary files .* differ$/m.test(text) || /^GIT binary patch$/m.test(text);
