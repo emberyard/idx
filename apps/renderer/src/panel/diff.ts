@@ -4,12 +4,15 @@ export interface DiffLine { kind: 'add' | 'del' | 'ctx'; text: string; oldNo: nu
 export interface Hunk { header: string; lines: DiffLine[] }
 export interface SplitRow { left: DiffLine | null; right: DiffLine | null }
 
-export function parsePatch(patch: string): Hunk[] {
+/** Parses a patch in slices: yields after every `chunk` lines so the caller can hand the thread back (spec section 3: never parse on a keystroke). */
+export function* parsePatchSteps(patch: string, chunk: number): Generator<void, Hunk[]> {
   const hunks: Hunk[] = [];
   let cur: Hunk | null = null;
   let o = 0;
   let n = 0;
+  let seen = 0;
   for (const raw of patch.split('\n')) {
+    if (++seen % chunk === 0) yield;
     const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
     if (h) {
       cur = { header: raw, lines: [] };
@@ -24,6 +27,14 @@ export function parsePatch(patch: string): Hunk[] {
     else if (raw.startsWith(' ')) cur.lines.push({ kind: 'ctx', text: raw.slice(1), oldNo: o++, newNo: n++ });
   }
   return hunks;
+}
+
+export function parsePatch(patch: string): Hunk[] {
+  const it = parsePatchSteps(patch, Number.MAX_SAFE_INTEGER);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
 }
 
 export function toSplitRows(h: Hunk): SplitRow[] {

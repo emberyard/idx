@@ -21,6 +21,7 @@ import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
+import { AgentNoteLine, ReviewCommentsBubble } from '../review/ReviewBubbles';
 import { CorrectionChip } from './CorrectionChip';
 import { SummaryRow } from './TurnSummaryCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
@@ -325,10 +326,11 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   return (
     <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end [[data-user-row]+&]:-mt-3', enter && 'animate-message-in')}>
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
+        {item.agentNote ? <AgentNoteLine note={item.agentNote} /> : null}
         <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl bg-message px-4 py-2 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
           {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
-          <SentText text={item.text} />
+          {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : <SentText text={item.text} />}
           <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
         </div>
         {item.via === 'phone' ? (
@@ -424,7 +426,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming && a.interim === b.interim
       && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.sent === b.sent && a.lead === b.lead;
   }
-  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.delivered === b.delivered && a.via === b.via && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
+  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.delivered === b.delivered && a.via === b.via && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n') && a.reviewComments === b.reviewComments && a.agentNote === b.agentNote;
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;

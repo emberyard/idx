@@ -10,7 +10,7 @@ it('switches tabs and closes', async () => {
   const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
   const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { rightPanel: { open: true, tab: 'files' } } });
   expect(screen.getByRole('tabpanel')).toHaveTextContent('files view');
-  await user.click(screen.getByRole('tab', { name: 'Diff' }));
+  await user.click(screen.getByRole('tab', { name: 'Changes' }));
   expect(store.getState().rightPanel.tab).toBe('diff');
   expect(screen.getByRole('tabpanel')).toHaveTextContent('diff view');
   await user.click(screen.getByRole('button', { name: 'Close panel' }));

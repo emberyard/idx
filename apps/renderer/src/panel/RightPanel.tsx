@@ -1,3 +1,4 @@
+import { REVIEW } from '@idx/protocol/config-review';
 import { Ellipsis, FileDiff, FolderTree, Globe, Info, Maximize2, Minimize2, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { ACTION_COPY, DETAILS, keysFor, LAYOUT, PANEL_MENU } from '#config';
@@ -13,7 +14,7 @@ import { menuModel } from '../ui/menuModel';
 const TABS = [
   { value: 'files', label: 'Files', icon: FolderTree },
   { value: 'browser', label: 'Browser', icon: Globe },
-  { value: 'diff', label: 'Diff', icon: FileDiff },
+  { value: 'diff', label: REVIEW.copy.tabLabel, icon: FileDiff },
   { value: 'terminal', label: 'Terminal', icon: SquareTerminal },
   { value: 'details', label: DETAILS.copy.tab, icon: Info },
 ] as const;

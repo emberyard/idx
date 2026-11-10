@@ -29,7 +29,8 @@ export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavSta
 export type SettingsSection = 'general' | 'chats' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'time' | 'usage' | 'diagnostics' | 'rules' | 'context' | 'instructions' | 'labs' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
-export interface DiffTarget { sessionId: string; messageId: string; path?: string }
+/** IDX-1166: `scope` opens the view on that scope (default This turn), `messageId` picks the turn (default the latest), `line` scrolls to a new-side line of `path`. */
+export interface DiffTarget { sessionId: string; messageId?: string; path?: string; scope?: 'turn' | 'commit' | 'chat'; line?: number }
 /** A terminal tab. The id is renderer-generated; subsystem E's registry owns the PTY behind it. */
 export interface TerminalTab {
   id: string; launch?: TerminalLaunch;
