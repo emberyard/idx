@@ -13,7 +13,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeMark, modeClass, ago, statusWord, useCliName, when } from '../parts/ui';
+import { BypassSheet, Header, Loader, ModeMark, modeClass, ago, elapsed, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -32,26 +32,67 @@ interface SpeechRec {
   onerror: (() => void) | null;
 }
 
-/**
- * IDX-922: the live line of a running turn: how long since you sent it and the last step it took ("Working · 2m · Edited Usage.tsx"),
- * instead of a bare grey "Working". Pure, so a test can pin it.
- */
-export function workingLine(messages: readonly Message[], now: number): string {
-  let since: number | null = null;
-  let step: string | null = null;
+/** Quiet is said only after this long without output (POLISH T10): before that "last output" would only repeat the elapsed time. */
+export const QUIET_AFTER_MS = 30 * UNITS.secondMs;
+/** A live clock ticks every second only while it is under ten minutes (POLISH R8); after that the minute is all that changes. */
+const TICK_FAST_UNTIL_MS = 10 * 60 * UNITS.secondMs;
+
+/** The steps of the running turn (everything the agent did since the last message you sent), oldest first. */
+export function turnSteps(messages: readonly Message[]): Array<{ id: string; title: string }> {
+  const out: Array<{ id: string; title: string }> = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (step === null && m.role === 'assistant') {
-      const last = [...m.parts].reverse().find((x) => x.type === 'tool_use');
-      if (last && last.type === 'tool_use') step = stepTitle(last.name, last.input);
-    }
-    if (m.role === 'user') {
-      if (m.queued) continue;
-      since = m.ts;
-      break;
-    }
+    if (m.role === 'user' && !m.queued) break;
+    if (m.role !== 'assistant') continue;
+    const here: Array<{ id: string; title: string }> = [];
+    for (const x of m.parts) if (x.type === 'tool_use') here.push({ id: x.id, title: stepTitle(x.name, x.input) });
+    out.unshift(...here);
   }
-  return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
+  return out;
+}
+
+/** When the running turn began (your last message that is not just queued), or null. */
+export function turnStart(messages: readonly Message[]): number | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'user' && !m.queued) return m.ts;
+  }
+  return null;
+}
+
+/**
+ * IDX-922 / IDX-1180: the live line of a running turn, the desktop's: what it is doing, how long, and how long it has been quiet only once
+ * it has been ("Edited Usage.tsx · 3m 04s · quiet 40s"). One function joins the parts with " · " (no double spaces). Pure, so a test can pin it.
+ */
+export function workingLine(messages: readonly Message[], now: number, lastOutputAt?: number): string {
+  const since = turnStart(messages);
+  const steps = turnSteps(messages);
+  const step = steps.length > 0 ? steps[steps.length - 1]!.title : null;
+  const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
+  return [step ?? A.working, since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null, quiet].filter(Boolean).join(' · ');
+}
+
+/**
+ * IDX-1180: the live line of a running turn: a loader, what it is doing, how long, and (only when it went quiet) how long it has been
+ * quiet. Tap it for the steps so far; the list is on demand, not in the way.
+ */
+function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string }>; results: Map<string, { isError: boolean }> }) {
+  if (steps.length === 0) return <p className="working" role="status" data-testid="working"><Loader /><span className="live-text">{line}</span></p>;
+  return (
+    <details className="live" data-testid="live">
+      <summary className="working" role="status" data-testid="working">
+        <Loader /><span className="live-text">{line}</span>
+        <Icon name="chevron" className="chev live-chev" />
+      </summary>
+      <ol className="live-steps" data-testid="live-steps">
+        {steps.map((st, i) => {
+          const r = results.get(st.id);
+          const running = r === undefined && i === steps.length - 1;
+          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{st.title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
+        })}
+      </ol>
+    </details>
+  );
 }
 
 /** One chat: its messages (live), what it waits on, and the message box (Stop while it works). */
@@ -217,11 +258,13 @@ export function ChatScreen({ id }: { id: string }) {
   const working = session?.status === 'working';
   const wide = useWide();
   const [now, setNow] = useState(() => Date.now());
+  const startedAt = turnStart(messages);
+  const tickMs = working ? (startedAt !== null && now - startedAt >= TICK_FAST_UNTIL_MS ? UNITS.secondMs * 15 : UNITS.secondMs) : wide ? 30_000 : 0;
   useEffect(() => {
-    if (!working && !wide) return undefined;
-    const t = setInterval(() => setNow(Date.now()), working ? UNITS.secondMs * 15 : 30_000);
+    if (tickMs === 0) return undefined;
+    const t = setInterval(() => setNow(Date.now()), tickMs);
     return () => clearInterval(t);
-  }, [working, wide]);
+  }, [tickMs]);
   const agent = useCliName(session);
   const word = session ? statusWord(session.status) : null;
   const sessions = usePhone((s) => s.sessions);
@@ -270,11 +313,12 @@ export function ChatScreen({ id }: { id: string }) {
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
-        {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
-        {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
+        {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
         </div>
       </div>
+      {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
+      {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <button type="button" className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</button>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}

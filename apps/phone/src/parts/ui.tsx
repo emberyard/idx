@@ -1,9 +1,9 @@
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, modeTone, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
-import { BRAND_COLOUR, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
+import { BRAND_ICONS, type BrandIconId } from '@idx/protocol/brand-icons';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { Icon } from './icons';
@@ -103,6 +103,26 @@ export function when(ms: number, now = Date.now()): string {
   return now - ms < 10_000 ? PHONE_WEB.copy.now : ago(ms, now);
 }
 
+/**
+ * IDX-1180 (POLISH R10): how long something has run, one form: 42s, 4m 07s (under ten minutes), 16m, 1h 05m, 2d 3h. Ages of things that
+ * finished stay on `ago` (now, 3m, 2h, 4d).
+ */
+export function elapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 10) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${String(m % 60).padStart(2, '0')}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+/** IDX-1180 (PH6): the one loader: a 12 px ring with a turning arc, in ink. A working chat shows this, never a dot (a dot means "unread"). */
+export function Loader({ label }: { label?: string }) {
+  return <span className="loader" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} data-testid="loader" />;
+}
+
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 60) return `${s}s`;
@@ -162,27 +182,38 @@ export function agentOf(session: Pick<Session, 'kind' | 'profileId'>, profiles: 
   return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : session.kind;
 }
 
-/** Ticket 813 / ticket 837: the company mark from the shared registry (same ids as the desktop), in the vendor's own colours, unaltered. */
+/**
+ * Ticket 813 / ticket 837 / IDX-1180: the company mark from the shared registry (same ids as the desktop). One colour: the surrounding ink
+ * (`currentColor`), the desktop's default (CLI marks ▸ Colour is off). Vendor colour would be a fifth hue beside the four status hues
+ * (COLOUR-TYPE 3.1), so the phone never paints it.
+ */
 export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
   const icon = BRAND_ICONS[id];
-  const uid = useId();
-  const colour = BRAND_COLOUR[id];
   return (
-    <svg data-brand-icon={id} data-brand-tone={colour ? 'colour' : 'mono'} viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
-      className={colour?.kind === 'ink' ? 'brand-icon brand-ink' : 'brand-icon'} fill={colour?.kind === 'flat' ? colour.fill : 'currentColor'}>
-      {colour?.kind === 'art'
-        ? <g dangerouslySetInnerHTML={{ __html: brandColourMarkup(colour.markup, uid) }} />
-        : icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
+    <svg data-brand-icon={id} data-brand-tone="mono" viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+      className="brand-icon" fill="currentColor">
+      {icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
     </svg>
   );
 }
 
 /** IDX-712 / ticket 813: the company mark for the CLI a chat runs on, named in words for VoiceOver. */
-/** IDX-1131: a short model id for a phone row. Unknown and the default alias show nothing. */
+/**
+ * IDX-1131 / IDX-1180: the name a person reads for a model id: "claude-sonnet-4-5-20250929" is "Sonnet 4.5", "gemini-2.5-pro" is
+ * "Gemini 2.5 Pro". The vendor prefix and a trailing date go, digit groups join with a dot, words get a capital. The default alias shows
+ * nothing. Never a raw id in a row.
+ */
 export function shortModel(model: string | undefined): string | null {
   if (!model || model === MODELS.defaultAlias) return null;
   const tail = model.split('/').filter(Boolean).pop() ?? model;
-  return tail.length > CHAT_IDENTITY.quietMax ? `${tail.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : tail;
+  const parts = tail.replace(/-\d{8}$/, '').replace(/^claude-/, '').split(/[-_\s]+/).filter(Boolean);
+  const words: string[] = [];
+  for (const w of parts) {
+    if (/^\d+$/.test(w) && /^\d+(\.\d+)*$/.test(words[words.length - 1] ?? '')) words[words.length - 1] += `.${w}`;
+    else words.push(w);
+  }
+  const name = words.map((w) => (/^\d/.test(w) ? w : `${w.charAt(0).toUpperCase()}${w.slice(1)}`)).join(' ');
+  return name.length > CHAT_IDENTITY.quietMax ? `${name.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : name;
 }
 
 export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileId'> }) {
