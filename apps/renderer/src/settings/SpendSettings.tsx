@@ -1,46 +1,29 @@
-import { SPEND_ALERTS, resolveSpendLimits, type SpendSetting } from '@idx/protocol/config-spend';
-import { useState } from 'react';
-import { errorMessage, useAsync } from '../lib/useAsync';
-import { useClient } from '../store/context';
-import { useLab } from '../store/labs';
-import { Button, Segmented, toast } from '../ui';
-import { PrefRow } from './BrowserSettings';
-import { Row } from './parts';
+import { SPEND_ALERTS } from '@idx/protocol/config-spend';
+import { type Choice, SegmentedRow, TextRow } from './row';
 
-const amount = (v: string): boolean => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) <= SPEND_ALERTS.maxUsd;
+type Action = (typeof SPEND_ALERTS.actions)[number];
+const amount = (v: string): string | null => (v.trim() === '' || (/^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) <= SPEND_ALERTS.maxUsd) ? null : SPEND_ALERTS.copy.invalid(SPEND_ALERTS.maxUsd));
 
-/** Settings ▸ Usage ▸ Spend alerts (ticket 747 P5): day, month and chat dollar lines and the month-limit action, each with its default and Reset. */
-export function SpendSettings() {
+/** Dollars with cents, kept as text in the box. Empty = the default (nothing stored); the stored value is the number. */
+const dollars = (def: number) => ({
+  read: (raw: unknown): string => (typeof raw === 'number' ? String(raw) : ''),
+  write: (v: string): number | undefined => (v.trim() === '' || Number(v) === def ? undefined : Number(v)),
+  default: '',
+});
+const DAY = dollars(SPEND_ALERTS.defaults.dayUsd);
+const MONTH = dollars(SPEND_ALERTS.defaults.monthUsd);
+const CHAT = dollars(SPEND_ALERTS.defaults.chatUsd);
+
+/** Settings ▸ Notifications ▸ Spend alerts (ticket 747 P5): day, month and chat dollar lines and what happens at the month limit. 0 turns a line off. */
+export function SpendRows() {
   const C = SPEND_ALERTS.copy;
-  const client = useClient();
-  const lab = useLab(SPEND_ALERTS.labId);
-  const settings = useAsync(() => client.call('settings.get', {}), [client]);
-  const [saved, setSaved] = useState<SpendSetting | undefined>(undefined);
-  const stored: SpendSetting = saved ?? settings.data?.spendAlerts ?? {};
-  const limits = resolveSpendLimits(stored);
-  if (lab.state === 'off') return null;
-  const save = async (next: SpendSetting) => {
-    const clean: SpendSetting = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined));
-    try { await client.call('settings.set', { spendAlerts: clean }); setSaved(clean); } catch (e) { toast({ title: "Setting wasn't saved", description: errorMessage(e), tone: 'error' }); }
-  };
-  const field = (key: 'dayUsd' | 'monthUsd' | 'chatUsd', label: string, help: string) => (
-    <PrefRow label={label} help={help} value={stored[key] === undefined ? null : String(stored[key])} placeholder={String(SPEND_ALERTS.defaults[key])}
-      invalid={C.invalid(SPEND_ALERTS.maxUsd)} resetLabel={C.reset} check={amount}
-      onCommit={(v) => void save({ ...stored, [key]: v === '' ? undefined : Number(v) })} onReset={() => void save({ ...stored, [key]: undefined })} />
-  );
+  const actions: readonly Choice<Action>[] = SPEND_ALERTS.actions.map((v) => ({ value: v, label: C.actionOptions[v] }));
   return (
-    <div data-spend-settings>
-      <Row label={C.settingsTitle} description={C.settingsNote}><span /></Row>
-      {field('dayUsd', C.day, '')}
-      {field('monthUsd', C.month, '')}
-      {field('chatUsd', C.chat, C.chatHelp)}
-      <Row label={C.action} description={C.actionHelp}>
-        <div className="flex items-center gap-2">
-          <Button size="xs" variant="outline" disabled={stored.atMonthLimit === undefined} onClick={() => void save({ ...stored, atMonthLimit: undefined })}>{C.reset}</Button>
-          <Segmented label={C.action} value={limits.atMonthLimit} onValueChange={(v) => void save({ ...stored, atMonthLimit: v })}
-            options={SPEND_ALERTS.actions.map((v) => ({ value: v, label: C.actionOptions[v] }))} />
-        </div>
-      </Row>
-    </div>
+    <>
+      <TextRow k="spendAlerts.dayUsd" enc={DAY} validate={amount} placeholder={String(SPEND_ALERTS.defaults.dayUsd)} more={C.settingsNote} />
+      <TextRow k="spendAlerts.monthUsd" enc={MONTH} validate={amount} placeholder={String(SPEND_ALERTS.defaults.monthUsd)} />
+      <TextRow k="spendAlerts.chatUsd" enc={CHAT} validate={amount} placeholder={String(SPEND_ALERTS.defaults.chatUsd)} more={C.chatHelp} />
+      <SegmentedRow<Action> k="spendAlerts.atMonthLimit" options={actions} more={C.actionHelp} />
+    </>
   );
 }

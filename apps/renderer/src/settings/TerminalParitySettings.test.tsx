@@ -94,11 +94,12 @@ describe('ticket 316: Settings ▸ General ▸ Terminal scrollback', () => {
     const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
     await openAdvanced(user);
-    const group = await screen.findByRole('tablist', { name: 'Terminal scrollback' });
-    expect(within(group).getAllByRole('tab').map((t) => t.textContent)).toEqual(['5,000', '20,000', '50,000']);
-    expect(screen.getByText(/about 15 MB per tab at 5,000 lines/)).toBeInTheDocument();
-    await user.click(within(group).getByRole('tab', { name: '20,000' }));
+    await user.click(await screen.findByRole('button', { name: 'Terminal scrollback: 5,000' }));
+    expect(screen.getAllByRole('menuitemcheckbox').map((t) => t.textContent)).toEqual(['5,000', '20,000', '50,000']);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: '20,000' }));
     expect(usePrefs.getState().terminalScrollback).toBe(20000);
+    await user.click(within(document.querySelector('[data-setting-key="terminalScrollback"]') as HTMLElement).getByRole('button', { name: 'More' }));
+    expect(screen.getByText(/about 15 MB per tab at 5,000 lines/)).toBeInTheDocument();
     usePrefs.getState().update({ terminalScrollback: 5000 });
   });
 });

@@ -240,16 +240,19 @@ describe('ticket 365: the surfaces use it', () => {
   });
 });
 
-describe('ticket 365: Settings > Open files with', () => {
+describe('ticket 365: Settings > Clicking a file opens', () => {
   it('IDX is the default; the choice is stored, swaps what a click does, and the sentence says so; junk is sanitised', async () => {
-    const { FileOpenSettings } = await import('../settings/LinkSettings');
+    const { FileRows } = await import('../settings/LinkSettings');
     const { sanitizePrefs } = await import('../theme/prefs');
     expect(usePrefs.getState().fileOpen).toBe('idx');
-    const { user } = renderWithIdx(<FileOpenSettings />);
-    const group = screen.getByRole('tablist', { name: 'Open files with' });
-    expect(within(group).getAllByRole('tab')).toHaveLength(2);
+    const { user } = renderWithIdx(<FileRows />);
+    await user.click(within(document.querySelector('[data-setting-key="fileOpen"]') as HTMLElement).getByRole('button', { name: /Clicking a file opens/ }));
+    expect(await screen.findAllByRole('menuitemcheckbox')).toHaveLength(2);
+    await user.keyboard('{Escape}');
+    await user.click(within(document.querySelector('[data-setting-key="fileOpen"]') as HTMLElement).getByRole('button', { name: 'More' }));
     expect(screen.getByText(/A click opens a file in Details/)).toBeInTheDocument();
-    await user.click(within(group).getAllByRole('tab')[1]!);
+    await user.click(within(document.querySelector('[data-setting-key="fileOpen"]') as HTMLElement).getByRole('button', { name: /Clicking a file opens/ }));
+    await user.click((await screen.findAllByRole('menuitemcheckbox'))[1]!);
     expect(usePrefs.getState().fileOpen).toBe('editor');
     expect(screen.getByText(/A click opens a file in .*⌘-click opens it in Details/)).toBeInTheDocument();
     expect(sanitizePrefs({ fileOpen: 'evil' }).fileOpen).toBe('idx');

@@ -138,20 +138,22 @@ interface ModelProps<T> {
   disabled?: boolean;
   /** No reset slot: the value has no single default to go back to. */
   noReset?: boolean;
+  /** `data-testid` of the control itself (the switch, the input, the menu button), kept where a test or a script finds it by id. */
+  testId?: string;
 }
 function useModel<T>({ k, enc, model }: Pick<ModelProps<T>, 'k' | 'enc' | 'model'>): HomeValue<T> {
   const own = useHomeValue<T>(k, enc);
   return model ?? own;
 }
 
-export function SwitchRow({ k, label, help, more, enc, model, disabled, noReset, onChange }: ModelProps<boolean> & { onChange?(v: boolean): void }) {
+export function SwitchRow({ k, label, help, more, enc, model, disabled, noReset, testId, onChange }: ModelProps<boolean> & { onChange?(v: boolean): void }) {
   const m = useModel<boolean>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const set = (v: boolean) => { if (onChange) onChange(v); else m.set(v); };
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed && !noReset} defaultLabel={defaultText(m.default)} {...(noReset ? {} : { onReset: () => m.reset() })} disabled={disabled || !m.ready}
       onActivate={() => set(!m.value)}>
-      <Switch aria-label={w.label} checked={Boolean(m.value)} disabled={disabled || !m.ready} onChange={(e) => set(e.target.checked)} />
+      <Switch aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} checked={Boolean(m.value)} disabled={disabled || !m.ready} onChange={(e) => set(e.target.checked)} />
     </SettingRow>
   );
 }
@@ -170,7 +172,7 @@ export function SegmentedRow<V extends string>({ k, label, help, more, enc, mode
   );
 }
 
-export function SelectRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange, width = 'w-56' }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void; width?: string }) {
+export function SelectRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange, width = 'w-56', testId }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void; width?: string }) {
   const m = useModel<V>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const current = options.find((o) => o.value === m.value);
@@ -179,7 +181,7 @@ export function SelectRow<V extends string>({ k, label, help, more, enc, model, 
       <DropdownMenu label={w.label} align="end"
         entries={options.map((o) => ({ kind: 'item', id: o.value, label: o.label, checked: o.value === m.value, onSelect: () => { if (o.value !== m.value) (onChange ?? m.set)(o.value); } }))}
         trigger={(p) => (
-          <Button {...p} variant="outline" size="sm" disabled={disabled || !m.ready} aria-label={`${w.label}: ${current?.label ?? ''}`} className={cn('justify-between', width)}>
+          <Button {...p} {...(testId ? { 'data-testid': testId } : {})} variant="outline" size="sm" disabled={disabled || !m.ready} aria-label={`${w.label}: ${current?.label ?? ''}`} className={cn('justify-between', width)}>
             <span className="min-w-0 truncate">{current?.label ?? String(m.value ?? '')}</span><ChevronDown />
           </Button>
         )} />
@@ -188,7 +190,7 @@ export function SelectRow<V extends string>({ k, label, help, more, enc, model, 
 }
 
 /** Commits on blur or Enter, Esc puts the saved value back. An invalid value says so in place of the help line and is not saved. */
-export function TextRow({ k, label, help, more, enc, model, disabled, path = false, placeholder, validate }: ModelProps<string> & { path?: boolean; placeholder?: string; validate?(v: string): string | null }) {
+export function TextRow({ k, label, help, more, enc, model, disabled, path = false, placeholder, validate, testId }: ModelProps<string> & { path?: boolean; placeholder?: string; validate?(v: string): string | null }) {
   const m = useModel<string>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const [draft, setDraft] = useState<string | null>(null);
@@ -204,7 +206,7 @@ export function TextRow({ k, label, help, more, enc, model, disabled, path = fal
   };
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
-      <Input size="sm" aria-label={w.label} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
+      <Input size="sm" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
         className={cn(path ? 'w-100' : 'w-70')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
     </SettingRow>
@@ -212,7 +214,7 @@ export function TextRow({ k, label, help, more, enc, model, disabled, path = fal
 }
 
 /** A whole number: right-aligned, tabular, with a unit word after it. Empty puts the default back. */
-export function NumberRow({ k, label, help, more, enc, model, disabled, unit, min, max, placeholder }: ModelProps<number | null> & { unit?: string; min?: number; max?: number; /** What an empty field means: the default, said as a number. */ placeholder?: string }) {
+export function NumberRow({ k, label, help, more, enc, model, disabled, unit, min, max, placeholder, testId }: ModelProps<number | null> & { unit?: string; min?: number; max?: number; /** What an empty field means: the default, said as a number. */ placeholder?: string }) {
   const m = useModel<number | null>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const [draft, setDraft] = useState<string | null>(null);
@@ -230,7 +232,7 @@ export function NumberRow({ k, label, help, more, enc, model, disabled, unit, mi
   };
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
-      <Input size="sm" inputMode="numeric" aria-label={w.label} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? (m.default === null || m.default === undefined ? '' : String(m.default))}
+      <Input size="sm" inputMode="numeric" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? (m.default === null || m.default === undefined ? '' : String(m.default))}
         disabled={disabled || !m.ready} className="w-24 text-right tabular-nums" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
       {unit ? <span className="w-16 shrink-0 type-meta text-muted-foreground">{unit}</span> : null}
@@ -319,14 +321,14 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
  * A titled block: a heading (13/18, 500, muted), 8 above its card; sections sit 32 apart. An optional menu (⋯) at the heading's right edge holds the section's
  * resets. `name` is what a deep link and a search result scroll to.
  */
-export function Section({ name, title, menu, more, bare = false, children }: { name: string; title?: string; menu?: MenuEntry[]; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no card around them. */ bare?: boolean; children: ReactNode }) {
+export function Section({ name, title, menu, menuKey, more, bare = false, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no card around them. */ bare?: boolean; children: ReactNode }) {
   return (
     <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="group-label text-muted-foreground">{title ?? name}</h2>
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
-            trigger={(p) => <IconButton {...p} label={`${title ?? name}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{more}</p> : null}

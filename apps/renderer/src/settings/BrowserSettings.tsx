@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
 import { usePrefs } from '../theme/prefs';
 import { Button, Input } from '../ui';
+import { nullableNumber } from './pages/models';
 import { Row } from './parts';
+import { NumberRow, TextRow } from './row';
 
 /** ticket 527: keeps main in step with Settings ▸ General ▸ Browser (main decides what a typed address means and what a new tab opens). */
 export function useBrowserPrefsSync(): void {
@@ -33,22 +35,28 @@ export function PrefRow({ label, help, value, placeholder, onCommit, onReset, ch
   );
 }
 
-/** Settings ▸ General ▸ Browser: the search address and the new-tab page, each with its default and Reset to default. */
-export function BrowserSettings() {
+const SEARCH_ENC = {
+  read: (raw: unknown): string => (typeof raw === 'string' && raw !== '' ? raw : BROWSER_PREFS.defaultSearch),
+  write: (v: string): string | null => (v.trim() === '' || v.trim() === BROWSER_PREFS.defaultSearch ? null : v.trim()),
+  default: BROWSER_PREFS.defaultSearch,
+};
+/** Stored null = the default start page; '' = the app's own start page; anything else an http(s) address. */
+const START_ENC = {
+  read: (raw: unknown): string => (typeof raw === 'string' ? raw : BROWSER_PREFS.defaultStart),
+  write: (v: string): string | null => (v.trim() === BROWSER_PREFS.defaultStart ? null : v.trim()),
+  default: BROWSER_PREFS.defaultStart,
+};
+const ATTACH_ENC = nullableNumber(BROWSER_ATTACH.defaultMaxErrors);
+
+/** Settings ▸ General ▸ Advanced ▸ Browser: the search address, the new-tab page and the console errors a chat gets with a page. */
+export function BrowserRows() {
   const C = BROWSER_PREFS.copy;
   const A = BROWSER_ATTACH.copy;
-  const search = usePrefs((p) => p.browserSearch);
-  const start = usePrefs((p) => p.browserStart);
-  const update = usePrefs((p) => p.update);
-  const attachErrors = usePrefs((p) => p.browserAttachErrors);
   return (
     <>
-      <PrefRow label={C.searchLabel} help={C.searchHelp} value={search} placeholder={BROWSER_PREFS.defaultSearch} invalid={C.invalid}
-        check={(v) => resolveSearchTemplate(v) === v.trim()} onCommit={(v) => update({ browserSearch: v === '' || v === BROWSER_PREFS.defaultSearch ? null : v })} onReset={() => update({ browserSearch: null })} />
-      <PrefRow label={C.startLabel} help={C.startHelp} value={start} placeholder={BROWSER_PREFS.defaultStart} invalid={C.invalid}
-        check={(v) => resolveStartUrl(v) === v.trim()} onCommit={(v) => update({ browserStart: v === BROWSER_PREFS.defaultStart ? null : v })} onReset={() => update({ browserStart: null })} />
-      <PrefRow label={A.settingLabel} help={A.settingHelp} value={attachErrors === null ? null : String(attachErrors)} placeholder={String(BROWSER_ATTACH.defaultMaxErrors)} invalid={A.settingInvalid(BROWSER_ATTACH.maxErrorsLimit)}
-        check={(v) => /^\d+$/.test(v.trim()) && resolveAttachErrors(Number(v)) === Number(v)} onCommit={(v) => update({ browserAttachErrors: v === '' || Number(v) === BROWSER_ATTACH.defaultMaxErrors ? null : Number(v) })} onReset={() => update({ browserAttachErrors: null })} />
+      <TextRow k="browserSearch" enc={SEARCH_ENC} placeholder={BROWSER_PREFS.defaultSearch} more={C.searchHelp} validate={(v) => (v.trim() === '' || resolveSearchTemplate(v) === v.trim() ? null : C.invalid)} />
+      <TextRow k="browserStart" enc={START_ENC} placeholder={C.placeholderStart} more={C.startHelp} validate={(v) => (v.trim() === '' || resolveStartUrl(v) === v.trim() ? null : C.invalid)} />
+      <NumberRow k="browserAttachErrors" enc={ATTACH_ENC} unit="errors" min={0} max={BROWSER_ATTACH.maxErrorsLimit} placeholder={String(BROWSER_ATTACH.defaultMaxErrors)} more={A.settingHelp} />
     </>
   );
 }
