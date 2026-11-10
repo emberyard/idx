@@ -9,6 +9,7 @@ import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff'
 import { UnifiedLines } from '../panel/DiffLines';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
 import { fileParts, projectRelative } from './paths';
@@ -408,15 +409,15 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   const shownFile = filePath ? fileParts(rel(filePath), CHANGED_FILES.elide) : null;
-  const headClass = cn(FOLD_HEADER, 'w-auto flex-1 gap-2 rounded-md px-1 py-1', SOFT, 'hover:text-foreground');
+  const headClass = cn(FOLD_HEADER, 'w-auto shrink gap-2 rounded-md px-1 py-1', SOFT, 'hover:text-foreground');
   const head = (
     <>
       <FoldChevron open={open} />
-      <span className={cn('shrink-0 font-normal', status === 'error' && !unrun && !blocked && 'text-error-foreground')}>{toolTitle(call.name, call.input)}</span>
-      <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
-        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span className="text-subtle-foreground">{`  ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
+      <span className={cn('shrink-0 font-medium', status === 'error' && !unrun && !blocked && 'text-error-foreground')}>{toolTitle(call.name, call.input)}</span>
+      {/* IDX-1177 T13: the verb is the muted medium word, the target reads in the foreground in the sans face (mono only for a shell command), the folder is muted. */}
+      <span data-tool-summary className={cn('min-w-0 truncate text-foreground', !unrun && call.name === 'Bash' && !bash?.described && 'font-mono text-code-inline text-muted-foreground')}>
+        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
       </span>
-      <span className="flex-1" />
       <StepFact call={call} />
       {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
@@ -429,14 +430,22 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   );
   return (
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
-      <div className="flex min-w-0 items-center gap-0.5 rounded-md hover:bg-hover">
+      <div className="flex min-w-0 items-center gap-2 rounded-md hover:bg-hover">
         <button {...fold.buttonProps} className={headClass}>{head}</button>
-        {filePath ? <span className="shrink-0"><OpenFile path={filePath} /></span> : null}
-        {detailsItem ? <span className="shrink-0"><OpenChip item={detailsItem} /></span> : null}
+        {/* IDX-1177 T4: the row's actions sit 8 px after its text and show on hover or focus only (opacity, so nothing reflows). */}
+        {filePath || detailsItem ? (
+          <span data-step-actions className="flex shrink-0 items-center gap-1 opacity-0 transition-quick group-focus-within/step:opacity-100 group-hover/step:opacity-100">
+            {filePath ? <OpenFile path={filePath} /> : null}
+            {detailsItem ? <OpenChip item={detailsItem} /> : null}
+          </span>
+        ) : null}
+        {/* The rest of the row toggles too, so the whole line stays one target. */}
+        <span aria-hidden className="min-h-control-sm min-w-0 flex-1 self-stretch" onClick={fold.toggle} />
       </div>
       {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
       <ToolImages call={call} />
-      {open ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
+      {/* IDX-1177 T5 + 1b-21: the output starts at the label's x (28 px in) and the body opens by height (a short one) or fades in (a tall one). */}
+      <Disclosure open={open}><div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0 pl-1"><ToolDetail call={call} status={status} /></div></Disclosure>
     </div>
   );
 }

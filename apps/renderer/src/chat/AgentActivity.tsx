@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, BACKGROUND_REPLY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_REPLY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -194,6 +194,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const toned = !quietHook && (part.tone === 'error' || part.tone === 'warning');
   const Icon = toned ? CircleAlert : noticeIcon[part.kind];
   const suffix = noticeSuffix(part);
+  const noteOnly = !!detail && titleOf(part) === TRANSCRIPT_CHECK.notSavedTitle;
   // ticket 222: a hook's problem opens to the hook's own message, and says the hook is the user's (their Claude settings).
   const problem = isHookProblem(part);
   return (
@@ -201,9 +202,10 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       <button {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail}
         className={cn(FOLD_HEADER, 'min-h-control-xs text-xs enabled:hover:text-foreground')}>
         {detail ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
-        <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-danger', toned && part.tone === 'warning' && 'text-muted-foreground')} />
+        {/* IDX-1177 T15: one leading glyph. The "Claude Code isn't saving this chat" note has no action: ink, the chevron alone and the word Note first. */}
+        {noteOnly ? null : <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-danger', toned && part.tone === 'warning' && 'text-muted-foreground')} />}
         {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
-        <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : titleOf(part)}</span>
+        <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
         {part.kind === 'task_done' && detail && !open ? <span data-reply-summary title={reply ? undefined : detail} className="min-w-0 truncate opacity-80">· {reply ? replySummary(detail) : detail}</span> : null}
       </button>

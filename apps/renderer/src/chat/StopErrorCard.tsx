@@ -42,15 +42,15 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const [open, setOpen] = useState(false);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
-    <div role="alert" data-testid="session-stopped" className="transcript-card border-border border-l-2 border-l-[var(--idx-error)] bg-card px-3 py-2.5 text-sm text-foreground">
+    <div role="alert" data-testid="session-stopped" className="transcript-card border-border bg-card p-4 text-sm text-foreground shadow-[inset_4px_0_0_var(--idx-error)]">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="sr-only">{STOP_ERROR.title}</p>
           <p data-testid="stop-reason" className="font-medium">{reason}</p>
           {detail !== null && excerpt !== null ? (
-            <pre data-testid="stop-detail" className="mt-1.5 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-2 py-1.5 font-mono text-xs text-well-foreground">{open ? detail : excerpt.text}</pre>
+            <pre data-testid="stop-detail" className="mt-2 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 font-mono text-xs text-well-foreground">{open ? detail : excerpt.text}</pre>
           ) : null}
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
               <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
             </Button>

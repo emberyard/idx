@@ -1,6 +1,6 @@
 import { CHAT_SYNC, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
 import { ArrowDown, ArrowUp, CircleAlert, GripVertical, Rewind } from 'lucide-react';
-import { memo, useContext, useMemo, useState } from 'react';
+import { memo, useContext, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold } from '../ui';
@@ -157,7 +157,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl rounded-br-sm border border-dashed border-foreground/40 px-3.5 py-2.5 text-prose text-foreground">
+      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-dashed border-foreground/40 px-4 py-2 text-prose text-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
         <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
@@ -215,7 +215,7 @@ function StatusAnswer({ wait, now, sessionId }: { wait: QueueWait; now: number; 
     ...(last !== undefined ? [[c.lastOutput, c.lastOutputValue(formatDuration(now - last))] as [string, string]] : []),
   ];
   return (
-    <section data-status-answer aria-label={c.title} className="flex w-full max-w-bubble-max flex-col gap-1.5 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+    <section data-status-answer aria-label={c.title} className="flex w-full max-w-bubble-max flex-col gap-2 rounded-lg border border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
       <h3 className="font-medium text-foreground">{c.title}</h3>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 tabular-nums">
         {rows.map(([k, v]) => (
@@ -325,7 +325,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   return (
     <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end [[data-user-row]+&]:-mt-3', enter && 'animate-message-in')}>
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-        <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl rounded-br-sm bg-message px-3.5 py-2.5 text-prose">
+        <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl bg-message px-4 py-2 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
           {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
           <SentText text={item.text} />
@@ -347,6 +347,10 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   const metered = useMetered(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
+  // IDX-1177 1b-24: what a turn adds when it ends (time, cost, footer, answer actions) fades in; a row loaded from history does not.
+  const wasLive = useRef(false);
+  if ((item.kind === 'work' && item.live) || (item.kind === 'text' && item.streaming)) wasLive.current = true;
+  const ended = wasLive.current;
   switch (item.kind) {
     case 'synced':
       return <SyncedDivider item={item} sessionId={sessionId} />;
@@ -360,11 +364,11 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'work': {
       // ticket 926: a finished run with nothing in it (its steps were sub-agents, shown on their own rows) said a bare "Worked": no row.
       const bare = !item.live && item.entries.length === 0 && !item.durationMs && !item.fileCount && !item.footer && !item.turnEnd && !item.expected;
-      const row = bare ? null : item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />;
+      const row = bare ? null : item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} ended={ended} />;
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} />{row}</div> : row;
     }
     case 'text':
-      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} />;
+      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} />;
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
     case 'summary':
@@ -385,7 +389,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
 
 type TextItem = Extract<TimelineItem, { kind: 'text' }>;
 
-function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: string; latest: boolean }) {
+function TextRow({ item, sessionId, latest, ended = false }: { item: TextItem; sessionId: string; latest: boolean; ended?: boolean }) {
   // ticket 739: the agent's "Expected: …" line is shown as a chip on the Worked line, not in the reply. Display only: the stored text, Copy and the
   // answer's markdown are untouched. A reply that is only that line is shown as written, never hidden.
   const stripped = useMemo(() => withoutExpectation(item.text), [item.text]);
@@ -400,7 +404,7 @@ function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: strin
       {/* ticket 940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
-      <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
+      <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} ended={ended} />
     </div>
   ) : (
     <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn('min-w-0 max-w-full', item.streaming && 'stream-in')}>

@@ -5,11 +5,11 @@ import { SpendBanner } from '../accounts/SpendBanner';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { foldersOf, readDrop } from '../lib/dropModel';
-import { ArrowUp, Compass, Paperclip, Play, SquareTerminal, Zap } from 'lucide-react';
+import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
-import { type FormEvent, type KeyboardEvent, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -74,6 +74,18 @@ import { BypassLine } from './BypassConfirm';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
+/**
+ * IDX-1177 (C2): the Send / Stop slot is one round 28 box; its two icons crossfade in place (opacity and transform only, `fast`, the
+ * incoming one grows from .9; reduced motion cuts, no scale). The family buttons that appear mid-turn just fade in, no travel.
+ */
+const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-fast)_var(--ease-out)_backwards]';
+function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <span aria-hidden className={cn('absolute inset-0 grid place-items-center transition-[opacity,transform] duration-(--idx-motion-fast) ease-(--ease-standard) motion-reduce:scale-100', on ? 'scale-100 opacity-100' : 'scale-90 opacity-0')}>
+      {children}
+    </span>
+  );
+}
 const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')}) · asks first`;
 
 /**
@@ -914,54 +926,71 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1">
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-2 flex flex-nowrap items-center gap-1 px-3 pb-3">
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center gap-1">
             {/* ticket 1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
             <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker /><EmptyCliAction />
           </div>
+          {/* IDX-1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
+          <div data-lead className="flex shrink-0 items-center gap-1">
+            {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
+            {/* ticket 231: the width button lives in the header; with the header hidden it sits here, before Attach. */}
+            {statusHere ? <ChatWidthButton /> : null}
+            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
+            <Tooltip label={COMPOSER.attachFiles}>
+              <IconButton label={COMPOSER.attachFiles} size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+            </Tooltip>
+            <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
+            {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
+            {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
+          </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (IDX-1177 C2), so nothing moves when a turn starts. */}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
-          {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Send. */}
-          {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
-          {statusHere ? <ChatWidthButton /> : null}
-          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
-          <Tooltip label={COMPOSER.attachFiles}>
-            <IconButton label={COMPOSER.attachFiles} size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
-          </Tooltip>
-          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-          {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
-          {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
-          {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
-          {working ? (
-            <Tooltip label={STOP_TOOLTIP}>
-              <Button size="sm" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>Stop</Button>
-            </Tooltip>
-          ) : null}
-          {canCorrect && correctPlan.ok ? (
-            <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
-              <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="sm" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat}
-                onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
-            </Tooltip>
-          ) : null}
-          {midTurn && !shell && words.noNow === undefined && (text.trim() || att.items.length > 0) ? (
-            <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-              <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
-            </Tooltip>
-          ) : null}
-          {shell ? (
-            text.trim() ? (
-              <Tooltip label={COMPOSER.shellRunTooltip}>
-                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+            {canCorrect && correctPlan.ok ? (
+              <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
+                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="sm" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
+                  onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
               </Tooltip>
-            ) : null
-          ) : !midTurn || text.trim() || att.items.length > 0 ? (
-            <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
-                <ArrowUp />
-              </IconButton>
-            </Tooltip>
-          ) : null}
+            ) : null}
+            {midTurn && !shell && words.noNow === undefined && hasContent ? (
+              <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
+                <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
+              </Tooltip>
+            ) : null}
+            {shell && working && text.trim() ? (
+              <Tooltip label={COMPOSER.shellRunTooltip}>
+                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" className={FAMILY_IN} disabled={blocked || startingChat}><Play /></IconButton>
+              </Tooltip>
+            ) : null}
+            {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
+            {!shell && working && hasContent ? (
+              <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="sm" variant="primary" data-testid="composer-send" className={FAMILY_IN} disabled={blocked || startingChat}>
+                  <ArrowUp />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            {working ? (
+              <Tooltip label={STOP_TOOLTIP}>
+                <IconButton label="Stop" shape="round" size="sm" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="size-2.5! fill-current" /></SlotIcon>
+                </IconButton>
+              </Tooltip>
+            ) : shell ? (
+              text.trim() ? (
+                <Tooltip label={COMPOSER.shellRunTooltip}>
+                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+                </Tooltip>
+              ) : <span aria-hidden className="size-control-sm shrink-0" />
+            ) : (
+              <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" disabled={blocked || startingChat || !hasContent}>
+                  <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="size-2.5! fill-current" /></SlotIcon>
+                </IconButton>
+              </Tooltip>
+            )}
           </div>
         </div>
         <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>

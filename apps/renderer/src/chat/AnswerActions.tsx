@@ -1,6 +1,7 @@
 import { keysFor, LESSONS } from '#config';
 import { BookmarkPlus, Check, Copy, Ellipsis, GitFork, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
+import { cn } from '../lib/cn';
 import { openSaveLesson } from '../lessons/lessonsUi';
 import { useLab } from '../store/labs';
 import { useIdx } from '../store/context';
@@ -12,10 +13,10 @@ import { TurnFooter } from './TurnFooter';
 /**
  * The row under a finished answer: Copy (markdown), Retry (sends the prompt again as a new turn; a circular arrow) and a More menu
  * (ticket 1161) holding Save as lesson and Fork (the whole session: the host cannot fork at a message yet). Targets are `control-sm`,
- * aligned to the prose edge. Hidden until the answer is hovered or holds focus, the latest answer included. Every button stays in
+ * aligned to the prose edge. IDX-1177 T7: visible at rest on the latest answer of the chat; on earlier answers hidden until the answer is hovered or holds focus. Every button stays in
  * the tab order, so focus reveals the row.
  */
-export function AnswerActions({ sessionId, answer, latest }: { sessionId: string; answer: Answer; latest: boolean }) {
+export function AnswerActions({ sessionId, answer, latest, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** IDX-1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
   const sa = useSessionActions();
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const canFork = useIdx((s) => s.sessions[sessionId]?.providerSessionId !== undefined);
@@ -32,20 +33,20 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
     { kind: 'item', id: 'fork', label: 'Fork chat', icon: GitFork, disabled: !canFork, tooltip: canFork ? 'Fork: copy this whole chat into a new one' : 'Nothing to fork yet', ...(canFork ? { keys: keysFor('session.fork') } : {}), onSelect: () => void sa.forkSession(sessionId) },
   ];
   return (
-    <div className="mt-1 flex min-w-0 items-center gap-2">
+    <div className={cn('mt-1 flex min-w-0 items-center gap-2', ended && 'animate-footer-in')}>
       {/* ticket 381: the buttons' tips open BELOW the row: above it they sat on the answer text being read. */}
       {/* ticket 187: the footer is always visible; only the buttons wait for hover or focus (except on the latest answer). */}
       {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} omitTime={answer.timeShown === true} className="min-w-0 truncate" /> : null}
       <div role="group" aria-label="Answer actions"
         data-latest={latest || undefined}
-        className="flex shrink-0 items-center gap-0.5 opacity-0 transition-quick group-hover/answer:opacity-100 focus-within:opacity-100 has-[[aria-expanded='true']]:opacity-100">
-        <Tooltip side="bottom" label={copied ? 'Copied' : 'Copy this answer (Markdown)'} keys={keysFor('answer.copy')}>
+        className={cn('flex shrink-0 items-center gap-1 transition-quick', !latest && "opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100 has-[[aria-expanded='true']]:opacity-100")}>
+        <Tooltip side="bottom" label={copied ? 'Copied' : 'Copy answer'} keys={keysFor('answer.copy')}>
           <IconButton label="Copy answer" size="sm" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
             {copied ? <Check /> : <Copy />}
           </IconButton>
         </Tooltip>
         {answer.promptId ? (
-          <Tooltip side="bottom" label={working ? 'Wait for the current turn' : 'Retry: ask again for a new answer'}>
+          <Tooltip side="bottom" label={working ? 'Retry (wait for this turn to end)' : 'Retry'}>
             <IconButton label="Retry" size="sm" variant="ghost-muted" disabled={working}
               onClick={() => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); }}>
               <RefreshCw />

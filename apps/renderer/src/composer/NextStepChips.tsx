@@ -1,5 +1,6 @@
 import { NEXT_STEPS } from '#config';
 import { X } from 'lucide-react';
+import { IconButton, Tooltip } from '../ui';
 import { cn } from '../lib/cn';
 
 /**
@@ -9,23 +10,24 @@ import { cn } from '../lib/cn';
 export function NextStepChips({ steps, onPick, onHide }: { steps: readonly string[]; onPick: (text: string) => void; onHide: () => void }) {
   if (steps.length === 0) return null;
   return (
-    <div role="group" aria-label={NEXT_STEPS.copy.group} data-testid="next-steps" className="mb-2 flex min-w-0 items-center gap-2 px-1 text-xs">
+    <div role="group" aria-label={NEXT_STEPS.copy.group} data-testid="next-steps" className="group/next mb-2 flex min-w-0 items-center gap-2 px-1 text-xs">
       <span className="shrink-0 text-muted-foreground">{NEXT_STEPS.copy.label}</span>
-      <div className="flex min-w-0 flex-1 flex-nowrap gap-1.5 overflow-x-auto scrollbar-none">
+      <div className="flex min-w-0 flex-nowrap gap-2 overflow-x-auto scrollbar-none">
         {steps.map((text, i) => (
           <button
             key={text} type="button" data-next-step={i} title={NEXT_STEPS.copy.chipTitle(text)}
             onClick={() => onPick(text)}
-            className={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-left text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+            className={cn('flex h-control-sm min-w-0 max-w-full items-center gap-2 rounded-md border border-border bg-muted px-3 text-left text-foreground hover:bg-hover focus-ring')}
           >
             <span className="min-w-0 truncate">{text}</span>
             {i === 0 ? <kbd title={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded-xs border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd> : null}
           </button>
         ))}
       </div>
-      <button type="button" aria-label={NEXT_STEPS.copy.dismiss} title={NEXT_STEPS.copy.dismiss} onClick={onHide} className="shrink-0 rounded-xs p-1 text-muted-foreground hover:text-foreground">
-        <X aria-hidden className="size-icon-sm" />
-      </button>
+      {/* IDX-1177 T14: the dismiss button sits right after the chips and shows on hover or focus only (opacity, so the line never reflows). */}
+      <Tooltip label={NEXT_STEPS.copy.dismiss}>
+        <IconButton label={NEXT_STEPS.copy.dismiss} size="xs" variant="ghost-muted" onClick={onHide} className="shrink-0 opacity-0 group-focus-within/next:opacity-100 group-hover/next:opacity-100"><X /></IconButton>
+      </Tooltip>
     </div>
   );
 }

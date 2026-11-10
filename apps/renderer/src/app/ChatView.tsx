@@ -47,7 +47,7 @@ import { preload } from '../host/preload';
 import { pathsFromFiles } from '../composer/attachments';
 import { useEmptyChat } from './useEmptyChat';
 import { useSwipeHistory } from '../chat/useHistoryNav';
-import { useDockFlip } from './useDockFlip';
+import { useDockFlip, useExitHold } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
@@ -149,6 +149,8 @@ export function ChatView() {
   const agyChat = useIsAntigravityChat(sessionId);
   const agyDraft = useIsAntigravityDraft(sessionId);
   const termDraft = useIsTerminalDraft(sessionId) && !home;
+  const introBox = useRef<HTMLDivElement>(null);
+  const intro = useExitHold(centred && !sessionId && !termDraft && !agyDraft, introBox);
   // ticket 531: a chat that has really answered is the account New chat falls back to after a failed start.
   const answered = useIdx((st) => { const x = sessionId ? st.sessions[sessionId] : undefined; return x !== undefined && x.status !== 'error' && (st.messages[x.id] ?? []).some((m) => m.role === 'assistant'); });
   const answeredProfile = useIdx((st) => (sessionId ? st.sessions[sessionId]?.profileId : undefined));
@@ -221,7 +223,13 @@ export function ChatView() {
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
-      {centred && !sessionId && !termDraft && !agyDraft ? (home ? <><NewChatHeading project={undefined} /><InRow /></> : <WhereRow />) : null}
+      {intro.mounted ? (
+        // IDX-1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
+        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
+          className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-in)_forwards]')}>
+          {home ? <><NewChatHeading project={undefined} /><InRow /></> : <WhereRow />}
+        </div>
+      ) : null}
       <div ref={composerSlot} data-testid="composer-slot">
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
@@ -239,7 +247,7 @@ export function ChatView() {
 function DraftOutgoing({ outKey }: { outKey: string }) {
   const width = useReadingWidth();
   return (
-    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6', width)}>
+    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-6 pt-6', width)}>
       <OutgoingRows outKey={outKey} sessionId={null} />
     </div>
   );

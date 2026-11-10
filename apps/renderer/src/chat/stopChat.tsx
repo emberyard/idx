@@ -15,6 +15,12 @@ export const useStopChatConfirm = create<{ pending: { sessionId: string; reason:
 /** ticket 232: the "What closing means" help, opened from the chat menu or ⌘K. */
 export const useClosingHelp = create<{ open: boolean; show(): void; hide(): void }>((set) => ({ open: false, show: () => set({ open: true }), hide: () => set({ open: false }) }));
 
+/** IDX-1177 1b-26: the chat's name for a sentence: cut at 48 characters with one "…", never a trailing "..." or a second stop. */
+export function shortChatName(name: string, max = 48): string {
+  const clean = name.replace(/(?:\.{2,}|\u2026)+\s*$/, '').trim();
+  return clean.length > max ? `${clean.slice(0, max).trimEnd()}\u2026` : clean === name.trim() ? clean : `${clean}\u2026`;
+}
+
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /**
@@ -64,7 +70,7 @@ export function StopChatDialogs() {
   const k = CHAT_STOP.closing;
   return (
     <>
-      <Dialog open={pending !== null} onOpenChange={(o) => { if (!o) close(); }} title={c.confirmTitle} description={pending ? `${title}. ${c.confirmWhy(pending.reason)}` : ''} initialFocusRef={stopBtn}>
+      <Dialog open={pending !== null} onOpenChange={(o) => { if (!o) close(); }} title={c.confirmTitle} description={pending ? `\u201c${shortChatName(title)}\u201d\n${c.confirmWhy(pending.reason)}` : ''} initialFocusRef={stopBtn}>
         <DialogFooter data-testid="stop-chat-confirm">
           <Button variant="outline" onClick={close}>{c.confirmKeep}</Button>
           <Button ref={stopBtn} onClick={() => void stop()}>{c.confirmStop}</Button>

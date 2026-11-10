@@ -29,6 +29,7 @@
   --animate-panel-out: idx-panel-out var(--idx-motion-exit) var(--ease-in) forwards; /* ticket 1178 RP4 */
   --animate-sidebar-in: idx-sidebar-in var(--idx-motion-panel) var(--ease-drawer) backwards;
   --animate-drawer-in: idx-drawer-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  --animate-footer-in: idx-fade-in var(--idx-motion-base) var(--ease-out) backwards; /* IDX-1177 1b-24: the end-of-turn footer, opacity only */
   --animate-message-in: idx-message-in var(--idx-motion-slow) var(--ease-out) backwards;
   @keyframes idx-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
   @keyframes idx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
@@ -302,6 +303,12 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
+/* IDX-1177 (motion rules, Disclosure): a step or fold body opens by grid-template-rows 0fr -> 1fr (base, standard), closes in exit, in; a tall body opens at once and fades in. */
+[data-disclosure] { display: grid; grid-template-rows: 0fr; contain: layout paint style; }
+[data-disclosure][data-state='open'] { grid-template-rows: 1fr; transition: grid-template-rows var(--idx-motion-base) var(--ease-standard); }
+[data-disclosure][data-state='closing'] { grid-template-rows: 0fr; transition: grid-template-rows var(--idx-motion-exit) var(--ease-in); }
+[data-disclosure][data-instant] { transition: none; }
+[data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-out) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 [data-permission-card] kbd { opacity: 0 !important; }
 [data-permission-card]:focus-within kbd { opacity: 1 !important; }
@@ -391,6 +398,19 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   animation: idx-hfade linear both;
   animation-timeline: scroll(self inline);
 }
+/*
+ * IDX-1177 C5: the transcript fades into the message box instead of being cut at its top edge, only while there is more below. The same
+ * scroll-driven technique as the table fade (no script, nothing per token): full 24 px until the last 48 px of scroll, none at the end. A
+ * transcript that fits has no scroll range, so no fade.
+ */
+@property --idx-vfade { syntax: '<length>'; initial-value: 0px; inherits: false; }
+@keyframes idx-vfade { from { --idx-vfade: var(--idx-size-strip-fade); } to { --idx-vfade: 0px; } }
+[data-transcript-scroller] {
+  mask-image: linear-gradient(to bottom, var(--idx-foreground) calc(100% - var(--idx-vfade)), transparent);
+  animation: idx-vfade linear both;
+  animation-timeline: scroll(self block);
+  animation-range: calc(100% - 3rem) 100%;
+}
 @utility prose-idx {
   font-size: var(--idx-text-prose);
   line-height: var(--idx-leading-prose);
@@ -427,8 +447,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* ticket 926: a numbered list nested in a numbered list counts a, b, c, then i, ii, iii, so its depth reads at a glance. */
   & ol ol { list-style: lower-alpha; }
   & ol ol ol { list-style: lower-roman; }
-  & li + li { margin-top: 0.35em; }
-  & li > ul, & li > ol { margin-top: 0.35em; }
+  & li + li { margin-top: var(--idx-size-spacing); }
+  & li > ul, & li > ol { margin-top: var(--idx-size-spacing); }
   & .contains-task-list { list-style: none; padding-left: 0.15em; }
   & .task-list-item { list-style: none; }
   & .task-list-item input { margin-inline-end: 0.4em; accent-color: var(--idx-primary); }
@@ -436,10 +456,12 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & blockquote p { margin: 0; }
   /* ticket 222 / ticket 801: a wide table scrolls; the first column stays put; rows alternate so cells stay readable. */
   & table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
-  & th, & td { border: var(--idx-size-hairline) solid var(--idx-border); padding: 0.25em 0.5em; overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; background: var(--idx-card); }
-  & th { font-weight: 600; background: var(--idx-muted); white-space: nowrap; }
-  & tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--idx-muted) 72%, var(--idx-card)); }
-  & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; }
+  /* IDX-1177 T2: one outer hairline and radius lg on the wrapper, horizontal rules only, no vertical lines, no zebra, transparent cells, 8 12 padding. */
+  & th, & td { border: 0; border-bottom: var(--idx-size-hairline) solid var(--idx-border); padding: calc(var(--idx-size-spacing) * 2) calc(var(--idx-size-spacing) * 3); overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; background: transparent; }
+  & th { font-size: var(--idx-text-xs); line-height: var(--idx-leading-xs); font-weight: 500; color: var(--idx-muted-foreground); white-space: nowrap; }
+  & tbody tr:last-child > td { border-bottom: 0; }
+  & td.num, & th.num { text-align: end; font-variant-numeric: tabular-nums; }
+  & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--idx-background); }
   & th:first-child { z-index: 2; }
   /* ticket 944: the first column names the row (a model id, a file, a name): one line, never broken at its hyphens ("gemini-/x-pro-0"). */
   & td:first-child { white-space: nowrap; }

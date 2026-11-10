@@ -140,7 +140,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
       expect(liveStatus(input([prompt], { status }))).toBeNull();
     }
   });
-  it('quiet scale: nothing, last output age, then the plain no-output hint', () => {
+  it('quiet scale: nothing, quiet age, then the plain no-output hint', () => {
     const base = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)], { lastSignalAt: T + 42_000 - 3000 }))!;
     expect(quietLevel(base)).toBe('none');
     expect(quietLevel({ ...base, quietMs: LIVE_STATUS.signalAfterMs })).toBe('age');
@@ -162,7 +162,11 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test · 9s');
     act(() => { vi.advanceTimersByTime(5000); });
     expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test · 14s');
-    expect(line().querySelector('[data-live-age]')?.textContent).toMatch(/last output/i);
+    // IDX-1177 T10: no quiet part while the agent spoke 5 s ago; it shows after 30 s of silence, in the same string, joined with " · ".
+    expect(line().querySelector('[data-live-age]')).toBeNull();
+    act(() => { vi.advanceTimersByTime(25_000); });
+    expect(line().querySelector('[data-live-age]')?.textContent).toMatch(/^ · quiet \d+s$/);
+    expect(line().textContent).not.toMatch(/\s{2}|·\s*·/);
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.stop })).toBeNull();
     act(() => { vi.advanceTimersByTime(100_000); });
     expect(line().textContent).toMatch(/No activity for 1m \d+s/);
