@@ -9,17 +9,14 @@ import { waitCauseOf } from '../store/needsYou';
 import { useAskStop } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, StatusGlyph } from '../ui';
-import { useDetailLevelInForce, useFoldDefault } from './detailLevel';
-import { followWorkDefault, useFollow } from './follow';
-import { useFoldMemory } from '../store/foldMemory';
-import { useFoldScope } from '../ui/Fold';
+import { useDetailLevelInForce } from './detailLevel';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TimelineItem } from './timeline';
 
 /**
  * ticket 347: the one live status line at the bottom of the thread. Present exactly while the chat's own state says something is going
- * on (see `liveStatus`), gone the moment it is not. ticket 755: the chat's duration is the header clock, so this line does not repeat it.
- * "Last output" age still ticks once a second. The words a screen reader hears change only when the step does. Detail level Summary drops the step's arguments; the dot
+ * on (see `liveStatus`), gone the moment it is not. ticket 1161: while a reply runs it is always there, directly under the turn, at body size:
+ * the current step, how long that step has run, and how long ago the agent last wrote ("last output 3 s ago"), ticking once a second. The words a screen reader hears change only when the step does. Detail level Summary drops the step's arguments; the dot
  * pulses only while the agent has said something lately (steady when it has been quiet, and always steady with reduced motion).
  */
 /**
@@ -52,7 +49,7 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
   return sig;
 }
 
-const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; input: LiveStatusInput; onlyStalled?: boolean }) {
+const Line = memo(function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
   const askStop = useAskStop();
@@ -65,10 +62,8 @@ const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { ses
   // ticket 755: a wait is dropped by the parent, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
-  // ticket 793: the open work fold already names the step, so this line stays away until the turn goes quiet.
-  // An agent countdown is not that step (ticket 347), and the stall line is the silence the fold does not say (ticket 839).
-  if (onlyStalled && quiet !== 'quiet' && quiet !== 'age' && s.kind !== 'agents') return null;
-  const text = liveStatusText(s, level, now, false);
+  // ticket 1161: the step's own clock is on the line (the header clock is the whole chat's).
+  const text = liveStatusText(s, level, now, true);
   const spoken = liveStatusText(s, level, now, false);
   if (quiet === 'quiet' && s.quietMs !== null) {
     // ticket 839: the calm stalled state. How long, what the CLI last said about it (or the plain why), and the three ways on.
@@ -78,7 +73,7 @@ const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { ses
     // Only a named step is worth saying beside the silence ("Bash npm test"); a bare "Working" would contradict "No activity".
     const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
     return (
-      <div data-testid="live-status" data-kind={s.kind} data-quiet="quiet" data-stalled className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+      <div data-testid="live-status" data-kind={s.kind} data-quiet="quiet" data-stalled className="flex min-w-0 flex-col gap-1 text-base text-muted-foreground">
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
           <span aria-hidden data-live-stalled className="shrink-0 tabular-nums text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
@@ -98,15 +93,11 @@ const Line = memo(function Line({ sessionId, input, onlyStalled = false }: { ses
       </div>
     );
   }
-  // A bare "Working" repeats the header clock. A step, a note, or a stall still belongs in the thread.
-  if (s.kind === 'working' && !s.step && !s.note && quiet !== 'quiet') {
-    return <span role="status" className="sr-only">{spoken}</span>;
-  }
   return (
-    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-xs text-muted-foreground">
+    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-base text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
       <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={text}>{text}</span>
-      {quiet === 'age' && s.quietMs !== null ? <span aria-hidden data-live-age className="shrink-0 tabular-nums">{`· ${LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs))}`}</span> : null}
+      {s.stoppable && s.quietMs !== null ? <span aria-hidden data-live-age className="shrink-0 tabular-nums">{`· ${LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs))}`}</span> : null}
       {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
@@ -128,7 +119,7 @@ function itemsSig(items: readonly TimelineItem[]): string {
   return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}:a${agents}`;
 }
 
-export function LiveStatusLine({ sessionId, items, besideClock = false }: { sessionId: string; items: readonly TimelineItem[]; besideClock?: boolean }) {
+export function LiveStatusLine({ sessionId, items }: { sessionId: string; items: readonly TimelineItem[] }) {
   const sig = itemsSig(items);
   const held = useRef({ sig, items });
   if (held.current.sig !== sig) held.current = { sig, items };
@@ -151,21 +142,6 @@ export function LiveStatusLine({ sessionId, items, besideClock = false }: { sess
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
-  // ticket 793: while the work fold is open the step row already names the running tool. The header keeps the clock.
-  // The open fold follows the latest live run (followTarget). Matching the first run left this line up beside that fold.
-  let liveWork: Extract<TimelineItem, { kind: 'work' }> | undefined;
-  for (let i = stableItems.length - 1; i >= 0; i--) {
-    const item = stableItems[i];
-    if (item && item.kind === 'work' && item.live && item.entries.length > 0) { liveWork = item; break; }
-  }
-  const scope = useFoldScope();
-  const follow = useFollow();
-  const workDefault = useFoldDefault('work');
-  const stored = useFoldMemory(liveWork ? scope : null, liveWork?.id ?? '');
-  const foldOpen = liveWork !== undefined && (stored ?? followWorkDefault(follow, liveWork.id, workDefault));
   if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
-  // The header clock already says the turn is open. A bare "Working" under it is the same fact twice.
-  // A named step, a stall, a retry, or a reconnect still belongs on this line.
-  if (besideClock && s.kind === 'working' && !s.step && !s.note && s.extra.length === 0 && quietLevel(s) === 'none') return null;
-  return <Line sessionId={sessionId} input={input} onlyStalled={foldOpen} />;
+  return <Line sessionId={sessionId} input={input} />;
 }

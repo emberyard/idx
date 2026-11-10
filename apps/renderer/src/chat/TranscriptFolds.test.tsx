@@ -50,6 +50,7 @@ describe('transcript folds (ticket 246)', () => {
     const steps = document.querySelector('[data-steps]') as HTMLElement;
     expect(row).toHaveAttribute('aria-controls', steps.id);
     for (const b of screen.getAllByRole('button', { expanded: false }).concat(screen.getAllByRole('button', { expanded: true }))) {
+      if (b.closest('[aria-label="Answer actions"]')) continue; // ticket 1161: the answer's More menu is a menu button, not a fold
       expect(b.getAttribute('aria-label') ?? '').not.toMatch(/Collapse|Expand/);
       expect(b.firstElementChild).toHaveAttribute('data-fold-chevron');
     }
