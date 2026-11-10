@@ -110,7 +110,8 @@ function themeMapping(): string[] {
     decl('container-chat', 'var(--idx-size-chat)'),
     decl('container-chat-wide', 'var(--idx-size-chat-wide)'),
     decl('container-chat-fluid', 'clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-max))'),
-    decl('container-chat-auto', 'clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-auto-max))'),
+    // IDX-1161: Auto is the one measure plus the side gutters, or the whole column when that is narrower.
+    decl('container-chat-auto', 'min(100%, calc(var(--chat-measure) + 2 * var(--idx-size-gutter)))'),
     ...Object.keys(shadow.light).map((k) => decl(`shadow-${k}`, `var(--idx-shadow-${k})`)),
     ...Object.entries(ease).map(([k, v]) => decl(`ease-${k}`, v)),
     ...Object.entries(breakpoints).map(([k, v]) => decl(`breakpoint-${k}`, `${v}px`)),

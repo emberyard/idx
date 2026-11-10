@@ -6,7 +6,7 @@ describe('buildWindowOptions', () => {
   const opts = buildWindowOptions({ bounds: { x: 10, y: 20, width: 1200, height: 800 }, preloadPath: '/p/index.cjs', windowId: 'w1', backgroundColor: '#000001' });
   it('uses hiddenInset with traffic lights at (16,19)', () => {
     expect(opts.titleBarStyle).toBe('hiddenInset');
-    expect(opts.trafficLightPosition).toEqual({ x: 16, y: 19 });
+    expect(opts.trafficLightPosition).toEqual({ x: 16, y: 15 });
   });
   it('places the window, enforces the minimum size and titles it with the product name', () => {
     expect(opts).toMatchObject({ x: 10, y: 20, width: 1200, height: 800, minWidth: 720, minHeight: 480, show: false, title: 'IDX' });

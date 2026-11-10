@@ -12,7 +12,7 @@ import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { type FormEvent, type KeyboardEvent, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
-import { useComposerWidth } from '../lib/readingWidth';
+import { useReadingWidth } from '../lib/readingWidth';
 import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
@@ -222,7 +222,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const toolbar = useRef<HTMLDivElement>(null);
   const hintFits = useHintFits(toolbar);
   const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
-  const readingWidth = useComposerWidth();
+  const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
   const seenNonce = useRef(0);

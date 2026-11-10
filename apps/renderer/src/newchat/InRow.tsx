@@ -1,6 +1,7 @@
 import { PROJECTS_PAGE, RENDERER } from '#config';
 import { useMemo } from 'react';
 import { cn } from '../lib/cn';
+import { useReadingWidth } from '../lib/readingWidth';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { draftMemory } from '../store/restoreMemory';
 import { useActions, useIdx } from '../store/context';
@@ -15,6 +16,7 @@ import { Truncate } from '../ui';
  */
 export function InRow() {
   const actions = useActions();
+  const width = useReadingWidth();
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
   // ticket 539: with Labs ▸ Frecency on, the projects you open most (and lately) come first; Off keeps most recently opened.
@@ -31,7 +33,7 @@ export function InRow() {
     void actions.newChatInProject(projectId);
   };
   return (
-    <div role="radiogroup" aria-label={PROJECTS_PAGE.inAria} data-in-row className="mx-auto flex w-full max-w-(--chat-measure) flex-wrap items-center gap-1.5 px-gutter pb-2">
+    <div role="radiogroup" aria-label={PROJECTS_PAGE.inAria} data-in-row className={cn('mx-auto flex w-full flex-wrap items-center gap-1.5 px-gutter pb-2', width)}>
       <span className="text-xs text-muted-foreground">{PROJECTS_PAGE.inLabel}</span>
       <button type="button" role="radio" aria-checked data-in-option="none"
         className="flex h-control-xs items-center rounded-full border border-border bg-hover px-2.5 text-xs font-medium text-foreground">{PROJECTS_PAGE.noProject}</button>

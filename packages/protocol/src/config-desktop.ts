@@ -46,8 +46,8 @@ export const ENV_TEST_WINDOWS_HOOK = 'IDX_TEST_WINDOWS_HOOK';
 export const ENV_HIDE_WINDOWS = 'IDX_HIDE_WINDOWS';
 /** IDX-49: after wake main checks its own host socket with one ping this long; no answer = reconnect it (quietly). */
 export const HOST_RESUME_SOCKET_CHECK_MS = 5_000;
-export const TOP_BAR_HEIGHT_PX = 52;
-export const TRAFFIC_LIGHT_POSITION = { x: 16, y: 19 } as const;
+export const TOP_BAR_HEIGHT_PX = 44;
+export const TRAFFIC_LIGHT_POSITION = { x: 16, y: 15 } as const;
 /** Work area assumed when no display is known; a new window is `LAYOUT.window.defaultFraction` of the real work area. */
 export const WINDOW_DEFAULT_SIZE = { width: 1440, height: 900 } as const;
 export const WINDOW_MIN_SIZE = { width: LAYOUT.window.minWidth, height: LAYOUT.window.minHeight } as const;

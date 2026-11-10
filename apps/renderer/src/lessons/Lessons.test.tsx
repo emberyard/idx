@@ -24,7 +24,8 @@ describe('Lessons (IDX-522)', () => {
   it('Save as lesson opens the form prefilled with the answer, and saving sends one lesson.add with project, CLI and evidence', async () => {
     const client = createFakeHost({ 'lesson.check': () => [], 'lesson.add': (p) => lesson({ ...p, evidence: p.evidence ?? [] } as Partial<Lesson>) });
     const { user } = renderWithIdx(<><AnswerActions sessionId="s1" answer={answer} latest /><Lessons /></>, { client, state: state() });
-    await user.click(screen.getByRole('button', { name: C.saveAs }));
+    await user.click(screen.getByRole('button', { name: 'More answer actions' }));
+    await user.click(screen.getByRole('menuitem', { name: new RegExp(C.saveAs) }));
     expect(screen.getByLabelText(C.fields.fix)).toHaveValue('Run lsof');
     const save = screen.getByRole('button', { name: C.save });
     expect(save).toBeDisabled();
@@ -55,7 +56,8 @@ describe('Lessons (IDX-522)', () => {
   });
 
   const fillForm = async (user: ReturnType<typeof renderWithIdx>['user']) => {
-    await user.click(screen.getByRole('button', { name: C.saveAs }));
+    await user.click(screen.getByRole('button', { name: 'More answer actions' }));
+    await user.click(screen.getByRole('menuitem', { name: new RegExp(C.saveAs) }));
     await user.type(screen.getByLabelText(C.fields.title), 'Cache for the build');
     await user.type(screen.getByLabelText(C.fields.symptom), 'build is slow without a cache');
   };

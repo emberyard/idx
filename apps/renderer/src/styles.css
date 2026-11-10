@@ -372,14 +372,22 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & > [data-block] { margin-block: var(--idx-size-block-gap); }
   & > [data-block]:first-child { margin-top: 0; }
   & > [data-block]:last-child { margin-bottom: 0; }
+  /* ticket 1161: a table or code block starts at the prose's left edge and grows to the right only as far as its content needs: never narrower than the
+     measure, never wider than the wide-block cap or the room left in the chat column (the column excludes a docked right panel), and anything wider scrolls
+     inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
+  & > [data-wide-block] {
+    width: max-content;
+    min-width: 100%;
+    max-width: max(100%, min(var(--idx-size-chat-wide-block), calc(100cqw - (100cqw - min(100cqw, var(--chat-measure) + 2 * var(--idx-size-gutter))) / 2 - 3 * var(--idx-size-gutter))));
+  }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
-  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: var(--idx-size-prose-measure); }
-  /* ticket 926: in a wide reading column (a big window) answers step up to the base size, so 4K text is not the laptop's 15 px. */
-  /* 75rem = 1200 px of reading column (a container query cannot read a token). */
-  @container (min-width: 75rem) { font-size: max(var(--idx-text-prose), var(--idx-text-base)); line-height: 1.65; }
-  /* ticket 926: headings scale from the answer's own size (16 px in a wide column made h3 the same size as body text). */
-  & h1 { font-size: 1.15em; font-weight: 600; line-height: 1.35; }
-  & h2 { font-size: 1.08em; font-weight: 600; line-height: 1.4; }
+  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: max(var(--idx-size-prose-measure), var(--chat-measure)); }
+  /* ticket 1161: answers read at the base size wherever the chat column is at least 42.5rem wide, which is every window the app opens at. */
+  /* 42.5rem = 680 CSS pixels of column (a container query cannot read a token). */
+  @container (min-width: 42.5rem) { font-size: var(--idx-text-base); line-height: 1.65; }
+  /* ticket 1161: a chat has three sizes (title, body and meta): a heading in an answer is a title, so body size and semibold. */
+  & h1 { font-size: 1em; font-weight: 600; line-height: 1.4; }
+  & h2 { font-size: 1em; font-weight: 600; line-height: 1.4; }
   & h3 { font-size: 1em; font-weight: 600; line-height: 1.45; }
   & h4, & h5, & h6 { font-size: 1em; font-weight: 600; line-height: 1.4; }
   & a { overflow-wrap: anywhere; }
@@ -466,9 +474,11 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
 nav[aria-label='Sidebar'] { padding-top: 0.25rem; }
 [data-settings-layout] { padding-top: 1.75rem; }
-@media (min-width: 100rem) {
-  :root { --idx-text-prose: 1.0625rem; --idx-leading-prose: 1.75rem; }
-}
+/* ticket 1161: the viewport-width bump of the prose size (a larger size from a wide viewport) is gone: the answer is the base size at every width, see prose-idx. */
+/* ticket 1161: a chat reads in three sizes: title, body and meta. Everything small in the transcript (steps, cards, notices, times)
+   is meta; the user's bubble is body. Scoped to the transcript so the sidebar, header and message box keep their own sizes. */
+[role='log'] :is(.text-sm, .text-2xs, .text-3xs) { font-size: var(--idx-text-xs); line-height: var(--idx-leading-xs); }
+[role='log'] .text-prose { font-size: var(--idx-text-base); line-height: var(--idx-leading-base); }
 /* ticket 962: an empty chat is one block, centred. The transcript column must not keep growing, or the title
    parks at the bottom of the window. order:-1 is only the New chat page (no session header). On an existing
    empty chat it pulled the composer over the header. */

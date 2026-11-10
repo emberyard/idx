@@ -18,8 +18,9 @@ const models = [
 ];
 const ctx = { models, projectModel: null, profileModel: null };
 const row = (o: Parameters<typeof makeSession>[0]) => {
-  renderWithIdx(<SessionRow session={makeSession({ title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), ...o })} active={false} now={Date.now()} onSelect={() => {}} />, {
-    state: { models, profiles: [makeProfile({ id: 'personal' })] },
+  const session = makeSession({ title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), ...o });
+  renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
+    state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
   });
   return screen.getByRole('button', { name: /Row/ });
 };
@@ -120,10 +121,22 @@ describe('SessionRow (IDX-15)', () => {
     expect(b.firstElementChild?.firstElementChild).toBe(glyph);
     expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
   });
+  it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
+    const b = row({ status: 'needs_you' });
+    expect(b.querySelector('[data-glyph="answer"]')).not.toBeNull();
+    expect(b.querySelector('[data-glyph="idle"]')).toBeNull();
+    expect(b.querySelector('[data-mark-slot]')).toBeNull();
+    expect(b.querySelector('[data-state-word]')).toHaveTextContent('Needs you');
+  });
+  it('ticket 1159: working, failed and finished chats carry their shaped mark and word; idle has neither', () => {
+    expect(row({ status: 'working' }).querySelector('[data-state-word]')).toHaveTextContent('Working');
+  });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
-    expect(screen.getByRole('img', { name: 'Nothing running' })).toBeInTheDocument();
-    expect(b).toHaveTextContent(/^Row\s*(Cc)?\s*now$/);
+    // ticket 1159: an idle chat has no mark at all (no hollow circle), only an empty slot that keeps titles aligned.
+    expect(b.querySelector('[data-glyph]')).toBeNull();
+    expect(b.querySelector('[data-mark-slot]')).not.toBeNull();
+    expect(b).toHaveTextContent(/^Row\s*now$/);
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
@@ -150,11 +163,11 @@ describe('SessionRow (IDX-15)', () => {
 });
 
 describe('ticket 422: a chat cut off by a restart', () => {
-  it('shows the quiet outline glyph (one shape for "not running") with a tooltip that says why', () => {
-    row({ restartInterrupt: { at: 1, was: 'working' } });
-    const glyph = screen.getByRole('img', { name: /interrupted by restart/ });
-    expect(glyph).toHaveAttribute('data-glyph', 'stopped');
-    expect(glyph).toHaveAttribute('title', expect.stringContaining('Interrupted by restart'));
+  it('shows no mark, and the row tooltip says why', () => {
+    const b = row({ restartInterrupt: { at: 1, was: 'working' } });
+    // ticket 1159: no ring any more; the reason lives in the row's hover text.
+    expect(b.querySelector('[data-glyph]')).toBeNull();
+    expect(b).toHaveAttribute('title', expect.stringContaining('Interrupted by restart'));
   });
   it('a chat that was not interrupted keeps its normal glyph', () => {
     row({});

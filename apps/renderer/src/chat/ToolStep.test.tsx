@@ -54,8 +54,11 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     await user.click(header('Read'));
     expect(screen.getByText(/const a = 1/)).toBeInTheDocument();
   });
-  it('Edit: an inline red/green diff (open by default) and +N −M in the header', () => {
+  it('Edit: +N −M in the header, the red/green diff only once the step is opened (ticket 1161)', async () => {
+    const user = userEvent.setup();
     const { container } = step({ name: 'Edit', input: { file_path: '/repo/a.ts', old_string: 'const a = 1\nconst b = 2', new_string: 'const a = 1\nconst b = 3' }, output: 'ok' });
+    expect(container.querySelectorAll('[data-testid="diff-row"]')).toHaveLength(0);
+    await user.click(header('Edit'));
     const rows = [...container.querySelectorAll('[data-testid="diff-row"]')].map((r) => `${r.getAttribute('data-kind')}:${r.textContent}`);
     expect(rows).toEqual(['ctx: const a = 1', 'del:−const b = 2', 'add:+const b = 3']);
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+1−1');
@@ -64,8 +67,10 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const user = userEvent.setup();
     const content = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
     const { container } = step({ name: 'Write', input: { file_path: '/repo/new.txt', content }, output: 'File created' });
-    expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(16);
+    expect(container.querySelectorAll('[data-testid="diff-row"]')).toHaveLength(0);
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+40');
+    await user.click(header('Write'));
+    expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(16);
     await user.click(screen.getByRole('button', { name: /Show 24 more lines/ }));
     expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(40);
   });
@@ -150,8 +155,8 @@ describe('recorded parity transcripts render as readable steps', () => {
     // Write of notes.txt shows as a diff, path relative to the project.
     const write = container.querySelector('[data-tool-step="Write"]')!;
     expect(write.querySelector('[data-tool-summary]')).toHaveTextContent('notes.txt');
-    expect(write.querySelector('[data-edit-sentence] [data-kind="add"]')).toHaveTextContent('+hi');
-    expect(write.querySelector('[data-counts]')).toBeNull();
+    // ticket 1161: one line per step: the size is in the header, the lines wait behind the click.
+    expect(write.querySelector('[data-counts]')).toHaveTextContent('+1');
     expect(write.querySelector('[data-edit-diff]')).toBeNull();
     // Every step got an elapsed time from the recorded message timestamps.
     expect(container.querySelectorAll('[data-elapsed]').length).toBeGreaterThan(3);

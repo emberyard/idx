@@ -86,7 +86,7 @@ describe('answer actions', () => {
     ...base, sessions: { s1: { ...session, status, providerSessionId: 'prov-1', ...extra } },
     messages: { s1: finished }, messagesLoad: { s1: { status: 'ready' as const, error: null } },
   });
-  it('a finished answer has Copy (markdown), Retry and Fork, all keyboard reachable', async () => {
+  it('a finished answer has Copy (markdown), Retry and a More menu holding Fork, all keyboard reachable', async () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: ready() });
     const row = screen.getByRole('group', { name: 'Answer actions' });
     await user.click(within(row).getByRole('button', { name: 'Copy answer' }));
@@ -95,7 +95,8 @@ describe('answer actions', () => {
     await user.keyboard('{Enter}');
     expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'add farewell', attachments: [] } });
     (client.handlers as Record<string, () => unknown>)['session.fork'] = () => ({ ...session, id: 's2', title: 'fork' });
-    await user.click(within(row).getByRole('button', { name: 'Fork chat' }));
+    await user.click(within(row).getByRole('button', { name: 'More answer actions' }));
+    await user.click(screen.getByRole('menuitem', { name: /Fork chat/ }));
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });
   });
   it('no actions on a streaming answer; Retry waits while a turn runs', () => {
@@ -106,8 +107,9 @@ describe('answer actions', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready('working'), messages: { s1: two } } });
     expect(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'Retry' })).toBeDisabled();
   });
-  it('Fork is disabled until the session has provider history', () => {
-    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready(), sessions: { s1: session } } });
-    expect(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'Fork chat' })).toBeDisabled();
+  it('Fork is disabled until the session has provider history', async () => {
+    const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready(), sessions: { s1: session } } });
+    await user.click(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'More answer actions' }));
+    expect(screen.getByRole('menuitem', { name: /Fork chat/ })).toHaveAttribute('aria-disabled', 'true');
   });
 });

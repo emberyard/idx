@@ -25,10 +25,10 @@ describe('IDX-1162: new chat and message box', () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
     expect(document.querySelector('[data-picker=profile]')).not.toBeNull();
   });
-  it('the message box follows the shared reading measure (Auto and Normal), and Wide stays wide', () => {
+  it('the message box takes the same reading width as the conversation (Auto), and Wide stays wide', () => {
     usePrefs.getState().update({ chatWidth: 'auto' });
     const a = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
-    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-(--chat-measure)');
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
     a.unmount();
     usePrefs.getState().update({ chatWidth: 'wide' });
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });

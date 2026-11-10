@@ -1,20 +1,27 @@
-import { GLOSSARY, keysFor, LAYOUT, SIDEBAR_NAV } from '#config';
+import { GLOSSARY, keysFor, LAYOUT, SIDEBAR_NAV, TOP_BAR } from '#config';
 import { cn } from '../lib/cn';
-import { formatShortcut } from '../lib/format';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Search } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import { Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { focusedProjectId, projectLabel } from '../store/selectors';
-import { Button, IconButton, Kbd, Tooltip } from '../ui';
+import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
-import { KeepAwakeNote } from './KeepAwakeNote';
+import { useHeaderSlot } from './headerSlot';
+import { useKeepAwake } from './KeepAwakeNote';
+import { PlaceIcon } from './PlaceIcon';
 import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
-import { WindowMenuButton } from './WindowControls';
+import { useWindowMenuEntries } from './WindowControls';
 
+/**
+ * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project (tabs when two or more are open, else its name),
+ * the page or chat title (the chat's own header draws into `topbar-chat`, see headerSlot.ts), the usage strip when placed here,
+ * the more menu and the panel toggle. Search, "open a project", the tiles view, the window menu and the keep-awake note live in the
+ * more menu; ⌘K and the other shortcuts are unchanged.
+ */
 export function TopBar({ strip }: { strip: ReactNode }) {
   const actions = useActions();
   const { wide, overlayOpen, setOverlayOpen } = useShell();
@@ -22,13 +29,36 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const store = useIdxStore();
   const focusedId = useIdx((s) => focusedProjectId(s));
   const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });
-  const tilesOn = useIdx((s) => s.view === 'tiles');
+  // A quick chat's sandbox is named after its first prompt: no project name to show.
+  const crumb = useIdx((s) => { const p = s.activeProjectId ? s.projects[s.activeProjectId] : undefined; return p && !p.archived && !isQuickChat(p) && s.view === 'chat' ? p : null; });
+  const view = useIdx((s) => s.view);
+  const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
   const bar = useRef<HTMLElement>(null);
-  // A very narrow bar keeps every control: the two labelled buttons drop their labels first.
+  // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
+  const claimed = useHeaderSlot((s) => s.claimed);
+  const windowEntries = useWindowMenuEntries();
+  const awake = useKeepAwake();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuAnchor = useRef<HTMLElement | null>(null);
+
+  const buildEntries = (): MenuEntry[] => [
+    { kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) },
+    { kind: 'item', id: 'app-open-project', label: TOP_BAR.copy.openProject, icon: Plus, keys: keysFor('project.quickSwitch'), onSelect: () => actions.setPaletteOpen(true, 'projects') },
+    ...(projectCount > 1 || tilesOn ? [{ kind: 'item', id: 'app-tiles', label: tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle, icon: LayoutGrid,
+      onSelect: () => void (tilesOn ? (focusedId ? actions.openProject(focusedId) : store.setState({ view: 'chat' })) : store.setState({ view: 'tiles' })) } satisfies MenuEntry] : []),
+    ...(windowEntries ? [{ kind: 'separator', id: 'app-sep-window' } satisfies MenuEntry, ...windowEntries()] : []),
+    ...(awake ? [{ kind: 'separator', id: 'app-sep-awake' } satisfies MenuEntry, { kind: 'item', id: 'app-keep-awake', label: 'Keeping this Mac awake', description: awake.why, icon: Coffee, disabled: true, onSelect: () => undefined } satisfies MenuEntry] : []),
+  ];
+  // The chat's menu appends these rows while it draws into this bar (one more menu, not two).
+  const latest = useRef(buildEntries);
+  latest.current = buildEntries;
+  const setAppEntries = useHeaderSlot((s) => s.setAppEntries);
+  useEffect(() => { setAppEntries(() => latest.current()); return () => setAppEntries(null); }, [setAppEntries]);
+
   return (
-    <header ref={bar} role="banner" data-compact={compact || undefined} className={cn('app-drag flex h-topbar shrink-0 items-center gap-2 bg-background pr-3', sidebarShown && 'pl-2')}>
+    <header ref={bar} role="banner" data-compact={compact || undefined} className={cn('app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border bg-background pr-3', sidebarShown && 'pl-2')}>
       {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. */}
       {sidebarShown ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
       <Tooltip label="Toggle sidebar" keys={keysFor('sidebar.toggle')}>
@@ -39,38 +69,38 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       </Tooltip>
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
       {sidebarShown ? null : (
-        <>
-          <Tooltip label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat + ', no project needed'} keys={keysFor('chat.new')}>
-            <Button size="sm" variant="ghost" aria-label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat} data-topbar-new-chat className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
-              <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
-            </Button>
-          </Tooltip>
-
-        </>
+        <Tooltip label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat + ', no project needed'} keys={keysFor('chat.new')}>
+          <Button size="sm" variant="ghost" aria-label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat} data-topbar-new-chat className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
+            <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
+          </Button>
+        </Tooltip>
       )}
-      <div className="min-w-strip-min flex-1">{strip}</div>
-      {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
+      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />
+      {/* Two or more open projects: the tab strip. One project: its name (a click opens the project switcher). */}
+      {strip ? <div className="min-w-0 max-w-2/5 shrink">{strip}</div> : crumb ? (
+        <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))} title={crumb.path}
+          onClick={() => actions.setPaletteOpen(true, 'projects')}
+          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
+          <Truncate text={projectLabel(crumb)} />
+        </button>
+      ) : null}
+      {claimed && !strip && crumb ? <span aria-hidden className="shrink-0 text-muted-foreground">/</span> : null}
+      {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
+      {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 text-base font-semibold text-foreground-strong">{TOP_BAR.viewTitle[view]}</span> : null}
+      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
-      {(projectCount > 1 || tilesOn) ? (
-        <Tooltip label={tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle}>
-          <IconButton label={tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle} size="sm" variant="ghost-muted" aria-pressed={tilesOn} data-tiles-toggle className="app-no-drag"
-            onClick={() => void (tilesOn ? (focusedId ? actions.openProject(focusedId) : store.setState({ view: 'chat' })) : store.setState({ view: 'tiles' }))}>
-            <LayoutGrid />
-          </IconButton>
-        </Tooltip>
-      ) : null}
-      <KeepAwakeNote compact={compact} />
-      <WindowMenuButton />
       <LockToggle />
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarShown ? null : <UpdatePill compact={compact} />}
-      <button type="button" aria-label="Search projects, chats and commands" onClick={() => actions.setPaletteOpen(true)}
-        title={compact ? `Search (${formatShortcut(keysFor('palette'))})` : undefined}
-        className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <Search aria-hidden className="size-icon-sm" />
-        {compact ? null : <><span>Search</span><Kbd keys={keysFor('palette')} /></>}
-      </button>
+      {claimed ? null : (
+        <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
+          onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
+          trigger={(p) => (
+            <Button {...p} aria-label={TOP_BAR.copy.moreMenu} title={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="ghost-muted" className="app-no-drag size-control-sm px-0"><Ellipsis /></Button>
+          )} />
+      )}
       <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
         <IconButton label="Toggle right panel" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.togglePanel()}>
           <PanelRight />

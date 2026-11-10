@@ -1,10 +1,10 @@
 import { countTabSwitch } from '../keys/hints';
-import { keysFor, PROJECT_CLOSE, STRIP_SLOTS } from '#config';
+import { NEEDS_YOU, PROJECT_CLOSE, STRIP_SLOTS } from '#config';
 import { shortPath } from '../browse/Browser';
 import { dragSlop } from '../lib/clickSlop';
 import { liveReorder } from '../lib/liveReorder';
 import { moveTab, shownStripOrder } from '../sidebar/projectOrder';
-import { ChevronDown, Plus, X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -15,7 +15,7 @@ import { createTabWarmer } from '../store/tabWarm';
 import { needsYouByProject, rollupFor, useAttentionByProject, useNeedsYouList } from '../store/attention';
 import { RollupDot } from '../sidebar/RollupMark';
 import { projectLabel } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate, WaitingMark } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
 import { rovingTab } from '../ui/tablist';
@@ -237,7 +237,10 @@ export function ProjectStrip() {
             ) : <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />}
             <Truncate text={projectLabel(p)} data-tab-label />
             <TabModeMark projectId={id} />
-            <WaitingMark quiet count={needsYou.get(id) ?? 0} />
+            {/* ticket 1160: a dot, not a count badge; the number is in its name and hover text. */}
+            {(needsYou.get(id) ?? 0) > 0 ? (
+              <span role="img" aria-label={NEEDS_YOU.count(needsYou.get(id) ?? 0)} title={NEEDS_YOU.count(needsYou.get(id) ?? 0)} data-glyph="needs-you-count" data-needs-you-count={needsYou.get(id)} className="size-2 shrink-0 rounded-full bg-attn-needs-foreground" />
+            ) : null}
             {(needsYou.get(id) ?? 0) > 0 ? null : <RollupDot rollup={rollupFor(byProject, [id])} />}
           </button>
           );
@@ -263,21 +266,21 @@ export function ProjectStrip() {
               className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-none ring-1 ring-border' : 'hover:bg-hover')}>
             {tabEl}
             {id === activeId ? (
-              // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
+              // The tab in front carries a menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works). ticket 1160: shown on hover, focus or while open.
               <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
                 data-strip-menu={id} style={{ right: PROJECT_CLOSE.hit + PROJECT_CLOSE.gap }}
-                className="absolute top-1/2 -translate-y-1/2 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
+                className={cn('absolute top-1/2 -translate-y-1/2 shrink-0', menuFor === id ? 'visible' : 'invisible group-hover/tab:visible group-focus-within/tab:visible')} onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
                 <ChevronDown />
               </IconButton>
             ) : null}
-            {/* ticket 415: Close has a real hit target (PROJECT_CLOSE.hit), a clear gap (PROJECT_CLOSE.gap) from the menu button. It shows on hover, keyboard
-                focus and for the tab in front, always inside the reserved end slot (ticket 611), so nothing shifts. Pointer only (tabIndex -1): keyboard users
+            {/* ticket 415: Close has a real hit target (PROJECT_CLOSE.hit), a clear gap (PROJECT_CLOSE.gap) from the menu button. It shows on hover and keyboard
+                focus (ticket 1160: not at rest, also on the tab in front), always inside the reserved end slot (ticket 611), so nothing shifts. Pointer only (tabIndex -1): keyboard users
                 close from the tab's menu (context-menu key) or with ⌘W. */}
             <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
               style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
               onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
               className={cn('absolute right-0 top-1/2 inline-flex shrink-0 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground [&_svg]:size-icon-sm',
-                id === activeId ? 'visible' : 'invisible group-hover/tab:visible focus-visible:visible')}>
+                'invisible group-hover/tab:visible group-focus-within/tab:visible focus-visible:visible')}>
               <X aria-hidden />
             </button>
             </div>
@@ -293,12 +296,6 @@ export function ProjectStrip() {
           tabs.current[pid]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
           void actions.openProject(pid);
         }} />
-      {/* ticket 230: this + opens a PROJECT as a tab; chats are made with New chat (left) or the sidebar's New chat. */}
-      <Tooltip label="Open a project as a tab" keys={keysFor('project.quickSwitch')}>
-        <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true, 'projects')}>
-          <Plus />
-        </IconButton>
-      </Tooltip>
       <DropdownMenu label="Project tab" entries={entries} anchorRef={menuAnchor} open={menuFor !== null} onOpenChange={(o) => !o && setMenuFor(null)} />
     </div>
   );

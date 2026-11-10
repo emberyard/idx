@@ -281,7 +281,7 @@ export const size = {
   spacing: '4px',
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '1px',
-  topbar: '52px', 'traffic-inset': '80px',
+  topbar: '44px', 'traffic-inset': '80px',
   sidebar: '256px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '36px',
   control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '30px',
   'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px',
@@ -303,12 +303,14 @@ export const size = {
    * needs it (code, tables, diffs, step cards) while sentences stop at about 95 characters: at 4K Auto had them run to about 190.
    */
   'prose-measure': '80ch',
-    /**
+  /**
    * IDX-1161: the one reading measure. Prose, tables and code share one left and right edge, 720 px of content (about 92 characters of 16 px
    * text), at every window size where it fits; a column narrower than that fills it. Never narrower than 600 where the window allows.
    * Styles alias it as `--chat-measure`, the variable the message box is sized from.
    */
   'chat-measure': '720px',
+  /** Ticket 1161: the widest a table or code block grows past the prose measure (same left edge, to the right), as far as its content needs. */
+  'chat-wide-block': '1100px',
   chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '0.65rem',
   /**
    * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code
