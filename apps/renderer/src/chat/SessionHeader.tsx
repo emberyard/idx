@@ -176,6 +176,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 1160: a single chat column draws its header into the top bar's slot (one 44 px row). Columns, pop-out windows and a test
   // with no bar keep the row where it was.
   const slotEl = useHeaderSlot((s) => s.el);
+  const navEl = useHeaderSlot((s) => s.navEl);
   const inBar = !embedded && !multi && slotEl !== null;
   // ticket 737 (Simpler layout): the Chat header switch is gone; the header always shows (the stored value is kept for the old layout).
   const simplerHeader = useSimpler();
@@ -336,7 +337,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
       className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim min-w-0 max-w-full shrink-0 flex-wrap items-start gap-x-2 gap-y-0.5 border-b border-border bg-background px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
-      {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
+      {embedded || inViewWindow || (multi && !focused) ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
       {/* The title sizes to its text and gives way first; the CLI mark sits right after it on the same line (never under it, where the
           title's box ran over the mark), and the model name shrinks after the title. The row itself never grows past the header. */}

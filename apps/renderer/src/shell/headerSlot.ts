@@ -9,18 +9,23 @@ import type { MenuEntry } from '../ui';
  */
 interface HeaderSlot {
   el: HTMLElement | null;
+  /** Where Back / Forward draw, right after the sidebar toggle. */
+  navEl: HTMLElement | null;
   claimed: boolean;
   appEntries: (() => MenuEntry[]) | null;
   setEl(el: HTMLElement | null): void;
+  setNavEl(el: HTMLElement | null): void;
   setClaimed(claimed: boolean): void;
   setAppEntries(build: (() => MenuEntry[]) | null): void;
 }
 
 export const useHeaderSlot = create<HeaderSlot>((set) => ({
   el: null,
+  navEl: null,
   claimed: false,
   appEntries: null,
   setEl: (el) => set((s) => (s.el === el ? s : { el })),
+  setNavEl: (navEl) => set((s) => (s.navEl === navEl ? s : { navEl })),
   setClaimed: (claimed) => set((s) => (s.claimed === claimed ? s : { claimed })),
   setAppEntries: (appEntries) => set({ appEntries }),
 }));

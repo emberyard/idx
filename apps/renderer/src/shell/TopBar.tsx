@@ -75,8 +75,9 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           </Button>
         </Tooltip>
       )}
+      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />
       {/* Two or more open projects: the tab strip. One project: its name (a click opens the project switcher). */}
-      {strip ? <div className="min-w-0 shrink">{strip}</div> : crumb ? (
+      {strip ? <div className="min-w-0 max-w-2/5 shrink">{strip}</div> : crumb ? (
         <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))} title={crumb.path}
           onClick={() => actions.setPaletteOpen(true, 'projects')}
           className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -84,10 +85,10 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           <Truncate text={projectLabel(crumb)} />
         </button>
       ) : null}
-      {claimed && (strip || crumb) ? <span aria-hidden className="shrink-0 text-muted-foreground">/</span> : null}
+      {claimed && !strip && crumb ? <span aria-hidden className="shrink-0 text-muted-foreground">/</span> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 text-base font-semibold text-foreground-strong">{TOP_BAR.viewTitle[view]}</span> : null}
-      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-0 flex-1 items-center" />
+      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
       <LockToggle />
