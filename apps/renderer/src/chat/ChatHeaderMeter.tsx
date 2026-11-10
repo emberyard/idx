@@ -1,4 +1,5 @@
-import { CHAT_HEADER_METER, CHAT_TOTALS, CLI_FEATURES, PRICE_TABLE, USAGE_STRIP } from '#config';
+import { CACHE_WARM, CHAT_HEADER_METER, CHAT_TOTALS, CLI_FEATURES, PRICE_TABLE, USAGE_STRIP } from '#config';
+import { cacheWarm } from './cacheWarm';
 import { useMemo } from 'react';
 import { useAccountMeta } from '../accounts/meta';
 import { accountKind } from '../accounts/parts';
@@ -31,6 +32,9 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
     return headerMeterWindows(stripAccounts(mine, usage, details, now)[0]);
   }, [profiles, profileId, usage, details, now]);
   const context = ctxFull && ctxFull.maxTokens > 0 && Number.isFinite(ctxFull.percentage) ? Math.round(ctxFull.percentage) : undefined;
+  const cacheKind = useIdx((s) => s.sessions[sessionId]?.kind);
+  const cacheWorking = useIdx((s) => s.sessions[sessionId]?.status === 'working');
+  const messagesNow = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const profile = profiles.find((p) => p.id === profileId);
   const kind = profile ? (accountKind(profile).split('-')[0] as string) : undefined;
 
@@ -48,17 +52,22 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
   ].filter((x): x is string => x !== undefined);
   // A waiting sentence ("Context after the next reply") is not a meter. Show the line only when a number exists.
   if (windows.length === 0 && context === undefined && cost === undefined && totals.unpriced === 0) return null;
+  // ticket 1176 (H1): the cache note that was its own header chip now lives in this button's hover text.
+  const cache = cacheKind === 'claude' && !cacheWorking ? cacheWarm(messagesNow, now) : null;
+  const cacheLine = cache ? `${CACHE_WARM.copy.title}: ${cache.state === 'warm' ? CACHE_WARM.copy.warmTip(CACHE_WARM.ttlNames[cache.ttl]) : CACHE_WARM.copy.coldTip(CACHE_WARM.ttlNames[cache.ttl])}` : undefined;
+  // At rest the button shows the context and the cost; the plan windows (weekly, 5-hour) show only when nothing else does, and always in the hover text.
+  const showWindows = context === undefined && cost === undefined;
   const bits = [
     ...windows.map((w) => CHAT_HEADER_METER.segment(w.short, w.percent ?? 100)),
     ...(context !== undefined ? [CHAT_HEADER_METER.segment(CHAT_HEADER_METER.context, context)] : []),
   ];
   return (
     <button type="button" data-testid="chat-header-meter" aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail, gap].filter((x): x is string => !!x).join('. ')}. ${CHAT_HEADER_METER.open}`}
-      title={[...detail, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n')} onClick={() => setUsagePanelOpen(true)}
+      title={[...bits, ...detail, cacheLine, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n')} onClick={() => setUsagePanelOpen(true)}
       className={cn('inline-flex h-control-xs min-w-0 max-w-full flex-nowrap items-center gap-x-2 overflow-hidden rounded-md px-1 text-xs tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
-      {windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />)}
+      {showWindows ? windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />) : null}
       {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
-      {cost !== undefined ? <span data-testid="chat-header-cost">{`≈ ${cost}${totals.estimated ? ` ${CHAT_TOTALS.estimateShort}` : ''}`}</span> : null}
+      {cost !== undefined ? <span data-testid="chat-header-cost">{cost}</span> : null}
       {cost === undefined && totals.unpriced > 0 ? <span data-testid="chat-header-unpriced">{CHAT_TOTALS.unpricedShort}</span> : null}
       {gap !== undefined ? <span data-testid="chat-header-context-gap" title={reports === false ? CHAT_HEADER_METER.noneWhy(CLI_FEATURES.names[kind as 'cursor']) : gap}>{reports ? CHAT_HEADER_METER.context : gap}</span> : null}
     </button>

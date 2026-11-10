@@ -75,8 +75,8 @@ describe('chat identity row (ticket 599)', () => {
   });
   it('ticket 1159: the CLI mark shows only when the chat\'s CLI differs from the default CLI', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
-    expect(rowOf(/summarise the release notes/).querySelector('[data-cli-mark]')).toBeNull();
+    expect(within(rowOf(/rerun the corpus dedupe/).parentElement!).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
+    expect(rowOf(/summarise the release notes/).parentElement!.querySelector('[data-cli-mark]')).toBeNull();
   });
   it('IDX-755: a blocked row carries one mark, its dot: no cause word, no rail (the Needs you list says what it needs)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
@@ -98,7 +98,7 @@ describe('chat identity row (ticket 599)', () => {
   });
   it('IDX-608: the time and the mode key always fit: the cause text truncates (with the full sentence as its title), the trail can shrink, the age never does', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    const r = rowOf(/rerun the corpus dedupe/);
+    const r = rowOf(/rerun the corpus dedupe/).parentElement!;
     const trail = r.querySelector('[data-row-trail]')!;
     // ticket 609: the trail (mark, mode chip, time) never shrinks; the turn tag is its own shrinking item before it.
     expect(trail.className).toMatch(/(^|\s)shrink-0(\s|$)/);

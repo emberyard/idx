@@ -19,7 +19,7 @@ export interface SegmentedProps<V extends string> {
  * `overlay-selected` fill (11%, the one selected look everywhere) with strong text, never a near-white pill; the default size is `sm` (28),
  * the height of the controls beside it in a settings row. ←/→ move the choice (roving focus).
  */
-export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'xs', className }: SegmentedProps<V>) {
+export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', className }: SegmentedProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;

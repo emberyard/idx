@@ -22,7 +22,8 @@ const row = (o: Parameters<typeof makeSession>[0]) => {
   renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
     state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
   });
-  return screen.getByRole('button', { name: /Row/ });
+  // ticket 1176: the row is the button plus its trailing meta (age, state word, marks) side by side; `row()` is the whole row, `button` its main button.
+  return screen.getByRole('button', { name: /Row/ }).closest('[data-chat-row]') as HTMLElement;
 };
 
 describe('rowDetail (IDX-15): only what is not the default', () => {
@@ -120,7 +121,7 @@ describe('SessionRow (IDX-15)', () => {
   it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });
-    expect(b.firstElementChild?.firstElementChild).toBe(glyph);
+    expect(b.querySelector('button')!.firstElementChild?.firstElementChild?.firstElementChild).toBe(glyph);
     expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
@@ -128,8 +129,8 @@ describe('SessionRow (IDX-15)', () => {
     expect(b.querySelector('[data-glyph="answer"]')).not.toBeNull();
     expect(b.querySelector('[data-glyph="idle"]')).toBeNull();
     expect(b.querySelector('[data-mark-slot]')).toBeNull();
-    // ticket 1172: one mark for every wait; the word names the reason (a question here).
-    expect(b.querySelector('[data-state-word]')).toHaveTextContent('Question');
+    // ticket 1176: the pinned Needs you group says it, so the row keeps its mark and age and drops the word (the title is cut once).
+    expect(b.querySelector('[data-state-word]')).toBeNull();
   });
   it('ticket 1159: working, failed and finished chats carry their shaped mark and word; idle has neither', () => {
     expect(row({ status: 'working' }).querySelector('[data-state-word]')).toHaveTextContent('Working');
@@ -147,7 +148,7 @@ describe('SessionRow (IDX-15)', () => {
   it('a non-default session keeps the mode badge; the model is hover text, not a second line', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
     expect(b.querySelector('[data-preview]')).toBeNull();
-    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
     expect(b.querySelector('[data-mode-badge]')).toHaveTextContent('Plan only');
   });
   it("reads the project's remembered model from prefs", () => {
@@ -157,11 +158,11 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('re-renders when a new model is picked for the project (no other state change)', () => {
     const b = row({ model: 'fam-b' });
-    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
     act(() => rememberModel('p1', 'fam-b'));
-    expect(b.getAttribute('title') ?? '').toContain('Fam B 4.6');
+    expect(b.querySelector('button')!.getAttribute('title') ?? '').toContain('Fam B 4.6');
     act(() => rememberModel('p1', 'fam-a'));
-    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
   });
 });
 
@@ -170,7 +171,7 @@ describe('ticket 422: a chat cut off by a restart', () => {
     const b = row({ restartInterrupt: { at: 1, was: 'working' } });
     // ticket 1159: no ring any more; the reason lives in the row's hover text.
     expect(b.querySelector('[data-glyph]')).toBeNull();
-    expect(b).toHaveAttribute('title', expect.stringContaining('Interrupted by restart'));
+    expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Interrupted by restart'));
   });
   it('a chat that was not interrupted keeps its normal glyph', () => {
     row({});

@@ -543,6 +543,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-menu-item: 28px;
   --idx-size-menu-min: 200px;
   --idx-size-badge: 18px;
+  --idx-size-pill: 22px;
   --idx-size-kbd: 20px;
   --idx-size-kbd-sm: 16px;
   --idx-size-switch-w: 32px;
@@ -1487,6 +1488,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-menu-item: var(--idx-size-menu-item);
   --spacing-menu-min: var(--idx-size-menu-min);
   --spacing-badge: var(--idx-size-badge);
+  --spacing-pill: var(--idx-size-pill);
   --spacing-kbd: var(--idx-size-kbd);
   --spacing-kbd-sm: var(--idx-size-kbd-sm);
   --spacing-switch-w: var(--idx-size-switch-w);

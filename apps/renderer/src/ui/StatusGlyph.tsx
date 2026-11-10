@@ -66,11 +66,11 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
   const inner = hollow
     ? <span data-glyph-shape="hollow" className="size-2 rounded-full border border-status-idle" />
     : dot ? <span data-glyph-shape="dot" className={kind === 'error' ? 'size-1.5 rounded-full bg-danger' : 'size-1.5 rounded-full bg-attn'} />
-    : kind === 'done' ? <Check aria-hidden strokeWidth={3} className="size-icon-status text-ok" />
-      : kind === 'error' ? <X aria-hidden strokeWidth={3} className="size-icon-status text-danger" />
+    : kind === 'done' ? <Check aria-hidden strokeWidth={1.5} className="size-icon-status text-ok" />
+      : kind === 'error' ? <X aria-hidden strokeWidth={1.5} className="size-icon-status text-danger" />
         : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
           : kind === 'input' || kind === 'plan' || kind === 'answer' ? <ApprovalShape kind="approval" />
-          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} className="text-foreground/70" /></span>
+          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} className="size-icon-status text-foreground/70" /></span>
           : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
     <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(dot ? { 'data-mark': 'dot' } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}

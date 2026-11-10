@@ -27,7 +27,7 @@ export function ChatStatusPill({ sessionId, className }: { sessionId: string | n
   const state = useIdxOr((s) => (sessionId ? pillState(s.sessions[sessionId]?.status) : null), null);
   if (!state) return null;
   return (
-    <span data-testid="chat-status-pill" data-state={state} data-glyph-kind={MARK[state]} className={cn('inline-flex h-badge shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-medium', TONE[state], className)}>
+    <span data-testid="chat-status-pill" data-state={state} data-glyph-kind={MARK[state]} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', TONE[state], className)}>
       <span aria-hidden className="inline-flex"><StatusGlyph kind={MARK[state]} label={CHAT_PILL.label[state]} /></span>
       {CHAT_PILL.label[state]}
     </span>

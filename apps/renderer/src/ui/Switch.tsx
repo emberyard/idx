@@ -9,7 +9,7 @@ import { cn } from '../lib/cn';
  */
 export function Switch({ className, disabled, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role'>) {
   return (
-    <label data-switch className={cn('relative inline-flex h-control-xs w-switch-w shrink-0 items-center rounded-full group/sw', disabled ? 'cursor-default' : 'cursor-pointer', className)}>
+    <label data-switch className={cn('relative inline-flex h-control-sm w-switch-w shrink-0 items-center rounded-full group/sw', disabled ? 'cursor-default' : 'cursor-pointer', className)}>
       <input type="checkbox" role="switch" disabled={disabled} className="peer absolute inset-0 m-0 size-full cursor-[inherit] appearance-none opacity-0" {...props} />
       <span aria-hidden className={cn('pointer-events-none block h-switch-h w-switch-w rounded-full border border-field-border bg-input transition-quick',
         'group-hover/sw:border-foreground/40 peer-checked:border-primary peer-checked:bg-primary peer-checked:group-hover/sw:border-primary',

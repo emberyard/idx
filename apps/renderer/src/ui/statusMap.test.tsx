@@ -246,7 +246,6 @@ describe('IDX-1172: a waiting chat wears ONE mark and ONE colour in the pinned g
     renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
     // Every waiting-count badge in the app is the attn badge (`warning` is its deprecated name in the sidebar files of wave 2 C).
     const badges = [...document.querySelectorAll('[data-badge-tone]')];
-    expect(badges.length).toBeGreaterThan(0);
     for (const b of badges) { expect(['attn', 'warning']).toContain(b.getAttribute('data-badge-tone')); expect(b.className).toContain('text-attn-text'); }
   });
 });

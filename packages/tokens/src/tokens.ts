@@ -385,7 +385,7 @@ export const size = {
   control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '32px', 'input-sm': '28px',
   /** One indent step of a tree (sidebar chats under a project, files under a folder). */
   'tree-indent': '24px',
-  'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px', 'kbd-sm': '16px',
+  'menu-item': '28px', 'menu-min': '200px', badge: '18px', pill: '22px', kbd: '20px', 'kbd-sm': '16px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
   'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px', 'icon-lg': '20px',

@@ -137,7 +137,7 @@ describe('SessionHeader', () => {
     expect(within(header).queryByText('/')).toBeNull();
     const repo = makeProject({ id: 'p1', name: 'Add farewell', kind: 'repo', path: '/r/add-farewell' });
     renderWithIdx(<SessionHeader />, { state: { ...state, windowKind: 'view', projects: { p1: repo } } });
-    expect(screen.getAllByRole('banner', { name: 'Chat' })[1]).toHaveTextContent(/Add farewell\s*\/\s*Add farewell/);
+    expect(screen.getAllByRole('banner', { name: 'Chat' })[1]).toHaveTextContent(/Add farewell\s*Add farewell/);
   });
   it('in the main window the project is the tab above, so the header shows the title alone (ticket 230)', () => {
     const repo = makeProject({ id: 'p1', name: 'Add farewell', kind: 'repo', path: '/r/add-farewell' });

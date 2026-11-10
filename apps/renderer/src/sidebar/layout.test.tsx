@@ -33,9 +33,9 @@ describe('sidebar layout (pure)', () => {
 describe('sidebar layout (ticket 617)', () => {
   it('row details are off by default and their words are in the row hover text', () => {
     renderWithIdx(<Sidebar />, { state });
-    const row = document.querySelector('[data-chat-row="a"] > button')!;
+    const row = document.querySelector('[data-chat-row="a"]')!;
     expect(row.querySelectorAll('[data-cli-mark]')).toHaveLength(1);
-    expect(row.getAttribute('title')).toMatch(/Fix login · .*Grok/);
+    expect(row.querySelector('button')!.getAttribute('title')).toMatch(/Fix login · .*Grok/);
   });
 
   it('right-click a section header: Hide this hides it; Settings shows it again; Reset restores every default', async () => {

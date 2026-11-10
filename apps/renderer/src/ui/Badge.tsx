@@ -20,5 +20,5 @@ const tones: Record<BadgeTone, string> = {
   error: 'bg-danger-surface text-danger-text',
 };
 export function Badge({ tone = 'neutral', className, children, ...rest }: { tone?: BadgeTone; children: ReactNode } & Omit<HTMLAttributes<HTMLSpanElement>, 'children'>) {
-  return <span data-badge data-badge-tone={tone} {...rest} className={cn('inline-flex h-badge items-center rounded-sm px-1.5 text-2xs font-normal', tones[tone], className)}>{children}</span>;
+  return <span data-badge data-badge-tone={tone} {...rest} className={cn('inline-flex h-badge items-center rounded-xs px-1.5 text-caption font-medium', tones[tone], className)}>{children}</span>;
 }

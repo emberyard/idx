@@ -63,7 +63,7 @@ describe('IDX-589: Reset in Settings', () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     act(() => usePrefs.getState().update({ chatWidth: 'wide', chatColumns: false }));
     const button = await screen.findByTestId('settings-reset');
-    expect(button).toHaveTextContent('Reset General to default');
+    expect(button).toHaveTextContent('Reset this page');
     await user.click(button);
     const list = within(screen.getByTestId('settings-reset-list'));
     expect(list.getByText(CHAT_WIDTH.copy.section).parentElement).toHaveTextContent(`${CHAT_WIDTH.labels.wide} → ${CHAT_WIDTH.labels[CHAT_WIDTH.default]}`);

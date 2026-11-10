@@ -512,7 +512,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
       <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
       {signIn ? <SignInPanel account={account} state={signIn} onDiagnose={onDiagnose} /> : null}
       {editing ? (
-        <div className="flex flex-col gap-3 pl-7">
+        <div className="flex flex-col gap-3 pl-8">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             <span className="text-foreground">Name</span>
             <Input aria-label="Account name" value={name} maxLength={ACCOUNTS.labelMax} onChange={(e) => setName(e.target.value)} />
@@ -577,7 +577,7 @@ function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
       <h2 className="section-title">{ACCOUNTS.info.glance.heading}</h2>
       <ul className="flex flex-wrap gap-2">
         {entries.map((e) => (
-          <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-xs">
+          <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-3 py-1.5 text-xs">
             <span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}</span>
             {e.billing === CAPABILITY_COPY.billing.varies && e.headroom === ACCOUNTS.info.glance.notReported ? null : (
               <span className="text-muted-foreground">
