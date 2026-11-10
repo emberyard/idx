@@ -40,13 +40,13 @@ it('IDX-1000: one tab stop, and ArrowRight / End move which project is in front'
   fireEvent.keyDown(screen.getByRole('tab', { name: /sandbox-7/ }), { key: 'Home' });
   expect(store.getState().activeProjectId).toBe('p1');
 });
-it('IDX-577: a tab whose project has chats waiting on you shows the number beside the diamond, never a bare diamond', () => {
+it('IDX-577: a tab whose project has chats waiting on you shows a dot named with the number (ticket 1160: no count badge)', () => {
   renderWithIdx(<ProjectStrip />, { state: { ...state, sessions: {
     a: makeSession({ id: 'a', projectId: 'p2', status: 'needs_you' as const }), b: makeSession({ id: 'b', projectId: 'p2', status: 'needs_you' as const }),
   }, attention: [makeAttention({ sessionId: 'a', projectId: 'p2', kind: 'permission' }), makeAttention({ sessionId: 'b', projectId: 'p2', kind: 'question' })] } });
   const tab = screen.getByRole('tab', { name: /sandbox-7/ });
   expect(within(tab).getByRole('img', { name: '2 need you' })).toBeInTheDocument();
-  expect(within(tab).getByText('2')).toBeInTheDocument();
+  expect(within(tab).queryByText('2')).toBeNull(); // ticket 1160: a dot, no count badge
 });
 it('ticket 636: the tab mark is a quiet number (neutral, no amber shape) whatever the risk of the waiting request', () => {
   const cases = [['safe', 'needs-you-count'], ['caution', 'needs-you-count'], ['serious', 'needs-you-count']] as const;

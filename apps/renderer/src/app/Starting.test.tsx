@@ -29,7 +29,7 @@ describe('window opens while the host boots (IDX-30)', () => {
     expect(connect).not.toHaveBeenCalled();
     act(() => wake?.({ port: 4100, token: 'tok' }));
     expect(connect).toHaveBeenCalledWith({ port: 4100, token: 'tok' });
-    expect(await screen.findByRole('tab', { name: /idx/ })).toBeInTheDocument();
+    expect(await screen.findByTestId('topbar-project')).toBeInTheDocument(); // ticket 1160: one open project is the breadcrumb
     expect(connect).toHaveBeenCalledTimes(1);
   });
 
@@ -56,6 +56,6 @@ describe('keys pressed while Starting… are queued, not dropped', () => {
     act(() => wake?.({ port: 4100, token: 'tok' }));
     expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(store.getState().activeProjectId).toBeNull();
-    expect(screen.getAllByRole('tab', { name: /idx/ })).toHaveLength(1);
+    expect(store.getState().windowProjectIds).toEqual(['p1']); // the project stays open (ticket 1160: with Projects in front there is no breadcrumb)
   });
 });
