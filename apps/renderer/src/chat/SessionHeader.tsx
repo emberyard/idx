@@ -42,6 +42,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
+import { ChatStatusPill } from './ChatStatusPill';
 import { HistoryButtons } from './HistoryButtons';
 import { MeasuredChip } from './MeasuredChip';
 import { isBlocker } from '../store/turn';
@@ -143,7 +144,13 @@ function HeaderTurn({ sessionId, hidden, column, className, compact }: { session
   const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
   const turn = useTurn(sessionId, now);
   if (hidden) return null;
-  return <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} />;
+  // ticket 1158: the pill owns the state words (Working / Needs you / Error / Done); the tag keeps the come-back flag and the other-column states.
+  return (
+    <>
+      {column ? null : <ChatStatusPill sessionId={sessionId} className={className} />}
+      <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} pilled={!column} />
+    </>
+  );
 }
 
 /**

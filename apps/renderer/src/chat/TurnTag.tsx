@@ -31,7 +31,7 @@ const TONE: Record<TurnInfo['turn'], string> = {
  * `header` also says Not sure (the honest answer for a CLI in a terminal that reports nothing) and Nothing pending. The sentence behind it
  * is the tooltip. Colour is never the only channel: the words are there.
  */
-export function TurnTag({ info, variant, now, className, compact = false, column = false, sessionId }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** ticket 942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined }) {
+export function TurnTag({ info, variant, now, className, compact = false, column = false, sessionId, pilled = false }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** ticket 942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined; /** ticket 1158: the header's status pill says Working / Needs you / Error, so the tag keeps only the flag. */ pilled?: boolean }) {
   // ticket 737 (Simpler layout): one attention vocabulary: Needs you / Working, and Not sure only where the CLI cannot tell (no "Nothing pending").
   const simpler = useSimpler();
   const quiet = useQuietMark(sessionId, variant === 'header' && info?.turn === 'ai');
@@ -48,9 +48,9 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   // person's own come-back flag.
   // ticket 925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
   // its sidebar row still shows the error mark, so a blank header was the one surface saying nothing. Calm tone; Needs you stays for blockers.
-  const ended = variant === 'header' && info.cause === 'error';
+  const ended = !pilled && variant === 'header' && info.cause === 'error';
   // The open chat already shows the request. A second "Needs you" chip repeats the sidebar list.
-  const shown = variant === 'row' ? false : ended || (column && (info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler)));
+  const shown = variant === 'row' || pilled ? false : ended || (column && (info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler)));
   const title = turnTitle(info, now);
   if (working) {
     return (

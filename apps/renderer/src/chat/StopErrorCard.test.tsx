@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { STOP_ERROR } from '#config';
 import { createFakeHost } from '../test/fakeHost';
@@ -25,8 +26,7 @@ describe('ticket 926: stop error card', () => {
     const card = screen.getByRole('alert');
     expect(card).toHaveTextContent(STOP_ERROR.title);
     expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.statuses[529]!);
-    expect(screen.queryByTestId('stop-detail')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
+    // IDX-1158: the CLI's own output is on the card (an excerpt), not folded away.
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('overloaded_error');
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) }));
     await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.send' && (c.params as { text: string }).text === 'Run the tests')).toBe(true));
@@ -34,11 +34,27 @@ describe('ticket 926: stop error card', () => {
     expect(screen.getByRole('button', { name: new RegExp(STOP_ERROR.log) })).toBeInTheDocument();
   });
 
-  it('a long CLI message folds under Show the full message', () => {
-    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(`${RAW} ${'trace '.repeat(60)}`) });
-    expect(screen.queryByTestId('stop-detail')).toBeNull();
+  it('a long CLI message shows its end, and Show the full message opens all of it', () => {
+    const long = `first-line-marker\n${Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n')}`;
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(`${RAW} ${long}`) });
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('line 29');
+    expect(screen.getByTestId('stop-detail')).not.toHaveTextContent('first-line-marker');
     fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
-    expect(screen.getByTestId('stop-detail')).toHaveTextContent('trace');
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('first-line-marker');
+  });
+
+  it('IDX-1158: Copy output copies the CLI text, and a failed chat with no stored text still gets the card', async () => {
+    const user = userEvent.setup();
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    await user.click(screen.getByRole('button', { name: new RegExp(STOP_ERROR.copy) }));
+    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe(RAW));
+  });
+  it('IDX-1158: no stored text still shows the card, with Retry and the log, and nothing to copy', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state('') });
+    expect(screen.getByTestId('session-stopped')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(STOP_ERROR.log) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: new RegExp(STOP_ERROR.copy) })).toBeNull();
   });
 
   it('a short reason is the line itself; with no message yet the action restarts instead', () => {
