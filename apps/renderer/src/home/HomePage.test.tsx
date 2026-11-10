@@ -168,9 +168,10 @@ describe('Sidebar: Home entry', () => {
   it('opens Home, marked current', async () => {
     const state = { recentLoad: { status: 'ready' as const, error: null }, projects: P, sessions: {}, activeProjectId: 'p1', windowProjectIds: ['p1'] };
     const { user, store } = renderWithIdx(<Sidebar />, { state });
-    await user.click(screen.getByRole('button', { name: HOME_PAGE.copy.navLabel }));
+    // IDX-1163: Home and Board are one Inbox row now.
+    await user.click(screen.getByRole('button', { name: /^Inbox/ }));
     expect(store.getState().view).toBe('home');
-    expect(screen.getByRole('button', { name: HOME_PAGE.copy.navLabel })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /^Inbox/ })).toHaveAttribute('aria-current', 'true');
   });
 });
 

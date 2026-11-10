@@ -9,7 +9,6 @@ import { ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { ResizeHandle } from '../ui';
-import { ApprovalsRail } from './ApprovalsRail';
 import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
 
@@ -29,14 +28,14 @@ export function ChatColumns() {
   const box = useRef<HTMLDivElement>(null);
   const width = useElementWidth(box);
   const actions = useActions();
-  const plan = columnPlan(width, enabled && projectId !== null, true);
+  // ticket 1163: no approvals rail beside the columns any more (the sidebar's Needs you group, the header count and the Inbox carry it).
+  const plan = columnPlan(width, enabled && projectId !== null);
   useEffect(() => { actions.setColumnFit(plan.fit); }, [actions, plan.fit]);
   const saved = useIdx((s) => (s.activeProjectId ? s.columns[s.activeProjectId] : undefined));
   const active = useIdx(selectActiveSessionId);
   const cols = useMemo(() => saved ?? { slots: [active], focus: 0 }, [saved, active]);
   const shown = projectId ? visibleSlots(cols, plan.fit) : [0];
   const multi = shown.length > 1;
-  const rail = plan.rail && cols.slots.length > 1;
   // Each shown column's current width, by slot; a divider drag works from the widths at its start (no compounding).
   const widths = useRef<number[]>([]);
   const frozen = useRef<number[]>([]);
@@ -51,19 +50,18 @@ export function ChatColumns() {
       {shown.map((slot, k) => (
         <ErrorBoundary key={k} label="This chat">
           <ChatColumn slot={slot} chat={cols.slots[slot] ?? null} count={shown.length} focused={slot === cols.focus} weight={cols.weights?.[slot] ?? 1}
-            widths={widths} rail={rail}
+            widths={widths}
             divider={multi && k < shown.length - 1 ? (w) => (
               <ColumnDivider slot={slot} width={w} total={width ?? 0} count={shown.length} onStart={() => { frozen.current = [...widths.current]; }} onDrag={onDividerDrag} />
             ) : null} />
         </ErrorBoundary>
       ))}
-      {rail && projectId ? <ApprovalsRail projectId={projectId} /> : null}
     </ColumnsDropZone>
   );
 }
 
-function ChatColumn({ slot, chat, count, focused, weight, widths, rail, divider }: {
-  slot: number; chat: string | null; count: number; focused: boolean; weight: number; widths: { current: number[] }; rail: boolean; divider: ((width: number | null) => ReactNode) | null;
+function ChatColumn({ slot, chat, count, focused, weight, widths, divider }: {
+  slot: number; chat: string | null; count: number; focused: boolean; weight: number; widths: { current: number[] }; divider: ((width: number | null) => ReactNode) | null;
 }) {
   const actions = useActions();
   const el = useRef<HTMLElement>(null);
@@ -78,7 +76,7 @@ function ChatColumn({ slot, chat, count, focused, weight, widths, rail, divider 
       onPointerDownCapture={take} onFocusCapture={take}
       style={multi ? { flexGrow: weight, flexBasis: 0 } : undefined}
       className={cn('relative flex min-h-0 min-w-0 flex-col', multi ? 'basis-0 not-first:border-l not-first:border-border' : 'flex-1')}>
-      <ChatScopeProvider value={{ sessionId: chat, focused, column: slot, columns: count, rail }}>
+      <ChatScopeProvider value={{ sessionId: chat, focused, column: slot, columns: count, rail: false }}>
         <ChatView />
       </ChatScopeProvider>
       {/* The focus bar sits over the column's top edge; nothing else lives there. */}

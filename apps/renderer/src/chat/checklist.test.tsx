@@ -1,6 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { RailBody } from '../app/ApprovalsRail';
 import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -81,10 +80,5 @@ describe('ticket 243: the chip and the rail', () => {
   it('no chip until the agent makes a list', () => {
     renderWithIdx(<ChecklistChip sessionId="s1" />, { state: state([]) });
     expect(screen.queryByTestId('checklist-chip')).toBeNull();
-  });
-  it('the Needs-you rail names the item a working chat is on', () => {
-    const s = state(m);
-    renderWithIdx(<RailBody waiting={[]} working={[s.sessions.s1]} />, { state: s });
-    expect(screen.getByRole('button', { name: /Show/ })).toHaveTextContent('Working · Fixing it (1/2)');
   });
 });

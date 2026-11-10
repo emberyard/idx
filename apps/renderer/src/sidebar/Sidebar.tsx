@@ -1,16 +1,15 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { GLOSSARY, keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
+import { GLOSSARY, keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo, TIME_LEDGER } from '#config';
 
-import { Archive, ChevronDown, Clock, House, LayoutGrid, LayoutList, Settings, SquarePen } from 'lucide-react';
-import { HOME_PAGE } from '@idx/protocol/config-home';
-import { COCKPIT } from '@idx/protocol/config-cockpit';
+import { Archive, ChevronDown, Clock, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
+import { useNeedsYouCount } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
@@ -27,7 +26,7 @@ import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
-import { WatchList } from './WatchList';
+import { NeedsYouRail } from './NeedsYouRail';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
@@ -38,21 +37,32 @@ import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number }) {
+function NavItem({ icon, label, keys, current, onClick, count, testId }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; testId?: string }) {
   return (
-    <button type="button" aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
+    <button type="button" data-testid={testId} aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
         current ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')}>
       {icon}
-      <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-muted-foreground">{' '}{count}</span> : null}</span>
+      <span className="flex-1">{label}{count !== undefined ? <span data-nav-count={count} className="ml-1.5 font-normal tabular-nums text-sidebar-muted-foreground">{' '}{count}</span> : null}</span>
       <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{keys ? formatShortcut(keys) : null}</span>
     </button>
   );
 }
 
 /**
- * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat, Home (ticket 727) and Projects (ticket 456), NEEDS YOU
- * (only when a chat in any project waits), THIS PROJECT (the one in front: pinned and recent chats, New chat), CHATS (no project, a fold;
+ * ticket 1163: the Inbox row (where a window lands; it replaces the Home and Board rows). It carries the Needs you count from the one list
+ * (`useNeedsYouCount`) and nothing at 0. Home and Board both open it: the page is the same one.
+ */
+function InboxNav({ current }: { current: boolean }) {
+  const actions = useActions();
+  const n = useNeedsYouCount();
+  return <NavItem testId="nav-inbox" icon={<Inbox aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')}
+    current={current} count={n > 0 ? n : undefined} onClick={() => actions.openHome()} />;
+}
+
+/**
+ * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat, Inbox (ticket 1163) and Projects (ticket 456), NEEDS YOU
+ * (only when a chat in any project waits; pinned at the top of the scroll area), THIS PROJECT (the one in front: pinned and recent chats, New chat), CHATS (no project, a fold;
  * ticket 564: above the projects), OPEN PROJECTS (one closed line each, a fold), then Archived, Settings and Shortcuts.
  * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
@@ -69,14 +79,12 @@ export function Sidebar() {
   const stillHere = useIdx((s) => last !== null && s.windowProjectIds.includes(last) && isListedProject(s.projects[last]));
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
-  const onHome = useIdx((s) => s.view === 'home'); // ticket 727
-  const onBoard = useIdx((s) => s.view === 'cockpit');
+  const onInbox = useIdx((s) => s.view === 'home' || s.view === 'cockpit'); // ticket 1163: the Board's route lands on the Inbox
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
-  // ticket 737 (Simpler layout): no Your turn filter and no Watch list (Stuck and Failing are Needs you reasons); their stored switches are kept.
+  // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
   const simpler = useSimpler();
   const showFilter = useItemShown('turnFilter') && !simpler;
   const turnFiltered = useTurnFilter((t) => t.filter !== 'all') && showFilter;
-  const showWatch = useItemShown('watch') && !simpler;
   const showChats = useItemShown('chats');
   const showOpen = useItemShown('openProjects');
   const showArchive = useItemShown('archived');
@@ -110,9 +118,8 @@ export function Sidebar() {
                 (⌘T follows focus and is not always a chat: ticket 469). */}
             <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={inFront ? undefined : keysFor('chat.new')} current={onNewChat}
               onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())} />
-            {/* ticket 727: Home (where the window lands) sits between New chat and Projects. */}
-            <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={HOME_PAGE.copy.navLabel} current={onHome} onClick={() => actions.openHome()} />
-            <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={onBoard} onClick={() => actions.openCockpit()} />
+            {/* ticket 1163: the Inbox (where the window lands, with the Needs you count) sits between New chat and Projects; it replaces Home and Board. */}
+            <InboxNav current={onInbox} />
             <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
@@ -121,11 +128,11 @@ export function Sidebar() {
         <ObserverEngine />
         <SupervisorEngine />
         <FrecencyEngine />
-        {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
-          {/* The Board is the only triage list. The sidebar does not repeat Needs you. */}
+          {/* ticket 1163: Needs you is pinned here, above This project: every chat that waits, from the one list the header count and the palette also read. */}
+          <NeedsYouRail />
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
@@ -215,8 +222,7 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
       </button>
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
-      <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={false}
-        onClick={() => actions.openCockpit()} />
+      <InboxNav current={false} />
     </div>
   );
 }

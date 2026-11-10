@@ -190,6 +190,8 @@ export function useGlobalShortcuts() {
       });
     },
     'projects.go': () => actions.openProjects(),
+    // ticket 1163: the Inbox (the Board's and Home's key; the Board route lands here too).
+    'inbox.go': () => actions.openHome(),
     // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
     'session.new': () => void actions.newInFocus(focusedPaneNow()),
     // ticket 109: an empty sandbox project, opened like any project.

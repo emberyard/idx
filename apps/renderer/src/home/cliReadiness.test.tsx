@@ -13,6 +13,8 @@ import { createActions } from '../store/actions';
 import { useToasts } from '../ui/Toast';
 import { Composer } from '../composer/Composer';
 import { HomeHero } from './HomeHero';
+import { useCliReadiness } from './cliReadinessStore';
+import { CliPicker } from '../composer/Pickers';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 
@@ -127,22 +129,24 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
     expect(within(o).getByTestId('cursor-command')).toHaveTextContent(CURSOR_CLI.updateCommand);
   });
 
-  it('ticket 638: CLIs the composer is not on fold into one line; Set up… shows their cards', async () => {
-    const { user } = home({ gemini: { found: false, auth: 'none', agyFound: false, tried: [] }, grok: { found: false, auth: 'none', tried: [] }, cursor: { ...cursorOk, signedIn: false } });
-    const line = await screen.findByTestId('cli-not-set-up');
-    await waitFor(() => expect(line).toHaveTextContent(CLI_READINESS.notSetUp('Gemini, Grok, Cursor')));
-    for (const id of ['gemini', 'grok', 'cursor']) expect(screen.queryByTestId(`${id}-setup-notice`)).toBeNull();
-    await user.click(within(line).getByRole('button', { name: CLI_READINESS.setUp }));
-    for (const id of ['gemini', 'grok', 'cursor']) expect(await screen.findByTestId(`${id}-setup-notice`)).toBeInTheDocument();
+  it('IDX-1162: CLIs the composer is not on fold away; the page draws no line, the CLI picker lists them and Set up… shows their cards', async () => {
+    useCliReadiness.setState({ notSetUp: [], showCards: false });
+    const client = host({ gemini: { found: false, auth: 'none', agyFound: false, tried: [] }, grok: { found: false, auth: 'none', tried: [] }, cursor: { ...cursorOk, signedIn: false } });
+    const { user } = renderWithIdx(<><HomeHero /><CliPicker /></>, { client, state: { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
+    await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['gemini', 'grok', 'cursor']));
     expect(screen.queryByTestId('cli-not-set-up')).toBeNull();
+    for (const id of ['gemini', 'grok', 'cursor']) expect(screen.queryByTestId(`${id}-setup-notice`)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    expect(await screen.findByText(CLI_READINESS.notSetUp('Gemini, Grok, Cursor'))).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: CLI_READINESS.setUp }));
+    for (const id of ['gemini', 'grok', 'cursor']) expect(await screen.findByTestId(`${id}-setup-notice`)).toBeInTheDocument();
   });
 
-  it('ticket 638: the CLI the composer is on keeps its full card; a fine CLI is never on the line', async () => {
+  it('ticket 638: the CLI the composer is on keeps its full card; a fine CLI is never listed as not set up', async () => {
+    useCliReadiness.setState({ notSetUp: [], showCards: false });
     home({ claude: { found: false, signedIn: null, tried: [] }, grok: { found: false, auth: 'none', tried: [] } });
     expect(await screen.findByTestId('claude-setup-notice')).toHaveAttribute('data-kind', 'missing');
-    const line = await screen.findByTestId('cli-not-set-up');
-    await waitFor(() => expect(line).toHaveTextContent(CLI_READINESS.notSetUp('Grok')));
-    expect(line).not.toHaveTextContent('Claude');
+    await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['grok']));
   });
 
   it('no Grok / Cursor account: they are not checked or mentioned', async () => {

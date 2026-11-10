@@ -1,6 +1,6 @@
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useClient } from '../store/context';
 import { setGlobalTrust } from '../store/modes';
@@ -11,7 +11,7 @@ import { Button, toast } from '../ui';
 const C = AWAY_ANSWER.copy;
 
 /** ticket 742: 'unseen' = never answered, 'done' = answered (or not needed) in any window, null = not asked yet. */
-const useOffer = create<{ state: 'unseen' | 'done' | null; set(s: 'unseen' | 'done'): void }>((set) => ({ state: null, set: (state) => set({ state }) }));
+const useOffer = create<{ state: 'unseen' | 'done' | null; shown: boolean; set(s: 'unseen' | 'done'): void }>((set) => ({ state: null, shown: false, set: (state) => set({ state }) }));
 
 /** ticket 786: the offer is the home page only. Never Trust, never an empty project. */
 export type OfferPlace = 'home' | 'empty-project' | 'trust';
@@ -30,13 +30,24 @@ export function AutonomousOffer() {
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const state = useOffer((s) => s.state);
   const [busy, setBusy] = useState(false);
+  // ticket 1162: ask once. The first time the card is on screen the host records "Not now" (never Bypass); this card stays until answered,
+  // and no other new chat shows it again. The choice stays in Settings ▸ Trust ▸ New chats start in.
+  const mine = useRef(false);
+  const shownAlready = useOffer((s) => s.shown);
+  const visible = state === 'unseen' && safety === 'ready' && !alwaysBypass && (mine.current || !shownAlready);
+  useEffect(() => {
+    if (!visible || mine.current) return;
+    mine.current = true;
+    useOffer.setState({ shown: true });
+    void client.call('settings.set', { autonomousOffer: 'later' }).catch(() => { mine.current = false; useOffer.setState({ shown: false }); });
+  }, [visible, client]);
   useEffect(() => {
     if (state !== null || safety !== 'ready') return;
     let live = true;
     void client.call('settings.get', {}).then((s) => { if (live) useOffer.getState().set(s.autonomousOffer === undefined ? 'unseen' : 'done'); }, () => { /* stays hidden */ });
     return () => { live = false; };
   }, [client, safety, state]);
-  if (state !== 'unseen' || safety !== 'ready' || alwaysBypass) return null;
+  if (!visible) return null;
   const fail = (e: unknown): void => { setBusy(false); toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }); };
   const yes = (): void => {
     setBusy(true);
@@ -59,4 +70,4 @@ export function AutonomousOffer() {
 }
 
 /** Test seam: forget what was learned in this window. */
-export const resetAutonomousOffer = (): void => useOffer.setState({ state: null });
+export const resetAutonomousOffer = (): void => useOffer.setState({ state: null, shown: false });

@@ -1,0 +1,8 @@
+{
+  "headline": "Approval buttons sit in the same place on the phone: Deny, then Allow or Review at the right.",
+  "new": [
+    "On the phone (web and iPhone app) Deny is always left of Allow, and a high-risk request shows Review in that same right-hand place.",
+    "The middle risk level reads Medium risk instead of Check this, the same word the phone uses.",
+    "Chats that are working now carry the time their current turn began, so other screens can show how long it has run."
+  ]
+}

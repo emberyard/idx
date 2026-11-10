@@ -86,7 +86,8 @@ describe('shell: panel docks or floats by window width', () => {
 
 describe('composer: pickers go icon-only on a compact slab', () => {
   it(`below ${LAYOUT.composerCompactMaxWidth}px the model and profile chips show only icons (names stay accessible)`, () => {
-    renderWithIdx(<Composer />, { state: chat });
+    // ticket 1162: a started chat has no CLI chip, so this is a new chat.
+    renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
