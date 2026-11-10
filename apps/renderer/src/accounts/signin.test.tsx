@@ -29,6 +29,11 @@ function setup(status: (p: { id: string; patient?: boolean }) => AccountStatus |
   const row = async () => (await screen.findByText('Claude account 2', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
   return { ...view, client, row };
 }
+/** ticket 1165: the row's actions live in its ⋯ menu. */
+const pick = async (user: { click(e: Element): Promise<void> }, r: HTMLElement, account: string, item: string) => {
+  await user.click(within(r).getByRole('button', { name: `${account}: more` }));
+  await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${item}`) }));
+};
 const exit = (client: FakeHost, code: number | null) => act(() => { client.emit('terminal.exit', { terminalId: useSignIn.getState().byAccount.second!.terminalId, exitCode: code }); });
 
 afterEach(() => { useSignIn.setState({ byAccount: {} }); useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); vi.clearAllMocks(); });
@@ -161,7 +166,7 @@ describe('ticket 274: Check always answers in place', () => {
     const r = await row();
     await act(async () => release(SIGNED_OUT));
     await waitFor(() => expect(within(r).getByTestId('account-checked-at')).toHaveTextContent(/checked .+ in 0\.3 s/));
-    await user.click(within(r).getByRole('button', { name: 'Check Claude account 2' }));
+    await pick(user, r, 'Claude account 2', 'Check');
     expect(await within(r).findByTestId('account-checking')).toHaveTextContent(/^Checking…/);
     await act(async () => release({ ...SIGNED_OUT, checkedAt: Date.now() }));
     await waitFor(() => expect(within(r).queryByTestId('account-checking')).toBeNull());
@@ -175,14 +180,14 @@ describe('ticket 274: Check always answers in place', () => {
     const r = await row();
     expect(await within(r).findByText(/Signed in/, { selector: '[data-account-state] span' })).toBeInTheDocument();
     answer = { id: 'second', state: 'unknown', problem: 'timed-out', detail: 'Timed out: `claude auth status` did not answer in 8 s. Something is slow when the CLI starts (your shell startup files, a hook or the network).', checkedAt: Date.now() };
-    await user.click(within(r).getByRole('button', { name: 'Check Claude account 2' }));
+    await pick(user, r, 'Claude account 2', 'Check');
     const problem = await within(r).findByTestId('account-problem');
     expect(problem).toHaveTextContent(/did not answer in 8 s/);
     expect(r.querySelector('[data-account-problem="timed-out"]')).toHaveTextContent(/^Timed out/);
     await user.click(within(problem).getByRole('button', { name: 'Retry check Claude account 2' }));
     await waitFor(() => expect(client.calls.some((c) => c.method === 'account.status' && (c.params as { patient?: boolean }).patient === true)).toBe(true));
     answer = { id: 'second', state: 'unknown', problem: 'cli-missing', detail: 'Claude Code not found — install it or set its path in Settings', checkedAt: Date.now() };
-    await user.click(within(r).getByRole('button', { name: 'Check Claude account 2' }));
+    await pick(user, r, 'Claude account 2', 'Check');
     expect(await within(r).findByText('Claude Code not found', { exact: false, selector: '[data-account-problem] span' })).toBeInTheDocument();
   });
 
@@ -201,7 +206,7 @@ describe('ticket 274: Check always answers in place', () => {
   it('Diagnose lists the facts and can be copied; nothing secret is asked for', async () => {
     const { user, row, client } = setup(() => SIGNED_OUT, { 'account.diagnose': (() => ({ id: 'second', text: 'Account: Claude account 2\nStatus check: exit 1 in 90 ms' })) as never });
     const r = await row();
-    await user.click(await within(r).findByRole('button', { name: 'Diagnose Claude account 2' }));
+    await pick(user, r, 'Claude account 2', 'Diagnose…');
     expect(screen.queryByTestId('diagnose-text')).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Details' }));
     expect(await screen.findByTestId('diagnose-text')).toHaveTextContent('Status check: exit 1 in 90 ms');
@@ -214,7 +219,7 @@ describe('ticket 274: Check always answers in place', () => {
     const fixed = { ...diag, folderState: 'ok', folderExists: true, findings: [] };
     const { user, row, client } = setup(() => SIGNED_OUT, { 'account.diagnose': (() => diag) as never, 'account.repair': (() => fixed) as never });
     const r = await row();
-    await user.click(await within(r).findByRole('button', { name: 'Diagnose Claude account 2' }));
+    await pick(user, r, 'Claude account 2', 'Diagnose…');
     const item = await screen.findByText('The account folder is missing');
     expect(screen.getByTestId('diagnose-summary')).toHaveTextContent('Skills: broken');
     expect(screen.getByTestId('diagnose-summary')).toHaveTextContent('Claude Max · me@example.com');
@@ -238,7 +243,7 @@ describe('ticket 274: Check always answers in place', () => {
     const diag = { id: 'second', text: 'raw dump', findings: [{ id: 'cli-missing', title: 'The CLI is not installed', next: 'Install Claude, or set its path on Accounts (the box above the account list), then Diagnose again.' }], identity: 'Claude Code not found — install it or set its path in Settings', lastCheckedAt: at, folderHas: [], outranking: [], links: [] };
     const { user, row } = setup(() => SIGNED_OUT, { 'account.diagnose': (() => diag) as never });
     const r = await row();
-    await user.click(await within(r).findByRole('button', { name: 'Diagnose Claude account 2' }));
+    await pick(user, r, 'Claude account 2', 'Diagnose…');
     const summary = await screen.findByTestId('diagnose-summary');
     expect(summary).toHaveTextContent('unknown (CLI not installed)');
     expect(summary).not.toHaveTextContent('set its path in Settings');

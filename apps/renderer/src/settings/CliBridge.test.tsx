@@ -1,12 +1,15 @@
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CLI_BRIDGE } from '#config';
+import { CLI_BRIDGE, SETTING_HOMES } from '#config';
 import { useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { CliBridge } from './CliBridge';
 
 const C = CLI_BRIDGE.copy;
+/** The words of a switch come from the key's home, not from the host's group label. */
+const name = (setting: string): string => { const h = SETTING_HOMES[setting]; return h?.kind === 'setting' ? h.label : setting; };
+const openMenu = async (user: ReturnType<typeof renderWithIdx>['user']) => { await user.click(await screen.findByRole('button', { name: `${C.section}: more` })); };
 const row = (state: 'on' | 'off') => ({ id: CLI_BRIDGE.labId, name: C.section, what: '', writes: '', since: '0.1.73', ships: 'off', limited: { kind: 'projects' }, state, projects: [], cap: null });
 const GROUPS = [
   { id: 'read', setting: 'mcpReadTools', label: 'Read', help: 'Status and lists.', on: true, isDefault: true },
@@ -29,17 +32,23 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     renderWithIdx(<CliBridge />, { client: createFakeHost({ 'mcp.state': () => bridge({ on: false }) as never }) });
     expect(await screen.findByText(C.masterOff)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: C.master })).not.toBeChecked();
-    expect(screen.queryByRole('switch', { name: 'Act for me' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: name('mcpDangerous') })).toBeNull();
+    expect(document.querySelectorAll('[data-setting-key]')).toHaveLength(0);
   });
 
   it('when on: one switch per group as the host reports it, the command; tools per group fold under Advanced; no Reset at defaults', async () => {
     setLabState('on');
     const { user } = renderWithIdx(<CliBridge />, { client: createFakeHost({ 'mcp.state': () => bridge() as never }) });
     expect(await screen.findByText('claude mcp add x -- y')).toBeInTheDocument();
-    for (const g of GROUPS) expect((screen.getByRole('switch', { name: g.label }) as HTMLInputElement).checked, g.label).toBe(g.on);
-    expect(screen.getByRole('switch', { name: 'Read' })).toBeChecked();
-    expect(screen.getByRole('switch', { name: 'Act for me' })).not.toBeChecked();
-    expect(screen.queryByRole('button', { name: C.resetSwitches })).toBeNull();
+    for (const g of GROUPS) expect((screen.getByRole('switch', { name: name(g.setting) }) as HTMLInputElement).checked, g.label).toBe(g.on);
+    expect(screen.getByRole('switch', { name: name('mcpReadTools') })).toBeChecked();
+    expect(screen.getByRole('switch', { name: name('mcpDangerous') })).not.toBeChecked();
+    // each key once, on its own row
+    for (const k of ['projectMemory', ...GROUPS.map((g) => g.setting)]) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
+    // nothing differs from the default: the heading menu offers Reset switches, disabled
+    await openMenu(user);
+    expect(await screen.findByRole('menuitem', { name: `${C.resetSwitches}…` })).toHaveAttribute('aria-disabled', 'true');
+    await user.keyboard('{Escape}');
     expect(document.querySelectorAll('[data-cli-group-risk]')).toHaveLength(1);
     expect(screen.getByText(C.actsAsYou)).toBeInTheDocument();
     expect(screen.queryByText('About the app')).toBeNull();
@@ -58,10 +67,31 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
       'settings.reset': () => ({}) as never,
     });
     const { user } = renderWithIdx(<CliBridge />, { client });
-    await user.click(await screen.findByRole('switch', { name: 'Act for me' }));
+    await user.click(await screen.findByRole('switch', { name: name('mcpDangerous') }));
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ mcpDangerous: true });
-    await user.click(screen.getByRole('button', { name: C.resetSwitches }));
+    expect(document.querySelectorAll('[data-cli-group-risk]')).toHaveLength(1);
+    // Reset switches asks first, names the change, and writes nothing until confirmed
+    await openMenu(user);
+    await user.click(await screen.findByRole('menuitem', { name: `${C.resetSwitches}…` }));
+    const ask = await screen.findByTestId('reset-switches-confirm');
+    expect(ask).toHaveTextContent('Run chats: on → off');
+    expect(client.calls.find((c) => c.method === 'settings.reset')).toBeUndefined();
+    await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(client.calls.find((c) => c.method === 'settings.reset')).toBeUndefined();
+    await openMenu(user);
+    await user.click(await screen.findByRole('menuitem', { name: `${C.resetSwitches}…` }));
+    await user.click(within(await screen.findByTestId('reset-switches-confirm')).getByRole('button', { name: C.resetSwitches }));
     expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: GROUPS.map((g) => g.setting) });
+  });
+
+  it('Project memory writes projectMemory, and the dangerous key keeps its warning line', async () => {
+    setLabState('on');
+    const client = createFakeHost({ 'mcp.state': () => bridge() as never, 'settings.set': () => ({}) as never });
+    const { user } = renderWithIdx(<CliBridge />, { client });
+    await user.click(await screen.findByRole('switch', { name: name('projectMemory') }));
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ projectMemory: false });
+    const danger = document.querySelector('[data-setting-key="mcpDangerous"]') as HTMLElement;
+    expect(within(danger).getByText(C.actsAsYou)).toBeInTheDocument();
   });
 
   it('changes: a plain sentence, "from a chat" when a chat made it, Undo only where it can be undone', async () => {

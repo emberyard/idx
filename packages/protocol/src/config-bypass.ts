@@ -36,6 +36,12 @@ export const BYPASS_HELD = {
   defaultHeld: [] as readonly SettableHeld[],
   /** IDX-916: the order of the per-kind rows in Settings ▸ Trust & permissions ▸ Bypass (the five that cost the most first). */
   rowOrder: ['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download'] as readonly SettableHeld[],
+  /** IDX-1165 (wave 4): the 11 kinds grouped by how bad a surprise is, in the order Settings ▸ Trust lists them. The order within a group is `rowOrder`'s. */
+  groups: [
+    { id: 'money', label: 'Money and secrets', kinds: ['spend', 'secret', 'publish'] },
+    { id: 'undo', label: 'Can’t undo', kinds: ['force-push', 'remote-delete', 'delete-outside'] },
+    { id: 'outside', label: 'Reaches outside', kinds: ['write-outside', 'system', 'guardrail', 'pipe-to-shell', 'download'] },
+  ] as readonly { id: string; label: string; kinds: readonly SettableHeld[] }[],
   /** IDX-916: how to undo each kind after it ran, in plain words (the notice and the email say it). Empty = nothing IDX can suggest. */
   undo: {
     publish: 'If it was a mistake, unpublish or deprecate the version (npm unpublish / npm deprecate, gh release delete).',
@@ -159,6 +165,12 @@ export const BYPASS_HELD = {
     choiceLabel: (label: string) => `In Bypass: ${label}`,
     resetRow: 'Reset',
     resetAll: 'Reset all to Tell me',
+    /** IDX-1165: Reset all makes Bypass hold less, so it asks first and names the change. */
+    resetAllTitle: 'Reset all to Tell me?',
+    resetAllBody: (n: number) => `Hold and ask → Tell me for ${n} ${n === 1 ? 'kind' : 'kinds'}. Bypass will run ${n === 1 ? 'it' : 'them'} and tell you instead of waiting for you.`,
+    resetAllNothing: 'Every kind is already Tell me.',
+    resetStopTitle: 'Ask again for every kind?',
+    moreAllowed: 'What stays allowed',
     allowedTitle: 'Runs without a notice',
     learnedTitle: 'You said stop asking',
     learnedEmpty: 'Nothing yet. Only kinds set to Hold and ask can be taught here: after you allow one 3 times in a project, Bypass offers to stop asking there.',

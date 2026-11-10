@@ -59,7 +59,8 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     expect(await within(row).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '42');
     expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
     expect(within(row).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
-    await user.click(within(row).getByRole('button', { name: 'Rename Personal' }));
+    await user.click(within(row).getByRole('button', { name: 'Personal: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
     const field = within(row).getByRole('textbox', { name: 'Rename Personal' });
     await user.clear(field);
     await user.type(field, 'Personal Max 20x{Enter}');
@@ -69,7 +70,7 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
   it('a signed-in account shows "Signed in" with Switch account / Sign out (the CLI\'s own logout); a signed-out one shows Sign in', async () => {
     const { client } = host();
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1' } });
-    const signedIn = await screen.findByRole('button', { name: 'Signed in: Personal' });
+    const signedIn = await screen.findByRole('button', { name: 'Personal: more' });
     expect(screen.queryByRole('button', { name: 'Sign in Personal' })).toBeNull();
     expect(await screen.findByRole('button', { name: 'Sign in Gemini' })).toBeInTheDocument();
     await user.click(signedIn);
