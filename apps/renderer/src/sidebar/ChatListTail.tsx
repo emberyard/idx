@@ -10,6 +10,7 @@ import { usePrefs } from '../theme/prefs';
 import { ShowAllChats } from './ProjectRow';
 import { useChatOrder } from './useChatOrder';
 import { keepListed } from './listKeep';
+import { ICON_SLOT, LABEL_PAD, LABEL_PAD_NESTED, ROW_PAD, ROW_PAD_NESTED } from './geometry';
 import { wakeWords } from '../lib/snoozeTime';
 import { useSnoozeOps } from '../store/useSnooze';
 import { useSimpler } from '../store/labs';
@@ -89,7 +90,8 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
   snoozed?: readonly T[]; snoozedId?(x: T): string;
 }) {
   const C = CHAT_LIST.copy;
-  const pad = nested ? 'pl-8.5' : 'pl-2.5';
+  const pad = nested ? LABEL_PAD_NESTED : LABEL_PAD;
+  const iconPad = nested ? ROW_PAD_NESTED : ROW_PAD;
   const [snoozedOpen, setSnoozedOpen] = useState(false);
   // One "N put away" fold (snoozed first, then chats an older build parked).
   {
@@ -99,18 +101,18 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
       <>
         {moreCount > 0 ? (
           <button type="button" data-see-more-chats={projectId ?? 'quick'} onClick={() => setExtra(extra + CHAT_LIST.pageSize)}
-            className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
+            className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-ring-inset', pad)}>
             {C.seeMore(Math.min(CHAT_LIST.pageSize, moreCount))}
           </button>
         ) : null}
         {away.length > 0 ? (
           <>
             <button type="button" data-put-away-chats={projectId ?? 'quick'} aria-expanded={snoozedOpen} title={PUT_AWAY.copy.rowHint} onClick={() => setSnoozedOpen(!snoozedOpen)}
-              className={cn('flex items-center gap-1 self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
-              <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', snoozedOpen && 'rotate-90')} />
+              className={cn('flex items-center gap-2 self-start rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-ring-inset', iconPad)}>
+              <span className={ICON_SLOT}><ChevronRight aria-hidden className={cn('size-icon-status transition-quick', snoozedOpen && 'rotate-90')} /></span>
               {PUT_AWAY.copy.row(away.length)}
             </button>
-            {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<PutAwayLine sessionId={snoozedId(x)} pad={nested ? 'pl-12' : 'pl-8'} /></Fragment>)}
+            {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<PutAwayLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
           </>
         ) : null}
         {total > listed + away.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} /> : null}

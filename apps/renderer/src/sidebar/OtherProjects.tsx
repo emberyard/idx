@@ -1,6 +1,7 @@
 import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, PUT_AWAY, RENDERER, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
+import { cn } from '../lib/cn';
 import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
@@ -15,7 +16,8 @@ import { SectionRollup } from './RollupMark';
 import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
 import { sharedProjectOrder } from './projectOrder';
-import { SECTION_HEADER, SectionLabel } from './marks';
+import { SectionLabel } from './marks';
+import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD } from './geometry';
 import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
 
 /**
@@ -56,9 +58,9 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   if (!anyProject && !anyWorking) return null;
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
-      <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
+      <Fold id="other-projects" defaultOpen className="[&_[data-header-actions]]:opacity-0 [&_[data-fold-head]:hover_[data-header-actions]]:opacity-100 [&_[data-fold-head]:focus-within_[data-header-actions]]:opacity-100" title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
         label={<SectionLabel label={label} count={ordered.length === 0 && closed.length > 0 ? undefined : ordered.length > 0 ? SIDEBAR_NAV.copy.sectionCount(ordered.length) : undefined} />}
-        headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
+        headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-px"
         actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
         {pinned.length > 0 ? (
           <ul aria-label="Pinned projects" className="flex flex-col gap-px">
@@ -71,7 +73,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
           </ul>
         ) : null}
         {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
-        {ordered.length === 0 && !currentId && closed.length === 0 ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.noneOpen}</p> : null}
+        {ordered.length === 0 && !currentId && closed.length === 0 ? <p data-open-projects-empty className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.noneOpen}</p> : null}
         <ClosedRunning rows={closed} />
       </Fold>
     </section>
@@ -107,12 +109,12 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
   if (rows.length === 0) return null;
   return (
     <div data-closed-running className="mt-1 flex flex-col gap-px">
-      <p className="px-2.5 pt-1 text-2xs font-medium text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.closedRunning}</p>
+      <p className={cn(LABEL_PAD, 'pr-2 pt-1 text-2xs font-medium text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.closedRunning}</p>
       {rows.map((r) => (
         <button key={r.projectId} type="button" data-closed-running-row={r.projectId} onClick={() => void actions.openChat(r.projectId, r.sessionId)}
           title={`${projectLabel(projects[r.projectId]!)} is closed; ${r.n === 1 ? 'a chat is' : `${r.n} chats are`} still working. Click to reopen it.`}
-          className="flex h-control-sm items-center gap-2 rounded-md pl-2.5 pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-          <PlaceIcon project={projects[r.projectId]!} className="size-icon-sm shrink-0" />
+          className={cn('flex h-control-sm items-center gap-2 rounded-md pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', ROW_PAD)}>
+          <span className={ICON_SLOT}><PlaceIcon project={projects[r.projectId]!} className="size-icon" /></span>
           <Truncate text={projectLabel(projects[r.projectId]!)} className="min-w-0 flex-1" />
           <StatusGlyph kind="running" label="Working" />
           <span className="tabular-nums">{r.n}</span>
@@ -151,7 +153,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
   ]);
   return (
-    <div className="flex shrink-0 items-center gap-0.5 pr-1">
+    <div data-header-actions className={cn('flex shrink-0 items-center gap-0.5 pr-1 transition-quick', menuOpen && 'opacity-100!')}>
       <ParkOldChats open={parkOpen} onOpenChange={setParkOpen} />
       {/* ticket 617: always there (sorts and Park chats not used for… apply with no other project open too). */}
       <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}

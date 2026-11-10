@@ -143,7 +143,7 @@ describe('pin', () => {
     await user.click(screen.getByRole('menuitem', { name: /^Pin chat/ }));
     expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 'b', pinned: true } });
     expect(titles()[0]).toMatch(/^Write docs/);
-    expect(screen.getByRole('button', { name: /Write docs/ }).querySelector('[aria-label="Pinned"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /Write docs/ }).closest('[data-chat-row]')!.querySelector('[aria-label="Pinned"]')).not.toBeNull();
     openVia('hover', 'Write docs');
     await user.click(screen.getByRole('menuitem', { name: /^Unpin chat/ }));
     expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 'b', pinned: false } });

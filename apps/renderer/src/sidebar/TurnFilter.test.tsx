@@ -42,7 +42,7 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
   it('a row says Needs you only while the chat is blocked on you; a finished reply, a working chat and an idle one say nothing there', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
-    const row = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!;
+    const row = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!.parentElement!; // the whole row (ticket 1176: the meta sits beside the button)
     expect(within(row(/Fix login/)).queryByRole('img', { name: new RegExp(`^${SIMPLER.copy.turnLabel.you}`) })).toBeNull();
     expect(row(/Fix login/).parentElement!.querySelector('[data-turn-rail]')).toBeNull();
     // ticket 1159: a working chat's row now carries its state word (the status mark's word), not the turn tag.

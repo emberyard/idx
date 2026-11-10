@@ -1,5 +1,4 @@
 import { breakpoints } from '@idx/tokens';
-import { UsageBar } from '../usage/UsageBar';
 import { DETAILS, PANEL_MENU, RENDERER } from '#config';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -9,6 +8,7 @@ import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } fro
 import { usePresence } from '../ui/presence';
 import { cn } from '../lib/cn';
 import { PanelRail, selectPanelFolded } from '../panel/PanelRail';
+import { SidebarBand } from './TopBar';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, detailsPlacement, drawerWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
 
 interface ShellCtx { wide: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean): void }
@@ -57,8 +57,8 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
       <div className="relative flex h-dvh max-h-dvh overflow-hidden bg-background text-foreground">
         {sidebarDocked ? (
           <div data-testid="sidebar-column" className="relative flex shrink-0 flex-col" style={{ width: sidebarWidth }}>
-            {/* ticket 1159: only as tall as the macOS traffic lights need (they end about 31 points down), no longer the full top-bar height. */}
-            <div aria-hidden data-testid="sidebar-top-strip" className="app-drag surface-grain h-9 shrink-0 border-r border-sidebar-border bg-sidebar" />
+            {/* ticket 1176 (W2, W4): the sidebar's top band is the header's height and holds the window buttons' inset, the sidebar toggle and Back / Forward. The edge is the fill step alone in dark; light keeps the hairline. */}
+            <div data-testid="sidebar-top-strip" data-sidebar-edge className="surface-grain shrink-0 border-r border-sidebar-border bg-sidebar"><SidebarBand /></div>
             <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}
@@ -91,7 +91,6 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
               </PanelAside>
             ) : null}
           </div>
-          <UsageBar />
         </div>
       </div>
     </ShellContext.Provider>

@@ -2328,7 +2328,7 @@ export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
 
 export const LAYOUT = {
   /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
-  sidebar: { min: 200, max: 420, default: 256 },
+  sidebar: { min: 200, max: 420, default: 256, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,
@@ -3711,7 +3711,7 @@ export const NEEDS_YOU = {
    * second line, ticket 217) line 2 holds "Stopped · project". Narrower, line 2 is left out and the same words stay in the hover text
    * and the accessible name. Row heights (px) for the virtual list: one line / two lines.
    */
-  rowPx: { one: LISTS.rowPx.compact, two: 52 },
+  rowPx: { one: 28, two: 52 },
 } as const;
 
 /**
@@ -12557,7 +12557,7 @@ export const SETTINGS_RESET = {
     host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'CLI paths'] as readonly string[],
   },
   copy: {
-    button: (section: string) => `Reset ${section} to default`,
+    button: (_section: string) => 'Reset this page',
     title: (section: string) => `Reset ${section} to default?`,
     intro: (n: number) => `${n === 1 ? 'This setting goes' : `These ${n} settings go`} back to the default:`,
     change: (from: string, to: string) => `${from} → ${to}`,
@@ -13623,6 +13623,11 @@ export const LAST_USED = {
   fromLastTime: 'From last time',
   /** Settings ▸ General, one control per CLI. */
   reset: 'Reset to defaults',
+  /** ticket 1176 (S1): the one button, its menu rows and the inline confirm. */
+  pick: 'Reset a CLI\u2026',
+  resetOne: (cli: string) => `Reset ${cli}`,
+  confirm: (cli: string) => `Clear what ${cli} remembers?`,
+  cancel: 'Cancel',
   resetHint: 'Clears the model, mode, effort and account remembered for this CLI. The next new chat uses the built-in defaults.',
   /** A remembered model or account is gone. Never an error. */
   gone: 'That choice is no longer available, so the default is used.',

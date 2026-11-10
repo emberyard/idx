@@ -7,7 +7,7 @@ const px = (v: string) => Number.parseInt(v, 10);
 
 describe('layout bounds (config LAYOUT)', () => {
   it('config defaults and minimums agree with the size tokens', () => {
-    expect(LAYOUT.sidebar).toEqual({ min: 200, max: 420, default: 256 });
+    expect(LAYOUT.sidebar).toEqual({ min: 200, max: 420, default: 256, compact: 240, compactBelow: 1280, narrowBelow: 1100 });
     expect(LAYOUT.sidebar.default).toBe(px(size.sidebar));
     expect(LAYOUT.sidebar.min).toBe(px(size['sidebar-min']));
     expect(LAYOUT.rightPanel.default).toBe(px(size.panel));

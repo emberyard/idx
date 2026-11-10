@@ -51,7 +51,7 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
       profiles: [makeProfile({ id: 'key', kind: 'claude-api-key', metered: true })],
     } });
     const total = screen.getByTestId('session-usage');
-    expect(total).toHaveTextContent('≈ $0.08');
+    expect(total).toHaveTextContent('$0.08');
     expect(total.getAttribute('title')).toMatch(/estimate/i);
     expect(total.getAttribute('title')).toMatch(/15\.7k tokens processed across all turns/);
   });

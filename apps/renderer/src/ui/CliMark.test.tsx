@@ -86,7 +86,7 @@ describe('CLI mark in every list (IDX-474)', () => {
 
   it('sidebar row: mark after the title, the title still truncates, the time is still there', () => {
     renderWithIdx(<SessionRow session={makeSession({ title, profileId: 'grk', kind: 'grok', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) });
+    const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) }).closest('[data-chat-row]') as HTMLElement;
     const mark = within(row).getByRole('img', { name: /^Runs on Grok Build/ });
     expect(mark.className).toContain('shrink-0');
     // ticket 609: one place on every row: in the trail, right before the time, after the title.
@@ -208,7 +208,9 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
       const title = within(header).getByRole('button', { name: /^Rename chat/ });
       expect(title.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       act(() => ro.resizeAll(CLI_MARK.headerHideBelow - 1));
-      expect(within(header).queryByRole('img', { name: /^Runs on/ })).toBeNull();
+      // ticket 1176: a narrow header keeps the mark (it never vanishes) and drops the name.
+      const narrow = within(header).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
+      expect(narrow).not.toHaveTextContent('Claude');
     } finally { ro.restore(); }
   });
 

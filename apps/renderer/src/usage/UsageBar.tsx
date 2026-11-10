@@ -42,7 +42,7 @@ const absentCommand = (a: StripAccount): string | undefined => (a.planWindows ? 
 const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && a.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a.windows.some((w) => w.role === 'session');
 
 /** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
-function Item({ a, now }: { a: StripAccount; now: number }) {
+function Item({ a, now, compact = false }: { a: StripAccount; now: number; compact?: boolean }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
   const absent = absentCommand(a);
@@ -78,9 +78,10 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
       <span className="text-muted-foreground">{w.short}</span>
       <Bar w={w} className="w-9 flex-none" />
       <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
-      {reset ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
-      {noFiveHour(a) ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
-      {usageIsStale(a.asOf, now) && a.asOf !== undefined ? <span data-testid="usage-as-of" className="text-muted-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
+      {/* ticket 1176 (W3): the sidebar footer keeps the name, the bar and the percent; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
+      {reset && !compact ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
+      {noFiveHour(a) && !compact ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
+      {usageIsStale(a.asOf, now) && a.asOf !== undefined && !compact ? <span data-testid="usage-as-of" className="text-muted-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
     </span>
   );
 }
@@ -105,7 +106,8 @@ function useRecheck() {
  * with the even-pace marker, when each was last checked, Re-check per account, a plain failure reason, and which account has the most room.
  * Replaces the usage strip while on (the strip returns null then).
  */
-export function UsageBar() {
+/** `place='sidebar'` (ticket 1176, W3): the one compact item for the sidebar's footer row; the main-area strip is gone. */
+export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}) {
   const lab = useLab(USAGE_BAR.labId);
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
@@ -124,7 +126,7 @@ export function UsageBar() {
   // ("No plan limit from this CLI") only once the app has read it at least once (it is installed and in use, so its tokens are on the Usage page);
   // one never read, or not installed, stays off the bar (the panel still lists it).
   const onBar = (a: StripAccount): boolean => (a.planWindows ? a.reported || a.check?.ok === false : a.check !== undefined || a.asOf !== undefined);
-  const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
+  const shown = accounts.filter(onBar).slice(0, place === 'sidebar' ? 1 : USAGE_BAR.maxItems);
   // Nothing read yet is not a status. The bar appears when a number or a failed check exists.
   if (shown.length === 0) return null;
   const more = accounts.filter(onBar).length - shown.length;
@@ -140,15 +142,15 @@ export function UsageBar() {
     return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
   }).join(', ');
   return (
-    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
+    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setUsagePanelOpen(!open)}
-        className="flex h-control-xs min-w-0 flex-1 items-center gap-3.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
-        {shown.map((a) => <Item key={a.id} a={a} now={now} />)}
+        className="flex h-control-xs min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
+        {shown.map((a) => <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
-      {checksFailed ? <button type="button" className="shrink-0 rounded-sm underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={openAccounts}>{C.openAccounts}</button> : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {checksFailed ? <button type="button" className="shrink-0 rounded-sm underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={openAccounts}>{C.openAccounts}</button> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">

@@ -2,7 +2,7 @@ import { GLOSSARY, keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BA
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouCount } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -18,6 +18,34 @@ import { LockToggle } from './WindowLock';
 import { useWindowMenuEntries } from './WindowControls';
 
 /**
+ * ticket 1176 (W2): the sidebar toggle. With the sidebar docked it sits in the sidebar's own top band beside the window buttons (`SidebarBand`);
+ * with the sidebar hidden it stays at the start of the header (after the traffic-light inset).
+ */
+export function SidebarToggle() {
+  const actions = useActions();
+  const { wide, overlayOpen, setOverlayOpen } = useShell();
+  return (
+    <Tooltip label="Toggle sidebar" keys={keysFor('sidebar.toggle')}>
+      <IconButton label="Toggle sidebar" size="sm" variant="ghost-muted" className="app-no-drag"
+        onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
+        <PanelLeft />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+/** ticket 1176 (W2): the docked sidebar's top band: the window buttons' inset, then the sidebar toggle and Back / Forward (28 px buttons, 4 px apart). */
+export function SidebarBand() {
+  return (
+    <div className="app-drag flex h-topbar shrink-0 items-center gap-1 pr-2">
+      <div aria-hidden className="w-traffic-inset shrink-0" />
+      <SidebarToggle />
+      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />
+    </div>
+  );
+}
+
+/**
  * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project (tabs when two or more are open, else its name),
  * the page or chat title (the chat's own header draws into `topbar-chat`, see headerSlot.ts), the usage strip when placed here,
  * the more menu and the panel toggle. Search, "open a project", the tiles view, the window menu and the keep-awake note live in the
@@ -25,7 +53,7 @@ import { useWindowMenuEntries } from './WindowControls';
  */
 export function TopBar({ strip }: { strip: ReactNode }) {
   const actions = useActions();
-  const { wide, overlayOpen, setOverlayOpen } = useShell();
+  const { wide } = useShell();
   const sidebarShown = useIdx((s) => wide && s.sidebarOpen);
   const store = useIdxStore();
   const focusedId = useIdx((s) => focusedProjectId(s));
@@ -43,6 +71,17 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const awake = useKeepAwake();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLElement | null>(null);
+  // ticket 1176 (H9): the hairline under the header shows only while the transcript is scrolled under it.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = (e: Event): void => {
+      const el = e.target;
+      if (el instanceof HTMLElement && el.querySelector('[role="log"]')) setScrolled(el.scrollTop > 0);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true });
+  }, []);
+  useEffect(() => { setScrolled(false); }, [view, focusedId]);
 
   const buildEntries = (): MenuEntry[] => [
     { kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) },
@@ -59,15 +98,11 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   useEffect(() => { setAppEntries(() => latest.current()); return () => setAppEntries(null); }, [setAppEntries]);
 
   return (
-    <header ref={bar} role="banner" data-compact={compact || undefined} className={cn('app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border bg-background pr-3', sidebarShown && 'pl-2')}>
-      {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. */}
+    <header ref={bar} role="banner" data-compact={compact || undefined} data-scrolled={scrolled || undefined}
+      className={cn('app-drag flex h-topbar shrink-0 items-center gap-1 border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : 'pl-0')}>
+      {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. With it docked, the toggle and Back / Forward sit in the sidebar's top band (SidebarBand). */}
       {sidebarShown ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
-      <Tooltip label="Toggle sidebar" keys={keysFor('sidebar.toggle')}>
-        <IconButton label="Toggle sidebar" size="sm" variant="ghost-muted" className="app-no-drag"
-          onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
-          <PanelLeft />
-        </IconButton>
-      </Tooltip>
+      {sidebarShown ? null : <SidebarToggle />}
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
       {sidebarShown ? null : (
         <Tooltip label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat + ', no project needed'} keys={keysFor('chat.new')}>
@@ -76,17 +111,18 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           </Button>
         </Tooltip>
       )}
-      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />
+      {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
       {/* Two or more open projects: the tab strip. One project: its name (a click opens the project switcher). */}
       {strip ? <div className="min-w-0 max-w-2/5 shrink">{strip}</div> : crumb ? (
         <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))} title={crumb.path}
           onClick={() => actions.setPaletteOpen(true, 'projects')}
-          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm leading-5 text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
           <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
           <Truncate text={projectLabel(crumb)} />
         </button>
       ) : null}
-      {claimed && !strip && crumb ? <span aria-hidden className="shrink-0 text-muted-foreground">/</span> : null}
+      {/* ticket 1176 (H8): one separator, in the tab mode too. */}
+      {claimed && crumb ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 text-base font-semibold text-foreground-strong">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
@@ -102,7 +138,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. */}
       <NeedsYouCount />
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
-      {sidebarShown ? null : <UpdatePill compact={compact} />}
+      {sidebarShown ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
       {claimed ? null : (
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
@@ -128,7 +164,7 @@ function NeedsYouCount() {
   return (
     <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
       <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={`${NEEDS_YOU.count(n)}. ${inbox.label}`}
-        className="app-no-drag shrink-0 gap-1.5 text-attn-needs-foreground" onClick={() => actions.openHome()}>
+        className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-needs-foreground" onClick={() => actions.openHome()}>
         <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
         <span className="tabular-nums">{NEEDS_YOU.count(n)}</span>
       </Button>

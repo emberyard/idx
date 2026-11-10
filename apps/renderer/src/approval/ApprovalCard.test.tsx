@@ -1,0 +1,428 @@
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APPROVALS } from '#config';
+import { APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
+import { makePermission, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { ApprovalCard } from './ApprovalCard';
+import { cancelUndo, resetPending } from './pending';
+import { useAnswerFlow } from './useAnswerFlow';
+import type { Permission } from '../host/rpc';
+
+/**
+ * IDX-1163 lane A. These tests are the safety net of the most dangerous screen in the app. Every check is by data-testid:
+ * fixed slots, High risk never allowed by a click or a key, keys meant for the message box never answer, Undo really cancels.
+ */
+const mk = (id: string, level: 'safe' | 'caution' | 'serious' | null, command = 'pnpm test', extra: Partial<Permission> = {}): Permission =>
+  makePermission({ id, sessionId: 's1', tool: 'Bash', input: { command }, ...(level ? { risk: { level, reason: `Because ${id}` } } : {}), ...extra });
+const LOW = mk('low', 'safe');
+const MEDIUM = mk('medium', 'caution', 'pnpm install');
+const HIGH = mk('high', 'serious', 'rm -rf ./build');
+
+const answers = (calls: { method: string; params: unknown }[]) => calls.filter((c) => c.method === 'session.answerPermission').map((c) => c.params as { decision: string; permissionId: string });
+const mouse = (el: HTMLElement) => fireEvent.click(el, { detail: 1 });
+const tid = (id: string) => screen.getByTestId(id);
+const maybe = (id: string) => screen.queryByTestId(id);
+const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+const arm = () => wait(APPROVALS.armMs + 5);
+const key = (k: string) => fireEvent.keyDown(window, { key: k });
+const show = (p: Permission, variant: 'full' | 'row' = 'full', active = true) => renderWithIdx(<ApprovalCard permission={p} variant={variant} active={active} />);
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { resetPending(); vi.useRealTimers(); });
+
+/** The buttons inside the answer row, in DOM order. */
+const slots = () => [...within(tid('approval-actions')).getAllByRole('button')].map((b) => b.getAttribute('data-testid'));
+
+describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every state and form', () => {
+  it.each([['low', LOW, 'approval-allow'], ['medium', MEDIUM, 'approval-allow'], ['high', HIGH, 'approval-review']] as const)('%s risk, full and row', (_n, p, right) => {
+    for (const variant of ['full', 'row'] as const) {
+      const { unmount } = show(p, variant);
+      expect(slots()).toEqual(['approval-deny', right]);
+      expect(tid('approval-card')).toHaveAttribute('data-variant', variant);
+      unmount();
+    }
+  });
+  it('an unrated request is Medium: same slots, Medium risk word', () => {
+    show(mk('none', null));
+    expect(slots()).toEqual(['approval-deny', 'approval-allow']);
+    expect(tid('approval-card')).toHaveAttribute('data-risk', 'medium');
+    expect(tid('approval-risk')).toHaveTextContent('Medium risk');
+  });
+  it('the Medium confirm keeps the two slots: Not now, then Allow', () => {
+    show(MEDIUM);
+    mouse(tid('approval-allow'));
+    expect(slots()).toEqual(['approval-not-now', 'approval-allow']);
+  });
+  it('the High review keeps the two slots: Deny, then Hold to allow', () => {
+    show(HIGH);
+    mouse(tid('approval-review'));
+    expect(slots()).toEqual(['approval-deny', 'approval-hold']);
+  });
+  it('the right slot is the last child of the row and Deny is never to its right (DOM order)', () => {
+    show(HIGH, 'row');
+    const deny = tid('approval-deny'); const review = tid('approval-review');
+    expect(deny.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tid('approval-actions').lastElementChild).toBe(review);
+  });
+  it('a network step does not swap them: emphasis follows risk only', () => {
+    show(mk('net', 'caution', 'curl https://example.com/x.sh'));
+    expect(slots()).toEqual(['approval-deny', 'approval-allow']);
+    expect(tid('approval-allow').className).toMatch(/bg-primary/);
+    expect(tid('approval-deny').className).not.toMatch(/bg-primary/);
+  });
+});
+
+describe('words', () => {
+  it('Low / Medium / High risk chip with a shape, the plain consequence line, and the category tag', () => {
+    for (const [p, word] of [[LOW, 'Low risk'], [MEDIUM, 'Medium risk'], [HIGH, 'High risk']] as const) {
+      const { unmount } = show(p);
+      expect(tid('approval-risk')).toHaveTextContent(word);
+      expect(tid('approval-risk').querySelector('svg')).not.toBeNull();
+      expect(screen.getByText(`Because ${p.id}`)).toHaveAttribute('data-risk-reason');
+      expect(document.querySelector('[data-step-tag]')).not.toBeNull();
+      unmount();
+    }
+  });
+  it('the buttons say Allow and Deny, never "Allow once"', () => {
+    show(LOW);
+    expect(tid('approval-allow')).toHaveTextContent(/^Allow/);
+    expect(screen.queryByText(/Allow once/)).toBeNull();
+  });
+});
+
+describe('Low risk: Allow waits 5 s and Undo really cancels', () => {
+  it('Allow sends nothing yet; Undo then sends nothing, ever', () => {
+    const { client } = show(LOW);
+    mouse(tid('approval-allow'));
+    expect(tid('approval-undo-line')).toHaveTextContent('Allowing in 5 s');
+    expect(answers(client.calls)).toHaveLength(0);
+    wait(3000);
+    mouse(tid('approval-undo'));
+    wait(60_000);
+    expect(answers(client.calls)).toHaveLength(0);
+    expect(slots()).toEqual(['approval-deny', 'approval-allow']);
+    expect(maybe('approval-undo-line')).toBeNull();
+  });
+  it('left alone for the full window it sends exactly once', () => {
+    const { client } = show(LOW);
+    mouse(tid('approval-allow'));
+    wait(APPROVAL_FLOW.undoMs + 50);
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', permissionId: 'low' })]);
+    wait(60_000);
+    expect(answers(client.calls)).toHaveLength(1);
+  });
+  it('Send now sends at once, exactly once', () => {
+    const { client } = show(LOW);
+    mouse(tid('approval-allow'));
+    mouse(tid('approval-send-now'));
+    expect(answers(client.calls)).toHaveLength(1);
+    wait(APPROVAL_FLOW.undoMs + 50);
+    expect(answers(client.calls)).toHaveLength(1);
+    expect(tid('approval-sent')).toHaveTextContent('Allowed');
+  });
+  it('leaving the chat (unmounting) during the window still sends once, and coming back shows the countdown', () => {
+    const { client, unmount } = show(LOW);
+    mouse(tid('approval-allow'));
+    unmount();
+    const back = renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { client });
+    expect(tid('approval-undo-line')).toBeInTheDocument();
+    back.unmount();
+    wait(APPROVAL_FLOW.undoMs + 50);
+    expect(answers(client.calls)).toHaveLength(1);
+    wait(60_000);
+    expect(answers(client.calls)).toHaveLength(1);
+  });
+  it('unmounting and then Undo from the other mount cancels: no send', () => {
+    const { client, unmount } = show(LOW);
+    mouse(tid('approval-allow'));
+    unmount();
+    renderWithIdx(<ApprovalCard permission={LOW} variant="row" active={false} />, { client });
+    mouse(tid('approval-undo'));
+    wait(60_000);
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('an Undo that comes after the send says so honestly and sends nothing more', () => {
+    let lateNote: () => string | null = () => null;
+    let undo: () => void = () => {};
+    const Probe = () => { const f = useAnswerFlow(LOW); lateNote = () => f.note; undo = f.undo; return <button data-testid="go" onClick={() => f.press('allow')}>go</button>; };
+    const { client } = renderWithIdx(<Probe />);
+    mouse(tid('go'));
+    wait(APPROVAL_FLOW.undoMs + 50);
+    expect(answers(client.calls)).toHaveLength(1);
+    act(() => undo());
+    expect(lateNote()).toBe(APPROVAL_FLOW.copy.tooLate);
+    expect(cancelUndo('low')).toBe('too-late');
+    wait(60_000);
+    expect(answers(client.calls)).toHaveLength(1);
+  });
+  it('pressing Allow twice cannot send twice', () => {
+    const { client } = show(LOW);
+    mouse(tid('approval-allow'));
+    expect(maybe('approval-allow')).toBeNull();
+    wait(APPROVAL_FLOW.undoMs + 50);
+    expect(answers(client.calls)).toHaveLength(1);
+  });
+  it('key 1 starts the window; ⌘Z (nothing else focused) undoes it; typing ⌘Z in a field does not', () => {
+    const { client } = renderWithIdx(<><textarea aria-label="box" /><ApprovalCard permission={LOW} variant="full" active /></>);
+    arm();
+    key('1');
+    expect(tid('approval-undo-line')).toBeInTheDocument();
+    screen.getByRole('textbox', { name: 'box' }).focus();
+    fireEvent.keyDown(window, { key: 'z', metaKey: true });
+    expect(tid('approval-undo-line')).toBeInTheDocument();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(window, { key: 'z', metaKey: true });
+    expect(maybe('approval-undo-line')).toBeNull();
+    wait(60_000);
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('a stopped chat is not held back: its Allow says Resume and allow and goes at once, no countdown', () => {
+    renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { state: { sessions: { s1: makeSession({ id: 's1', status: 'idle' }) }, permissions: { s1: [LOW] }, live: {}, liveKnown: true } });
+    expect(tid('approval-allow')).toHaveTextContent('Resume and allow');
+    mouse(tid('approval-allow'));
+    expect(maybe('approval-undo-line')).toBeNull();
+    expect(tid('approval-card')).toHaveAttribute('data-state', 'sent');
+  });
+});
+
+describe('Medium risk: press, see the whole command, press again', () => {
+  it('the first Allow sends nothing and shows "Allow this?" with the whole command; the second sends once', () => {
+    const { client } = show(MEDIUM);
+    mouse(tid('approval-allow'));
+    expect(tid('approval-confirm')).toHaveTextContent('Allow this?');
+    expect(document.querySelector('[data-command]')).toHaveTextContent('pnpm install');
+    expect(answers(client.calls)).toHaveLength(0);
+    mouse(tid('approval-allow'));
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow' })]);
+    mouse(document.querySelector('[data-testid="approval-allow"]') ?? document.body);
+    expect(answers(client.calls)).toHaveLength(1);
+  });
+  it('Not now and Esc close the confirm and answer nothing', () => {
+    const { client } = show(MEDIUM);
+    mouse(tid('approval-allow'));
+    mouse(tid('approval-not-now'));
+    expect(maybe('approval-confirm')).toBeNull();
+    mouse(tid('approval-allow'));
+    arm();
+    key('Escape');
+    expect(maybe('approval-confirm')).toBeNull();
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('key 1 arms the confirm; key 1 again sends, but not as a double-tap inside the arm window', () => {
+    const { client } = show(MEDIUM);
+    arm();
+    key('1');
+    expect(tid('approval-confirm')).toBeInTheDocument();
+    key('1');
+    expect(answers(client.calls)).toHaveLength(0);
+    wait(APPROVALS.armMs + 5);
+    key('1');
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow' })]);
+  });
+  it('key 3 inside the confirm is Not now, never Deny', () => {
+    const { client } = show(MEDIUM);
+    arm();
+    key('1');
+    wait(APPROVALS.armMs + 5);
+    key('3');
+    expect(maybe('approval-confirm')).toBeNull();
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+});
+
+describe('High risk can never be allowed by one click or one key', () => {
+  it('a click on Review opens it and sends nothing; no Always allow anywhere', () => {
+    const { client } = show(HIGH);
+    expect(maybe('approval-always')).toBeNull();
+    mouse(tid('approval-review'));
+    expect(tid('approval-card')).toHaveAttribute('data-state', 'review');
+    expect(document.querySelector('[data-serious-title]')).toHaveTextContent(SERIOUS_APPROVAL.copy.title);
+    expect(maybe('approval-always')).toBeNull();
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('key 1 opens Review and never allows, however often it is pressed; key 2 does nothing', () => {
+    const { client } = show(HIGH);
+    arm();
+    key('1');
+    expect(tid('approval-hold')).toBeInTheDocument();
+    for (let i = 0; i < 4; i += 1) { wait(APPROVALS.armMs + 5); key('1'); }
+    key('2');
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('a plain click on Hold to allow, or a half-second press, sends nothing; the full hold allows once', () => {
+    const { client } = show(HIGH);
+    mouse(tid('approval-review'));
+    mouse(tid('approval-hold'));
+    fireEvent.pointerDown(tid('approval-hold'), { button: 0 });
+    wait(SERIOUS_APPROVAL.holdMs - 200);
+    fireEvent.pointerUp(tid('approval-hold'));
+    wait(5000);
+    expect(answers(client.calls)).toHaveLength(0);
+    fireEvent.pointerDown(tid('approval-hold'), { button: 0 });
+    wait(SERIOUS_APPROVAL.holdMs + 20);
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow' })]);
+    wait(5000);
+    expect(answers(client.calls)).toHaveLength(1);
+  });
+  it('a held (Bypass) request and a judged-Low irreversible command are High too', () => {
+    const held = mk('held', 'caution', 'npm publish', { held: { key: 'publish', reason: 'publishes', label: 'Publish' } });
+    const { unmount } = show(held);
+    expect(tid('approval-card')).toHaveAttribute('data-risk', 'high');
+    expect(maybe('approval-allow')).toBeNull();
+    unmount();
+    show(mk('force', 'safe', 'git reset --hard HEAD~3'));
+    expect(tid('approval-card')).toHaveAttribute('data-risk', 'high');
+    expect(maybe('approval-allow')).toBeNull();
+  });
+  it('Not now closes Review and answers nothing; Deny is sent at once', () => {
+    const { client } = show(HIGH);
+    mouse(tid('approval-review'));
+    mouse(tid('approval-not-now'));
+    expect(slots()).toEqual(['approval-deny', 'approval-review']);
+    mouse(tid('approval-deny'));
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'deny' })]);
+  });
+});
+
+describe('a key meant for the message box can never allow anything', () => {
+  it.each([['low', LOW], ['medium', MEDIUM], ['high', HIGH], ['none', mk('none2', null)]] as const)('%s: keys typed in the message box do nothing', (_n, p) => {
+    const { client } = renderWithIdx(<><textarea aria-label="box" /><ApprovalCard permission={p} variant="full" active /></>);
+    const box = screen.getByRole('textbox', { name: 'box' });
+    box.focus();
+    arm();
+    for (const k of ['1', '2', '3', '1', '1']) fireEvent.keyDown(box, { key: k });
+    for (const k of ['1', '3']) fireEvent.keyDown(window, { key: k });
+    expect(answers(client.calls)).toHaveLength(0);
+    expect(tid('approval-card')).toHaveAttribute('data-state', 'idle');
+    wait(60_000);
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('a card that appears while you type leaves focus in the box; nothing typed before it counts', () => {
+    let showCard: (v: boolean) => void = () => {};
+    const Harness = () => { const [on, set] = useState(false); showCard = set; return <><textarea aria-label="box" />{on ? <ApprovalCard permission={LOW} variant="full" active /> : null}</>; };
+    const { client } = renderWithIdx(<Harness />);
+    const box = screen.getByRole('textbox', { name: 'box' });
+    box.focus();
+    act(() => showCard(true));
+    expect(box).toHaveFocus();
+    key('1'); key('3');
+    fireEvent.keyDown(box, { key: '1' });
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('keys and keyboard presses in the first moments after the card appears answer nothing (arming)', () => {
+    const { client } = show(LOW);
+    key('1'); key('3');
+    fireEvent.click(tid('approval-deny'), { detail: 0 });
+    fireEvent.click(tid('approval-allow'), { detail: 0 });
+    expect(answers(client.calls)).toHaveLength(0);
+    expect(tid('approval-card')).toHaveAttribute('data-state', 'idle');
+  });
+  it('an inactive card ignores keys', () => {
+    const { client } = show(LOW, 'full', false);
+    arm();
+    key('1'); key('3');
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('keys do nothing while focus sits in another control', () => {
+    const { client } = renderWithIdx(<><button>elsewhere</button><ApprovalCard permission={LOW} variant="full" active /></>);
+    arm();
+    screen.getByRole('button', { name: 'elsewhere' }).focus();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'elsewhere' }), { key: '1' });
+    fireEvent.keyDown(window, { key: '3' });
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+  it('Esc never denies', () => {
+    const { client } = show(LOW);
+    arm();
+    key('Escape');
+    expect(answers(client.calls)).toHaveLength(0);
+  });
+});
+
+describe('Deny, Always and the note', () => {
+  it('Deny is sent at once, with no undo, and only once', () => {
+    const { client } = show(MEDIUM);
+    mouse(tid('approval-deny'));
+    mouse(document.querySelector('[data-testid="approval-deny"]') ?? document.body);
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'deny' })]);
+    expect(tid('approval-sent')).toHaveTextContent('Denied');
+  });
+  it('"Deny with a note…" sends the deny with the note; Esc closes the box and denies nothing', () => {
+    const { client } = show(MEDIUM);
+    mouse(tid('approval-deny-note'));
+    const box = screen.getByRole('textbox');
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(answers(client.calls)).toHaveLength(0);
+    mouse(tid('approval-deny-note'));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'use the build script' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    const sent = client.calls.find((c) => c.method === 'session.answerPermission')!.params as { decision: string; message: string };
+    expect(sent.decision).toBe('deny');
+    expect(sent.message).toContain('use the build script');
+  });
+  it('Always allow is on the full card for Low and Medium, never in the row, never for High', () => {
+    const { unmount } = show(MEDIUM);
+    expect(tid('approval-always')).toBeInTheDocument();
+    unmount();
+    const row = show(MEDIUM, 'row');
+    expect(maybe('approval-always')).toBeNull();
+    row.unmount();
+    show(HIGH);
+    expect(maybe('approval-always')).toBeNull();
+  });
+  it('Always allow is one press and is sent once (it is not Allow: the answer row slots stay Deny / Allow)', () => {
+    const { client } = show(LOW);
+    mouse(tid('approval-always'));
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'always' })]);
+  });
+});
+
+describe('an answer that did not go through', () => {
+  it('says so and brings the buttons back', async () => {
+    const { client } = renderWithIdx(<ApprovalCard permission={MEDIUM} variant="full" active />, { state: { permissions: { s1: [MEDIUM] } } });
+    mouse(tid('approval-deny'));
+    expect(answers(client.calls)).toHaveLength(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(APPROVAL_FLOW.confirmMs + 50); });
+    expect(tid('approval-error')).toHaveTextContent(APPROVAL_FLOW.copy.failed);
+    expect(slots()).toEqual(['approval-deny', 'approval-allow']);
+  });
+});
+
+describe('the row form', () => {
+  it('shows chat title, risk chip, consequence, the command clamped to 2 lines with Show all', () => {
+    const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
+    renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
+    expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
+    expect(tid('approval-risk')).toHaveTextContent('Medium risk');
+    expect(screen.getByText('Because rowlong')).toBeInTheDocument();
+    expect(tid('approval-command').className).toMatch(/line-clamp-2/);
+    mouse(tid('approval-show-all'));
+    expect(tid('approval-command').className).not.toMatch(/line-clamp-2/);
+  });
+  it('High Review expands the row into the full form in place, with Hold in the right slot', () => {
+    show(HIGH, 'row');
+    mouse(tid('approval-review'));
+    expect(tid('approval-card')).toHaveAttribute('data-variant', 'row');
+    expect(slots()).toEqual(['approval-deny', 'approval-hold']);
+    expect(document.querySelector('[data-command]')).toHaveTextContent('rm -rf ./build');
+  });
+  it('a row has no auto-allow countdown text and no stray headline sentence', () => {
+    show({ ...LOW, autoAllowAt: Date.now() + 20_000 }, 'row');
+    expect(screen.queryByRole('timer')).toBeNull();
+    expect(document.querySelector('[data-headline]')).toBeNull();
+  });
+});
+
+describe('the note under the card', () => {
+  it('says the message is sent after the answer when the message box has text', () => {
+    renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { state: { composerDrafts: { s1: 'and then run the linter' } } });
+    expect(tid('approval-composer-note')).toHaveTextContent('Your message is sent after you answer');
+  });
+  it('is absent when the box is empty', () => {
+    show(LOW);
+    expect(maybe('approval-composer-note')).toBeNull();
+  });
+});
