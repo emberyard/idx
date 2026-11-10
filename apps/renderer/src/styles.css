@@ -372,6 +372,14 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & > [data-block] { margin-block: var(--idx-size-block-gap); }
   & > [data-block]:first-child { margin-top: 0; }
   & > [data-block]:last-child { margin-bottom: 0; }
+  /* ticket 1161: a table or code block starts at the prose's left edge and grows to the right only as far as its content needs: never narrower than the
+     measure, never wider than the wide-block cap or the room left in the chat column (the column excludes a docked right panel), and anything wider scrolls
+     inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
+  & > [data-wide-block] {
+    width: max-content;
+    min-width: 100%;
+    max-width: max(100%, min(var(--idx-size-chat-wide-block), calc(100cqw - (100cqw - min(100cqw, var(--chat-measure) + 2 * var(--idx-size-gutter))) / 2 - 3 * var(--idx-size-gutter))));
+  }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
   & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: max(var(--idx-size-prose-measure), var(--chat-measure)); }
   /* ticket 1161: answers read at the base size wherever the chat column is at least 42.5rem wide, which is every window the app opens at. */

@@ -33,7 +33,7 @@ const components: Components = {
   // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
   // into broken text, never widening the page).
   table: ({ children }) => (
-    <div data-block data-table tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <div data-block data-table data-wide-block tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <table>{children}</table>
     </div>
   ),

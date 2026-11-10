@@ -309,6 +309,8 @@ export const size = {
    * Styles alias it as `--chat-measure`, the variable the message box is sized from.
    */
   'chat-measure': '720px',
+  /** Ticket 1161: the widest a table or code block grows past the prose measure (same left edge, to the right), as far as its content needs. */
+  'chat-wide-block': '1100px',
   chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '0.65rem',
   /**
    * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code
