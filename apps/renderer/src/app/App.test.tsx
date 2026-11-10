@@ -57,7 +57,7 @@ describe('App', () => {
     expect(store.getState().activeSessionByProject.p2).toBe('s2');
     act(() => { fireEvent.keyDown(window, { key: ',', metaKey: true }); });
     // ticket 1165: a window narrower than LAYOUT.settingsTopNavBelow (jsdom is 1024) has the list at the top of the page instead of in the sidebar slot.
-    expect(screen.getByTestId('settings-column')).toBeInTheDocument();
+    expect(await screen.findByTestId('settings-column')).toBeInTheDocument();
   });
   it('⌘N creates nothing until the first prompt; sending it makes the quick chat (named from the prompt) and docks', async () => {
     mockMatchMedia(() => true);
