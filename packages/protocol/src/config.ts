@@ -3700,7 +3700,6 @@ export const NEEDS_YOU = {
 export const SIDEBAR_ITEMS = [
   // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
   { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: false },
-  { id: 'watch', kind: 'section', label: 'Watch', help: 'A separate list of the chats the watch rules flagged (Stuck, Failing, Over). Stuck and Failing are in Needs you anyway.', default: false },
   { id: 'chats', kind: 'section', label: 'No project', help: 'Chats that are not in a project.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
@@ -7119,6 +7118,8 @@ export const SHORTCUTS = [
   // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
   { id: 'projects.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
+  // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Both old words still find it in the palette.
+  { id: 'inbox.go', keys: ['mod+shift+i'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
@@ -7257,7 +7258,7 @@ export interface ShortcutGuideInfo {
 const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
 export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
-  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'),
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),

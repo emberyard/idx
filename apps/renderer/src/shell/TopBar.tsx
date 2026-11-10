@@ -1,12 +1,13 @@
-import { GLOSSARY, keysFor, LAYOUT, SIDEBAR_NAV, TOP_BAR } from '#config';
+import { GLOSSARY, keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useNeedsYouCount } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -92,6 +93,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
       <LockToggle />
+      {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. */}
+      <NeedsYouCount />
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarShown ? null : <UpdatePill compact={compact} />}
       {claimed ? null : (
@@ -107,5 +110,22 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         </IconButton>
       </Tooltip>
     </header>
+  );
+}
+
+/** ticket 1163: the header's Needs you count ("3 need you"), left of the More menu. Same list as the sidebar group and the palette section. */
+function NeedsYouCount() {
+  const actions = useActions();
+  const n = useNeedsYouCount();
+  if (n === 0) return null;
+  const inbox = shortcutInfo('inbox.go');
+  return (
+    <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
+      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={`${NEEDS_YOU.count(n)}. ${inbox.label}`}
+        className="app-no-drag shrink-0 gap-1.5 text-attn-needs-foreground" onClick={() => actions.openHome()}>
+        <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
+        <span className="tabular-nums">{NEEDS_YOU.count(n)}</span>
+      </Button>
+    </Tooltip>
   );
 }
