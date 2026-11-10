@@ -35,33 +35,31 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ### Settings, full list
 
 - General (`general`)
-- Trust & permissions (`permissions`)
+- Notifications (`notifications`)
 - Appearance (`appearance`)
+- Keyboard (`shortcuts`)
 - Accounts & CLIs (`profiles`)
 - Connections (`connections`)
 - Phone (`phone`)
-- Working rules (`rules`)
-- Shared instructions (`instructions`)
-- Shared context (`context`)
-- Shortcuts (`shortcuts`)
-- Archive (`archive`)
-- Data & privacy (`data`)
+- Rules & memory (`rules`)
+- Trust (`permissions`)
+- Data (`data`)
 - Labs (`labs`)
-- Usage (`usage`)
-- Time (`time`)
 - Diagnostics (`diagnostics`)
 - About (`about`)
 
 ### Settings, shorter list
 
 - General (`general`)
+- Notifications (`notifications`)
 - Appearance (`appearance`)
+- Keyboard (`shortcuts`)
 - Accounts & CLIs (`profiles`)
+- Connections (`connections`)
 - Phone (`phone`)
 - Rules & memory (`rules`)
 - Trust (`permissions`)
 - Data (`data`)
-- About (`about`)
 
 ### Keys the guide names
 

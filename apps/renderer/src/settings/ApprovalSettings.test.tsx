@@ -4,7 +4,9 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { ApprovalRows, BypassLog } from './ApprovalSettings';
-import { BypassHeldList } from './BypassHeldList';
+import { BypassKinds } from './BypassKinds';
+import { EmailRows } from './EmailRows';
+const BypassHeldList = () => <><BypassKinds /><EmailRows /></>;
 
 describe('ticket 916: Bypass kinds in Settings (Tell me by default, Hold and ask per kind, Reset)', () => {
   it('the old switches are gone from the approval rows', async () => {

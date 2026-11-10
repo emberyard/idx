@@ -2379,9 +2379,12 @@ export const LAYOUT = {
   paletteListVh: 60,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
-  /** IDX-814: a Settings page in a window at least this wide (CSS px) uses a wider column, so a 4K screen is not a 1000 px strip. */
-  settingsWideMinWidth: 1800,
-  settingsWideMaxWidth: 1400,
+  /**
+   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size. The wide 1400 column (IDX-814) is gone:
+   * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
+   */
+  settingsColumnWidth: 760,
+  settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
    * IDX-577: raised from 720 to 1200: open, the card took about 130 px of a 1440x900 sidebar and the lower rows sat under it; it now opens by default
@@ -7161,6 +7164,8 @@ export const SHORTCUTS = [
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
   { id: 'projects.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
   // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Both old words still find it in the palette.
+  // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
+  { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
   { id: 'inbox.go', keys: ['mod+shift+i'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
@@ -7300,7 +7305,7 @@ export interface ShortcutGuideInfo {
 const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
 export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
-  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'), 'activity.go': G('project'),
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
@@ -12494,20 +12499,7 @@ export const SETTINGS_RESET = {
       { keys: ['autoResumeClaude'], label: 'Claude terminals after a restart', show: (v) => (v.autoResumeClaude ? 'Resume' : 'Ask') },
       { keys: ['terminalScrollback'], label: TERMINAL.scrollbackCopy.label, show: (v) => Number(v.terminalScrollback).toLocaleString('en-US') },
       { keys: ['terminalCopyOnSelect'], label: TERMINAL_COPY_ON_SELECT.label, show: resetOnOff('terminalCopyOnSelect') },
-      { keys: ['runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom'], label: RUN_SHELL.settings.section,
-        show: (v) => `${v.runShellEnabled === false ? 'Off' : 'On'}${v.runShellConfirmAll ? ', ask every time' : ''}${Array.isArray(v.runShellOff) && v.runShellOff.length > 0 ? `, ${v.runShellOff.length} kind(s) not asked` : ''}${Array.isArray(v.runShellCustom) && v.runShellCustom.length > 0 ? `, ${v.runShellCustom.length} own word(s)` : ''}` },
-      { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
-      { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
-      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
-      { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
-      { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
-      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: (v) => (v.showProjectTabs === false ? 'Off' : 'On') },
-      { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
-      { keys: ['showTurnUsage'], label: TURN_USAGE.setting.label, show: resetOnOff('showTurnUsage') },
       { keys: ['latestModelsFirst'], label: MODEL_MENU.setting.label, show: resetOnOff('latestModelsFirst') },
-      { keys: ['sessionHeader'], label: 'Chat header', show: (v) => (v.sessionHeader ? 'Show' : 'Hide') },
-      { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
-      { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
       { keys: ['editor'], label: 'Open files in', show: (v) => (v.editor === null || v.editor === undefined ? 'Automatic' : String(v.editor)) },
       { keys: ['linkMode'], label: OPEN_LINKS.copy.setting, show: resetLabel('linkMode', OPEN_LINKS.labels) },
       { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },
@@ -12515,16 +12507,14 @@ export const SETTINGS_RESET = {
       { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
       { keys: ['tuning'], label: TUNING.copy.section, show: (v) => { const t = (v.tuning ?? {}) as Record<string, number>; const n = Object.keys(t).length; return n === 0 ? 'All defaults' : TUNING.rows.filter((r) => t[r.id] !== undefined).map((r) => `${r.label} ${t[r.id]}`).join(', '); } },
       { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
-      { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
-      { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
-        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
-      { keys: ['usageStrip'], label: USAGE_STRIP.copy.settingLabel, show: resetLabel('usageStrip', USAGE_STRIP.labels) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
-      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
       { keys: ['recapOn'], label: RECAP.copy.settingLabel, show: (v) => (v.recapOn === false ? 'Off' : 'On') },
       { keys: ['recapMinutes'], label: RECAP.copy.minutesLabel, show: resetNumber('recapMinutes', RECAP.idleMinutes) },
       { keys: ['newChatSuggest'], label: SUGGEST.copy.settingLabel, show: (v) => (v.newChatSuggest === false ? 'Off' : 'On') },
+    ],
+    notifications: [
+      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
       { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
         show: (v) => OBSERVER.ids.map((id) => {
           const r = OBSERVER.rules[id];
@@ -12532,8 +12522,6 @@ export const SETTINGS_RESET = {
           const lim = (v.observerLimits as Record<string, number> | undefined)?.[id];
           return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
         }).join(', ') },
-      { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
-      { keys: ['grokContextWindow'], label: GROK_CONTEXT.settingLabel, show: (v) => GROK_CONTEXT.labels[grokContextWindow(v.grokContextWindow)] },
     ],
     permissions: [
       { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },
@@ -12541,11 +12529,23 @@ export const SETTINGS_RESET = {
       { keys: ['alwaysBypass'], label: 'Always use Bypass', show: resetOnOff('alwaysBypass') },
     ],
     appearance: [
+      { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
+      { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
+      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
+      { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
+      { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
+      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: (v) => (v.showProjectTabs === false ? 'Off' : 'On') },
+      { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
+      { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
+        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
       { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
       { keys: ['displaySize'], label: 'Display size, everywhere', show: resetLabel('displaySize', DISPLAY.labels) },
       { keys: ['displaySizeByWindow'], label: DISPLAY.copy.thisWindow, show: (v) => { const n = Object.keys((v.displaySizeByWindow as Record<string, unknown>) ?? {}).length; return n === 0 ? DISPLAY.copy.sameEverywhere : `${n} window(s) with their own size`; } },
     ],
     shortcuts: [
+      { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
+      { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
+      { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
       { keys: ['mutedShortcuts'], label: SHORTCUT_LEARNING.copy.mutedTitle, show: (v) => { const n = Array.isArray(v.mutedShortcuts) ? v.mutedShortcuts.length : 0; return n === 0 ? SHORTCUT_LEARNING.copy.mutedNone : `${n} muted`; } },
     ],
   } as Readonly<Record<string, readonly SettingsResetEntry[]>>,
@@ -12559,12 +12559,9 @@ export const SETTINGS_RESET = {
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
       connections: 'Connections: servers and stored credentials are never reset here.',
-      rules: 'Working rules: each rule has its own Reset.',
-      context: 'Shared context: it has its own "turn off and remove everything added" button, which only takes back files the app wrote.',
-      archive: 'Archive: the clean-up period is stored by the host and has its own choices.',
+      rules: 'Rules & memory: each rule has its own Reset, and the context pointers have their own "turn off and remove everything added" button.',
       data: 'Data: these are removal actions, not preferences.',
       diagnostics: 'Diagnostics: nothing here has a default to go back to.',
-      usage: 'Usage: a balance you typed has its own Clear; the rest is read-only.',
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
@@ -13185,19 +13182,58 @@ export const SIMPLER = {
     rowLineLabel: 'Line under each chat',
     rowLineHelp: 'One line under the title: what the chat changed (files, lines, pull request) or what you asked it, made on this Mac from the chat, no AI and no cost. Model and last words are in the row\u2019s hover text.',
   },
-  /** Eight sections. Chats sits under General, Shortcuts under Appearance, Labs and Diagnostics under About. */
-  sections: [
-    { id: 'general', label: 'General', holds: ['general', 'chats'] },
-    { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
-    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
-    { id: 'phone', label: 'Phone', holds: ['phone'] },
-    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
-    { id: 'permissions', label: 'Trust', holds: ['permissions'] },
-    { id: 'data', label: 'Data', holds: ['data'] },
-    { id: 'about', label: 'About', holds: ['about', 'labs', 'diagnostics'] },
-  ] as const,
 } as const;
-export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];
+
+/**
+ * IDX-1165 (wave 4): Settings is 10 entries and one closed Advanced group. Ids are the surviving internal ids (`shortcuts` is labelled Keyboard,
+ * `profiles` Accounts & CLIs, `permissions` Trust). Old ids that left (`chats`, `instructions`, `context`, `usage`, `time`, `archive`, `notices`) are
+ * aliases resolved by the renderer's `SETTINGS_ROUTES`. `icon` names a lucide icon; the renderer maps it. Nothing here is a tab or a card.
+ */
+export const SETTINGS_NAV = {
+  entries: [
+    { id: 'general', label: 'General', icon: 'SlidersHorizontal' },
+    { id: 'notifications', label: 'Notifications', icon: 'Bell' },
+    { id: 'appearance', label: 'Appearance', icon: 'Palette' },
+    { id: 'shortcuts', label: 'Keyboard', icon: 'Keyboard' },
+    { id: 'profiles', label: 'Accounts & CLIs', icon: 'UserRound' },
+    { id: 'connections', label: 'Connections', icon: 'Plug' },
+    { id: 'phone', label: 'Phone', icon: 'Smartphone' },
+    { id: 'rules', label: 'Rules & memory', icon: 'ListChecks' },
+    { id: 'permissions', label: 'Trust', icon: 'ShieldCheck' },
+    { id: 'data', label: 'Data', icon: 'HardDrive' },
+  ],
+  advanced: [
+    { id: 'labs', label: 'Labs', icon: 'FlaskConical' },
+    { id: 'diagnostics', label: 'Diagnostics', icon: 'Activity' },
+    { id: 'about', label: 'About', icon: 'Info' },
+  ],
+  copy: {
+    advanced: 'Advanced',
+    /** The foot of the nav: where Esc goes. `place` is the view the person came from. */
+    backTo: (place: string) => `Back to ${place}`,
+    places: { chat: 'chat', home: 'Inbox', cockpit: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
+    topNavLabel: 'Settings page',
+    searchOpen: 'Search settings',
+    /** A row's marks. */
+    changed: (def: string) => `Changed. Default: ${def}`,
+    reset: 'Reset to default',
+    resetDone: (label: string) => `Reset ${label}`,
+    undo: 'Undo',
+    more: 'More',
+    less: 'Less',
+    advancedFold: (n: number) => `Advanced \u00B7 ${n} setting${n === 1 ? '' : 's'}`,
+    resetPage: 'Reset this page\u2026',
+    pageMenu: 'Page menu',
+    placeResult: (place: string) => `Opens ${place}`,
+    emptyList: 'Nothing added.',
+    add: 'Add',
+    invalid: 'Not saved.',
+  },
+  /** How long the reset toast keeps its Undo: the phone's undo window (`PHONE_V2.undoMs`, asserted equal by settingsFrame.test.tsx; this file imports nothing). */
+  undoMs: 5_000,
+} as const;
+export type SettingsNavId = (typeof SETTINGS_NAV.entries)[number]['id'] | (typeof SETTINGS_NAV.advanced)[number]['id'];
 
 /**
  * IDX-670 New look (B revised), phase P0: the switch and its scaffolding. The tokens live in `@idx/tokens` (`look.ts`); the renderer

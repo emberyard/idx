@@ -55,18 +55,3 @@ export function PastChatsIndexCard() {
     </Card>
   );
 }
-
-/** ticket 920, Settings ▸ Connections: whether chats get the two read-only past-chat tools (default on), with Reset to default. */
-export function PastChatsToolsCard() {
-  const { value, set } = useSetting('recallTools');
-  return (
-    <Card>
-      <Row label={C.settingTools} description={C.settingToolsHelp} compact>
-        <div className="flex items-center gap-2">
-          {value !== null && value !== DEFAULTS.recallTools ? <Button size="sm" variant="ghost" onClick={() => { void set(undefined); }}>{C.reset}</Button> : null}
-          <Switch aria-label={C.settingTools} data-testid="past-chats-tools-switch" checked={value ?? DEFAULTS.recallTools} disabled={value === null} onChange={(e) => { void set(e.target.checked); }} />
-        </div>
-      </Row>
-    </Card>
-  );
-}

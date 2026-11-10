@@ -38,7 +38,7 @@ export const SETTINGS_SEARCH = {
     boxPlaceholder: 'Search settings',
     boxLabel: 'Search settings',
     boxEmpty: (q: string) => `No setting matches “${q}”.`,
-    boxEmptyHint: 'Try a plainer word: size, theme, sound, phone, approve.',
+    boxEmptyHint: 'Try a shorter word.',
     /** The trail of a result: the page it is on, and the fold when it is folded away. */
     where: (page: string, fold: string | null) => (fold ? `${page} › ${fold}` : page),
     clear: 'Clear search',

@@ -11,7 +11,7 @@ import { Card, Row } from './parts';
 import { BackupsCard } from './BackupsCard';
 import { CopiesCard } from './CopiesCard';
 import { SearchIndexCard } from './SearchIndexCard';
-import { PastChatsIndexCard } from './PastChatsSettings';
+import { PastChatsIndexCard } from './RecallIndexRow';
 import { YantraDataCard } from '../yantra-import/YantraDataCard';
 
 const C = DATA_REMOVAL.copy;

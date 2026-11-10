@@ -1,71 +1,79 @@
-import { Link2, Activity, Gauge, Archive, ArrowLeft, Clock, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
-import { SHARED_INSTRUCTIONS } from '@idx/protocol/config-shared-instructions';
-import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, LABS, PHONE_REMOTE, SIMPLER, USAGE_PAGE, type SimplerSectionId, TIME_LEDGER, TRUST, WORKING_RULES } from '#config';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ACTION_COPY, keysFor, SETTINGS_NAV } from '#config';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
-import { SettingsSearch } from './SettingsSearch';
+import { foldMemory, useFoldMemory } from '../store/foldMemory';
 import { useActions, useIdx } from '../store/context';
-import type { SettingsSection } from '../store/store';
+import { Kbd } from '../ui';
+import { sessionLabel } from '../store/selectors';
+import { navIcon } from './navIcons';
+import { PAGE_LIST } from './settingsIndex';
+import { SettingsSearch } from './SettingsSearch';
 
-export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }[] = [
-  { id: 'general', label: 'General', icon: SlidersHorizontal },
-  { id: 'permissions', label: TRUST.section, icon: ShieldCheck },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'profiles', label: 'Accounts & CLIs', icon: UserRound },
-  { id: 'connections', label: 'Connections', icon: Plug },
-  { id: 'phone', label: PHONE_REMOTE.copy.section, icon: Smartphone },
-  { id: 'rules', label: WORKING_RULES.section, icon: ListChecks },
-  { id: 'instructions', label: SHARED_INSTRUCTIONS.section, icon: Link2 },
-  { id: 'context', label: INTEL_POINTERS.section, icon: FileText },
-  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
-  { id: 'archive', label: 'Archive', icon: Archive },
-  { id: 'data', label: DATA_REMOVAL.copy.section, icon: HardDrive },
-  { id: 'labs', label: LABS.section, icon: FlaskConical },
-  { id: 'usage', label: USAGE_PAGE.copy.section, icon: Gauge },
-  { id: 'time', label: TIME_LEDGER.copy.nav, icon: Clock },
-  { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
-  { id: 'about', label: 'About', icon: Info },
-];
+const FOLD_SCOPE = 'settings';
+const FOLD_ID = 'advanced';
+const ADVANCED_IDS: readonly string[] = SETTINGS_NAV.advanced.map((a) => a.id);
 
-/** Eight sections. A section that holds more than one page shows the others as tabs. */
-const ICONS: Record<SimplerSectionId, typeof Info> = { general: SlidersHorizontal, appearance: Palette, profiles: UserRound, phone: Smartphone, rules: ListChecks, permissions: ShieldCheck, data: HardDrive, about: Info };
-export const SIMPLER_SECTIONS: { id: SettingsSection; label: string; icon: typeof Info; holds: readonly SettingsSection[] }[] = SIMPLER.sections.map((g) => ({ id: g.id, label: g.label, icon: ICONS[g.id], holds: g.holds }));
-/** Held pages that are not their own sidebar row. */
-const HELD_LABEL: Partial<Record<SettingsSection, string>> = { chats: 'Chats' };
-/** The label a page uses in a tab and in search. */
-export function sectionLabel(id: SettingsSection): string {
-  return SECTIONS.find((x) => x.id === id)?.label ?? HELD_LABEL[id] ?? id;
+/** The words of the way back: the Inbox, Projects, Activity, or the chat's own title. */
+export function useBackLabel(): string {
+  const ret = useIdx((s) => s.settingsReturn);
+  const title = useIdx((s) => {
+    const p = s.activeProjectId;
+    const id = p ? s.activeSessionByProject[p] : null;
+    const session = id ? s.sessions[id] : undefined;
+    return session ? sessionLabel(session) : null;
+  });
+  const place = ret && ret !== 'chat' ? SETTINGS_NAV.copy.places[ret] ?? null : null;
+  return place || title ? SETTINGS_NAV.copy.backTo(place ?? title!) : ACTION_COPY.backToChats;
 }
-/** The group a page belongs to (Third-party notices and the time view sit under About). */
-export function simplerGroupOf(section: SettingsSection): (typeof SIMPLER_SECTIONS)[number] {
-  const page = section === 'notices' ? 'about' : section === 'time' ? 'diagnostics' : section === 'archive' ? 'data' : section;
-  return SIMPLER_SECTIONS.find((g) => g.holds.includes(page)) ?? SIMPLER_SECTIONS[0]!;
-}
-/** The pages of a group as tabs. A tab that repeats the sidebar label is dropped. */
-export const groupTabs = (g: (typeof SIMPLER_SECTIONS)[number]): { id: SettingsSection; label: string }[] =>
-  g.holds.map((id) => ({ id, label: sectionLabel(id) })).filter((t) => t.label !== g.label);
 
+/**
+ * IDX-1165: the Settings list takes the sidebar slot at its width, so the left edge never jumps. A search box, the 10 entries, a hairline, one closed
+ * Advanced group (Labs, Diagnostics, About; it opens itself when one of them is shown, and remembers its state) and the way back, which Esc also takes.
+ */
 export function SettingsNav() {
-  // Sub-pages keep their parent selected (Third-party notices lives under About).
-  const current = useIdx((s) => simplerGroupOf(s.settingsSection).id);
+  const current = useIdx((s) => s.settingsSection);
   const actions = useActions();
-  // ticket 935: while the search box has text, its results take the place of the sections.
+  const stored = useFoldMemory(FOLD_SCOPE, FOLD_ID);
+  const inAdvanced = ADVANCED_IDS.includes(current);
+  const open = inAdvanced || stored === true;
+  // ticket 935: while the search box has text, its results take the place of the entries.
   const [query, setQuery] = useState('');
   const searching = query.trim().length > 0;
+  const back = useBackLabel();
+  const row = (id: string, label: string, icon: string, indent: boolean) => {
+    const Icon = navIcon(icon);
+    const on = id === current;
+    return (
+      <button key={id} type="button" aria-current={on || undefined} data-testid={`settings-nav-${id}`} onClick={() => actions.openSettings(id as never)}
+        className={cn('flex h-control items-center gap-2 rounded-md px-2 type-ui transition-quick focus-ring-inset [&_svg]:size-icon', indent && 'ml-3',
+          on ? 'bg-sidebar-row-active font-medium text-sidebar-foreground [&_svg]:text-sidebar-foreground' : 'text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground [&_svg]:text-sidebar-muted-foreground')}>
+        <Icon aria-hidden />{label}
+      </button>
+    );
+  };
   return (
-    <nav aria-label="Settings" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
+    <nav aria-label="Settings" data-testid="settings-nav" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
       <div className={cn('flex flex-col pb-1.5', searching && 'min-h-0 flex-1')}><SettingsSearch query={query} onQuery={setQuery} /></div>
-      {searching ? null : SIMPLER_SECTIONS.map((s) => (
-        <button key={s.id} type="button" aria-current={s.id === current || undefined} onClick={() => actions.openSettings(s.id)}
-          className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick focus-ring-inset [&_svg]:size-icon',
-            s.id === current ? 'bg-sidebar-row-active font-medium text-sidebar-foreground [&_svg]:text-sidebar-foreground' : 'text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground [&_svg]:text-sidebar-muted-foreground')}>
-          <s.icon aria-hidden />{s.label}
-        </button>
-      ))}
-      {searching ? null : <div className="flex-1" />}
-      <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground focus-ring-inset">
-        <ArrowLeft aria-hidden className="size-icon" />{ACTION_COPY.backToChats}
+      {searching ? null : (
+        <>
+          {PAGE_LIST.filter((p) => !p.advanced).map((p) => row(p.id, p.label, p.icon, false))}
+          <div role="separator" className="mx-2 my-1.5 border-t border-sidebar-border" />
+          <button type="button" aria-expanded={open} data-testid="settings-nav-advanced" onClick={() => foldMemory.set(FOLD_SCOPE, FOLD_ID, !open)}
+            className="flex h-7 items-center gap-1.5 rounded-md px-2 type-meta font-medium text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset">
+            <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />{SETTINGS_NAV.copy.advanced}
+          </button>
+          {open ? PAGE_LIST.filter((p) => p.advanced).map((p) => row(p.id, p.label, p.icon, true)) : null}
+          <div className="flex-1" />
+        </>
+      )}
+      <button type="button" data-testid="settings-back" aria-label={back} onClick={() => actions.closeSettings()}
+        className="flex h-control items-center gap-2 rounded-md px-2 type-ui text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset">
+        <ArrowLeft aria-hidden className="size-icon" /><span className="min-w-0 flex-1 truncate text-left">{back}</span><Kbd keys="esc" />
       </button>
     </nav>
   );
 }
+
+/** The key of the way back, for a tooltip or a test. */
+export const BACK_KEYS = keysFor('close.focused');

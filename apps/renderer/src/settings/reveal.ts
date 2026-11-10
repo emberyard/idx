@@ -1,33 +1,51 @@
 import { SETTINGS_SEARCH } from '#config';
 import { type RefObject, useEffect } from 'react';
 import { create } from 'zustand';
+import type { SettingsSection } from '../store/store';
 import type { SettingEntry } from './settingsIndex';
 
 /**
- * ticket 935: the setting a search result asked to show. The Settings page reads it: the row's Advanced fold opens itself, the row scrolls
- * to the middle of the page and is ringed for a moment (`data-setting-reveal`). `nonce` lets the same result be chosen twice.
+ * ticket 935, IDX-1165: the setting a search result or a deep link asked to show. The Settings page reads it: the page's Advanced fold opens itself, the
+ * row (`data-setting-key`) or section (`data-settings-section`) scrolls to the middle of the page and is ringed for a moment (`data-setting-reveal`).
+ * Rows not yet converted to the row components are still found by their label. `nonce` lets the same result be chosen twice.
  */
-type Target = Pick<SettingEntry, 'page' | 'title' | 'row' | 'block' | 'fold' | 'lab' | 'isPage'> & { nonce: number };
-export const useSettingReveal = create<{ target: Target | null; show(e: SettingEntry): void; done(): void }>((set, get) => ({
+export interface RevealTarget {
+  page: SettingsSection; title?: string; key?: string; section?: string; row?: string; block?: string; fold?: boolean | string; lab?: string; isPage?: boolean; nonce: number;
+}
+type Shown = Pick<SettingEntry, 'page' | 'title' | 'key' | 'section' | 'row' | 'block' | 'fold' | 'lab' | 'isPage'>;
+const pick = (e: Shown): Omit<RevealTarget, 'nonce'> => ({
+  page: e.page, title: e.title,
+  ...(e.key ? { key: e.key } : {}), ...(e.section ? { section: e.section } : {}), ...(e.row ? { row: e.row } : {}), ...(e.block ? { block: e.block } : {}),
+  ...(e.fold ? { fold: e.fold } : {}), ...(e.lab ? { lab: e.lab } : {}), ...(e.isPage ? { isPage: true } : {}),
+});
+export const useSettingReveal = create<{ target: RevealTarget | null; show(e: Shown): void; showRoute(page: SettingsSection, r: { section?: string; key?: string }): void; done(): void }>((set, get) => ({
   target: null,
-  show: (e) => set({ target: { page: e.page, title: e.title, ...(e.row ? { row: e.row } : {}), ...(e.block ? { block: e.block } : {}), ...(e.fold ? { fold: e.fold } : {}), ...(e.lab ? { lab: e.lab } : {}), ...(e.isPage ? { isPage: true } : {}), nonce: (get().target?.nonce ?? 0) + 1 } }),
+  show: (e) => set({ target: { ...pick(e), nonce: (get().target?.nonce ?? 0) + 1 } }),
+  showRoute: (page, r) => set({ target: { page, ...(r.key ? { key: r.key } : {}), ...(r.section ? { section: r.section } : {}), nonce: (get().target?.nonce ?? 0) + 1 } }),
   done: () => set({ target: null }),
 }));
 
-/** The element a target names on the page in `root`: a Labs row, a titled block, else the row with that label. */
-export function findTarget(root: ParentNode, t: Target): HTMLElement | null {
-  if (t.lab) return root.querySelector<HTMLElement>(`[data-lab="${CSS.escape(t.lab)}"]`);
+/** The element a target names on the page in `root`: a row by its key, a section by its name, a Labs row, a titled block, else the row with that label. */
+export function findTarget(root: ParentNode, t: RevealTarget): HTMLElement | null {
+  const one = (sel: string) => root.querySelector<HTMLElement>(sel);
+  if (t.key) { const el = one(`[data-setting-key="${CSS.escape(t.key)}"]`); if (el) return el; }
+  if (t.lab) return one(`[data-lab="${CSS.escape(t.lab)}"]`);
+  // A row not yet converted has no key: found by its label. A named block (a heading) or a section is the last resort.
   const rowLabel = t.row ?? t.title;
-  // A block (Display size, Color scheme) is found by its heading; it falls back to its first row's label.
+  const byLabel = rowLabel ? [...root.querySelectorAll<HTMLElement>('[data-setting-label]')].find((x) => x.dataset.settingLabel === rowLabel) : undefined;
+  if (byLabel) return byLabel;
   if (t.block) {
-    const h = [...root.querySelectorAll<HTMLElement>('section > h2')].find((x) => x.textContent?.trim() === t.block);
-    if (h) return h.parentElement;
+    const h = [...root.querySelectorAll<HTMLElement>('section > h2, section > div > h2')].find((x) => x.textContent?.trim() === t.block);
+    if (h) return h.closest('section');
   }
-  return [...root.querySelectorAll<HTMLElement>('[data-setting-label]')].find((x) => x.dataset.settingLabel === rowLabel) ?? null;
+  if (t.section) return one(`[data-settings-section="${CSS.escape(t.section)}"]`);
+  return null;
 }
 
-/** An Advanced fold opens itself when the target sits inside it. */
-export const useFoldWanted = (fold: string): boolean => useSettingReveal((s) => s.target?.fold === fold);
+/** An Advanced fold opens itself when the target sits inside it: a named fold (legacy), or `true` for the page's own. */
+export const useFoldWanted = (fold: string): boolean => useSettingReveal((s) => s.target !== null && (s.target.fold === fold || (s.target.fold === true && s.target.page === fold)));
+/** A section a deep link names. */
+export const useSectionWanted = (name: string): boolean => useSettingReveal((s) => s.target?.section === name);
 
 /**
  * Settings page: when a target arrives for the page in front, wait (a frame at a time, up to `findWithinMs`) for its element (a row of

@@ -1,70 +1,44 @@
 import { SIMPLER } from '#config';
 import { ChevronRight } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { cn } from '../lib/cn';
+import { StackContext } from './row/context';
+import { SettingRow } from './row/rows';
 import { useFoldWanted } from './reveal';
 
-/** true when the page is narrower than `LAYOUT.settingsSplitMinWidth` — rows stack (one column). */
-export const StackContext = createContext(false);
+export { StackContext };
 
-/** The reason sits on its own line, the full width of the row, so a wide control never cuts the sentence. */
-function Description({ text }: { text: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  if (typeof text !== 'string') {
-    return <p className="text-pretty text-xs text-muted-foreground has-[.sr-only]:sr-only">{text}</p>;
-  }
-  return (
-    // ticket 926: a description keeps a readable line on a 4K Settings page (it ran to about 200 characters).
-    <div className="max-w-(--idx-size-prose-measure) text-xs break-words text-muted-foreground">
-      <p className={open ? 'text-pretty' : 'line-clamp-3 text-pretty'}>{text}</p>
-      {text.length > SIMPLER.copy.descriptionClamp ? (
-        <button type="button" className="mt-0.5 inline-flex min-h-control-xs items-center font-medium text-foreground hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? SIMPLER.copy.less : SIMPLER.copy.more}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-export function Row({ label, description, compact = false, wide = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; /** A wide choice (five segments) sits under the label, like an iOS grouped control, even on a roomy page. */ wide?: boolean; children: ReactNode }) {
-  const stack = useContext(StackContext) || wide;
-  return (
-    // ticket 935: `data-setting-label` is what Settings search and ⌘K find the row by (settingsIndex.ts).
-    <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row data-setting-label={label}
-      className={cn('group/sw flex gap-6 border-b border-border/70 px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-12 py-2',
-        stack ? 'flex-col items-start gap-2' : 'flex-wrap items-center gap-y-2')}>
-      {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
-      <div className={cn(stack ? 'w-full min-w-0' : 'min-w-row-label-min flex-1')}>
-        <p className="text-sm font-normal text-foreground">{label}</p>
-        {description ? <Description text={description} /> : null}
-      </div>
-      {children}
-    </div>
-  );
+/**
+ * IDX-1165: the old row, now a thin wrapper over the framework's row frame (label left, control right-aligned in the 760 column, one grid), so a page that
+ * has not been converted yet (lanes L1 / L2) sits in the new frame with the new anatomy. It has no home key: it is found by its label, and its own
+ * words keep their length and markup until the page is converted to `S/row/*`.
+ */
+export function Row({ label, description, compact = false, wide = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; /** A wide choice (five segments) sits under the label, even on a roomy page. */ wide?: boolean; children: ReactNode }) {
+  void compact;
+  return <SettingRow label={label} legacyHelp={description} stack={wide}>{children}</SettingRow>;
 }
 /** A titled block of a settings page (the Diagnostics sections). */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="flex flex-col gap-2"><h2 className="section-title">{title}</h2>{children}</section>;
+  return <section data-settings-section={title} className="flex flex-col gap-2"><h2 className="group-label text-muted-foreground">{title}</h2>{children}</section>;
 }
 export const Card = ({ children }: { children: ReactNode }) => <div className="rounded-lg border border-border bg-card">{children}</div>;
 
 /**
- * ticket 737 (Simpler layout): the rows whose default suits most days, folded at the end of a card. Closed by default; the rows inside keep
- * their own Reset. `data-advanced` marks what the settings budget (SIMPLER.maxVisibleRows) does not count.
+ * ticket 737 (Simpler layout): the rows whose default suits most days, folded at the end of a card. Closed by default; a search result inside the fold opens it.
+ * IDX-1165: pages now have one `AdvancedFold` of their own; this stays for a card's own fold until the page is converted.
  */
 export function Advanced({ id, label, hint, children }: { id: string; label?: string | undefined; hint?: string | undefined; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  // ticket 935: a search result inside the fold opens it.
   const wanted = useFoldWanted(id);
   useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
   return (
     <div data-advanced={id} className="border-t border-border first:border-t-0">
       <button type="button" aria-expanded={open} data-advanced-toggle={id} onClick={() => setOpen(!open)}
-        className="flex min-h-row-slim w-full items-start gap-2 px-4 py-2 text-left text-sm font-medium text-muted-foreground transition-quick hover:text-foreground">
+        className="flex min-h-7 w-full items-start gap-2 px-4 py-2 text-left type-ui font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring-inset">
         <ChevronRight aria-hidden className={cn('mt-0.5 size-icon-sm transition-quick', open && 'rotate-90')} />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span>{label ?? SIMPLER.copy.advanced}</span>
-          <span className="text-xs font-normal">{hint ?? SIMPLER.copy.advancedHint}</span>
+          <span className="type-meta font-normal">{hint ?? SIMPLER.copy.advancedHint}</span>
         </span>
       </button>
       {open ? <div data-advanced-rows={id} className="border-t border-border">{children}</div> : null}

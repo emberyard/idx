@@ -1,3 +1,4 @@
+import { LAYOUT } from '#config';
 import { VimSettingsLoad } from '../composer/vimSettings';
 import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
@@ -21,8 +22,9 @@ function RouteFallback() {
   return <div role="status" aria-label="Loading" className="flex h-full items-center justify-center bg-background"><div className="h-4 w-24 animate-pulse rounded-full bg-muted" /></div>;
 }
 
-const ArchivePage = lazy(() => import('../archive/ArchivePage').then((m) => ({ default: m.ArchivePage })));
+const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
+import { useWindowSize } from '../lib/useWindowSize';
 const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default: m.ChatsPage })));
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
@@ -195,6 +197,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const enoughForTabs = useIdx((s) => s.windowProjectIds.length >= 2 && s.view !== 'settings');
   const showTabs = tabsPref && enoughForTabs;
   useBrowserPrefsSync(); // ticket 527
+  // IDX-1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
+  const { width: windowWidth } = useWindowSize();
+  const settingsTopNav = windowWidth < LAYOUT.settingsTopNavBelow;
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -215,8 +220,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <UsageTimelineRecorder />
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
-        sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' ? <ProjectsPage /> : view === 'home' || view === 'cockpit' ? <InboxPage /> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'archive' ? <Suspense fallback={<RouteFallback />}><ArchivePage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        sidebar={view === 'settings' ? (settingsTopNav ? null : <SettingsNav />) : <Sidebar />}
+        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' || view === 'archive' ? <ProjectsPage /> : view === 'home' || view === 'cockpit' ? <InboxPage /> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (

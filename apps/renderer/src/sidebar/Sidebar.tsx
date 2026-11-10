@@ -1,9 +1,9 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { GLOSSARY, keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo, TIME_LEDGER } from '#config';
+import { keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Archive, ChevronDown, Clock, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { ChevronDown, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -93,7 +93,6 @@ export function Sidebar() {
   const turnFiltered = useTurnFilter((t) => t.filter !== 'all') && showFilter;
   const showChats = useItemShown('chats');
   const showOpen = useItemShown('openProjects');
-  const showArchive = useItemShown('archived');
   const order = usePrefs((p) => sectionOrder(p));
   // ticket 817: no count on Projects: it read as the number of projects below (Open / Other projects counts its own list); the Projects page counts all.
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
@@ -154,23 +153,22 @@ export function Sidebar() {
         </div>
         {/* ticket 626: the usage strip (Settings ▸ General ▸ Usage strip: sidebar footer, top bar or off). */}
         <UsageStrip place="sidebar" />
-        {showArchive ? <ArchivedEntry /> : null}
+        {/* IDX-1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
+        <ArchiveCounts />
         <UpdateFooter />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
         <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
           <UsageBar place="sidebar" />
           <span aria-hidden className="flex-1" />
+          {/* IDX-1165: Activity (limits, cost, scheduled work, time) is a place you visit: its door sits left of the gear. */}
+          <Tooltip label="Activity" keys={keysFor('activity.go')}>
+            <IconButton label="Activity" size="sm" variant="ghost-muted" data-testid="activity-button" onClick={() => actions.openActivity()}><Gauge /></IconButton>
+          </Tooltip>
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
-          {/* ticket 732: "Where did my time go", next to Settings in the quiet footer. ticket 737 (Simpler layout): gone; Diagnostics and ⌘K open it. */}
-          {simpler ? null : (
-            <Tooltip label={TIME_LEDGER.copy.sidebarButton}>
-              <IconButton label={TIME_LEDGER.copy.sidebarButton} size="sm" variant="ghost-muted" data-testid="time-button" onClick={() => actions.openSettings('time')}><Clock /></IconButton>
-            </Tooltip>
-          )}
           {/* ticket 1159: the keyboard icon is gone from the footer: the shortcuts overlay opens with its key (keys.guide) and from the palette (Keyboard shortcuts). */}
         </footer>
       </nav>
@@ -190,30 +188,17 @@ const pointerFocus = {
   onBlurCapture: (e: React.FocusEvent<HTMLElement>) => { if (document.hasFocus()) (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
 };
 
-/** ticket 174: archived things are hidden, never deleted: this entry (always there, with the count) is where they are. */
-function ArchivedEntry() {
-  const actions = useActions();
-  const current = useIdx((s) => s.view === 'archive');
+/** ticket 174: archived chats per project, kept fresh for the project menu's "Archived chats (N)". Renders nothing. */
+function ArchiveCounts(): null {
   const store = useIdxStore();
   const entries = useArchive().data?.entries;
-  const count = entries?.length ?? 0;
   useEffect(() => {
     if (!entries) return;
     const byProject: Record<string, number> = {};
     for (const e of entries) if (e.kind === 'session') byProject[e.projectId] = (byProject[e.projectId] ?? 0) + 1;
     store.setState({ archiveByProject: byProject });
   }, [entries, store]);
-  if (count === 0 && !current) return null;
-  return (
-    <div className="px-2 pb-1">
-      <button type="button" data-archived-entry aria-current={current || undefined} onClick={() => actions.openArchive()}
-        className={cn('flex h-control-sm w-full items-center gap-2 rounded-md pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground', ROW_PAD,
-          current && 'bg-sidebar-row-active text-sidebar-foreground')}>
-        <span className={ICON_SLOT}><Archive aria-hidden className="size-icon-sm" /></span>
-        <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-muted-foreground">({count})</span></span>
-      </button>
-    </div>
-  );
+  return null;
 }
 
 /** ticket 76 a project's own window: the project's name ▾ (opens the project browser) and its New chat. */

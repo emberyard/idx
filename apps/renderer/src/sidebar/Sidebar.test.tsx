@@ -170,7 +170,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(rows()).toEqual(Array.from({ length: 12 }, (_, i) => `c${i}`).slice(0, CHAT_LIST.perProject));
     expect(screen.getByRole('button', { name: 'See 2 more' })).toBeInTheDocument(); // ticket 563
     await user.click(screen.getByRole('button', { name: 'View all 12 chats' }));
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'noProject' }); // ticket 456: the Chats with no project tab
+    expect(store.getState()).toMatchObject({ view: 'projects', projectsLegacyTab: 'noProject' }); // ticket 456: the Chats with no project tab
   });
 
   it('collapsed, a quick chat waiting on you stays in its project list, not a second inbox', () => {

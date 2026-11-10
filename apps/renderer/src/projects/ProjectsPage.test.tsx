@@ -79,7 +79,7 @@ describe('Projects page (IDX-456)', () => {
     const tab = screen.getByRole('tab', { name: /Chats with no project/ });
     expect(tab).toHaveTextContent('6');
     await user.click(tab);
-    expect(store.getState().projectsTab).toBe('noProject');
+    expect(store.getState().projectsLegacyTab).toBe('noProject');
     const rows = await screen.findAllByRole('option');
     expect(rows).toHaveLength(6);
     expect(screen.queryByText('New session')).toBeNull();

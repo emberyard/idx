@@ -7,7 +7,7 @@ import { Button } from '../ui';
 import { Card } from './parts';
 import { McpServers } from './McpServers';
 import { JiraCard } from './JiraCard';
-import { PastChatsToolsCard } from './PastChatsSettings';
+import { PastChatsToolsCard } from './RecallToolsRow';
 import { CliBridge } from './CliBridge';
 import { ConnectionsOverview } from './ConnectionsOverview';
 

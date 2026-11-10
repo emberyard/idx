@@ -190,6 +190,7 @@ export function useGlobalShortcuts() {
       });
     },
     'projects.go': () => actions.openProjects(),
+    'activity.go': () => actions.openActivity(),
     // ticket 1163: the Inbox (the Board's and Home's key; the Board route lands here too).
     'inbox.go': () => actions.openHome(),
     // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
@@ -257,7 +258,8 @@ export function useGlobalShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
-      if (isEditable(e.target) || useOverlayStore.getState().count > 0) return;
+      // IDX-1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
+      if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
       const id = selectActiveSessionId(store.getState());
       if (id) requestStop(id); // ticket 221 / ticket 665: sends the queued messages as one, else asks first
     };

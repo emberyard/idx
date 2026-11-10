@@ -1,0 +1,361 @@
+import { ChevronDown, ChevronRight, EllipsisVertical, RotateCcw, X } from 'lucide-react';
+import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
+import { SETTING_HOMES, SETTINGS_NAV, type SettingsEntryId } from '#config';
+import { cn } from '../../lib/cn';
+import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Segmented, Switch, Tooltip } from '../../ui';
+import { StackContext } from './context';
+import { useFoldWanted } from '../reveal';
+import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
+
+const C = SETTINGS_NAV.copy;
+
+/** The words of a row: its label and one line of help come from its home unless the row says otherwise (a row for a CLI card names that CLI). */
+function wordsOf(k: string | undefined, label?: string, help?: string, more?: string): { label: string; help: string | undefined; more: string | undefined } {
+  const h = k ? SETTING_HOMES[k] : undefined;
+  const home = h?.kind === 'setting' ? h : null;
+  return { label: label ?? home?.label ?? k ?? '', help: help ?? home?.help, more: more ?? home?.more };
+}
+
+/** The page a row is on, so a search result can open its Advanced fold. */
+export const PageContext = createContext<SettingsEntryId | null>(null);
+
+/** The slot between the label and the control: empty at rest, a Reset icon while the row is hovered or has focus and its value differs from the default. */
+export function ResetSlot({ changed, label, onReset }: { changed: boolean; label: string; onReset(): void }) {
+  return (
+    <span data-reset-slot className="flex size-control-xs shrink-0 items-center justify-center">
+      {changed ? (
+        <Tooltip label={C.reset} side="top">
+          <IconButton label={`${C.reset}: ${label}`} size="xs" variant="ghost-muted" data-testid="setting-reset" onClick={onReset}
+            className="opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 [&_svg]:size-icon-sm">
+            <RotateCcw aria-hidden />
+          </IconButton>
+        </Tooltip>
+      ) : null}
+    </span>
+  );
+}
+
+/** A 6 px ink dot after the label: this value is not the default. Ink, never a hue. */
+function ChangedDot({ def }: { def: string }) {
+  return <span data-changed-dot role="img" aria-label={C.changed(def)} title={C.changed(def)} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle" />;
+}
+
+export interface SettingRowProps {
+  /** The home key: rendered as `data-setting-key`, found by search and by the reachability test. A row not yet converted (`parts.Row`) has none and is found by its label. */
+  k?: string | undefined;
+  label?: string;
+  /** One line, at most 80 characters, ending in a full stop. */
+  help?: string | undefined;
+  /** Longer words, behind "More" at the end of the help line. */
+  more?: ReactNode;
+  /** The value differs from its default (a dot after the label and the reset slot). */
+  changed?: boolean;
+  /** What the default reads as, for the dot's tooltip. */
+  defaultLabel?: string;
+  onReset?(): void;
+  /** An invalid value says so here in place of the help line. */
+  error?: string | null | undefined;
+  /** Click anywhere on the row to act (a switch). */
+  onActivate?(): void;
+  /** The control sits under the label, full width (a list). */
+  below?: ReactNode;
+  disabled?: boolean | undefined;
+  /** An unconverted page's own words (any length, any markup), kept until lane L1 / L2 converts the row. */
+  legacyHelp?: ReactNode;
+  /** The control goes under the label (a wide choice, or a narrow page). */
+  stack?: boolean | undefined;
+  children?: ReactNode;
+}
+
+/**
+ * The frame of every row: label on the left, the control right-aligned in the 760 column, the reset slot between them, one line of help under the label.
+ * `grid minmax(0,1fr) 24px auto`, gap 12, padding 12 / 16, 48 high with help and 40 without.
+ */
+export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, children }: SettingRowProps) {
+  const w = wordsOf(k, label, help);
+  const stack = useContext(StackContext) || Boolean(stackProp);
+  const [open, setOpen] = useState(false);
+  const moreId = useId();
+  const hasHelp = Boolean(w.help) || Boolean(error) || Boolean(legacyHelp);
+  return (
+    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
+      onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
+      className={cn('group/row group/sw grid items-center gap-x-3 border-b border-border/70 px-4 py-3 last:border-b-0', hasHelp ? 'min-h-12' : 'min-h-10',
+        stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
+      <div className="min-w-0 type-ui text-foreground">
+        <span>{w.label}</span>
+        {changed ? <ChangedDot def={defaultLabel} /> : null}
+      </div>
+      {onReset ? <ResetSlot changed={changed} label={w.label} onReset={onReset} /> : <span />}
+      {children ? <div className={cn('flex min-w-0 items-center justify-end gap-2', stack && 'col-span-2 justify-start')}>{children}</div> : null}
+      {legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div> : null}
+      {hasHelp && !legacyHelp ? (
+        <p data-setting-help className={cn('col-span-full min-w-0 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
+          <span>{error ?? w.help}</span>
+          {!error && (more ?? w.more) ? (
+            <button type="button" aria-expanded={open} aria-controls={moreId} onClick={() => setOpen(!open)}
+              className="ml-1.5 type-meta font-medium text-foreground focus-ring hover:underline">{open ? C.less : C.more}</button>
+          ) : null}
+        </p>
+      ) : null}
+      {open && (more ?? w.more) ? <div id={moreId} className="col-span-full pt-1 type-meta text-muted-foreground">{more ?? w.more}</div> : null}
+      {below ? <div className="col-span-full pt-2">{below}</div> : null}
+    </div>
+  );
+}
+
+/** An unconverted row's words: up to three lines, then More (as before the framework). */
+function LegacyHelp({ text }: { text: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (typeof text !== 'string') return <div className="text-pretty type-meta text-muted-foreground has-[.sr-only]:sr-only">{text}</div>;
+  return (
+    <div className="type-meta break-words text-muted-foreground">
+      <p className={open ? 'text-pretty' : 'line-clamp-3 text-pretty'}>{text}</p>
+      {text.length > 240 ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="type-meta font-medium text-foreground focus-ring hover:underline">{open ? C.less : C.more}</button> : null}
+    </div>
+  );
+}
+
+/** What the home value shows at its default, in words, for the changed dot. */
+const defaultText = (v: unknown, options?: readonly { value: string; label: string }[]): string => {
+  if (typeof v === 'boolean') return v ? 'On' : 'Off';
+  if (v === null || v === undefined || v === '') return 'Automatic';
+  const o = options?.find((x) => x.value === v);
+  return o ? o.label : String(v);
+};
+
+interface ModelProps<T> {
+  k: string;
+  label?: string;
+  help?: string;
+  more?: ReactNode;
+  /** The stored value reads differently in the control (null = on). */
+  enc?: Encoding<T> | undefined;
+  /** A value the page already owns (a group key written by hand). Without it the row reads its home. */
+  model?: HomeValue<T> | undefined;
+  disabled?: boolean;
+  /** No reset slot: the value has no single default to go back to. */
+  noReset?: boolean;
+}
+function useModel<T>({ k, enc, model }: Pick<ModelProps<T>, 'k' | 'enc' | 'model'>): HomeValue<T> {
+  const own = useHomeValue<T>(k, enc);
+  return model ?? own;
+}
+
+export function SwitchRow({ k, label, help, more, enc, model, disabled, noReset, onChange }: ModelProps<boolean> & { onChange?(v: boolean): void }) {
+  const m = useModel<boolean>({ k, enc, model });
+  const w = wordsOf(k, label, help);
+  const set = (v: boolean) => { if (onChange) onChange(v); else m.set(v); };
+  return (
+    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed && !noReset} defaultLabel={defaultText(m.default)} {...(noReset ? {} : { onReset: () => m.reset() })} disabled={disabled || !m.ready}
+      onActivate={() => set(!m.value)}>
+      <Switch aria-label={w.label} checked={Boolean(m.value)} disabled={disabled || !m.ready} onChange={(e) => set(e.target.checked)} />
+    </SettingRow>
+  );
+}
+
+export interface Choice<V extends string> { value: V; label: string; hint?: string }
+
+/** At most 4 options of up to 14 characters each; more, or longer, use `SelectRow`. */
+export function SegmentedRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void }) {
+  const m = useModel<V>({ k, enc, model });
+  const w = wordsOf(k, label, help);
+  return (
+    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
+      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}) }))}
+        onValueChange={(v) => (onChange ? onChange(v) : m.set(v))} {...(disabled || !m.ready ? { className: 'pointer-events-none opacity-(--idx-effect-disabled-opacity)' } : {})} />
+    </SettingRow>
+  );
+}
+
+export function SelectRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange, width = 'w-56' }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void; width?: string }) {
+  const m = useModel<V>({ k, enc, model });
+  const w = wordsOf(k, label, help);
+  const current = options.find((o) => o.value === m.value);
+  return (
+    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
+      <DropdownMenu label={w.label} align="end"
+        entries={options.map((o) => ({ kind: 'item', id: o.value, label: o.label, checked: o.value === m.value, onSelect: () => { if (o.value !== m.value) (onChange ?? m.set)(o.value); } }))}
+        trigger={(p) => (
+          <Button {...p} variant="outline" size="sm" disabled={disabled || !m.ready} aria-label={`${w.label}: ${current?.label ?? ''}`} className={cn('justify-between', width)}>
+            <span className="min-w-0 truncate">{current?.label ?? String(m.value ?? '')}</span><ChevronDown />
+          </Button>
+        )} />
+    </SettingRow>
+  );
+}
+
+/** Commits on blur or Enter, Esc puts the saved value back. An invalid value says so in place of the help line and is not saved. */
+export function TextRow({ k, label, help, more, enc, model, disabled, path = false, placeholder, validate }: ModelProps<string> & { path?: boolean; placeholder?: string; validate?(v: string): string | null }) {
+  const m = useModel<string>({ k, enc, model });
+  const w = wordsOf(k, label, help);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const shown = draft ?? String(m.value ?? '');
+  const commit = () => {
+    if (draft === null) return;
+    const why = validate?.(draft) ?? null;
+    if (why) { setError(why); return; }
+    setError(null);
+    if (draft !== String(m.value ?? '')) m.set(draft);
+    setDraft(null);
+  };
+  return (
+    <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
+      <Input size="sm" aria-label={w.label} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
+        className={cn(path ? 'w-100' : 'w-70')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+    </SettingRow>
+  );
+}
+
+/** A whole number: right-aligned, tabular, with a unit word after it. Empty puts the default back. */
+export function NumberRow({ k, label, help, more, enc, model, disabled, unit, min, max, placeholder }: ModelProps<number | null> & { unit?: string; min?: number; max?: number; /** What an empty field means: the default, said as a number. */ placeholder?: string }) {
+  const m = useModel<number | null>({ k, enc, model });
+  const w = wordsOf(k, label, help);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const shown = draft ?? (m.value === null || m.value === undefined ? '' : String(m.value));
+  const commit = () => {
+    if (draft === null) return;
+    const t = draft.trim();
+    if (t === '') { setError(null); setDraft(null); if (m.changed) m.reset({ quiet: true }); return; }
+    const n = Number(t);
+    if (!/^-?\d+$/.test(t) || (min !== undefined && n < min) || (max !== undefined && n > max)) { setError(`Enter a whole number${min !== undefined && max !== undefined ? ` from ${min} to ${max}` : ''}.`); return; }
+    setError(null);
+    if (n !== m.value) m.set(n);
+    setDraft(null);
+  };
+  return (
+    <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
+      <Input size="sm" inputMode="numeric" aria-label={w.label} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? (m.default === null || m.default === undefined ? '' : String(m.default))}
+        disabled={disabled || !m.ready} className="w-24 text-right tabular-nums" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+      {unit ? <span className="w-16 shrink-0 type-meta text-muted-foreground">{unit}</span> : null}
+    </SettingRow>
+  );
+}
+
+/** Keys, read only (rebinding is not built): Kbd chips beside the label. */
+export function KeysRow({ k, label, help, keys }: { k?: string; label?: string; help?: string; keys: readonly string[] }) {
+  const w = wordsOf(k, label, help);
+  return (
+    <SettingRow k={k} label={w.label} help={w.help}>
+      <div role="group" aria-label={w.label} className="flex shrink-0 items-center gap-1">{keys.map((x) => <Kbd key={x} keys={x} />)}</div>
+    </SettingRow>
+  );
+}
+
+/** The label line stays; the items sit below at full row width (28 each, remove on hover or focus), then an input with Add. Empty says so in one line. */
+export function ListRow({ k, label, help, more, items, onAdd, onRemove, placeholder, validate, hideWhenEmpty = false }: {
+  k: string; label?: string; help?: string; more?: ReactNode; items: readonly string[]; onAdd(v: string): void; onRemove(v: string): void; placeholder?: string; validate?(v: string): string | null; hideWhenEmpty?: boolean;
+}) {
+  const w = wordsOf(k, label, help);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const add = () => {
+    const t = draft.trim();
+    if (!t) return;
+    const why = validate?.(t) ?? null;
+    if (why) { setError(why); return; }
+    setError(null); onAdd(t); setDraft('');
+  };
+  if (hideWhenEmpty && items.length === 0) return null;
+  return (
+    <SettingRow k={k} label={w.label} help={w.help} more={more} error={error}
+      below={(
+        <div className="flex flex-col gap-1">
+          {items.length === 0 ? <p className="type-meta text-muted-foreground">{C.emptyList}</p> : (
+            <ul className="flex flex-col">
+              {items.map((it) => (
+                <li key={it} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
+                  <span className="min-w-0 truncate">{it}</span>
+                  <IconButton label={`Remove ${it}`} size="xs" variant="ghost-muted" onClick={() => onRemove(it)} className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100"><X aria-hidden /></IconButton>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex items-center gap-2 pt-1">
+            <Input size="sm" aria-label={`Add to ${w.label}`} value={draft} placeholder={placeholder ?? ''} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
+            <Button size="sm" variant="outline" onClick={add}>{C.add}</Button>
+          </div>
+        </div>
+      )} />
+  );
+}
+
+/** A button that changes or deletes stored data. Never one click: the dialog names exactly what goes. */
+export function DangerRow({ k, label, help, more, action, title, body, confirm, run, disabled }: { k: string; label?: string; help?: string; more?: ReactNode; action: string; title: string; body: ReactNode; confirm: string; run(): void | Promise<void>; disabled?: boolean }) {
+  const w = wordsOf(k, label, help);
+  const [open, setOpen] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  return (
+    <SettingRow k={k} label={w.label} help={w.help} more={more}>
+      <Button size="sm" variant="outline" disabled={disabled} className="text-danger-text" onClick={() => setOpen(true)}>{action}</Button>
+      <Dialog open={open} onOpenChange={setOpen} title={title} severity="danger" initialFocusRef={cancel}>
+        <div className="flex flex-col gap-3 p-4 type-ui">{body}</div>
+        <DialogFooter>
+          <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="destructive" data-testid="danger-confirm" onClick={() => { setOpen(false); void run(); }}>{confirm}</Button>
+        </DialogFooter>
+      </Dialog>
+    </SettingRow>
+  );
+}
+
+/** A button (Back up now, Detect all, Rebuild). While busy it shows a Loader in the icon slot and keeps its width. */
+export function ActionRow({ k, label, help, more, action, onClick, busy = false, disabled }: { k: string; label?: string; help?: string; more?: ReactNode; action: string; onClick(): void; busy?: boolean; disabled?: boolean }) {
+  const w = wordsOf(k, label, help);
+  return (
+    <SettingRow k={k} label={w.label} help={w.help} more={more}>
+      <Button size="sm" variant="outline" loading={busy} disabled={disabled} onClick={onClick}>{action}</Button>
+    </SettingRow>
+  );
+}
+
+/**
+ * A titled block: a heading (13/18, 500, muted), 8 above its card; sections sit 32 apart. An optional menu (⋯) at the heading's right edge holds the section's
+ * resets. `name` is what a deep link and a search result scroll to.
+ */
+export function Section({ name, title, menu, more, bare = false, children }: { name: string; title?: string; menu?: MenuEntry[]; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no card around them. */ bare?: boolean; children: ReactNode }) {
+  return (
+    <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="group-label text-muted-foreground">{title ?? name}</h2>
+        {menu && menu.length > 0 ? (
+          <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
+            trigger={(p) => <IconButton {...p} label={`${title ?? name}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+        ) : null}
+      </div>
+      {more ? <p className="type-meta text-muted-foreground">{more}</p> : null}
+      {bare ? <div className="flex flex-col gap-3">{children}</div> : <div className="rounded-lg border border-border bg-card">{children}</div>}
+    </section>
+  );
+}
+
+/**
+ * One per page, after the last section: "Advanced · n settings", closed by default and opened by a search result. It holds titled sections with the same
+ * card and row anatomy, so its children are `Section`s.
+ */
+export function AdvancedFold({ count, children }: { count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const page = useContext(PageContext);
+  const wanted = useFoldWanted(page ?? '');
+  useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
+  const id = useId();
+  return (
+    <div data-advanced={page ?? 'page'} className="flex flex-col gap-8">
+      <button type="button" aria-expanded={open} aria-controls={id} data-advanced-toggle={page ?? 'page'} onClick={() => setOpen(!open)}
+        className="flex h-7 w-full items-center gap-2 rounded-md px-1 text-left type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring">
+        <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />
+        <span>{C.advancedFold(count)}</span>
+      </button>
+      {open ? <div id={id} data-advanced-rows className="flex flex-col gap-8">{children}</div> : null}
+    </div>
+  );
+}
+
+/** Gaps between sections: 32. */
+export function Sections({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-8">{children}</div>;
+}

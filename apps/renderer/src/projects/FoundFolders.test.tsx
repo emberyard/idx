@@ -50,7 +50,7 @@ describe('Found folders words (IDX-725)', () => {
 describe('Projects page: Found folders tab (IDX-725)', () => {
   it('keeps the tab when an old Off row is stored', async () => {
     setLab('off');
-    renderWithIdx(<ProjectsPage />, { client: createFakeHost({ 'found.list': () => list([]) }), state: { ...ready, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: now - 1000 }) }, sessions: { s: makeSession({ id: 's', projectId: 'p1' }) }, projectsTab: 'found' } });
+    renderWithIdx(<ProjectsPage />, { client: createFakeHost({ 'found.list': () => list([]) }), state: { ...ready, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: now - 1000 }) }, sessions: { s: makeSession({ id: 's', projectId: 'p1' }) }, projectsLegacyTab: 'found' } });
     expect(await screen.findByRole('tab', { name: new RegExp(C.tab) })).toBeInTheDocument();
   });
 
@@ -89,7 +89,7 @@ describe('Projects page: Found folders tab (IDX-725)', () => {
       'found.ignore': (p) => { ignored++; return list(folders.filter((f) => f.path !== (p as { path: string }).path), { ignored }); },
       'found.restore': () => { ignored = 0; return list(folders); },
     });
-    const { user } = renderWithIdx(<><ProjectsPage /><ToastViewport /></>, { client, state: { ...ready, projects: {}, sessions: {}, projectsTab: 'found' } });
+    const { user } = renderWithIdx(<><ProjectsPage /><ToastViewport /></>, { client, state: { ...ready, projects: {}, sessions: {}, projectsLegacyTab: 'found' } });
     const row = async (p: string) => { await waitFor(() => expect(document.querySelector(`[data-found-row="${p}"]`)).toBeTruthy()); return document.querySelector(`[data-found-row="${p}"]`) as HTMLElement; };
     await user.click(within(await row('/Users/r/code/alpha')).getByRole('button', { name: 'Add as project: alpha' }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'project.create')).toEqual([{ method: 'project.create', params: { path: '/Users/r/code/alpha' } }]));
@@ -117,7 +117,7 @@ describe('Projects page: Found folders tab (IDX-725)', () => {
       'found.list': () => { calls++; return calls < 3 ? list([], { scan: running }) : list([found('/Users/r/code/alpha')], { scan: { ...idle, partial: true } }); },
       'found.scan': () => list([], { scan: running }),
     });
-    renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: {}, sessions: {}, projectsTab: 'found' } });
+    renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: {}, sessions: {}, projectsLegacyTab: 'found' } });
     expect(await screen.findByText(C.scanning(300))).toBeInTheDocument();
     expect(document.querySelector('[data-found-scan]')).toBeDisabled();
     await waitFor(() => expect(document.querySelector('[data-found-row="/Users/r/code/alpha"]')).toBeTruthy(), { timeout: FOUND_FOLDERS.renderer.pollMs * 4 + 3000 });
@@ -128,7 +128,7 @@ describe('Projects page: Found folders tab (IDX-725)', () => {
   it('a Limited switch says how many are shown; an empty finished pass says so', async () => {
     setLab('limited');
     const client = createFakeHost({ 'found.list': () => list([], { cap: 100 }) });
-    renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: {}, sessions: {}, projectsTab: 'found' } });
+    renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: {}, sessions: {}, projectsLegacyTab: 'found' } });
     expect(await screen.findByText(C.limited(100))).toBeInTheDocument();
     expect(await screen.findByText(C.empty)).toBeInTheDocument();
   });
@@ -143,7 +143,7 @@ describe('Found folders tab: roots, excludes, depth (IDX-785)', () => {
       'found.config': () => cfg,
       'found.setConfig': (p) => { const q = p as { roots?: string[]; excludes?: string[]; depth?: number; reset?: boolean }; cfg = q.reset ? { roots: ['~'], excludes: ['Library', 'node_modules'], depth: 4, isDefault: true } : { roots: q.roots ?? cfg.roots, excludes: q.excludes ?? cfg.excludes, depth: q.depth ?? cfg.depth, isDefault: false }; return cfg; },
     });
-    const { user } = renderWithIdx(<><ProjectsPage /><ToastViewport /></>, { client, state: { ...ready, projects: {}, sessions: {}, projectsTab: 'found' } });
+    const { user } = renderWithIdx(<><ProjectsPage /><ToastViewport /></>, { client, state: { ...ready, projects: {}, sessions: {}, projectsLegacyTab: 'found' } });
     const roots = await waitFor(() => { const el = document.querySelector('[data-found-roots]') as HTMLTextAreaElement | null; expect(el).toBeTruthy(); expect(el!.value).toBe('~'); return el!; });
     await user.clear(roots);
     await user.type(roots, '~/code');
