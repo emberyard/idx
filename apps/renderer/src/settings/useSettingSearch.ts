@@ -39,8 +39,17 @@ export function useSettingSearch(query: string, limit: number, active: boolean):
   }, [wanted, entries, query, limit, prefs, theme, host]);
 }
 
-/** Opens the entry's page and shows it there (fold opened, scrolled to, ringed). */
+/** Opens the entry's page and shows it there (fold opened, scrolled to, ringed). A place result opens Activity or Projects instead. */
 export function useOpenSetting(): (e: SettingEntry) => void {
   const actions = useActions();
-  return (e) => { useSettingReveal.getState().show(e); actions.openSettings(e.page); };
+  return (e) => {
+    if (e.place) {
+      const r = e.place.route;
+      if (r.view === 'activity') actions.openActivity(r.region);
+      else if (r.view === 'projects') actions.openProjects(r.tab);
+      return;
+    }
+    useSettingReveal.getState().show(e);
+    actions.openSettings(e.page);
+  };
 }

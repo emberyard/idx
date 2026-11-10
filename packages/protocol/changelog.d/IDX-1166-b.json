@@ -1,0 +1,9 @@
+{
+  "headline": "Reverting what an agent changed is safer: it never overwrites newer work, every revert can be undone, and the agent is told once",
+  "new": [
+    "The host can now show what an agent changed in three views (this turn, since the last commit, the whole chat), mark changes as reviewed, keep line comments for the agent, and send them as one message.",
+    "Reverting a file or one change puts back exactly what was there before and keeps a copy, so a revert can be undone byte for byte, including a deleted file, a created file and a rename.",
+    "A revert refuses, and writes nothing, when the lines were edited since or when the file is outside the chat's folder.",
+    "After a revert, the agent hears about it once, in front of your next message. Nothing is sent to the agent on its own."
+  ]
+}

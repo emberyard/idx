@@ -1,28 +1,27 @@
-import { DISPLAY, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES, MCP, SIMPLER } from '#config';
+import { DISPLAY, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES, MCP, SETTINGS_NAV, SIMPLER } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
-import { SettingsNav, groupTabs, simplerGroupOf } from './SettingsNav';
+import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { Row } from './parts';
 
 const ui = <><SettingsNav /><SettingsView /></>;
 
 describe('IDX-792 settings round 2', () => {
-  it('S15: Data has an Archive row and no Archive tab', async () => {
-    const { user, store } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'data' } });
+  it('S15 (IDX-1165): Data has Archive rules that name where the archive is, no Open the Archive button and no Archive tab', () => {
+    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'data' } });
     expect(screen.queryByRole('tab', { name: 'Archive' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Data' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Open the Archive' }));
-    expect(store.getState().view).toBe('archive');
+    expect(screen.queryByRole('button', { name: 'Open the Archive' })).toBeNull();
+    expect(document.querySelector('[data-settings-section="Archive rules"]')).toHaveTextContent(/Projects.*Archived/);
   });
 
-  it('S21: a tab does not repeat its section name, and Shortcuts sits under Appearance', () => {
-    const data = simplerGroupOf('data');
-    expect(groupTabs(data).map((t) => t.label)).not.toContain('Data');
-    expect(SIMPLER.sections.map((s) => s.id)).not.toContain('shortcuts');
-    expect(simplerGroupOf('shortcuts').id).toBe('appearance');
-    expect(groupTabs(simplerGroupOf('appearance')).map((t) => t.label)).toContain('Shortcuts');
+  it('S21 (IDX-1165): ten entries, then Advanced with Labs, Diagnostics and About; no tabs', () => {
+    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'data' } });
+    expect(SETTINGS_NAV.entries).toHaveLength(10);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });
 
   it('S24 (ticket 938): Display size is one row; Reset shows off the default; a window\'s own size is said with the way back', async () => {
@@ -30,18 +29,18 @@ describe('IDX-792 settings round 2', () => {
     const { preload } = await import('../host/preload');
     usePrefs.getState().update({ displaySize: 'large', displaySizeByWindow: { [preload().windowId]: 'xlarge' } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
-    expect(screen.getAllByRole('radiogroup', { name: /Display size/ })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Display size:/ })).toBeInTheDocument();
     expect(screen.queryByText(DISPLAY.copy.thisWindow)).toBeNull();
     expect(screen.getByText(DISPLAY.copy.windowOwn(DISPLAY.labels.xlarge, '', ).split(' (')[0]!, { exact: false })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: DISPLAY.copy.useEverywhere }));
     expect(usePrefs.getState().displaySizeByWindow[preload().windowId]).toBeUndefined();
-    await user.click(screen.getByRole('button', { name: DISPLAY.copy.reset }));
+    await user.click(screen.getByRole('button', { name: /Reset to default: Display size/ }));
     expect(usePrefs.getState().displaySize).toBe(DISPLAY.default);
   });
 
   it('S25: the settings column is capped', () => {
     const { container } = renderWithIdx(ui, { state: { view: 'settings' } });
-    expect(container.querySelector('[data-settings-layout]')?.className).toContain('max-w-settings-column');
+    expect((container.querySelector('[data-settings-layout]') as HTMLElement | null)?.style.maxWidth).toBe('760px');
   });
 
   it('S20: a long description is one line; the full sentence is the hover title', () => {

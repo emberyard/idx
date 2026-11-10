@@ -1,75 +1,90 @@
-import { ARCHIVE_PAGE, DATA_REMOVAL, PRODUCT_NAME, showInFolderLabel } from '#config';
-import { Archive as ArchiveIcon, FolderOpen } from 'lucide-react';
+import { DATA_PAGE, DATA_REMOVAL, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, YANTRA_IMPORT } from '#config';
+import { FolderOpen } from 'lucide-react';
 import type { DataPlan } from '@idx/desktop/bridge';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
-import { uiPlatform } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
-import { useActions, useClient } from '../store/context';
+import { useClient } from '../store/context';
 import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';
-import { Card, Row } from './parts';
-import { BackupsCard } from './BackupsCard';
-import { CopiesCard } from './CopiesCard';
-import { SearchIndexCard } from './SearchIndexCard';
-import { PastChatsIndexCard } from './PastChatsSettings';
-import { YantraDataCard } from '../yantra-import/YantraDataCard';
+import { useYantraFound, openYantraPicker } from '../yantra-import/YantraPicker';
+import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
+import { ChatCopies } from './CopiesCard';
 
 const C = DATA_REMOVAL.copy;
+const P = DATA_PAGE.copy;
 
-/**
- * Settings ▸ Data & privacy (Help ▸ Uninstall… opens it): every place the app keeps data, what it never touches,
- * how to uninstall, and "Remove all data". The list comes from main, the same list removal acts on.
- */
-export function DataPrivacy() {
-  const plan = useAsync(() => preload().dataPlan(), []);
-  const actions = useActions();
+const DAYS: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ? raw : 0), write: (v) => Number(v), default: '0' };
+
+/** Archive rules: when idle sandboxes and blank chats are archived (never deleted). The list itself is Projects ▸ Archived. */
+export function ArchiveRules() {
+  const host = useHostSettings();
+  const saved = host.data?.sandboxCleanupDays ?? 0;
+  const days = SANDBOX_CLEANUP_CHOICES.includes(saved) ? SANDBOX_CLEANUP_CHOICES : [...SANDBOX_CLEANUP_CHOICES, saved].sort((x, y) => x - y);
+  const options: Choice<string>[] = days.map((d) => ({ value: String(d), label: d === 0 ? SANDBOX_CLEANUP_COPY.never : `${d} days` }));
   return (
-    <div className="flex flex-col gap-4">
-      <BackupsCard />
-      <Card>
-        <Row label="Archive" description={ARCHIVE_PAGE.settingsIntro}>
-          <Button variant="outline" onClick={() => actions.openArchive()}><ArchiveIcon aria-hidden />Open the Archive</Button>
-        </Row>
-      </Card>
+    <Section name={P.sections.archive} more={P.archiveMore}>
+      <SelectRow<string> k="sandboxCleanupDays" enc={DAYS} options={options} help={P.sandboxHelp} more={saved === 0 ? SANDBOX_CLEANUP_COPY.neverHelp : SANDBOX_CLEANUP_COPY.daysHelp(saved)} />
+      <SwitchRow k="tidyEmptyChats" help={P.tidyHelp} more={P.tidyMore} />
+    </Section>
+  );
+}
+
+/** Import: bring projects across from Yantra (the button was on the Projects page). Off when no Yantra data is on this Mac. */
+export function ImportRows() {
+  const found = useYantraFound();
+  return (
+    <Section name={P.sections.imports}>
+      <SettingRow k="action:importYantra" label={YANTRA_IMPORT.copy.settingsLabel} help={found ? P.importHelp : 'No Yantra data found on this Mac.'} more={`${YANTRA_IMPORT.copy.settingsDescription} ${YANTRA_IMPORT.copy.promise}`}>
+        <Button size="sm" variant="outline" disabled={!found} onClick={openYantraPicker}>{YANTRA_IMPORT.copy.menu}</Button>
+      </SettingRow>
+    </Section>
+  );
+}
+
+/** Storage: every place the app keeps data (from main, the same list removal acts on), the Keychain item, then chat copies. */
+export function Storage({ plan }: { plan: ReturnType<typeof usePlan> }) {
+  return (
+    <Section name={P.sections.storage}>
       <AsyncBoundary status={plan.status} error={plan.status === 'error' ? C.listFailedBody : plan.error} onRetry={plan.retry} isEmpty={plan.data === null} empty={null}
         skeleton={<SkeletonList rows={4} />} errorTitle={C.listFailedTitle}>
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
-      <SearchIndexCard />
-      <PastChatsIndexCard />
-      <CopiesCard />
-      <YantraDataCard />
-      <Card>
-        <Row label={`Not part of ${PRODUCT_NAME} data`} description={`Claude Code's own files (~/.claude), your project folders, sandboxes you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} never touches them.`}>{null}</Row>
-      </Card>
-      <Card>
-        <Row label={`Uninstall ${PRODUCT_NAME}`} description={`${C.button(PRODUCT_NAME)} quits ${PRODUCT_NAME} and deletes everything listed above. Then drag ${PRODUCT_NAME} from Applications to the Bin.`}>
-          {plan.data ? <RemoveAllData plan={plan.data} /> : null}
-        </Row>
-      </Card>
-    </div>
+      <ChatCopies />
+    </Section>
   );
 }
 
+function usePlan() { return useAsync(() => preload().dataPlan(), []); }
+
 function Locations({ plan }: { plan: DataPlan }) {
   return (
-    <Card>
+    <>
       {plan.paths.map((p) => (
-        <Row key={p.path} label={p.label} compact>
+        <SettingRow key={p.path} label={p.label}>
           <div className="flex min-w-0 items-center gap-2">
             <code className="truncate type-code text-muted-foreground" title={p.path}>{p.path}</code>
             {p.exists
               ? <IconButton label={`Show ${p.label} in Finder`} size="sm" onClick={() => void preload().revealInFinder(p.path)}><FolderOpen /></IconButton>
-              : <span className="shrink-0 text-xs text-muted-foreground">Not created</span>}
+              : <span className="shrink-0 type-meta text-muted-foreground">Not created</span>}
           </div>
-        </Row>
+        </SettingRow>
       ))}
-      <Row label="Keychain" description="Encrypts saved API keys; created the first time you save one." compact>
+      <SettingRow label="Keychain" help="Encrypts saved API keys; created when you save one.">
         <code className="truncate type-code text-muted-foreground">{C.keychainItem(plan.keychain.service)}</code>
-      </Row>
-    </Card>
+      </SettingRow>
+    </>
   );
 }
+
+/**
+ * Settings ▸ Data (Help ▸ Uninstall… opens it): Backups, Archive rules, Search, Recorded activity, Import, Storage and "Remove all data", then a closed
+ * Advanced fold. `DataPage` (pages/data.tsx) composes these; the list comes from main, the same list removal acts on.
+ */
+export function useDataPlan() { return usePlan(); }
+
+/** The words under Remove all data: what is never touched, and what the button does. */
+export const removalMore = (): string =>
+  `Not part of ${PRODUCT_NAME} data: Claude Code's own files (~/.claude), your project folders, sandboxes you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} quits ${PRODUCT_NAME} and deletes everything listed under Storage. Then drag ${PRODUCT_NAME} from Applications to the Bin.`;
 
 /** The destructive path: a dialog that lists exactly what goes, and only arms once the product name is typed. */
 export function RemoveAllData({ plan }: { plan: DataPlan }) {
@@ -90,7 +105,7 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
   };
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
+      <Button size="sm" variant="outline" className="text-danger-text" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
       <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
           <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
@@ -99,7 +114,7 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
             ))}
             <li className="type-code text-well-foreground">{C.keychainItem(plan.keychain.service)}</li>
           </ul>
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <label className="flex flex-col gap-1 type-meta text-muted-foreground">
             {C.typeToConfirm(plan.productName)}
             <Input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={C.typeToConfirm(plan.productName)} autoComplete="off" spellCheck={false} />
           </label>
@@ -110,5 +125,16 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
         </div>
       </Dialog>
     </>
+  );
+}
+
+/** Remove all data: the last section. The button appears once main has answered with the list it would remove. */
+export function RemovalSection({ plan }: { plan: DataPlan | null }) {
+  return (
+    <Section name={P.sections.removal} more={removalMore()}>
+      <SettingRow k="action:removeAllData" label={P.sections.removal} help={P.removeHelp}>
+        {plan ? <RemoveAllData plan={plan} /> : null}
+      </SettingRow>
+    </Section>
   );
 }

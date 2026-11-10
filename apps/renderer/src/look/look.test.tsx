@@ -105,7 +105,7 @@ describe('Settings ▸ Appearance (IDX-1042)', () => {
   it('offers System, Light and Dark, and nothing else', async () => {
     const { SettingsView } = await import('../settings/SettingsView');
     renderWithIdx(<><LookRoot /><SettingsView /></>, { client: createFakeHost({}), state: { view: 'settings', settingsSection: 'appearance' } });
-    const group = await screen.findByRole('radiogroup', { name: 'Colour scheme' });
+    const group = await screen.findByRole('radiogroup', { name: 'Theme' });
     const names = [...group.querySelectorAll('[role=radio]')].map((el) => el.textContent);
     expect(names).toEqual(['System', 'Light', 'Dark']);
     expect(screen.queryByRole('radio', { name: 'Balanced' })).toBeNull();

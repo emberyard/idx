@@ -40,7 +40,7 @@ export interface ClaudeDriverConfig {
   /** IDX-401: read when a chat's CLI starts; true = the CLI predicts a next message after each turn (one extra, cached model call). */
   promptSuggestions?: (() => boolean) | undefined;
   /** IDX-739: the host's Bypass settings, read at every tool call (secret switch, "Always ask for this kind"). Absent = defaults. */
-  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined }) | undefined;
+  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined; shipHold?: ((tool: string, input: unknown) => string | null) | undefined }) | undefined;
   /** ticket 271: saves a picture a tool returned (a Read of a PNG, a screenshot) as a file and returns its path; null = not kept. Absent = pictures stay the text "[image]". */
   saveImage?: SaveImage | undefined;
 }

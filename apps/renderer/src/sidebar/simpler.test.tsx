@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SIMPLER, SNOOZE } from '#config';
+import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SETTINGS_NAV, SIMPLER, SNOOZE } from '#config';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -15,8 +15,7 @@ import { effectiveChatSort, DEFAULT_NAV } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
 import { TurnTag } from '../chat/TurnTag';
 import { SettingsView } from '../settings/SettingsView';
-import { SettingsNav, SIMPLER_SECTIONS } from '../settings/SettingsNav';
-import type { SettingsSection } from '../store/store';
+import { SettingsNav } from '../settings/SettingsNav';
 
 /** ticket 737 S0 (Labs ▸ Simpler layout, ships On): one Put away, one fold, no Watch / Your turn, one vocabulary, a short chat menu, nine Settings sections. */
 const now = Date.now();
@@ -178,53 +177,40 @@ describe('one attention vocabulary', () => {
 
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists eight sections, and About follows Data', () => {
-    renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
+  it('the nav lists ten entries, then a closed Advanced group (IDX-1165)', async () => {
+    const { user } = renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
-    const labels = within(nav).getAllByRole('button').map((b) => b.textContent).slice(0, SIMPLER.sections.length);
-    expect(labels).toEqual(SIMPLER.sections.map((g) => g.label));
-    const data = labels.indexOf('Data');
-    expect(labels[data + 1]).toBe('About');
+    const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
+    expect(labels.slice(0, SETTINGS_NAV.entries.length)).toEqual(SETTINGS_NAV.entries.map((g) => g.label));
     expect(labels).not.toContain('Labs');
     expect(labels).not.toContain('Diagnostics');
+    await user.click(screen.getByTestId('settings-nav-advanced'));
+    for (const a of SETTINGS_NAV.advanced) expect(screen.getByTestId(`settings-nav-${a.id}`)).toBeInTheDocument();
   });
-  it(`General and Chats show at most ${SIMPLER.maxVisibleRows} rows together before Advanced is opened; Advanced opens the rest`, async () => {
-    let total = 0;
-    for (const section of ['general', 'chats'] as SettingsSection[]) {
-      const { unmount } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: section } });
-      total += visibleRows();
-      expect(document.querySelector('[data-advanced]'), section).not.toBeNull();
-      unmount();
-    }
-    expect(total).toBeLessThanOrEqual(SIMPLER.maxVisibleRows);
+  it('General shows a short list before Advanced is opened; Advanced opens the rest', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });
+    expect(visibleRows()).toBeLessThanOrEqual(SIMPLER.maxVisibleRows);
+    expect(document.querySelector('[data-advanced]')).not.toBeNull();
     const before = document.querySelectorAll('[data-settings-row]').length;
     await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
     expect(document.querySelectorAll('[data-settings-row]').length).toBeGreaterThan(before);
     expect(screen.getByRole('switch', { name: 'Copy on select' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chats' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Chats' })).toBeNull();
   });
-  it('the Chat header and Show usage switches are gone; the line under each chat is one switch on Chats', () => {
-    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'chats' } });
+  it('the Chat header and Show usage switches are gone; the line under each chat is one switch on Appearance', () => {
+    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'appearance' } });
     expect(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel })).toBeChecked();
     expect(screen.queryByRole('switch', { name: 'Chat header' })).toBeNull();
     expect(screen.queryByText('Watch')).toBeNull();
-    expect(screen.queryByRole('textbox', { name: /minutes/ })).toBeNull();
   });
-  it('Labs and Diagnostics are tabs under About; a page tab does not repeat the sidebar name', () => {
+  it('Labs, Diagnostics and About are pages of the Advanced group; no page has tabs', () => {
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'about' } });
-    expect(screen.getByRole('tab', { name: 'Diagnostics' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Labs' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'About' })).toBeNull();
-    expect(SIMPLER_SECTIONS.every((g) => g.holds.every((h) => h !== 'time'))).toBe(true);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
     const { unmount } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'diagnostics' } });
-    expect(screen.getByTestId('time-open')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument(); // the time card left the page (Diagnostics.test asserts it), so the heading says it rendered
     unmount();
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(screen.queryByRole('tab', { name: 'Accounts' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Accounts & CLIs' })).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Connections' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
   it('General has no way back to an old layout', () => {
     usePrefs.getState().update({ simplerSeenAt: now });

@@ -31,7 +31,7 @@ import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus } from './recall.js';
+import { RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 import { ContextChangesView } from './context-changes.js';
@@ -665,6 +665,8 @@ export const methods = {
    * index and reads every store again. Nothing here writes to a CLI's files.
    */
   'recall.search': { params: RecallSearchParams, result: z.array(RecallHit) },
+  /** IDX-1165: the same chats newest first with no query (the Projects page's Past chats tab), paged by `before`. */
+  'recall.recent': { params: RecallRecentParams, result: z.array(RecallHit) },
   'recall.read': { params: RecallReadParams, result: RecallRead },
   'recall.status': { params: z.object({}), result: RecallStatus },
   'recall.rebuild': { params: z.object({}), result: RecallStatus },
@@ -794,7 +796,7 @@ export const methods = {
   /** IDX-1166: exactly what the agent will be told about the failing checks (`REVIEW.copy.failureReport`). */
   'pr.failureReport': { params: z.object({ sessionId: Id }), result: z.object({ text: z.string(), failing: z.number().int().nonnegative() }) },
   /** IDX-1166: send the failure report to the agent as one message; sets the ship hold and counts the send. */
-  'pr.sendFailure': { params: z.object({ sessionId: Id }), result: z.object({ messageId: Id }) },
+  'pr.sendFailure': { params: z.object({ sessionId: Id, /** IDX-1166 lane C: the owner answered "The agent has tried 3 times on this PR. Send again?" (needed from the 3rd send). */ confirmThird: z.boolean().optional() }), result: z.object({ messageId: Id }) },
   /** IDX-1166: `gh run rerun <id> --failed` for the failing checks (spends GitHub Actions minutes; asked first). */
   'pr.rerunFailed': { params: z.object({ sessionId: Id }), result: Empty },
   /** IDX-1166: "Let the agent push": `on: true` holds the agent's own push and PR writes (also in Bypass), `false` lets them through. */

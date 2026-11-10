@@ -3,7 +3,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import Database from 'better-sqlite3';
 import { RECALL, RECALL_CLIS, recallWords, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
-import type { RecallHit, RecallMessage, RecallRead, RecallSearchParams } from '@idx/protocol/schemas';
+import type { RecallHit, RecallMessage, RecallRead, RecallRecentParams, RecallSearchParams } from '@idx/protocol/schemas';
 import { restrictDatabaseFiles } from '../db/database.js';
 import { readHead, readLinesFrom } from './lines.js';
 import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, type ChatFile, type LineMeta, type LineOut, type RecallHomes, type Said } from './sources.js';
@@ -329,8 +329,31 @@ export class RecallIndex {
     return out;
   }
 
-  private toHit(c: ChatRow, a: { seq: number; role: string; snip: string; hits: number; ts: number }): RecallHit {
-    const { snippet, matches } = marks(scrubSecrets(a.snip));
+  /**
+   * IDX-1165: the chats newest first, no query (the Past chats list). Paged: `before` is the last row's `updatedAt` and `beforeId` its id, so rows
+   * that share a time are neither repeated nor skipped. Each row carries the chat's opening message as its snippet.
+   */
+  recent(p: RecallRecentParams): RecallHit[] {
+    const limit = Math.min(p.limit ?? RECALL.recent.defaultLimit, RECALL.recent.maxLimit);
+    const where: string[] = ['n > 0'];
+    const args: Record<string, string | number> = { limit };
+    if (p.cli) { where.push('cli = @cli'); args.cli = p.cli; }
+    if (p.folder) { where.push("lower(folder) LIKE @folder ESCAPE '\\'"); args.folder = `%${p.folder.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`; }
+    if (p.ownOnly) where.push('agent = 0');
+    if (p.before !== undefined) {
+      const id = Number(p.beforeId);
+      if (p.beforeId !== undefined && Number.isInteger(id)) { where.push('(updated < @before OR (updated = @before AND id < @beforeId))'); args.beforeId = id; } else where.push('updated < @before');
+      args.before = p.before;
+    }
+    const rows = this.db.prepare(`SELECT * FROM chats WHERE ${where.join(' AND ')} ORDER BY updated DESC, id DESC LIMIT @limit`).all(args) as ChatRow[];
+    return rows.map((c) => {
+      const snippet = scrubSecrets(oneLine(c.first_prompt, RECALL.text.shownTitleChars));
+      return this.toHit(c, { seq: 0, role: 'user', snip: '', hits: 0, ts: c.updated }, snippet);
+    });
+  }
+
+  private toHit(c: ChatRow, a: { seq: number; role: string; snip: string; hits: number; ts: number }, plain?: string): RecallHit {
+    const { snippet, matches } = plain === undefined ? marks(scrubSecrets(a.snip)) : { snippet: plain, matches: [] as Array<[number, number]> };
     return {
       id: String(c.id), cli: c.cli, nativeId: c.native_id, title: chatTitle(c), folder: c.folder, startedAt: c.started, updatedAt: c.updated, agent: c.agent === 1,
       seq: a.seq, role: a.role === 'user' ? 'user' : 'assistant', snippet, matches, hits: a.hits, ts: a.ts, repeats: [],

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { RENDERER, TUNING, resolveTuning } from '#config';
 import { renderWithIdx } from '../test/render';
 import { tuned, usePrefs } from '../theme/prefs';
-import { TuningSettings } from './TuningSettings';
+import { TuningRows } from './TuningSettings';
 
 beforeEach(() => usePrefs.getState().update({ tuning: {} }));
 
@@ -20,20 +20,20 @@ describe('ticket 517: Fine tuning', () => {
     expect(resolveTuning('toastMs', 9000)).toBe(9000);
   });
   it('a typed value is used by the behaviour and Reset puts the default back', async () => {
-    const { user } = renderWithIdx(<TuningSettings />);
+    const { user } = renderWithIdx(<TuningRows />);
     expect(tuned('toastMs')).toBe(RENDERER.toastDurationMs);
     const input = screen.getByRole('textbox', { name: /Notice time/ });
     await user.type(input, '9000{Enter}');
     expect(usePrefs.getState().tuning).toEqual({ toastMs: 9000 });
     expect(tuned('toastMs')).toBe(9000);
-    await user.click(screen.getAllByRole('button', { name: TUNING.copy.reset })[0]!);
+    await user.click(screen.getByRole('button', { name: /Reset to default: Notice time/ }));
     expect(usePrefs.getState().tuning).toEqual({});
     expect(tuned('toastMs')).toBe(RENDERER.toastDurationMs);
   });
   it('an invalid entry is refused and nothing is stored', async () => {
-    const { user } = renderWithIdx(<TuningSettings />);
+    const { user } = renderWithIdx(<TuningRows />);
     await user.type(screen.getByRole('textbox', { name: /Notices at once/ }), '99{Enter}');
-    expect(screen.getAllByRole('alert').length).toBe(1);
+    expect(screen.getByText(/Enter a whole number from 1 to 8/)).toBeInTheDocument();
     expect(usePrefs.getState().tuning).toEqual({});
   });
 });

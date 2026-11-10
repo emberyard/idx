@@ -4,8 +4,11 @@ import { TIME_LEDGER } from '#config';
 import { rangeOf, summarizeSpans, type TimeSpanRow } from '@idx/protocol/time-ledger';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { SettingsNav } from './SettingsNav';
+import { ActivityPage } from '../activity/ActivityPage';
+import { useIdx } from '../store/context';
 import { SettingsView } from './SettingsView';
+/** Settings until a link opens Activity (the App's own switch). */
+const Page = () => (useIdx((s) => s.view) === 'activity' ? <ActivityPage /> : <SettingsView />);
 import { ToastViewport } from '../ui';
 import { timeLine } from '../chat/MeasuredChip';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
@@ -32,11 +35,11 @@ const rows = [
 ];
 const summary = (from: number, to: number) => summarizeSpans(rows.filter((r) => r.start < to && (r.end ?? Infinity) > from), { from, to, now: Math.min(to, day.from + 12 * 60 * M), since: day.from, enabled: true });
 const host = () => createFakeHost({ 'time.summary': (p) => summary(p.from, p.to), 'time.status': () => ({ enabled: true, rows: rows.length, since: '2026-10-31', idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 }) });
-const timeState = { state: { view: 'settings' as const, settingsSection: 'time' as const } };
+const timeState = { state: { view: 'activity' as const } };
 
 describe('Where did my time go (ticket 732)', () => {
   it('tiles for you / agents / waited / review, and not measured by cause, never as zero', async () => {
-    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...timeState, client: host() });
+    renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
     expect(screen.getByRole('heading', { name: TIME_LEDGER.copy.viewTitle })).toBeInTheDocument();
     const tile = async (id: string) => waitFor(() => { const el = document.querySelector(`[data-time-tile=${id}]`); if (!el) throw new Error('no tile'); return el as HTMLElement; });
     expect((await tile('focus')).textContent).toContain('42m');
@@ -59,7 +62,7 @@ describe('Where did my time go (ticket 732)', () => {
 
   it('Week shows seven day rows; Later is dimmed on the current range; Earlier moves back', async () => {
     const h = host();
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...timeState, client: h });
+    const { user } = renderWithIdx(<ActivityPage />, { ...timeState, client: h });
     await screen.findByRole('radio', { name: TIME_LEDGER.copy.week });
     await user.click(screen.getByRole('radio', { name: TIME_LEDGER.copy.week }));
     await waitFor(() => expect(document.querySelectorAll('[data-time-day]')).toHaveLength(7));
@@ -72,29 +75,13 @@ describe('Where did my time go (ticket 732)', () => {
 
   it('nothing recorded: the range is "before recording began", not zero time', async () => {
     const h = createFakeHost({ 'time.summary': (p) => summarizeSpans([], { from: p.from, to: p.to, now: Date.now(), since: null, enabled: true }) });
-    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...timeState, client: h });
+    renderWithIdx(<ActivityPage />, { ...timeState, client: h });
     expect(await screen.findByText(TIME_LEDGER.copy.neverRecorded)).toBeInTheDocument();
     expect(screen.getByText(TIME_LEDGER.copy.empty)).toBeInTheDocument();
     expect(document.querySelector('[data-time-tile=notMeasured]')!.textContent).toContain('Before recording began');
   });
 
-  it('the Diagnostics card: size, Export JSON / CSV, Reset asks once, and opens the view', async () => {
-    let rowsLeft = 7;
-    const h = host();
-    h.handlers['time.status'] = () => ({ enabled: true, rows: rowsLeft, since: '2026-10-31', idleLimitMs: TIME_LEDGER.idleLimitMs, open: 1 });
-    h.handlers['time.export'] = (p) => ({ path: `/Users/x/Downloads/IDX-time-1.${p.format}`, rows: 7 });
-    h.handlers['time.reset'] = () => { rowsLeft = 0; return { deleted: 7 }; };
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /><ToastViewport /></>, { state: { view: 'settings' as const, settingsSection: 'diagnostics' as const }, client: h });
-    expect(await screen.findByText('7 spans saved · since 2026-10-31')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: TIME_LEDGER.copy.exportCsv }));
-    expect(await screen.findByText('Saved to /Users/x/Downloads/IDX-time-1.csv')).toBeInTheDocument();
-    await user.click(within(screen.getByTestId('time-ledger-card')).getByRole('button', { name: TIME_LEDGER.copy.resetAria }));
-    expect(screen.getByText(TIME_LEDGER.copy.resetConfirm)).toBeInTheDocument();
-    await user.click(within(screen.getByTestId('time-ledger-card')).getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText(TIME_LEDGER.copy.none)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: TIME_LEDGER.copy.open }));
-    expect(await screen.findByRole('heading', { name: TIME_LEDGER.copy.viewTitle })).toBeInTheDocument();
-  });
+  // IDX-1165 (wave 4): the Diagnostics time card is gone (Export moves to Activity, Delete to Data ▸ Recorded activity), so its test went with it.
 
   it('the chat header line', () => {
     expect(timeLine(null)).toBeNull();

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, parseSidebarOrder, usePrefs } from '../theme/prefs';
-import { SidebarSettings } from '../settings/SidebarSettings';
+import { SettingsView } from '../settings/SettingsView';
 import { moveSection } from './layout';
 import { Sidebar } from './Sidebar';
 
@@ -39,14 +39,15 @@ describe('sidebar layout (ticket 617)', () => {
   });
 
   it('right-click a section header: Hide this hides it; Settings shows it again; Reset restores every default', async () => {
-    const { user } = renderWithIdx(<><Sidebar /><SidebarSettings /></>, { state });
+    const { user } = renderWithIdx(<><Sidebar /><SettingsView /></>, { state: { ...state, view: 'settings', settingsSection: 'appearance' } });
     expect(sections()).toContain('other-projects');
     const head = document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')!;
     fireEvent.contextMenu(head);
     await user.click(screen.getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.hide('Open projects') }));
     expect(sections()).not.toContain('other-projects');
     expect(usePrefs.getState().sidebarItems).toEqual({ openProjects: false });
-    const box = screen.getByRole('switch', { name: 'Open projects' });
+    await user.click(document.querySelector('[data-advanced-toggle="appearance"]')!);
+    const box = screen.getByRole('switch', { name: 'Sidebar: Open projects' });
     expect(box).not.toBeChecked();
     await user.click(box);
     expect(sections()).toContain('other-projects');
@@ -54,7 +55,8 @@ describe('sidebar layout (ticket 617)', () => {
     await user.click(screen.getByRole('switch', { name: 'CLI mark on chat rows' }));
     // The mark stays on the row. Hiding it would leave a chat with no CLI.
     expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: SIDEBAR_LAYOUT.copy.reset }));
+    await user.click(screen.getByRole('button', { name: 'Sidebar sections: more' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Reset sidebar' }));
     expect(usePrefs.getState().sidebarItems).toEqual({});
     expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
   });

@@ -246,6 +246,38 @@ export const CHAT_TITLE = {
  * up unless the person chooses it, because "people would assume it exists, then suddenly see it's gone". Before IDX-191
  * the default was 14 days; database migration v16 (migrations.ts) clears a stored value of exactly 14.
  */
+/** ticket 1165 (wave 4, L1): the Data page. One line of help per row (80 characters at most); longer words are `more`. */
+export const DATA_PAGE = {
+  copy: {
+    sections: { backups: 'Backups', archive: 'Archive rules', search: 'Search', recorded: 'Recorded activity', imports: 'Import', storage: 'Storage', removal: 'Remove all data', retention: 'Backup retention' },
+    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects > Archived, where you can restore them.',
+    sandboxHelp: 'Archived at startup, never deleted. Pinned sandboxes stay.',
+    tidyHelp: 'Blank chats idle for 10 minutes are archived. You can restore them.',
+    tidyMore: 'They show in Projects > Archived as "auto-archived: empty chat". Off by default.',
+    backupsFolder: 'Open backups folder',
+    chatsStay: 'Messages are never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
+    usageDeleteLabel: 'Delete usage ledger',
+    usageDeleteHelp: (n: number | null) => (n === null ? 'Every saved usage row.' : n === 0 ? 'No rows saved.' : `${n.toLocaleString('en-US')} rows saved.`),
+    usageDeleteTitle: 'Delete the usage ledger?',
+    usageDeleteBody: 'Deletes every saved usage row: model, account, token counts and cost per turn. This cannot be undone. Chats are not touched.',
+    usageDeleteConfirm: 'Delete usage ledger',
+    timeDeleteLabel: 'Delete time ledger',
+    timeDeleteHelp: (n: number | null) => (n === null ? 'Every saved time span.' : n === 0 ? 'No time saved.' : `${n.toLocaleString('en-US')} spans saved.`),
+    timeDeleteTitle: 'Delete the time ledger?',
+    timeDeleteBody: 'Deletes every saved time span, and the saved job and update history. This cannot be undone. Chats are not touched.',
+    timeDeleteConfirm: 'Delete time ledger',
+    deleteAction: 'Delete…',
+    importHelp: 'Add folders you used in Yantra. Yantra is only read.',
+    storageCopies: 'Chat copies',
+    copiesHelp: 'Reclaim removes installs and build output only.',
+    removeHelp: 'Deletes everything IDX stores. Asks you to type a name.',
+    shortenHelp: 'Only large tool results older than this, after a backup.',
+    keepHelp: 'Older daily copies beyond this number are removed.',
+    keepMore: 'The newest copy of each database version, and every copy taken before an upgrade, stay.',
+    keepUnit: 'copies',
+  },
+} as const;
+
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 0;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
 /** Settings > General > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
@@ -1239,7 +1271,12 @@ export const PHONE_REMOTE = {
       help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
       enabled: 'Alerts on this phone',
       kindLabel: { approval: 'Needs you', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck, failing, looping or over its budget', limit: 'A chat hit a usage limit', bypass: 'Ran something risky (publish, spend, a secret, force-push, a delete outside the project)' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
+      /** Settings rows: short words; the long ones above stay behind More. */
+      kindRow: { approval: 'Needs you', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck or failing', limit: 'A chat hit a usage limit', bypass: 'Something risky ran in Bypass' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
       reset: 'Reset alerts to default',
+      resetTitle: (name: string): string => `Reset alerts for ${name}?`,
+      resetBody: 'Alerts go back to on, with every kind of alert on. This phone may show more alerts than it does now.',
+      none: 'No paired phone yet. Pair one on the Phone page, then its alerts are set here.',
       subscribed: 'Alerts are set up on this phone.',
       notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
       gone: 'The phone stopped accepting alerts. On the phone, open Alerts and turn them on again.',
@@ -2383,9 +2420,12 @@ export const LAYOUT = {
   paletteListVh: 60,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
-  /** IDX-814: a Settings page in a window at least this wide (CSS px) uses a wider column, so a 4K screen is not a 1000 px strip. */
-  settingsWideMinWidth: 1800,
-  settingsWideMaxWidth: 1400,
+  /**
+   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size. The wide 1400 column (IDX-814) is gone:
+   * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
+   */
+  settingsColumnWidth: 760,
+  settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
    * IDX-577: raised from 720 to 1200: open, the card took about 130 px of a 1440x900 sidebar and the lower rows sat under it; it now opens by default
@@ -3174,7 +3214,35 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: GLOSSARY.projects, noProject: 'Chats with no project' },
+  tabs: { projects: GLOSSARY.projects, past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
+  /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
+  sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
+  tablist: 'Projects page',
+  newSandboxLabel: 'New sandbox',
+  addProject: 'Add project',
+  addProjectHint: 'Pick a folder, or choose one found on this Mac',
+  noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
+  noProjectAbout: 'Quick chats that belong to no folder',
+  allChats: 'All chats\u2026',
+  backToProjects: 'Back to Projects',
+  statesColumn: 'State',
+  needs: 'Needs you',
+  working: 'Working',
+  needsCount: (n: number) => `${n} ${n === 1 ? 'chat needs' : 'chats need'} you`,
+  workingCount: (n: number) => `${n} working`,
+  rowActions: 'Actions',
+  removeFromList: 'Remove from list\u2026',
+  deleteSandbox: 'Delete sandbox\u2026',
+  reveal: 'Reveal in Finder',
+  afterRestart: 'After a restart',
+  afterRestartChoices: [{ id: 'follow', label: 'Follow the setting' }, { id: 'on', label: 'Continue where it stopped' }, { id: 'off', label: "Don't continue" }] as const,
+  renameTitle: 'Rename',
+  renameLabel: 'Project name',
+  renameSave: 'Rename',
+  addDialog: { title: 'Add project', choose: 'Choose a folder\u2026', drop: 'Or drop a folder anywhere in the window.', found: 'Found on this Mac', foundEmpty: 'No other project folders found.', close: 'Close' },
+  archivedRule: (days: number) => `Archived after ${days} idle days`,
+  archivedRuleOff: 'Idle projects are not archived on their own',
+  archivedRuleChange: 'Change',
   searchLabel: 'projects',
   columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', window: 'Window', actions: 'Actions' },
   window: { here: GLOSSARY.window.here, elsewhere: GLOSSARY.window.elsewhere, closed: '' },
@@ -5325,6 +5393,21 @@ export const ABOUT = {
   devBuildLabel: 'development build',
   /** IDX-792: the process behind the window. "Host" is an internal name. */
   serviceLabel: 'Background service',
+  /** ticket 1165 (wave 4, L1): the About page's sections and one-line words. */
+  page: {
+    sections: { version: 'Version and updates', previous: 'Install previous version', links: 'Links', licence: 'Licence', notices: 'Third-party notices' },
+    updatesLabel: 'Updates',
+    chatsLabel: 'Chats',
+    chatsHelp: 'Not the stable app, and not the dev app.',
+    licenceLabel: 'Licence',
+    licenceHelp: 'Proprietary software. Private beta use only.',
+    licenceText: 'Licence text',
+    noticesLabel: 'Third-party notices',
+    noticesHelp: 'Packages bundled in the app, with their licences.',
+    runtimeLabel: 'Chromium and Node.js',
+    runtimeHelp: 'Licences of the Electron runtime.',
+    website: 'Website', terms: 'Terms of use', privacy: 'Privacy', feedback: 'Feedback and bugs',
+  },
 } as const;
 
 /**
@@ -7165,6 +7248,8 @@ export const SHORTCUTS = [
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
   { id: 'projects.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
   // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Both old words still find it in the palette.
+  // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
+  { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
   { id: 'inbox.go', keys: ['mod+shift+i'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
@@ -7304,7 +7389,7 @@ export interface ShortcutGuideInfo {
 const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
 export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
-  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'), 'activity.go': G('project'),
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
@@ -8069,6 +8154,7 @@ export const SEARCH = {
   },
   copy: {
     settingLabel: 'Index chat text for search',
+    settingShort: 'Lets ⌘K find words from any chat in milliseconds.',
     settingHint: 'Lets ⌘K find anything said in any chat, in any CLI, in milliseconds. Your words and the replies are indexed (not tool output); the index stays in IDX\u2019s database on this Mac.',
     rebuild: 'Rebuild index',
     rebuilding: 'Rebuilding\u2026',
@@ -12498,20 +12584,7 @@ export const SETTINGS_RESET = {
       { keys: ['autoResumeClaude'], label: 'Claude terminals after a restart', show: (v) => (v.autoResumeClaude ? 'Resume' : 'Ask') },
       { keys: ['terminalScrollback'], label: TERMINAL.scrollbackCopy.label, show: (v) => Number(v.terminalScrollback).toLocaleString('en-US') },
       { keys: ['terminalCopyOnSelect'], label: TERMINAL_COPY_ON_SELECT.label, show: resetOnOff('terminalCopyOnSelect') },
-      { keys: ['runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom'], label: RUN_SHELL.settings.section,
-        show: (v) => `${v.runShellEnabled === false ? 'Off' : 'On'}${v.runShellConfirmAll ? ', ask every time' : ''}${Array.isArray(v.runShellOff) && v.runShellOff.length > 0 ? `, ${v.runShellOff.length} kind(s) not asked` : ''}${Array.isArray(v.runShellCustom) && v.runShellCustom.length > 0 ? `, ${v.runShellCustom.length} own word(s)` : ''}` },
-      { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
-      { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
-      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
-      { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
-      { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
-      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: (v) => (v.showProjectTabs === false ? 'Off' : 'On') },
-      { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
-      { keys: ['showTurnUsage'], label: TURN_USAGE.setting.label, show: resetOnOff('showTurnUsage') },
       { keys: ['latestModelsFirst'], label: MODEL_MENU.setting.label, show: resetOnOff('latestModelsFirst') },
-      { keys: ['sessionHeader'], label: 'Chat header', show: (v) => (v.sessionHeader ? 'Show' : 'Hide') },
-      { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
-      { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
       { keys: ['editor'], label: 'Open files in', show: (v) => (v.editor === null || v.editor === undefined ? 'Automatic' : String(v.editor)) },
       { keys: ['linkMode'], label: OPEN_LINKS.copy.setting, show: resetLabel('linkMode', OPEN_LINKS.labels) },
       { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },
@@ -12519,16 +12592,14 @@ export const SETTINGS_RESET = {
       { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
       { keys: ['tuning'], label: TUNING.copy.section, show: (v) => { const t = (v.tuning ?? {}) as Record<string, number>; const n = Object.keys(t).length; return n === 0 ? 'All defaults' : TUNING.rows.filter((r) => t[r.id] !== undefined).map((r) => `${r.label} ${t[r.id]}`).join(', '); } },
       { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
-      { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
-      { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
-        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
-      { keys: ['usageStrip'], label: USAGE_STRIP.copy.settingLabel, show: resetLabel('usageStrip', USAGE_STRIP.labels) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
-      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
       { keys: ['recapOn'], label: RECAP.copy.settingLabel, show: (v) => (v.recapOn === false ? 'Off' : 'On') },
       { keys: ['recapMinutes'], label: RECAP.copy.minutesLabel, show: resetNumber('recapMinutes', RECAP.idleMinutes) },
       { keys: ['newChatSuggest'], label: SUGGEST.copy.settingLabel, show: (v) => (v.newChatSuggest === false ? 'Off' : 'On') },
+    ],
+    notifications: [
+      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
       { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
         show: (v) => OBSERVER.ids.map((id) => {
           const r = OBSERVER.rules[id];
@@ -12536,8 +12607,6 @@ export const SETTINGS_RESET = {
           const lim = (v.observerLimits as Record<string, number> | undefined)?.[id];
           return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
         }).join(', ') },
-      { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
-      { keys: ['grokContextWindow'], label: GROK_CONTEXT.settingLabel, show: (v) => GROK_CONTEXT.labels[grokContextWindow(v.grokContextWindow)] },
     ],
     permissions: [
       { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },
@@ -12545,11 +12614,23 @@ export const SETTINGS_RESET = {
       { keys: ['alwaysBypass'], label: 'Always use Bypass', show: resetOnOff('alwaysBypass') },
     ],
     appearance: [
+      { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
+      { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
+      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
+      { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
+      { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
+      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: (v) => (v.showProjectTabs === false ? 'Off' : 'On') },
+      { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
+      { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
+        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
       { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
       { keys: ['displaySize'], label: 'Display size, everywhere', show: resetLabel('displaySize', DISPLAY.labels) },
       { keys: ['displaySizeByWindow'], label: DISPLAY.copy.thisWindow, show: (v) => { const n = Object.keys((v.displaySizeByWindow as Record<string, unknown>) ?? {}).length; return n === 0 ? DISPLAY.copy.sameEverywhere : `${n} window(s) with their own size`; } },
     ],
     shortcuts: [
+      { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
+      { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
+      { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
       { keys: ['mutedShortcuts'], label: SHORTCUT_LEARNING.copy.mutedTitle, show: (v) => { const n = Array.isArray(v.mutedShortcuts) ? v.mutedShortcuts.length : 0; return n === 0 ? SHORTCUT_LEARNING.copy.mutedNone : `${n} muted`; } },
     ],
   } as Readonly<Record<string, readonly SettingsResetEntry[]>>,
@@ -12563,12 +12644,9 @@ export const SETTINGS_RESET = {
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
       connections: 'Connections: servers and stored credentials are never reset here.',
-      rules: 'Working rules: each rule has its own Reset.',
-      context: 'Shared context: it has its own "turn off and remove everything added" button, which only takes back files the app wrote.',
-      archive: 'Archive: the clean-up period is stored by the host and has its own choices.',
+      rules: 'Rules & memory: each rule has its own Reset, and the context pointers have their own "turn off and remove everything added" button.',
       data: 'Data: these are removal actions, not preferences.',
       diagnostics: 'Diagnostics: nothing here has a default to go back to.',
-      usage: 'Usage: a balance you typed has its own Clear; the rest is read-only.',
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
@@ -13043,7 +13121,7 @@ export const LABS = {
       // IDX-786: the switch moved to Settings ▸ Trust (Answer for me). Retired so an old On does not keep a second control.
       // IDX-785: Spend alerts, Try it N ways, Background agents and Found folders are finished (FINISHED_LABS), not rows here.
       id: 'approvals.away-answer', name: 'Answer for me when away',
-      what: 'Moved to Settings > Trust > Answer for me. This switch does nothing. An old answer stays noted in Settings > About > Diagnostics.',
+      what: 'Moved to Settings > Trust > Answer for me. This switch does nothing. An old answer stays noted in Settings > Diagnostics.',
       writes: 'Nothing.',
       since: '0.1.58', ships: 'off', retired: true, limited: { kind: 'projects' },
     },
@@ -13102,7 +13180,7 @@ export const LABS = {
     },
     {
       id: 'settings.cli-bridge', name: `Let CLIs talk to ${PRODUCT_NAME}`,
-      what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Accounts & CLIs > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
+      what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
       writes: 'Only what the switches in Connections allow: with Read alone it changes nothing. Changes settings, chats or answers approvals only when that switch is on; every change is logged. Never deletes a chat; never shows keys or tokens.',
       since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
     },
@@ -13120,18 +13198,30 @@ export const LABS = {
   idMaxChars: 64,
   maxProjects: 200,
   copy: {
-    intro: 'New features that write outside IDX, start processes, act on their own or talk to a new service arrive here first, Off or Limited. Off takes effect at once, without a restart, and keeps everything the feature made.',
+    intro: 'New features that write outside IDX, start processes or act on their own arrive here first. Off takes effect at once and keeps what the feature made.',
+    /** Said once at the top of the page, not on every row. */
+    limitedNote: 'Limited means only the projects you pick.',
+    /** The longest help line under a row's name. */
+    lineMax: 80,
+    /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
+    lines: {
+      'chats.auto-park': 'Parks a chat on its own after 7 idle days.',
+      'chats.gemini-terminal': 'Lets IDX run the shell commands Gemini asks for.',
+      'chats.started-elsewhere': 'Lists chats each CLI saved outside the app.',
+      'chats.context-changes': 'Remembers what filled the context after each turn.',
+      'chats.context-review': 'Asks you to approve a new compaction summary first.',
+      'chats.memory-record': 'Records what each chat is about, with its sources.',
+      'files.turn-snapshots': 'Saves the project folder before and after each turn.',
+      'help.guide': 'Opens a short guide from Help and the command palette.',
+      'chats.worktree-per-task': 'A new chat in a git project works in its own copy.',
+      'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
+      'desktop.browser': 'Opens a chat page in a browser on the phone address.',
+    } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
     stateLabels: { off: 'Off', limited: 'Limited', on: 'On' } as Record<LabState, string>,
     writes: 'Writes',
-    since: (v: string) => `Since ${v}`,
-    shipsAs: (s: string) => `Ships ${s}`,
     limitedProjects: 'Limited to these projects',
     limitedProjectsNone: 'No project chosen yet: Limited does nothing until you pick one.',
-    /** Shown on the row before Limited is chosen, so the middle position is a real choice. */
-    limitedHintProjects: 'Limited means only the projects you pick.',
-    limitedHintCap: 'Limited means up to the number you set.',
-    limitedCap: (n: number, unit: string) => `Limited to ${n} ${unit}`,
     choose: 'Projects',
     saveFailed: 'Could not change that switch. Nothing changed.',
     unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
@@ -13142,9 +13232,9 @@ export const LABS = {
    * (Trust is the section; Diagnostics is a tab under About). The window turns each phrase into a link.
    */
   links: [
-    { phrase: 'Settings > About > Diagnostics', section: 'diagnostics' },
+    { phrase: 'Settings > Diagnostics', section: 'diagnostics' },
     { phrase: 'Settings > Trust', section: 'permissions' },
-    { phrase: 'Settings > Accounts & CLIs > Connections', section: 'connections' },
+    { phrase: 'Settings > Connections', section: 'connections' },
   ] as const,
 } as const;
 
@@ -13189,19 +13279,58 @@ export const SIMPLER = {
     rowLineLabel: 'Line under each chat',
     rowLineHelp: 'One line under the title: what the chat changed (files, lines, pull request) or what you asked it, made on this Mac from the chat, no AI and no cost. Model and last words are in the row\u2019s hover text.',
   },
-  /** Eight sections. Chats sits under General, Shortcuts under Appearance, Labs and Diagnostics under About. */
-  sections: [
-    { id: 'general', label: 'General', holds: ['general', 'chats'] },
-    { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
-    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
-    { id: 'phone', label: 'Phone', holds: ['phone'] },
-    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
-    { id: 'permissions', label: 'Trust', holds: ['permissions'] },
-    { id: 'data', label: 'Data', holds: ['data'] },
-    { id: 'about', label: 'About', holds: ['about', 'labs', 'diagnostics'] },
-  ] as const,
 } as const;
-export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];
+
+/**
+ * IDX-1165 (wave 4): Settings is 10 entries and one closed Advanced group. Ids are the surviving internal ids (`shortcuts` is labelled Keyboard,
+ * `profiles` Accounts & CLIs, `permissions` Trust). Old ids that left (`chats`, `instructions`, `context`, `usage`, `time`, `archive`, `notices`) are
+ * aliases resolved by the renderer's `SETTINGS_ROUTES`. `icon` names a lucide icon; the renderer maps it. Nothing here is a tab or a card.
+ */
+export const SETTINGS_NAV = {
+  entries: [
+    { id: 'general', label: 'General', icon: 'SlidersHorizontal' },
+    { id: 'notifications', label: 'Notifications', icon: 'Bell' },
+    { id: 'appearance', label: 'Appearance', icon: 'Palette' },
+    { id: 'shortcuts', label: 'Keyboard', icon: 'Keyboard' },
+    { id: 'profiles', label: 'Accounts & CLIs', icon: 'UserRound' },
+    { id: 'connections', label: 'Connections', icon: 'Plug' },
+    { id: 'phone', label: 'Phone', icon: 'Smartphone' },
+    { id: 'rules', label: 'Rules & memory', icon: 'ListChecks' },
+    { id: 'permissions', label: 'Trust', icon: 'ShieldCheck' },
+    { id: 'data', label: 'Data', icon: 'HardDrive' },
+  ],
+  advanced: [
+    { id: 'labs', label: 'Labs', icon: 'FlaskConical' },
+    { id: 'diagnostics', label: 'Diagnostics', icon: 'Activity' },
+    { id: 'about', label: 'About', icon: 'Info' },
+  ],
+  copy: {
+    advanced: 'Advanced',
+    /** The foot of the nav: where Esc goes. `place` is the view the person came from. */
+    backTo: (place: string) => `Back to ${place}`,
+    places: { chat: 'chat', home: 'Inbox', cockpit: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
+    topNavLabel: 'Settings page',
+    searchOpen: 'Search settings',
+    /** A row's marks. */
+    changed: (def: string) => `Changed. Default: ${def}`,
+    reset: 'Reset to default',
+    resetDone: (label: string) => `Reset ${label}`,
+    undo: 'Undo',
+    more: 'More',
+    less: 'Less',
+    advancedFold: (n: number) => `Advanced \u00B7 ${n} setting${n === 1 ? '' : 's'}`,
+    resetPage: 'Reset this page\u2026',
+    pageMenu: 'Page menu',
+    placeResult: (place: string) => `Opens ${place}`,
+    emptyList: 'Nothing added.',
+    add: 'Add',
+    invalid: 'Not saved.',
+  },
+  /** How long the reset toast keeps its Undo: the phone's undo window (`PHONE_V2.undoMs`, asserted equal by settingsFrame.test.tsx; this file imports nothing). */
+  undoMs: 5_000,
+} as const;
+export type SettingsNavId = (typeof SETTINGS_NAV.entries)[number]['id'] | (typeof SETTINGS_NAV.advanced)[number]['id'];
 
 /**
  * IDX-670 New look (B revised), phase P0: the switch and its scaffolding. The tokens live in `@idx/tokens` (`look.ts`); the renderer
@@ -13265,6 +13394,8 @@ export const ROLLBACK = {
     lostUnknown: 'Could not count the chats since then; everything after that backup is lost.',
     lostSettings: 'Settings changed since then go back to how they were.',
     keptAside: (name: string) => `The current file is kept beside it (idx.db.replaced-…), never deleted. Backup used: ${name}.`,
+    noBackupShort: (v: string) => `No backup ${v} can open, so it is not offered.`,
+    unknownSchemaShort: (v: string) => `${v}'s data format is unknown, so it is not offered.`,
     noBackup: (v: string) => `There is no backup ${v} can open (backups are kept for a limited number of days). Going back would leave ${v} unable to start, so it is not offered.`,
     unknownSchema: (v: string) => `${PRODUCT_NAME} does not know which data format ${v} uses, so it cannot tell whether a restore is needed. Download it by hand only if you know it matches.`,
     confirm: (v: string) => `Install ${v}`,
@@ -13429,7 +13560,7 @@ export const LESSONS = {
     searchPlaceholder: 'Search lessons',
     empty: 'No lessons yet. Use "Save as lesson" under an answer to keep one.',
     noMatch: 'No lesson matches.',
-    off: 'Lessons is off. Turn it on in Settings ▸ Labs ▸ Lessons.',
+    off: 'Lessons is not available right now.',
     fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts', tags: 'Tags (separate with commas)' },
     tagsLabel: 'Tags',
     contradiction: {

@@ -77,4 +77,20 @@ describe('ticket 201: MCP servers, state and Reconnect', () => {
     expect(await screen.findByText('No chat is running')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
   });
+
+  it('rows variant: switch = mcp.toggle, row ⋯ = Reconnect, no Reconnect for a disabled server', async () => {
+    const client = createFakeHost({
+      'mcp.status': () => ({ sessionId: 's1', servers: base }),
+      'mcp.toggle': (p: { name: string; enabled: boolean }) => ({ sessionId: 's1', servers: base.map((s) => (s.name === p.name ? { ...s, status: p.enabled ? 'connected' : 'disabled' } : s)) }),
+      'mcp.reconnect': () => ({ sessionId: 's1', servers: base }),
+    } as never);
+    const { user } = renderWithIdx(<McpServers variant="rows" sessionId="s1" />, { client });
+    await user.click(await screen.findByRole('switch', { name: 'Turn off github' }));
+    expect(screen.queryByRole('button', { name: 'old: more' })).toBeNull();
+    await user.click(await screen.findByRole('switch', { name: 'Turn on old' }));
+    expect(calls(client, 'mcp.toggle')).toEqual([{ sessionId: 's1', name: 'github', enabled: false }, { sessionId: 's1', name: 'old', enabled: true }]);
+    await user.click(screen.getByRole('button', { name: 'figma: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Reconnect' }));
+    expect(calls(client, 'mcp.reconnect')).toEqual([{ sessionId: 's1', name: 'figma' }]);
+  });
 });

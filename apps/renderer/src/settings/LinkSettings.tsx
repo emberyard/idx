@@ -1,59 +1,68 @@
-import { FILE_OPEN, OPEN_LINKS, OPEN_PLACE, type OpenTab } from '#config';
-import { useEditor } from '../lib/editor';
+import { editorLabel, type EditorChoice, FILE_OPEN, OPEN_LINKS, OPEN_PLACE, type OpenTab } from '#config';
+import { resolveEditor, useEditor, useInstalledEditors } from '../lib/editor';
 import { uiPlatform } from '../lib/format';
 import { forgetSite } from '../links/openLink';
 import { usePrefs } from '../theme/prefs';
-import { Button, Tabs } from '../ui';
-import { Row } from './parts';
+import { Button } from '../ui';
+import { resetToast } from './pages/models';
+import { type Choice, type HomeValue, SegmentedRow, SelectRow, SettingRow, useHomeValue } from './row';
 
-/** ticket 294: Settings ▸ General ▸ Open links in, and the sites the user chose a side for (never silently permanent: each is listed and removable). */
-export function LinkSettings() {
+const LINK_MODES: readonly Choice<(typeof OPEN_LINKS.modes)[number]>[] = OPEN_LINKS.modes.map((m) => ({ value: m, label: OPEN_LINKS.labels[m] }));
+
+/** ticket 294: Open links in (a Select: the words are longer than a segment), and the sites the person chose a side for: each listed and removable, shown only while there are any. */
+export function LinkRows() {
   const C = OPEN_LINKS.copy;
-  const mode = usePrefs((p) => p.linkMode);
   const sites = usePrefs((p) => p.linkSites);
-  const update = usePrefs((p) => p.update);
   const entries = Object.entries(sites).sort(([a], [b]) => a.localeCompare(b));
   return (
     <>
-      <Row label={C.setting} description={C.settingHelp}>
-        <Tabs label={C.setting} value={mode} onValueChange={(v) => update({ linkMode: v })}
-          items={OPEN_LINKS.modes.map((m) => ({ value: m, label: OPEN_LINKS.labels[m] }))} />
-      </Row>
+      <SelectRow k="linkMode" options={LINK_MODES} more={C.settingHelp} />
       {entries.length > 0 ? (
-        <Row label={C.sitesLabel} description={C.sitesHelp}>
-          <ul data-testid="link-sites" className="flex flex-col gap-1">
-            {entries.map(([site, way]) => (
-              <li key={site} className="flex items-center justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate">{site}: {way === 'browser' ? C.siteBrowser : C.sitePanel}</span>
-                <Button size="xs" variant="outline" aria-label={`${C.remove} ${site}`} onClick={() => forgetSite(site)}>{C.remove}</Button>
-              </li>
-            ))}
-          </ul>
-        </Row>
+        <SettingRow k="linkSites" more={C.sitesHelp}
+          below={(
+            <ul data-testid="link-sites" className="flex flex-col">
+              {entries.map(([site, way]) => (
+                <li key={site} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
+                  <span className="min-w-0 truncate">{site}: {way === 'browser' ? C.siteBrowser : C.sitePanel}</span>
+                  <Button size="xs" variant="ghost-muted" aria-label={`${C.remove} ${site}`} onClick={() => forgetSite(site)}>{C.remove}</Button>
+                </li>
+              ))}
+            </ul>
+          )} />
       ) : null}
     </>
   );
 }
 
-/** ticket 365: Settings ▸ General ▸ Open files with: what a click on a file does (the same two ways as links: a click, and ⌘-click for the other). */
-export function FileOpenSettings() {
+/** ticket 365 / 523: what a click on a file does, and the one place a file may be pinned elsewhere. */
+export function FileRows() {
   const C = FILE_OPEN.copy;
-  const mode = usePrefs((p) => p.fileOpen);
-  const update = usePrefs((p) => p.update);
-  const editor = useEditor();
-  const pin = usePrefs((p) => p.openPins.file) ?? OPEN_PLACE.home.file;
   const P = OPEN_PLACE.copy;
+  const editor = useEditor();
+  const mode = useHomeValue<(typeof FILE_OPEN.modes)[number]>('fileOpen').value;
+  const options: readonly Choice<(typeof FILE_OPEN.modes)[number]>[] = FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }));
+  const pins: readonly Choice<OpenTab>[] = OPEN_PLACE.allowed.file.map((t: OpenTab) => ({ value: t, label: P.tab[t] ?? t }));
   return (
     <>
-      <Row label={C.setting} description={C.settingHelp(editor.label, mode, uiPlatform())}>
-        <Tabs label={C.setting} value={mode} onValueChange={(v) => update({ fileOpen: v })}
-          items={FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }))} />
-      </Row>
-      {/* ticket 523: the one place a kind of thing may be pinned elsewhere; a kind with a single allowed tab has no setting. */}
-      <Row label={P.fileLabel} description={`${P.fileHelp} ${P.noChat}`}>
-        <Tabs label={P.fileLabel} value={pin} onValueChange={(v) => update({ openPins: v === OPEN_PLACE.home.file ? {} : { file: v as OpenTab } })}
-          items={OPEN_PLACE.allowed.file.map((t: OpenTab) => ({ value: t, label: P.tab[t] ?? t }))} />
-      </Row>
+      <SelectRow k="fileOpen" options={options} more={C.settingHelp(editor.label, mode, uiPlatform())} />
+      <SegmentedRow<OpenTab> k="openPins.file" options={pins} more={`${P.fileHelp} ${P.noChat}`} />
     </>
   );
+}
+
+/** "Open in…" everywhere (files, diff, strip): the editors found on this Mac plus the macOS default app (audit D4). Stored null = the detected editor. */
+export function EditorRow() {
+  const update = usePrefs((p) => p.update);
+  const stored = usePrefs((p) => p.editor);
+  const editor = useEditor();
+  const installed = useInstalledEditors((s) => s.list);
+  const choices: EditorChoice[] = [...(installed ?? []), 'default'];
+  const detected = resolveEditor(null, installed);
+  const model: HomeValue<EditorChoice> = {
+    value: editor.choice, default: detected, ready: true, changed: stored !== null && stored !== detected,
+    set: (v) => update({ editor: v }),
+    reset: (opts) => { const before = stored; update({ editor: null }); if (!opts?.quiet) resetToast('Open files in', () => update({ editor: before })); },
+  };
+  const none = installed !== null && installed.length === 0;
+  return <SelectRow<EditorChoice> k="editor" model={model} options={choices.map((c) => ({ value: c, label: editorLabel(c) }))} {...(none ? { help: 'No supported editor found; files open in their default app.' } : {})} />;
 }

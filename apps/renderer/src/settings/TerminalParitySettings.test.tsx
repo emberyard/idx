@@ -21,8 +21,7 @@ describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () =>
       'settings.get': () => ({ sandboxCleanupDays: 14, ...saved }),
       'settings.set': (p) => { saved = { ...saved, ...p }; return { sandboxCleanupDays: 14, ...saved }; },
     });
-    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
-    await openAdvanced(user);
+    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'phone' } });
     // Default is Off (nothing chosen yet), even though Claude Code's own setting is on.
     const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Off' });
     await user.click(trigger);
@@ -47,7 +46,13 @@ describe('Settings ▸ Accounts: extra environment variables of a Claude account
     });
     const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
     // ticket 68: an account's extra variables sit under its Edit.
-    const open = async () => { await r.user.click(await screen.findByRole('button', { name: 'Edit Personal' })); };
+    // ticket 1165: Edit… is in the row's ⋯ menu and opens a dialog; the variables sit under its Advanced fold.
+    const open = async () => {
+      await r.user.click(await screen.findByRole('button', { name: 'Personal: more' }));
+      await r.user.click(await screen.findByRole('menuitem', { name: 'Edit…' }));
+      const dlg = await screen.findByRole('dialog', { name: 'Edit Personal' });
+      await r.user.click(within(dlg).getByRole('button', { name: /Advanced/ }));
+    };
     return { ...r, open };
   };
   it('adds a variable (value never shown back) and the list refreshes', async () => {
@@ -89,11 +94,12 @@ describe('ticket 316: Settings ▸ General ▸ Terminal scrollback', () => {
     const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
     await openAdvanced(user);
-    const group = await screen.findByRole('tablist', { name: 'Terminal scrollback' });
-    expect(within(group).getAllByRole('tab').map((t) => t.textContent)).toEqual(['5,000', '20,000', '50,000']);
-    expect(screen.getByText(/about 15 MB per tab at 5,000 lines/)).toBeInTheDocument();
-    await user.click(within(group).getByRole('tab', { name: '20,000' }));
+    await user.click(await screen.findByRole('button', { name: 'Terminal scrollback: 5,000' }));
+    expect(screen.getAllByRole('menuitemcheckbox').map((t) => t.textContent)).toEqual(['5,000', '20,000', '50,000']);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: '20,000' }));
     expect(usePrefs.getState().terminalScrollback).toBe(20000);
+    await user.click(within(document.querySelector('[data-setting-key="terminalScrollback"]') as HTMLElement).getByRole('button', { name: 'More' }));
+    expect(screen.getByText(/about 15 MB per tab at 5,000 lines/)).toBeInTheDocument();
     usePrefs.getState().update({ terminalScrollback: 5000 });
   });
 });

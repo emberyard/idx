@@ -88,7 +88,7 @@ export { RECAP, resolveRecapMinutes, SUGGEST, AUTO_PARK, REOPEN_COST } from '@id
 export { CHAT_LABELS, chatDidLine, splitLabelFilters, labelsMatch, SMART_TITLES, smartDisplayTitle } from '@idx/protocol/config';
 export { MODEL_MENU, MODE_RISK, unavailableModes, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES } from '@idx/protocol/config';
 // ticket 737 (Labs ▸ Simpler layout)
-export { CLOSE_MANY, PUT_AWAY, SIMPLER, SIMPLER_LAB_ID, type SimplerSectionId } from '@idx/protocol/config';
+export { CLOSE_MANY, PUT_AWAY, SIMPLER, SIMPLER_LAB_ID, SETTINGS_NAV, type SettingsNavId } from '@idx/protocol/config';
 export { CHAT_MEMORY, CHAT_FORK, CONTEXT_INTEL } from '@idx/protocol/config';
 // ticket 521 (Labs ▸ Health panel and chat timeline)
 export { HEALTH } from '@idx/protocol/config';
@@ -99,4 +99,6 @@ export type { OpenKind, OpenTab } from '@idx/protocol/config';
 export { LAST_USED } from '@idx/protocol/config';
 // ticket 920: Past chats (every CLI's saved chats on this Mac, read-only).
 export { PALETTE_MATCH, SETTINGS_SEARCH } from '@idx/protocol/config-settings-search';
+export { SETTING_HOMES, homeKeys, settingsOf, type Home, type HomePlace, type SettingsEntryId } from '@idx/protocol/config-settings-homes';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
+export { DATA_PAGE } from '@idx/protocol/config';

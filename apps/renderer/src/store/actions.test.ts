@@ -270,7 +270,7 @@ describe('actions', () => {
     await actions.newChat();
     expect(store.getState().view).toBe('chat');
     actions.openBrowser({ kind: 'chats', projectId: null });
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'noProject' });
+    expect(store.getState()).toMatchObject({ view: 'projects', projectsLegacyTab: 'noProject' });
     actions.openBrowser({ kind: 'projects' });
     expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'projects' });
     actions.openBrowser({ kind: 'chats', projectId: 'p1' });

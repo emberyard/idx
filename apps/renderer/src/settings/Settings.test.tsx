@@ -1,4 +1,4 @@
-import { CHAT_WIDTH, DANGER_DIALOGS } from '#config';
+import { CHAT_WIDTH, DANGER_DIALOGS, DATA_PAGE } from '#config';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -27,8 +27,8 @@ describe('Settings', () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'settings' } });
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
-    expect(screen.getByRole('heading', { name: 'Shortcuts' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
+    expect(screen.getByRole('heading', { name: 'Keyboard' })).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(store.getState().view).toBe('chat');
@@ -38,8 +38,7 @@ describe('Settings', () => {
     const { EMPTY_LEARN } = await import('../keys/hintEngine');
     useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
     const list = screen.getByTestId('muted-hints');
     expect(list).toHaveTextContent('Toggle sidebar');
     await user.click(within(list).getByRole('button', { name: 'Remind me again' }));
@@ -50,28 +49,25 @@ describe('Settings', () => {
   it('Shortcuts lists every row of the shared table, grouped: app, composer, permission cards, ⌘K', async () => {
     const { SHORTCUTS } = await import('#config');
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
     for (const l of ['Redirect: stop the turn, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Stop the running turn' })).toHaveTextContent('⌘.');
     expect(screen.getByRole('group', { name: 'Send queued messages now, or ask to stop the running turn (↵ stops, Esc keeps going)' })).toHaveTextContent('Esc');
-    // Compact rows (one line each, ~36px) instead of the 78px settings card rows.
-    const row = screen.getByRole('group', { name: 'Stop the running turn' }).closest('[data-settings-row]')!;
-    expect(row).toHaveClass('min-h-row-slim');
-    expect(row).not.toHaveClass('min-h-session-card');
   });
-  it('IDX-293: Open new chats as offers Chat, Terminal and Same as last time (default); a pick is stored as chosen', async () => {
+  it('IDX-293: New chats open as offers Chat, Terminal and Same as last time (default); a pick is stored as chosen', async () => {
     usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    const tabs = screen.getByRole('tablist', { name: 'Open new chats as' });
-    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Chat', 'Terminal', 'Same as last time']);
-    expect(within(tabs).getByRole('tab', { name: 'Same as last time' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText(/Same as last time follows how you last used that project/)).toBeInTheDocument();
-    await user.click(within(tabs).getByRole('tab', { name: 'Terminal' }));
+    await user.click(screen.getByRole('button', { name: 'New chats open as: Same as last time' }));
+    const items = screen.getAllByRole('menuitemcheckbox');
+    expect(items.map((t) => t.textContent)).toEqual(['Chat', 'Terminal', 'Same as last time']);
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Same as last time' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Terminal' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'terminal', chatSurfaceChosen: true });
-    usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
+    expect(document.querySelector('[data-setting-key="chatSurface"] [data-changed-dot]')).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Reset to default: New chats open as' }));
+    expect(usePrefs.getState()).toMatchObject({ chatSurface: 'last', chatSurfaceChosen: false });
   });
   it('Open files in lists the installed editors plus System default; the first installed is the default (audit D4)', async () => {
     vi.mocked(pm().listEditors).mockResolvedValue(['vscode', 'zed', 'xcode']);
@@ -87,9 +83,9 @@ describe('Settings', () => {
   it('general prefs persist', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    const width = screen.getByRole('tablist', { name: CHAT_WIDTH.copy.section });
-    expect(within(width).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']);
-    await user.click(within(width).getByRole('tab', { name: 'Wide' }));
+    await user.click(screen.getByRole('button', { name: `${CHAT_WIDTH.copy.section}: Auto` }));
+    expect(screen.getAllByRole('menuitemcheckbox').map((t) => t.textContent)).toEqual(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
   });
   it('IDX-786 S1: new chats start in one control, with no second mode switch or dropdown', async () => {
@@ -110,10 +106,10 @@ describe('Settings', () => {
   it('sandbox cleanup (IDX-191): Never is the default and says so; a number is a choice from the list, a saved custom one stays listed', async () => {
     let days = 0;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
-    const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
-    await openAdvanced(user);
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
+    void user;
     expect(screen.getByText('Archive idle sandboxes after')).toBeInTheDocument();
-    expect(screen.getByText('Sandboxes stay until you archive or discard them.')).toBeInTheDocument();
+    expect(screen.getByText(DATA_PAGE.copy.sandboxHelp)).toBeInTheDocument();
     const trigger = await screen.findByRole('button', { name: 'Archive idle sandboxes after: Never' });
     await user.click(trigger);
     const items = screen.getAllByRole('menuitemcheckbox');
@@ -126,29 +122,24 @@ describe('Settings', () => {
   it('tidy up empty chats (IDX-192): off by default, can be turned on', async () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }), 'settings.set': (p) => { on = p.tidyEmptyChats ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }; } });
-    const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
-    await openAdvanced(user);
-    const box = await screen.findByRole('switch', { name: 'Tidy up empty chats' });
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
+    const box = await screen.findByRole('switch', { name: 'Archive empty chats' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
     await user.click(box);
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: true });
     await waitFor(() => expect(box).toBeChecked());
   });
-  it('auto-continue after restart (ticket 422): off by default, per-project Follow / On / Off', async () => {
+  it('auto-continue after restart (ticket 422): off by default; the per-project choice is in the project menu, not here', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', projects: { p1: makeProject({ id: 'p1', name: 'Alpha' }) } } });
-    await openAdvanced(user);
     const box = await screen.findByRole('switch', { name: 'Auto-continue interrupted work after restart' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
-    expect(screen.getByText(/never continued for you/)).toBeInTheDocument();
     await user.click(box);
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autoContinueInterrupted: true });
-    const row = await screen.findByTestId('auto-continue-projects');
-    await user.click(within(row).getByRole('tab', { name: 'On' }));
-    expect(client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ autoContinueByProject: { p1: true } });
+    expect(screen.queryByTestId('auto-continue-projects')).toBeNull();
   });
   it('sub-agent progress lines (IDX-342): on by default, says the cost in plain words, can be turned off', async () => {
     let on: boolean | undefined;
@@ -158,6 +149,7 @@ describe('Settings', () => {
     const box = await screen.findByRole('switch', { name: 'Sub-agent progress lines' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
+    await user.click(within(box.closest('[data-settings-row]') as HTMLElement).getByRole('button', { name: 'More' }));
     expect(screen.getByText(/about one cheap cached call every 30 seconds/)).toBeInTheDocument();
     await user.click(box);
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ agentProgressSummaries: false });
@@ -180,7 +172,7 @@ describe('Settings', () => {
         ? { id: 'b1', state: 'configured', detail: 'Bedrock · profile work', checkedAt: 1 }
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
-    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
     expect(await screen.findByRole('heading', { name: 'Accounts & CLIs' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
@@ -189,17 +181,20 @@ describe('Settings', () => {
     expect(await within(row).findByText(/Configured · profile work/)).toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: /Sign in/ })).toBeNull(); // metered: no CLI login, details only
     // ticket 78 (v0.1.8 review): a signed-in account no longer offers "Sign in"; its menu has Switch account / Sign out.
-    expect(await screen.findByRole('button', { name: 'Signed in: Personal' })).toBeInTheDocument();
+    // ticket 1165: the row's ⋯ menu holds those; its first items are Switch account / Sign out for a signed-in account.
+    const personalMenu = await screen.findByRole('button', { name: 'Personal: more' });
     expect(screen.queryByRole('button', { name: 'Sign in Personal' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Signed in: Gemini' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gemini: more' })).toBeInTheDocument();
+    await user.click(personalMenu);
+    expect(await screen.findByRole('menuitem', { name: /Switch account/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Sign out/ })).toBeInTheDocument();
     expect(client.calls.filter((c) => c.method === 'account.status').map((c) => (c.params as { id: string }).id).sort()).toEqual(['b1', 'gemini', 'personal']);
   });
   it('about shows versions and drives updates', async () => {
     let push: (s: UpdateStatus) => void = () => {};
     vi.mocked(pm().update.onStatus).mockImplementation((cb) => { push = cb; return () => {}; });
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
-    expect(await screen.findByText('0.0.0-test')).toBeInTheDocument();
-    expect(screen.getByText('0.1.0-test')).toBeInTheDocument();
+    expect(await screen.findByText('0.1.0-test')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Check for updates' }));
     expect(pm().update.check).toHaveBeenCalled();
     act(() => push({ state: 'ready', version: '0.2.0' }));
@@ -210,7 +205,7 @@ describe('Settings', () => {
     let push: (s: UpdateStatus) => void = () => {};
     vi.mocked(pm().update.onStatus).mockImplementation((cb) => { push = cb; return () => {}; });
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
-    await screen.findByText('0.0.0-test');
+    await screen.findByText('0.1.0-test');
     act(() => push({ state: 'checking' }));
     expect(screen.getAllByText('Checking for updates…')).toHaveLength(2); // the sentence and the disabled button
     expect(screen.getByRole('button', { name: 'Checking for updates…' })).toBeDisabled();

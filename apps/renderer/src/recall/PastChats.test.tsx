@@ -4,7 +4,8 @@ import { RECALL } from '#config';
 import type { RecallHit, RecallRead } from '../host/rpc';
 import { pastChatCount, pastChatLine, toolSummary, toolTitle } from '../chat/toolSteps';
 import { CommandPalette } from '../palette/CommandPalette';
-import { PastChatsIndexCard, PastChatsToolsCard } from '../settings/PastChatsSettings';
+import { PastChatsIndexRow } from '../settings/RecallIndexRow';
+import { PastChatsToolsCard } from '../settings/RecallToolsRow';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -141,30 +142,33 @@ describe('Settings: the two switches, with Reset to default', () => {
     let s = { sandboxCleanupDays: 0 } as Record<string, unknown>;
     const client = createFakeHost({
       'settings.get': () => s as never, 'settings.set': (p) => { s = { ...s, ...p }; return s as never; },
+      'settings.reset': (p: { keys: string[] }) => { s = Object.fromEntries(Object.entries(s).filter(([k]) => !p.keys.includes(k))); return s as never; },
       'recall.status': () => ({ enabled: true, state: 'ready', chats: 2908, messages: 37000, bytes: 67 << 20, lastPassAt: 1, unreadable: [{ cli: 'cursor', reason: 'x' }] }),
     });
-    const { user } = renderWithIdx(<PastChatsIndexCard />, { client });
+    const { user } = renderWithIdx(<PastChatsIndexRow />, { client });
     expect(await screen.findByText(/2,908 chats indexed, 67 MB · Can't read cursor history/)).toBeInTheDocument();
     const sw = screen.getByRole('switch', { name: RECALL.copy.settingIndex });
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).toBeChecked();
-    expect(screen.queryByRole('button', { name: RECALL.copy.reset })).toBeNull();
+    expect(screen.queryByTestId('setting-reset')).toBeNull();
     await user.click(sw);
     expect(s.recallIndex).toBe(false);
-    await user.click(await screen.findByRole('button', { name: RECALL.copy.reset }));
-    expect(s.recallIndex).toBe(true);
+    await user.click(await screen.findByTestId('setting-reset'));
+    await waitFor(() => expect(s.recallIndex).not.toBe(false)); // reset removes the stored value: the default (on) reads again
   });
 
   it('Connections: the tools switch (default on) and its reset', async () => {
     let s = { sandboxCleanupDays: 0 } as Record<string, unknown>;
-    const client = createFakeHost({ 'settings.get': () => s as never, 'settings.set': (p) => { s = { ...s, ...p }; return s as never; } });
+    const client = createFakeHost({ 'settings.get': () => s as never, 'settings.set': (p) => { s = { ...s, ...p }; return s as never; }, 'settings.reset': (p) => { s = { ...s }; for (const k of p.keys) delete s[k]; return s as never; } });
     const { user } = renderWithIdx(<PastChatsToolsCard />, { client });
     const sw = await screen.findByRole('switch', { name: RECALL.copy.settingTools });
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).toBeChecked();
     await user.click(sw);
     expect(s.recallTools).toBe(false);
-    await user.click(await screen.findByRole('button', { name: RECALL.copy.reset }));
-    expect(s.recallTools).toBe(true);
+    // ticket 1165: the row's reset slot replaces the old Reset button (it asks the host to reset the key)
+    await user.click(await screen.findByRole('button', { name: `Reset to default: ${RECALL.copy.settingTools}` }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: ['recallTools'] }));
+    expect(s.recallTools).toBeUndefined();
   });
 });

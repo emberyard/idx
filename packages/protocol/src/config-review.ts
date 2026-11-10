@@ -166,6 +166,8 @@ export const SHIP_ALLOW = {
     readRefused: ['--output', '--ext-diff', '--no-index', '--open-files-in-pager', '--exec', '-O'] as readonly string[],
     /** `symbolic-ref [--short] [-q] <name>` and `remote get-url <name>`: reads only. */
     symbolicRefFlags: ['--short', '-q', '--quiet'] as readonly string[],
+    /** IDX-1166 lane C: the only two settings IDX reads with `git config --get` (who a commit would be made as). */
+    identityKeys: ['user.name', 'user.email'] as readonly string[],
     /** `apply` flags: a patch from stdin (`-`) onto the working tree only. Never `--cached`, `--index`, `-3`. */
     applyFlags: ['--check', '-R', '--reverse'] as readonly string[],
     /** The write shapes, written the way they are run. `<paths>` / `<name>` / `<branch>` are filled and checked by the matcher. */
@@ -176,6 +178,8 @@ export const SHIP_ALLOW = {
       branchRename: 'branch -m <new> | branch -m <old> <new> (unpushed only)',
       push: 'push -u origin <branch>',
       undoCommit: 'reset --soft HEAD~1 (only from undoCommit, with the sha check)',
+      switchBack: 'switch <branch> (only to go back after a commit on a new branch was stopped by a hook)',
+      identity: 'config --get user.name | user.email (a read)',
     },
     /** Environment of every git command IDX runs. Literal pathspecs so a file named `[id].tsx` or `*.md` is that file, never a pattern. */
     env: { GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C', GIT_LITERAL_PATHSPECS: '1' } as Readonly<Record<string, string>>,
@@ -281,6 +285,25 @@ export const REVIEW = {
   snapshotRetentionDays: SNAPSHOTS.retentionDays,
   /** Revert undo copies kept per chat. */
   undoCopiesPerChat: 20,
+  /** IDX-1166 lane B host numbers (reading git, file modes, scan limits), named so no host file holds a bare number. */
+  host: {
+    /** `git show` exits with this code when the path is not in the commit. */
+    gitMissingExitCode: 128,
+    /** File mode written for a file git marks executable / not executable (mode 100755 / 100644). */
+    executableFileMode: 0o755,
+    plainFileMode: 0o644,
+    /** Permission bits kept when a file's mode is copied (setuid and the like included). */
+    fileModeMask: 0o7777,
+    /** Accepted marks kept per chat. */
+    maxMarksPerChat: 5000,
+    /** Output cap of a one-line `git show` (the commit time). */
+    gitOneLineMaxBytes: 1024,
+    msPerSecond: 1000,
+    /** Directory levels walked up to find the real folder of a path. */
+    maxAncestorWalk: 4096,
+    /** Recent messages looked at to find the turn's summary row. */
+    summaryScanMessages: 40,
+  },
 
   /** Line comments (section 4). */
   comments: { maxQuotedLines: LIMITS.maxQuotedLines, maxRangeLines: 200, textMaxChars: 4000, maxPerChat: 200 },
@@ -388,6 +411,18 @@ export const REVIEW = {
     undoRevert: 'Undo revert',
     needWhitespace: 'Show whitespace to revert',
     revertRefused: 'Changed since this turn. Revert it in Since last commit, or by hand.',
+    /** IDX-1166 lane B: the other reasons a revert writes nothing. */
+    revertErrors: {
+      stale: 'The changes were updated since you looked at them. Reload them and try again.',
+      noUndo: 'A copy to undo from could not be saved, so nothing was changed.',
+      outside: 'That file is not inside this chat\'s folder.',
+      notCreatedHere: 'This file was not created by this chat, so it is not deleted.',
+      stagedInGit: 'This file is staged in git. Unstage it first, then revert it.',
+      noSnapshot: 'A copy of the folder could not be saved first, so the file was not deleted.',
+      notGit: 'This folder is not a git repository.',
+      nothingToRevert: 'There is nothing to revert in that file.',
+      cannotRevert: (path: string): string => `${path} cannot be reverted here.`,
+    },
     showInSinceLastCommit: 'Show in Since last commit',
     untrackedRevert: 'This file is not in git; it will be deleted',
     unchangedLines: (n: number): string => `${n} unchanged lines`,
@@ -429,6 +464,9 @@ export const REVIEW = {
       head: AGENT_NOTE.head,
       file: (path: string, turn: number): string => `${path}: whole file put back to before turn ${turn}.`,
       hunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back (lines ${from}-${to}).`,
+      /** IDX-1166 lane B: the same two sentences for a revert in "Since last commit" (the file went back to the last commit, not to before a turn). */
+      commitFile: (path: string): string => `${path}: whole file put back to the last commit.`,
+      commitHunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back to the last commit (lines ${from}-${to}).`,
       tail: AGENT_NOTE.tail,
       /** The note, a blank line, then the owner's own message. */
       build: (entries: readonly string[], message: string): string => `${AGENT_NOTE.head} ${entries.join(' ')} ${AGENT_NOTE.tail}\n\n${message}`,
@@ -513,3 +551,89 @@ export const REVIEW = {
 } as const;
 
 export type ShipRiskWord = (typeof REVIEW.copy.risk)[keyof typeof REVIEW.copy.risk];
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// IDX-1166 lane C: the host side of committing, pushing, opening a pull request and reading its checks. Numbers and plain words in one place.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+export const SHIP_HOST = {
+  /** A plan (the token `git.commitPlan` / `pr.plan` hand out) is good for this long, and only while the folder and branch still match it. */
+  plan: { ttlMs: 30 * 60_000, tokenBytes: 16 },
+  /** `settings` rows: the last base used in a project, and the remembered "Open as draft" (spec 5.4). */
+  settings: { basePrefix: 'ship:base:', draftPrefix: 'ship:draft:' },
+  /** The `gh` the host runs: `JIRA_LINKS.gh.binary`, unless the host runs with a scratch data folder (under the OS temp folder) and this variable names a fake. */
+  ghBinaryEnv: 'IDX_GH_BINARY',
+  /** Time limits (ms) and output caps (bytes). A push can take a while; reads must not. */
+  limits: {
+    gitMs: 30_000, pushMs: 120_000, ghReadMs: 8_000, ghWriteMs: 60_000, logMs: 30_000, outputBytes: 4_000_000, scanBytes: 1_000_000, stderrBytes: 64_000,
+    /** A file whose first bytes hold a NUL is binary (not read as text by the secret check). */
+    binaryProbeBytes: 8000,
+    /** The shas of its own commits kept per chat. */
+    keptCommits: 50,
+    /** Output caps of the small reads: a count of commits, the commits of a plan, a numstat. */
+    countBytes: 100_000, logBytes: 200_000, statBytes: 1_000_000,
+    /** `git diff -- <paths>` is run in groups of this many paths. */
+    pathsPerDiff: 200,
+    /** Messages of a chat read for the turn lines and the commands. */
+    messagesRead: 3000,
+    /** A command shown in the PR body is cut to this many characters. */
+    commandChars: 80,
+    msPerSecond: 1000,
+  },
+  /** The branch name tried when a checks run link names no run (nothing to fetch). */
+  runLink: /\/actions\/runs\/([0-9]{1,18})(?:\/|$|\?)/,
+  /** Words for refusals. Plain; the first thing a person reads when a ship step cannot run. Nothing has changed when one of these is shown. */
+  copy: {
+    notGit: 'This folder is not a git repository.',
+    detached: 'This folder is not on a branch (detached HEAD). Switch to a branch, then try again.',
+    conflicts: 'This folder has files with merge conflicts. Resolve them by hand, then try again.',
+    noRemote: 'This repository has no remote called origin, so there is nowhere to push.',
+    noNetwork: 'Could not reach the remote. Check the network, then try again.',
+    onlyGithub: 'Only GitHub through gh is supported',
+    noPlan: 'Open Commit again: there is no plan to commit from.',
+    noPrPlan: 'Open Push and open PR again: there is no plan to open from.',
+    planForged: 'That plan is not the one IDX made. Open it again.',
+    planStale: 'The files or the branch changed since the plan was made. Open it again.',
+    planExpired: 'The plan is out of date. Open it again.',
+    notInPlan: (path: string): string => `${path} was not in the plan. Open Commit again.`,
+    outsideFolder: (path: string): string => `${path} is not inside this chat's folder.`,
+    badMessage: 'The subject must be one line.',
+    protectedNeedsConfirm: (branch: string): string => `${branch} is protected. Commit on it only after confirming, or commit to a new branch.`,
+    secretsFound: (n: number): string => `${n} possible ${n === 1 ? 'secret' : 'secrets'} in the files to commit. Review them, then commit again.`,
+    scanFailed: (why: string): string => `The check for secrets could not run (${why}), so nothing was committed.`,
+    couldNotCheck: 'Could not be checked',
+    nothingTicked: 'Tick at least one file.',
+    nothingToCommit: 'Nothing to commit.',
+    commitFailed: (tail: string): string => `Git could not commit:\n${tail}`,
+    undoNotOurs: 'Only the last commit made from this chat can be undone.',
+    undoMoved: 'HEAD is no longer that commit, so it cannot be undone from here.',
+    undoPushed: 'That commit is already pushed. Pushes cannot be undone from IDX.',
+    undoNoParent: 'This is the first commit in the repository; it cannot be undone from here.',
+    renamePushed: 'This branch is already pushed, so its name is fixed.',
+    renameProtected: 'A protected branch is never renamed.',
+    onProtectedHead: (branch: string): string => `${branch} is protected. Commit to a new branch first, then open the pull request from it.`,
+    noCommits: 'There are no commits on this branch that the base does not have.',
+    keyNeeded: 'This repository\'s PR titles need a key, like IDX-123. Put it at the start of the title, or choose to open without one.',
+    publicNeeded: 'This repository is public. Review it, then confirm.',
+    noPr: 'This chat has no open pull request.',
+    noFailing: 'No checks are failing.',
+    thirdSendNeeded: (n: number): string => `The agent has tried ${n} times on this PR. Send again?`,
+    nothingToRerun: 'No failed check has a GitHub Actions run to re-run.',
+    pushRejected: 'The remote branch has commits this one does not. Pull and merge by hand, then push again.',
+    prExists: 'This branch already has a pull request.',
+    notAllowed: (why: string): string => `Not allowed: ${why}`,
+    gone: 'That chat is gone.',
+  },
+  /** The words of gh's own errors, matched on its output (lower-case). */
+  ghSignedOut: ['gh auth login', 'not logged in', 'authentication required', 'http 401', 'bad credentials', 'requires authentication', 'gh_token'] as readonly string[],
+  ghNoGithub: ['none of the git remotes', 'not a github', 'known github host', 'no github'] as readonly string[],
+  netWords: ['could not resolve host', 'could not resolve hostname', 'error connecting', 'dial tcp', 'network is unreachable', 'connection timed out', 'connection refused', 'unable to access', 'operation timed out', 'no route to host', 'timeout', 'timed out'] as readonly string[],
+  rejectedWords: ['non-fast-forward', 'fetch first', '[rejected]', 'failed to push some refs', 'updates were rejected'] as readonly string[],
+  hookWords: ['hook'] as readonly string[],
+  identityWords: ['author identity unknown', 'empty ident name', 'please tell me who you are', 'unable to auto-detect email'] as readonly string[],
+  /** A ticket key at the start of a title, or anywhere in a branch or chat title (the same shape as `JIRA_LINKS.keyPattern`). */
+  keyAtStart: /^[A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,6}(?=$|[\s:\]\-)])/,
+  keyAnywhere: /(?:^|[^A-Za-z0-9_])([A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,6})(?![A-Za-z0-9_])/,
+  /** How the poller backs off after a failed read: the wait doubles per failure in a row, up to this. */
+  backoffMaxMs: 10 * 60_000,
+} as const;

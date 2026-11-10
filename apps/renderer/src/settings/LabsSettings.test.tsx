@@ -1,6 +1,6 @@
 import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_PARK, DAY_MS, LABS, ROLLBACK, type LabFeature } from '#config';
+import { AUTO_PARK, CLI_BRIDGE, DAY_MS, LABS, ROLLBACK, type LabFeature } from '#config';
 import { makeSession } from '../test/fixtures';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -55,25 +55,30 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     const client = labsHost([]);
     stop = startLabsFeed(client);
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
-    expect(screen.getByRole('tab', { name: LABS.section })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 1, name: LABS.section })).toBeInTheDocument();
     expect(await screen.findByText(LABS.copy.empty)).toBeInTheDocument();
     expect(screen.getByText(LABS.copy.intro)).toBeInTheDocument();
   });
 
   it('IDX-785 S4: a Labs path opens the page that exists (Trust, and Diagnostics under About)', async () => {
-    const ids = ['supervisor', 'approvals.away-answer'];
-    const client = labsHost(LABS.features.filter((f) => ids.includes(f.id)).map(fromFeature));
+    // No registered lab names a Settings path today, so the row says so itself.
+    const base = fromFeature(LABS.features.find((f) => !f.retired && f.id !== CLI_BRIDGE.labId)!);
+    const client = labsHost([{ ...base, what: 'Moved to Settings > Trust > Answer for me. A note stays in Settings > Diagnostics.' }]);
     stop = startLabsFeed(client);
     const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
+    for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more); // the words with the links sit behind More
     const trust = await screen.findByRole('button', { name: 'Settings > Trust' });
-    const diagnostics = screen.getAllByRole('button', { name: 'Settings > About > Diagnostics' });
+    const diagnostics = screen.getAllByRole('button', { name: 'Settings > Diagnostics' });
     expect(diagnostics.length).toBeGreaterThan(0);
     expect(screen.queryByText(/Trust & permissions/)).toBeNull();
     expect(screen.queryByText(/Diagnostics > Supervisor/)).toBeNull();
     await user.click(diagnostics[0]!);
     expect(store.getState().settingsSection).toBe('diagnostics');
     store.setState({ settingsSection: 'labs' });
-    await user.click(await screen.findByRole('button', { name: 'Settings > Trust' }));
+    await waitFor(() => expect(document.querySelector('[data-lab]')).not.toBeNull());
+    for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Settings > Trust' }).length).toBeGreaterThan(0));
+    await user.click(screen.getAllByRole('button', { name: 'Settings > Trust' })[0]!);
     expect(store.getState().settingsSection).toBe('permissions');
     expect(trust).toBeTruthy();
   });
@@ -84,10 +89,13 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs', projects: { p1: { id: 'p1', name: 'Alpha', path: '/a', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false } as never } } });
     const item = await screen.findByText('Test switch');
     const li = item.closest('li')!;
-    expect(within(li).getByText(LABS.copy.limitedHintProjects)).toBeInTheDocument();
-    expect(within(li).getByText('Nothing.')).toBeInTheDocument();
-    expect(within(li).getByText(new RegExp(LABS.copy.since('0.1.56')))).toBeInTheDocument();
-    await user.click(within(li).getByRole('tab', { name: 'Limited' }));
+    // Limited is explained once, at the top; no Since / Ships lines; what it writes sits behind More.
+    expect(screen.getByText(LABS.copy.limitedNote)).toBeInTheDocument();
+    expect(within(li).queryByText(/Since 0\.1\.56/)).toBeNull();
+    expect(within(li).queryByText('Nothing.')).toBeNull();
+    await user.click(within(li).getByRole('button', { name: 'More' }));
+    expect(within(li).getByText(/Nothing\./)).toBeInTheDocument();
+    await user.click(within(li).getByRole('radio', { name: 'Limited' }));
     await waitFor(() => expect(li).toHaveAttribute('data-lab-state', 'limited'));
     expect(client.calls.find((c) => c.method === 'labs.set')?.params).toEqual({ id: 'test.fixture', state: 'limited' });
     expect(screen.getByText(LABS.copy.limitedProjectsNone)).toBeInTheDocument();
@@ -161,7 +169,7 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
     vi.mocked(pm().rollback.info).mockResolvedValue(ready({ restore: { kind: 'no-backup' } }));
     renderWithIdx(ui, { ...about, client: createFakeHost() });
     expect(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') })).toBeDisabled();
-    expect(screen.getByTestId('rollback-description')).toHaveTextContent(ROLLBACK.copy.noBackup('0.1.55'));
+    expect(screen.getByTestId('rollback-description')).toHaveTextContent(ROLLBACK.copy.noBackupShort('0.1.55'));
   });
 
   it('same data format: no restore, nothing listed as lost', async () => {
@@ -182,7 +190,7 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
       b: makeSession({ id: 'b', title: 'Fresh chat', lastEventAt: Date.now(), lastActivityAt: Date.now() }),
     } } });
     expect(await screen.findByText(AUTO_PARK.copy.previewLine(1))).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'On' }));
+    await user.click(screen.getByRole('radio', { name: 'On' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText(AUTO_PARK.copy.preview(1))).toBeInTheDocument();
     expect(within(dlg).getByText(/Old chat/)).toBeInTheDocument();

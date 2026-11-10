@@ -28,7 +28,7 @@ describe('session.diff (per-turn snapshots)', () => {
     expect(diffs).toEqual([{ path: 'notes.md', add: 1, del: 1, patch: expect.stringContaining('-beta\n+BETA') }]);
     expect(readFileSync(file, 'utf8')).toBe('alpha\nBETA\n');
     // Revert (audit Later): the hunk, then refused once nothing of it is left; RPC errors carry the reason.
-    expect(await env.sessions.revert(s.id, 'turn:r1', 'notes.md', 0)).toEqual({ path: 'notes.md', reverted: 'hunk' });
+    expect(await env.sessions.revert(s.id, 'turn:r1', 'notes.md', 0)).toEqual({ path: 'notes.md', reverted: 'hunk', undoToken: expect.any(String) }); // IDX-1166: every revert can be undone
     expect(readFileSync(file, 'utf8')).toBe('alpha\nbeta\n');
     await expect(env.sessions.revert(s.id, 'turn:r1', 'notes.md')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     await expect(env.sessions.revert(s.id, 'turn:r1', 'other.md')).rejects.toMatchObject({ code: RpcErrorCode.NotFound });

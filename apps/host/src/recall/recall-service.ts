@@ -4,7 +4,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { DAY_MS } from '@idx/protocol/config';
 import { holdsSecret, RECALL, RECALL_CLI_NAMES, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
 import type { PastChatTools } from '@idx/protocol/driver';
-import type { HostSettings, RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
+import type { HostSettings, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
 import { RecallSearchParams as SearchSchema, RecallCli as CliSchema } from '@idx/protocol/schemas';
 import { notFound } from '../errors.js';
 import { RecallIndex, type PassResult } from './recall-index.js';
@@ -106,12 +106,21 @@ export class RecallService {
   search(p: RecallSearchParams, exclude?: string): RecallHit[] {
     const idx = this.index();
     if (!idx) return [];
-    return idx.search(p, exclude).map((h) => {
-      const held = this.d.heldBy?.(h.cli, h.nativeId);
-      if (!held) return h;
-      const messageId = h.ts ? this.d.nearestMessage?.(held.sessionId, h.role, h.ts) : undefined;
-      return { ...h, held: { ...held, ...(messageId ? { messageId } : {}) } };
-    });
+    return idx.search(p, exclude).map((h) => this.withHeld(h));
+  }
+
+  /** IDX-1165: the Past chats list, newest first, no query (read-only like search). */
+  recent(p: RecallRecentParams): RecallHit[] {
+    const idx = this.index();
+    if (!idx) return [];
+    return idx.recent(p).map((h) => this.withHeld(h));
+  }
+
+  private withHeld(h: RecallHit): RecallHit {
+    const held = this.d.heldBy?.(h.cli, h.nativeId);
+    if (!held) return h;
+    const messageId = h.ts ? this.d.nearestMessage?.(held.sessionId, h.role, h.ts) : undefined;
+    return { ...h, held: { ...held, ...(messageId ? { messageId } : {}) } };
   }
 
   read(p: RecallReadParams): RecallRead {
