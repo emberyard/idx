@@ -1,8 +1,10 @@
-import { Shield, ShieldAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { StatusGlyph, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
+import { modeIcon } from '../composer/modeIcons';
+import { permissionModeInfo } from '#config';
+import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -23,15 +25,18 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
   );
 }
 
-/** Mode: one small badge, only where the mode differs from its parent (rowDetail.modeBadge). Red only for a mode that runs tools unasked. */
-/** `neutral` (ticket 617 / ticket 630): on a chat row the badge is never red; danger stays loud in the composer and the chat header. */
-export function ModeBadge({ info, neutral = false }: { info: ModeBadgeInfo; neutral?: boolean }) {
-  const Icon = info.danger ? ShieldAlert : Shield;
+/**
+ * Mode: one small badge on a chat row and a project row (rowDetail.modeBadge). ticket 1171: the same icon, word and bars as the composer
+ * chip, and red (`danger`) for Bypass on BOTH the chat row and the project row: a chat in the mode that never asks must never look like
+ * any other chat. The older "never red on a chat row" rule (ticket 617 / 630) is retired. Other modes are ink; amber is never a mode.
+ */
+export function ModeBadge({ info }: { info: ModeBadgeInfo }) {
+  const Icon = modeIcon(permissionModeInfo(info.mode).icon);
   return (
-    <span data-mode-badge={info.danger ? 'danger' : 'mode'} role="img" aria-label={info.hint} title={info.hint}
+    <span data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.hint}
       className={cn('inline-flex h-badge shrink-0 items-center gap-0.5 rounded-sm px-1 text-xs font-medium',
-        info.danger && !neutral ? 'bg-error-surface text-error-foreground' : 'bg-sidebar-row-hover text-sidebar-muted-foreground')}>
-      <Icon aria-hidden className="hidden size-icon-status @3xs:block" />{info.label}
+        info.danger ? modeClass(info.mode, 'chip') : 'bg-sidebar-row-hover text-sidebar-muted-foreground')}>
+      <Icon aria-hidden className="hidden size-icon-status @3xs:block" />{info.label}{permissionModeInfo(info.mode).step >= 3 ? <ModeGlyph mode={info.mode} className="ml-0.5" /> : null}
     </span>
   );
 }

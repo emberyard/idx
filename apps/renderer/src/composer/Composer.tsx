@@ -70,6 +70,7 @@ import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSet
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
+import { BypassLine } from './BypassConfirm';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -790,7 +791,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />
       <SpendBanner profileId={accountId} sessionId={sessionId} />
-      {mode === 'bypass' ? <p role="status" data-bypass-line className="mb-2 px-1 text-xs text-muted-foreground">Bypass · {MENU_DANGER.bypass}</p> : null}
+      {mode === 'bypass' ? <BypassLine /> : null}
       {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>

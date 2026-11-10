@@ -14,6 +14,7 @@ import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Chevron, Icon, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 import { Prose, copyText } from './ChatParts';
+import { ModeBars, modeInk } from '../ModeMark';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -188,8 +189,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={`${C.modeHeading}: ${modeLabel}`} onPress={() => setSettings(true)} testID="chip-mode" hitSlop={SPACE.xs}
-                style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
-                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
+                style={({ pressed }) => [st.chip, { backgroundColor: modeInk(c, mode?.id).bg ?? c.muted }, pressed ? s.pressed : null]}>
+                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: modeInk(c, mode?.id).fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
+                {mode ? <ModeBars mode={mode.id} color={modeInk(c, mode.id).fg} /> : null}
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Pressable>
               <View style={s.grow} />

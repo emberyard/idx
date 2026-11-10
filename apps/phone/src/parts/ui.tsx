@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, modeTone, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
@@ -41,15 +41,39 @@ export function ChatTag({ status, unread }: { status: Session['status']; unread:
   return <><span className="unread-dot" aria-hidden /><span className="tag tag-new" data-testid="chat-unread">{A.newReply}</span></>;
 }
 
+/** IDX-1171: the CSS class that paints a mode's colour on the phone web app: `mode-danger` for Bypass (red), none for every other mode (ink). Amber is never a mode. */
+export const modeClass = (mode: string | undefined): string => (mode && modeTone(mode) === 'danger' ? ' mode-danger' : '');
+
+/** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */
+export function ModeBars({ mode }: { mode: string }) {
+  const { step } = permissionModeInfo(mode as PermissionModeId);
+  return (
+    <span className="mode-bars" aria-hidden data-mode-bars={step}>
+      {Array.from({ length: MODE_BARS }, (_, i) => <i key={i} data-on={i < step ? '' : undefined} />)}
+    </span>
+  );
+}
+
+/** IDX-1171: a mode's mark: its own icon, its word and its bars, in its colour. Same on the chip, the picker and the lists, so one mode looks the same everywhere. */
+export function ModeMark({ mode, word = true }: { mode: string; word?: boolean }) {
+  const info = permissionModeInfo(mode as PermissionModeId);
+  return (
+    <span className={`mode-mark${modeClass(mode)}`} data-testid="mode-mark" data-mode={info.id}>
+      <Icon name={info.icon} />{word ? <span className="mode-word">{info.label}</span> : null}<ModeBars mode={mode} />
+    </span>
+  );
+}
+
 /**
- * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in. A mode that runs
- * tools without asking (Bypass) is the amber one, in words and with a "!" mark, never colour alone.
+ * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in. IDX-1171: except a mode
+ * that never asks (Bypass), which is always badged, red, with its shield-alert icon, bars and word, never colour alone.
  */
 export function ModeBadge({ mode, projectId }: { mode: string | undefined; projectId: string }) {
   const facts = usePhone((s) => s.safety);
-  if (!mode || mode === startOf(facts, projectId)) return null;
+  if (!mode) return null;
   const info = permissionModeInfo(mode as PermissionModeId);
-  return <span className={`tag tag-mode${info.dangerous ? ' tag-danger' : ''}`} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${info.description}`}>{info.dangerous ? '! ' : ''}{GLOSSARY.chip.mode(info.label, mode)}</span>;
+  if (!info.dangerous && mode === startOf(facts, projectId)) return null;
+  return <span className={`tag tag-mode${info.dangerous ? ' tag-danger' : ''}`} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${info.description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</span>;
 }
 
 /** The mode new chats in this project start in (the desktop's project default, not limited to what a phone may pick). */
