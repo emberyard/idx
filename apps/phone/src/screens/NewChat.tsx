@@ -4,7 +4,7 @@ import { BrandIcon } from '../parts/ui';
 import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
-import { BypassSheet, Header } from '../parts/ui';
+import { BypassSheet, Header, ModeMark } from '../parts/ui';
 import { useV2 } from '../v2';
 import { NewChatSheet } from './NewChatSheet';
 import { useListsKnown } from './Home';
@@ -92,7 +92,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
           <legend>{A.mode}</legend>
           {PHONE_REMOTE.modes.map((m) => (
             <button key={m} type="button" className={`chip chip-big${permissionModeInfo(m).dangerous ? ' chip-danger' : ''}`} aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
-              {permissionModeInfo(m).label}
+              <ModeMark mode={m} />
             </button>
           ))}
           <small className="notice pick-note">{permissionModeInfo(mode).description}</small>

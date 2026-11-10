@@ -22,12 +22,12 @@ describe('ticket 217 sidebar preview line', () => {
   });
 });
 
-describe('IDX-382 mode badge: only where the mode changes from its parent (ticket 330: an inherited Bypass is said once, on the project)', () => {
-  it('a chat in its project\'s mode has no badge, Bypass included; another mode has one, red only for Bypass', () => {
-    expect(modeBadge('bypass', 'bypass')).toBeNull();
+describe('IDX-382 mode badge: only where the mode changes from its parent; ticket 1171: Bypass is always badged, red', () => {
+  it('a chat in its project\'s mode has no badge, except Bypass; another mode has one, red only for Bypass', () => {
+    expect(modeBadge('bypass', 'bypass')).toMatchObject({ mode: 'bypass', label: 'Bypass', danger: true });
     expect(modeBadge('plan', 'plan')).toBeNull();
     expect(modeBadge(undefined, 'ask')).toBeNull();
-    expect(modeBadge('bypass', 'ask')).toBeNull();
+    expect(modeBadge('bypass', 'ask')).toMatchObject({ mode: 'bypass', danger: true });
     expect(modeBadge('plan', 'ask')).toMatchObject({ label: 'Plan only', danger: false });
     // Ask first is the quiet default: it is not badged on a row that is safer than the project (ticket 755).
     expect(modeBadge('ask', 'bypass')).toBeNull();

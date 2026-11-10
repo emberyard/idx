@@ -19,11 +19,11 @@ export function NextStepChips({ steps, onPick, onHide }: { steps: readonly strin
             className={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-left text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
           >
             <span className="min-w-0 truncate">{text}</span>
-            {i === 0 ? <kbd title={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd> : null}
+            {i === 0 ? <kbd title={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded-xs border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd> : null}
           </button>
         ))}
       </div>
-      <button type="button" aria-label={NEXT_STEPS.copy.dismiss} title={NEXT_STEPS.copy.dismiss} onClick={onHide} className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground">
+      <button type="button" aria-label={NEXT_STEPS.copy.dismiss} title={NEXT_STEPS.copy.dismiss} onClick={onHide} className="shrink-0 rounded-xs p-1 text-muted-foreground hover:text-foreground">
         <X aria-hidden className="size-icon-sm" />
       </button>
     </div>

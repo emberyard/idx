@@ -7,7 +7,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
-import { BypassSheet } from '../parts/ui';
+import { BypassSheet, ModeMark } from '../parts/ui';
 import { takeShareDraft } from '../share';
 import { accountFor, agentsOf } from './NewChat';
 
@@ -130,7 +130,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           <legend>{N.mode}</legend>
           {PHONE_REMOTE.modes.map((m) => (
             <button key={m} type="button" className={`chip chip-big${permissionModeInfo(m).dangerous ? ' chip-danger' : ''}`} aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
-              {permissionModeInfo(m).label}
+              <ModeMark mode={m} />
             </button>
           ))}
           <small className="notice pick-note" data-testid="mode-note">{permissionModeInfo(mode).description}</small>

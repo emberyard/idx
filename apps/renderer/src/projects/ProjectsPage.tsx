@@ -177,7 +177,7 @@ function RecentChats() {
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const recents = useMemo(() => homeRecents({ sessions, projects, pendingArchive }, RENDERER.projects.recentChats), [sessions, projects, pendingArchive]);
   return (
-    <aside aria-label={PROJECTS_PAGE.recentTitle} data-projects-recent className="flex w-page-side shrink-0 flex-col gap-1 overflow-y-auto rounded-xl border border-border bg-card p-2">
+    <aside aria-label={PROJECTS_PAGE.recentTitle} data-projects-recent className="flex w-page-side shrink-0 flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-card p-2">
       <h2 className="section-title px-2 pb-1 pt-1">{PROJECTS_PAGE.recentTitle}</h2>
       {recents.length === 0 ? <p className="px-2 py-2 text-xs text-muted-foreground">{PROJECTS_PAGE.recentEmpty}</p> : null}
       <ul className="flex flex-col gap-px">
@@ -274,7 +274,7 @@ export function ProjectsPage() {
         {foundOn ? <Tab id="found" current={shownTab} count={foundCount}>{FOUND_FOLDERS.copy.tab}</Tab> : null}
       </div>
       <div className="flex min-h-0 flex-1 gap-4">
-        <div role="tabpanel" aria-labelledby={`projects-tab-${shownTab}`} className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
+        <div role="tabpanel" aria-labelledby={`projects-tab-${shownTab}`} className="flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border bg-card">
           {shownTab === 'projects' ? <ProjectsTable /> : shownTab === 'found' ? <FoundFoldersPanel onCount={setFoundCount} /> : <ChatBrowserList key="none" projectId={null} onDone={() => undefined} />}
         </div>
         {wide ? <RecentChats /> : null}

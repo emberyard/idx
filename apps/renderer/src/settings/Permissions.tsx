@@ -92,7 +92,7 @@ function Group({ group }: { group: PermissionGroup }) {
     <section className="flex flex-col gap-2" data-perm-group={group}>
       <h2 className="section-title">{g.title}</h2>
       <p className="text-xs text-muted-foreground">{g.help}</p>
-      <ul className="rounded-xl border border-border bg-card">{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul>
+      <ul className="rounded-lg border border-border bg-card">{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul>
     </section>
   );
 }
@@ -155,7 +155,7 @@ export function AutomationGuardRow() {
     });
   };
   return (
-    <div className="rounded-xl border border-border bg-card" data-automation-guard>
+    <div className="rounded-lg border border-border bg-card" data-automation-guard>
       <Row label={G.label} description={G.help}>
         <Switch aria-label={G.label} checked={on} disabled={settings.data === null}
           onClick={(e) => e.stopPropagation()}
@@ -251,7 +251,7 @@ export function DriftBanner() {
   if (drift.length === 0) return null;
   const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
   return (
-    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-xl border border-border bg-warning-surface p-3 text-xs text-warning-foreground shadow-lg">
+    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-lg border border-border bg-warning-surface p-3 text-xs text-warning-foreground shadow-lg">
       <p className="text-sm font-medium">{D.title(drift.length)}</p>
       <p>{D.body}</p>
       <ul className="flex flex-col gap-1">

@@ -16,7 +16,7 @@ import { Dialog } from '../ui/Dialog';
 import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
-import { Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, menuModel, Tooltip } from '../ui';
+import { Button, DialogFooter, DropdownMenu, EmptyState, IconButton, menuModel, Tooltip, type MenuEntry } from '../ui';
 import { rovingTab } from '../ui/tablist';
 import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
@@ -110,10 +110,10 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     <Dialog open={ask !== null} onOpenChange={(o) => { if (!o) setAsk(null); }} initialFocusRef={closeBtn}
       title={`Close ${ask?.label ?? 'terminal'}?`}
       description={`${ask?.command ?? 'A command'} is still running in this terminal. Closing the tab stops it.`}>
-      <div className="flex items-center justify-end gap-2 p-4">
+      <DialogFooter>
         <Button variant="outline" onClick={() => setAsk(null)}>Cancel</Button>
         <Button ref={closeBtn} onClick={() => { const a = ask; setAsk(null); if (a) doClose(a.id, a.closePanel); }}>Close terminal</Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
   // ticket 598: right-click a terminal tab: Close / Close other terminals / Close all terminals (the last two ask first, with the count).

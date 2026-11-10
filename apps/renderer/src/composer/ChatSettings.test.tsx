@@ -114,14 +114,14 @@ describe('ticket 504: Chat settings', () => {
     expect(row('context')).toHaveTextContent('41% full');
   });
 
-  it('icons and tones: every row has its glyph; Bypass and a paid fast mode are tinted, a quiet chat is not', async () => {
+  it('icons and tones: every row has its glyph; Bypass is tinted red (ticket 1171; a fast mode is ink), a quiet chat is not', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { draft: { model: MODELS.defaultAlias, mode: 'bypass', profileId: 'personal' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, permissionMode: 'bypass', chatOptions: { fastMode: true } }) } }) });
     await open(user);
     for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id).querySelector('svg')).not.toBeNull();
-    expect(row('mode')).toHaveAttribute('data-tone', 'warning');
-    expect(row('fast')).toHaveAttribute('data-tone', 'warning');
+    expect(row('mode')).toHaveAttribute('data-tone', 'danger');
+    expect(row('fast')).not.toHaveAttribute('data-tone');
     expect(row('model')).not.toHaveAttribute('data-tone');
-    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')).toHaveClass('text-warning-foreground');
+    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')).toHaveClass('text-danger-text');
   });
 
   it('an Antigravity chat has no composer: the header carries the chip, and every CLI-owned setting says so', async () => {

@@ -16,7 +16,7 @@ export interface DialogProps {
   placement?: 'center' | 'top';
   className?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
-  /** ticket 586: `danger` = a confirm that loses something (shield, heavy bar, square corners, Cancel focused first). */
+  /** ticket 586: `danger` = a confirm that loses something (shield, a 4 px bar, Cancel focused first). */
   severity?: DialogSeverity;
   /** A labelled close control, focused first when `closeRef` is also `initialFocusRef`. */
   closeLabel?: string;
@@ -26,7 +26,8 @@ export interface DialogProps {
 
 /** Tailwind needs whole class names, so the colour token and shape of DIALOG_SEVERITY are looked up here. */
 const BAR: Record<string, string> = { error: 'bg-error' };
-const SHAPE: Record<string, string> = { rounded: 'rounded-lg', square: 'rounded-none' };
+/** ticket 1175 (polish O1): every dialog has the same corner (radius xl, 16); a danger dialog is told by its bar and its shield, not by square corners. */
+const SHAPE: Record<string, string> = { rounded: 'rounded-xl', square: 'rounded-xl' };
 /** A danger dialog without its own initial focus starts on the button marked `data-dialog-cancel`. */
 export const DIALOG_CANCEL_ATTR = 'data-dialog-cancel';
 
@@ -104,16 +105,16 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           aria-describedby={description ? descId : undefined}
           tabIndex={-1}
           data-severity={severity}
-          className={cn('relative flex max-h-full w-full max-w-dialog flex-col overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-none outline-none', SHAPE[level.shape], className)}
+          className={cn('relative flex max-h-full w-full max-w-dialog flex-col overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
-          {level.token ? <span aria-hidden data-dialog-bar className={cn('absolute inset-y-0 left-0 w-1.5', BAR[level.token])} /> : null}
+          {level.token ? <span aria-hidden data-dialog-bar className={cn('absolute inset-y-0 left-0 w-1', BAR[level.token])} /> : null}
           <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('section-title shrink-0 px-4 pt-4', closeLabel && 'pr-12', level.icon && 'flex items-center gap-2')}>
             {level.icon && !hideTitle ? <ShieldAlert aria-hidden data-dialog-icon className="size-icon shrink-0 text-error-foreground" /> : null}
             {title}
           </h2>
           {closeLabel ? (
             <button ref={closeRef} type="button" aria-label={closeLabel} data-dialog-close onClick={() => onOpenChange(false)}
-              className="absolute right-3 top-3 flex size-control items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground">
+              className="absolute right-4 top-3 flex size-control items-center justify-center rounded-control text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed focus-ring">
               <X aria-hidden className="size-icon" />
             </button>
           ) : null}

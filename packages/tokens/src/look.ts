@@ -122,10 +122,8 @@ export const sizeV2: Partial<Record<keyof typeof size, string>> = {
   sidebar: '248px',
 };
 
-/** Radius (B revised): 6 for controls and small surfaces, 12 for cards and panels, 16 for the composer. */
-export const radiusV2: Partial<Record<keyof typeof radius, string>> = {
-  md: '6px', control: '6px', xl: '12px', '3xl': '16px',
-};
+/** Radius: the new look has no radius of its own any more (IDX-1175): both looks use the one scale in `tokens.ts` `radius`. */
+export const radiusV2: Partial<Record<keyof typeof radius, string>> = {};
 
 /**
  * The palette the contrast engine and the tests should measure for a theme of the LIVE look (v2 is on for every desktop window):

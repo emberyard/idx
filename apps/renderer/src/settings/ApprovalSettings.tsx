@@ -60,7 +60,7 @@ export function ApprovalsLog() {
   const toggle = (ruleId: string, on: boolean) => { void client.call('approvals.alwaysAsk', { ruleId, on }).then(log.retry, () => {}); };
   if (log.status === 'ready' && entries.length === 0) return <p className="text-sm text-muted-foreground">{C.empty}</p>;
   return (
-    <ul className="rounded-xl border border-border bg-card">
+    <ul className="rounded-lg border border-border bg-card">
       {entries.slice(0, APPROVALS.logShown).map((e) => (
         <li key={e.id} className="flex flex-col gap-1 border-b border-border px-4 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
@@ -89,7 +89,7 @@ export function BypassLog() {
   const entries = log.data?.entries ?? [];
   if (log.status === 'ready' && entries.length === 0) return <p data-bypass-log-empty className="text-sm text-muted-foreground">{BYPASS_HELD.copy.logEmpty}</p>;
   return (
-    <ul data-bypass-log className="rounded-xl border border-border bg-card">
+    <ul data-bypass-log className="rounded-lg border border-border bg-card">
       {entries.slice(0, APPROVALS.logShown).map((e) => (
         <li key={e.id} data-bypass-log-row className="flex flex-col gap-1 border-b border-border px-4 py-2 last:border-b-0">
           <div className="flex items-center gap-2">

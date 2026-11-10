@@ -14,7 +14,7 @@ export function ShellFirstUse({ folder, onRun, onCancel }: { folder: string; onR
   return (
     <div ref={root} role="alertdialog" aria-labelledby="shell-first-title" aria-describedby="shell-first-detail" data-testid="shell-first-use"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }}
-      className="mb-2 flex items-start gap-3 rounded-xl border border-border bg-muted px-3 py-2.5 text-xs text-muted-foreground">
+      className="mb-2 flex items-start gap-3 rounded-lg border border-border bg-muted px-3 py-2.5 text-xs text-muted-foreground">
       <SquareTerminal aria-hidden className="mt-0.5 size-icon shrink-0" />
       <div className="min-w-0 flex-1">
         <p id="shell-first-title" className="font-medium text-foreground">{C.firstUseTitle}</p>

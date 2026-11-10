@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel } from '../store/selectors';
-import { AsyncBoundary, Button, Dialog, EmptyState, IconButton, SkeletonList, Tooltip } from '../ui';
+import { AsyncBoundary, Button, Dialog, DialogFooter, EmptyState, IconButton, SkeletonList, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from './entries';
@@ -95,9 +95,9 @@ export function ArchivePage() {
             isEmpty={all.length === 0} skeleton={<SkeletonList rows={3} label="Loading the archive" />}
             empty={<EmptyState compact icon={ArchiveIcon} title="Nothing archived" description={`Archived projects, sandboxes and chats show up here. ${PRODUCT_NAME} never deletes them.`} />}>
             {shown.length === 0 ? <p role="status" className="px-2 py-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('archived items', query)}</p> : (
-              <div className="rounded-xl border border-border bg-card">
+              <div className="rounded-lg border border-border bg-card">
                 <div role="table" aria-label="Archived items" className={cn('grid', TABLE_RESPONSIVE)} style={{ '--archive-cols': TABLE_COLUMNS } as CSSProperties}>
-                  <div role="row" className={cn(rowClass, 'sticky top-0 z-10 rounded-t-xl bg-card text-xs text-muted-foreground')}>
+                  <div role="row" className={cn(rowClass, 'sticky top-0 z-10 rounded-t-lg bg-card text-xs text-muted-foreground')}>
                     <span aria-hidden className="size-icon" />
                     {COLUMNS.map((k) => (
                       <span key={k} role="columnheader" aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('min-w-0', HIDE_BELOW[k])}>
@@ -170,10 +170,10 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
   return (
     <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
       description={description} initialFocusRef={cancel}>
-      <div className="flex items-center justify-end gap-2 p-4">
+      <DialogFooter>
         <Button ref={cancel} variant="outline" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
         <Button variant="destructive" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

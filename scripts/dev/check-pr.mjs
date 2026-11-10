@@ -68,6 +68,8 @@ rv('no bare numeric literals (renderer)', ['src/lib/constantsLint.test.ts'], 'mo
 rv('one definition of waiting for you (renderer)', ['src/store/needsYouSites.test.ts'], 'count through store/needsYou.ts, or add the file to NOT_A_COUNT with the reason', flags.renderer);
 rv('docs/KT.md in sync', ['src/guide/InAppGuide.test.tsx'], 'UPDATE_KT=1 pnpm --filter @idx/renderer exec vitest run src/guide/InAppGuide.test.tsx', flags.kt);
 rv('transcript row-count budgets', ['src/chat/TranscriptPaging.test.tsx', 'src/app/perf-budgets.test.tsx'], 'keep rendered rows within the budgets in config.ts (see the failure below)', flags.renderer);
+add('spacing + radius scale (warns until every polish lane merged)', flags.styleScan ? node(['scripts/lint/spacing-radius.mjs']) : 'skip', 'use the spacing steps and radius names in docs (see scripts/lint/spacing-radius.mjs output); allow-list: scripts/lint/spacing-radius.allow.json');
+add('icons + focus-ring rules', flags.styleScan ? node(['scripts/lint/icons.mjs']) : 'skip', 'use size-icon / size-icon-sm / size-icon-status / size-icon-lg; keep the svg.lucide stroke rule in styles.css');
 add('third-party notices up to date', flags.notices ? vitest('apps/desktop', ['run', 'src/notices/notices.test.ts']) : 'skip', 'pnpm --filter @idx/desktop notices');
 
 // Host-side cheap guards CI runs in `check`.
