@@ -209,10 +209,10 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
-      <div className={cn('group/thread relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
+      <div className={cn('group/thread relative flex min-h-0 flex-col', home && !draftSending ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller
-          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', home ? 'flex-initial pt-8' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
+          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', home && !draftSending ? 'flex-initial pt-8' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           </div>
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
