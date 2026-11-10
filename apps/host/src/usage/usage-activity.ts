@@ -19,7 +19,7 @@ const TOTAL_COLUMNS = `
   SUM(e.cost_source != 'cli') AS unpriced,
   ${SUM('duration_ms')} AS duration_ms,
   COUNT(DISTINCT CASE WHEN s.status = 'error' THEN e.session_id END) AS error_chats`;
-const FROM = `FROM usage_events e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = e.project_id`;
+const FROM = `FROM usage_events e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN profiles pr ON pr.id = e.account_id`;
 
 type Param = string | number;
 interface Where { sql: string; args: Param[] }
@@ -75,6 +75,7 @@ const GROUP: Record<ActivityGroupBy, { key: string; label: string }> = {
   project: { key: `COALESCE(e.project_id, '')`, label: 'p.name' },
   model: { key: `COALESCE(e.model, '')`, label: 'e.model' },
   chat: { key: `COALESCE(e.session_id, '')`, label: 's.title' },
+  account: { key: `COALESCE(e.account_id, '')`, label: 'pr.label' },
 };
 
 export function queryActivity(db: Db, q: ActivityQuery, now: number): ActivityResult {
@@ -96,8 +97,8 @@ export function queryActivity(db: Db, q: ActivityQuery, now: number): ActivityRe
   const totals = totalsOf(db.prepare(`SELECT ${TOTAL_COLUMNS} ${FROM} WHERE ${w.sql}`).get(...w.args) as Record<string, unknown>);
   const pw = where(q, q.sinceMs - span, q.sinceMs, true);
   const prev = totalsOf(db.prepare(`SELECT ${TOTAL_COLUMNS} ${FROM} WHERE ${pw.sql}`).get(...pw.args) as Record<string, unknown>);
-  const days = (db.prepare(`SELECT e.day AS day, COALESCE(e.cli, '') AS cli, ${SUM('out')} AS out, COUNT(*) AS turns ${FROM} WHERE ${w.sql} GROUP BY e.day, cli ORDER BY e.day, cli`).all(...w.args) as Array<Record<string, unknown>>)
-    .map((r) => ({ day: String(r['day']), cli: String(r['cli']), out: num(r['out']), turns: count(r['turns']) }));
+  const days = (db.prepare(`SELECT e.day AS day, COALESCE(e.cli, '') AS cli, ${SUM('out')} AS out, COUNT(*) AS turns, SUM(CASE WHEN e.cost_source = 'cli' THEN e.cost_usd END) AS cost_cli ${FROM} WHERE ${w.sql} GROUP BY e.day, cli ORDER BY e.day, cli`).all(...w.args) as Array<Record<string, unknown>>)
+    .map((r) => ({ day: String(r['day']), cli: String(r['cli']), out: num(r['out']), turns: count(r['turns']), costCliUsd: num(r['cost_cli']) }));
   const options = {
     cli: (db.prepare(`SELECT DISTINCT COALESCE(cli, '') AS v FROM usage_events WHERE kind = 'turn' ORDER BY v LIMIT 100`).all() as Array<{ v: string }>).map((r) => r.v),
     project: (db.prepare(`SELECT DISTINCT COALESCE(e.project_id, '') AS id, p.name AS name ${FROM} WHERE e.kind = 'turn' ORDER BY p.name LIMIT 200`).all() as Array<{ id: string; name: string | null }>),

@@ -4,13 +4,12 @@ import type { CoverageRow, HurdleKind, UsageTimeline } from '@idx/protocol/usage
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Button, Segmented, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, SkeletonList } from '../ui';
 import { Card } from './parts';
 
 import { productName } from '../lib/productName';
 
 const C = USAGE_TIMELINE.copy;
-const DAY_MS = USAGE_TIMELINE.dayMs;
 const dur = (ms: number): string => (ms < UNITS.secondMs ? '0s' : formatDuration(ms));
 const dayText = (ts: number): string => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const whenText = (ts: number): string => `${dayText(ts)} ${new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
@@ -20,23 +19,12 @@ const whenText = (ts: number): string => `${dayText(ts)} ${new Date(ts).toLocale
  * map of your own time, time by project, CLI and part of the app, what you have used or never opened, and where things got in the way or
  * flowed. Local only. A feature never seen is "Never opened", and counting starts when the switch does: nothing before it is guessed.
  */
-export function HowIUse() {
+export function HowIUse({ from, to }: { from: number; to: number }) {
   const client = useClient();
-  const [days, setDays] = useState<number>(USAGE_TIMELINE.defaultDays);
-  // The range ends at the next midnight so the request is stable while the page is open; the host reads the spans again on a re-open.
-  const range = useMemo(() => {
-    const end = new Date();
-    end.setHours(USAGE_TIMELINE.heatmap.hours, 0, 0, 0);
-    return { from: end.getTime() - days * DAY_MS, to: end.getTime() };
-  }, [days]);
+  const range = useMemo(() => ({ from, to }), [from, to]);
   const data = useAsync(() => client.call('usage.timeline', range), [client, range.from, range.to]);
   return (
     <section className="flex flex-col gap-4" data-how-i-use>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="section-title">{C.section(productName())}</h2>
-        <span className="flex-1" />
-        <Segmented label={C.section(productName())} value={String(days)} onValueChange={(v) => setDays(Number(v))} options={USAGE_TIMELINE.ranges.map((r) => ({ value: String(r.days), label: r.label }))} />
-      </div>
       <p className="text-xs text-muted-foreground">{C.blurb}</p>
       <AsyncBoundary status={data.status === 'loading' && data.data ? 'ready' : data.status} error={data.error} onRetry={data.retry} isEmpty={false} empty={null}
         skeleton={<SkeletonList rows={3} label={C.section(productName())} />} errorTitle={C.section(productName())}>

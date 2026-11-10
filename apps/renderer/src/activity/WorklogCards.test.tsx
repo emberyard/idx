@@ -1,12 +1,13 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { TIME_LEDGER } from '#config';
+import { TIME_LEDGER, USAGE_ACTIVITY } from '#config';
 import { rangeOf, summarizeSpans, type TimeSpanRow } from '@idx/protocol/time-ledger';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { ToastViewport } from '../ui';
-import { ActivityPage } from '../activity/ActivityPage';
+import { ActivityPage } from './ActivityPage';
+import userEvent from '@testing-library/user-event';
 
 const M = 60_000;
 const C = TIME_LEDGER.copy;
@@ -36,11 +37,13 @@ const host = (tracker?: string) => {
 };
 const ui = <><ActivityPage /><ToastViewport /></>;
 const timeState = { state: { view: 'activity' as const } };
+const openFold = async (): Promise<void> => { await userEvent.click(await screen.findByRole('button', { name: USAGE_ACTIVITY.page.copy.time.worklog })); };
 const card = async (key: string) => waitFor(() => { const el = document.querySelector(`[data-worklog-card="${key}"]`); if (!el) throw new Error(`no card ${key}`); return el as HTMLElement; });
 
 describe('Worklog suggestions (ticket 732 P3)', () => {
   it('one card per ticket and day: your time and agent time apart, one-line comment; a few seconds gets no card; no ticket key = no card', async () => {
     renderWithIdx(ui, { ...timeState, client: host() });
+    await openFold();
     const c = await card('IDX-732');
     expect(c.querySelector('[data-worklog-you]')!.textContent).toContain('42m');
     expect(c.querySelector('[data-worklog-you]')!.textContent).toContain('12m 0s reviewing');
@@ -55,6 +58,7 @@ describe('Worklog suggestions (ticket 732 P3)', () => {
 
   it('Copy puts day, duration and comment on the clipboard', async () => {
     const { user } = renderWithIdx(ui, { ...timeState, client: host() });
+    await openFold();
     const c = await card('IDX-732');
     await user.click(within(c).getByRole('button', { name: C.copy }));
     expect(await navigator.clipboard.readText()).toBe(`${c.getAttribute('data-day')} · 42m\nIDX-732: 42m of my time, agents worked 1h 30m across 2 chats.`);
@@ -64,6 +68,7 @@ describe('Worklog suggestions (ticket 732 P3)', () => {
   it('Open ticket asks once where tickets live (an address must be http/https), saves it, then opens the ticket; later clicks open at once', async () => {
     const h = host();
     const { user } = renderWithIdx(ui, { ...timeState, client: h });
+    await openFold();
     const c = await card('IDX-732');
     await user.click(within(c).getByRole('button', { name: C.openTicket }));
     const prompt = await waitFor(() => { const el = document.querySelector('[data-worklog-prompt]'); if (!el) throw new Error('no prompt'); return el as HTMLElement; });
@@ -86,16 +91,19 @@ describe('Worklog suggestions (ticket 732 P3)', () => {
 
   it('with an address saved, Open ticket opens straight away; Change reopens the field', async () => {
     const { user } = renderWithIdx(ui, { ...timeState, client: host('https://x.test/issues?id={key}') });
+    await openFold();
     await waitFor(() => expect(document.querySelector('[data-worklog-tracker]')!.textContent).toContain('https://x.test/issues?id={key}'));
     await user.click(within(await card('IDX-732')).getByRole('button', { name: C.openTicket }));
     expect(vi.mocked(pm().openExternal)).toHaveBeenLastCalledWith('https://x.test/issues?id=IDX-732');
-    await user.click(screen.getByRole('button', { name: C.trackerChange }));
+    await user.click(screen.getByRole('button', { name: `${C.worklogTitle}: ${USAGE_ACTIVITY.page.copy.time.ticketAddress}` }));
+    await user.click(await screen.findByRole('menuitem', { name: /Ticket address/ }));
     expect(document.querySelector('[data-worklog-prompt]')).not.toBeNull();
   });
 
   it('no ticket keys: a plain line instead of cards', async () => {
     const h = createFakeHost({ 'time.summary': (p) => summarizeSpans([], { from: p.from, to: p.to, now: Date.now(), since: null, enabled: true }) });
     renderWithIdx(ui, { ...timeState, client: h });
+    await openFold();
     expect(await screen.findByText(C.worklogNone)).toBeInTheDocument();
   });
 });

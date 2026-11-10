@@ -1,15 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { TIME_LEDGER } from '#config';
+import { TIME_LEDGER, USAGE_ACTIVITY } from '#config';
 import { rangeOf, summarizeSpans, type TimeSpanRow } from '@idx/protocol/time-ledger';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { ActivityPage } from '../activity/ActivityPage';
-import { useIdx } from '../store/context';
-import { SettingsView } from './SettingsView';
-/** Settings until a link opens Activity (the App's own switch). */
-const Page = () => (useIdx((s) => s.view) === 'activity' ? <ActivityPage /> : <SettingsView />);
-import { ToastViewport } from '../ui';
+import { ActivityPage } from './ActivityPage';
 import { timeLine } from '../chat/MeasuredChip';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
 import { setSimplerForTest } from '../store/labs';
@@ -39,8 +34,9 @@ const timeState = { state: { view: 'activity' as const } };
 
 describe('Where did my time go (ticket 732)', () => {
   it('tiles for you / agents / waited / review, and not measured by cause, never as zero', async () => {
-    renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
-    expect(screen.getByRole('heading', { name: TIME_LEDGER.copy.viewTitle })).toBeInTheDocument();
+    const view = renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
+    expect(await screen.findByRole('heading', { name: USAGE_ACTIVITY.page.copy.time.title })).toBeInTheDocument();
+    await view.user.click(screen.getByRole('radio', { name: 'Today' }));
     const tile = async (id: string) => waitFor(() => { const el = document.querySelector(`[data-time-tile=${id}]`); if (!el) throw new Error('no tile'); return el as HTMLElement; });
     expect((await tile('focus')).textContent).toContain('42m');
     expect((await tile('agent')).textContent).toContain('1h 30m');
@@ -55,29 +51,40 @@ describe('Where did my time go (ticket 732)', () => {
     expect([...document.querySelectorAll('[data-time-gap]')].map((g) => g.getAttribute('data-time-gap'))).toEqual(['asleep', 'idle']);
     expect(screen.getByText(/20m 0s of agent time is judged from terminal output/)).toBeInTheDocument();
     // groups: by CLI and by ticket
+    const { user } = view;
+    await user.click(screen.getByRole('button', { name: /By CLI/ }));
+    await user.click(screen.getByRole('button', { name: /By ticket/ }));
     const clis = document.querySelector('[data-time-group=clis]') as HTMLElement;
     expect(within(clis).getByText('gemini')).toBeInTheDocument();
     expect(within(document.querySelector('[data-time-group=tickets]') as HTMLElement).getByText('IDX-732')).toBeInTheDocument();
   });
 
-  it('Week shows seven day rows; Later is dimmed on the current range; Earlier moves back', async () => {
+  it('the default range draws seven day rows; Today draws one; the earlier period moves the request back and Later comes back to now', async () => {
     const h = host();
     const { user } = renderWithIdx(<ActivityPage />, { ...timeState, client: h });
-    await screen.findByRole('radio', { name: TIME_LEDGER.copy.week });
-    await user.click(screen.getByRole('radio', { name: TIME_LEDGER.copy.week }));
     await waitFor(() => expect(document.querySelectorAll('[data-time-day]')).toHaveLength(7));
-    expect(screen.getByRole('button', { name: TIME_LEDGER.copy.next })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: TIME_LEDGER.copy.previous }));
-    await waitFor(() => expect(screen.getByRole('button', { name: TIME_LEDGER.copy.today })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepForward })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepBack }));
+    await waitFor(() => expect(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepForward })).toBeEnabled());
     const calls = h.calls.filter((c) => c.method === 'time.summary').map((c) => c.params as { from: number; to: number });
+    expect(calls.at(-1)!.to).toBeLessThan(calls[0]!.to);
     expect(calls.at(-1)!.to - calls.at(-1)!.from).toBeGreaterThanOrEqual(7 * 24 * 60 * M - 3_600_000);
+    await user.click(screen.getByRole('radio', { name: 'Today' }));
+    await waitFor(() => expect(document.querySelectorAll('[data-time-day]')).toHaveLength(1));
+  });
+
+  it('30 days draws one bar per day instead of 30 lane blocks', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
+    await user.click(screen.getByRole('radio', { name: '30 days' }));
+    await waitFor(() => expect(screen.getByTestId('activity-time-perday')).toBeInTheDocument());
+    expect(document.querySelectorAll('[data-testid=activity-time-perday] [data-time-day]')).toHaveLength(30);
   });
 
   it('nothing recorded: the range is "before recording began", not zero time', async () => {
     const h = createFakeHost({ 'time.summary': (p) => summarizeSpans([], { from: p.from, to: p.to, now: Date.now(), since: null, enabled: true }) });
     renderWithIdx(<ActivityPage />, { ...timeState, client: h });
     expect(await screen.findByText(TIME_LEDGER.copy.neverRecorded)).toBeInTheDocument();
-    expect(screen.getByText(TIME_LEDGER.copy.empty)).toBeInTheDocument();
+    expect(screen.getByText(USAGE_ACTIVITY.page.copy.time.empty)).toBeInTheDocument();
     expect(document.querySelector('[data-time-tile=notMeasured]')!.textContent).toContain('Before recording began');
   });
 

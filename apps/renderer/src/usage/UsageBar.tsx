@@ -1,5 +1,5 @@
 import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_SAMPLES, USAGE_STRIP, usageAbsentCommand } from '#config';
-import { RefreshCw } from 'lucide-react';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
 import { meterTone } from '../accounts/parts';
@@ -87,7 +87,7 @@ function Item({ a, now, compact = false }: { a: StripAccount; now: number; compa
 }
 
 /** Calls the host's Re-check and puts the answers in the store (the broadcast would too; this also covers a failed row). */
-function useRecheck() {
+export function useRecheck() {
   const client = useClient();
   const [busy, setBusy] = useState<string | 'all' | null>(null);
   const run = async (accountId?: string): Promise<void> => {
@@ -119,7 +119,7 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   const { busy, run } = useRecheck();
   const actions = useActions();
   const openAccounts = (): void => actions.openSettings('profiles');
-  const openUsage = (): void => actions.openSettings('usage');
+  const openUsage = (): void => { setUsagePanelOpen(false); actions.openActivity(); };
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (lab.state === 'off') return null;
   // ticket 925 + ticket 941: an account with plan windows is on the bar once it has a figure or a failed check. A CLI with no plan limit is on it
@@ -161,6 +161,9 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
           {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onOpenAccounts={openAccounts} onOpenUsage={openUsage} {...(accounts.length >= 2 ? { onRecheck: () => void run(a.id) } : {})} />)}
+          <button type="button" data-testid="usage-bar-open-activity" onClick={openUsage} className="mt-1 flex h-control-sm w-full items-center justify-between gap-2 rounded-md border-t border-border px-2 pt-1 text-left text-sm text-foreground state-fill focus-ring">
+            <span>{C.openActivity}</span><ArrowUpRight aria-hidden className="size-icon-sm text-muted-foreground" />
+          </button>
         </div>
       </Popover>
     </div>

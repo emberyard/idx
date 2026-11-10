@@ -49,6 +49,19 @@ describe('queryActivity (IDX-972)', () => {
     expect(r.totals.inTotal).toBe(hand.i);
     expect(r.totals.chats).toBe(3);
   });
+  it('ticket 1165: groups by account, labelled with the profile label; totals equal the rows; an unknown account is its own empty-key row', () => {
+    const { db, now } = seed();
+    db.prepare(`UPDATE profiles SET label = 'Personal Max' WHERE id = 'personal'`).run();
+    db.prepare(`UPDATE usage_events SET account_id = 'personal' WHERE id IN ('t1', 't2')`).run();
+    db.prepare(`UPDATE usage_events SET account_id = NULL WHERE id = 't5'`).run();
+    const r = queryActivity(db, q(now, { groupBy: 'account' }), now);
+    const personal = r.rows.find((x) => x.key === 'personal')!;
+    expect(personal.label).toBe('Personal Max');
+    expect(personal.turns).toBe(2);
+    expect(r.rows.find((x) => x.key === '')?.label).toBeNull();
+    expect(r.rows.reduce((n, x) => n + x.turns, 0)).toBe(r.totals.turns);
+    expect(r.rows.reduce((n, x) => n + (x.costCliUsd ?? 0), 0)).toBeCloseTo(r.totals.costCliUsd ?? 0);
+  });
   it('a figure nobody reported stays null, never 0', () => {
     const { db, now } = seed();
     const r = queryActivity(db, q(now), now);

@@ -1,5 +1,5 @@
 import { DAY_MS, USAGE_ACTIVITY } from '#config';
-import type { ActivityViewId } from '@idx/protocol/config';
+import type { ActivityGroupId } from '@idx/protocol/config';
 import type { ActivityGroupBy, ActivityQuery, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 
 const A = USAGE_ACTIVITY;
@@ -9,12 +9,19 @@ export type ActivityRangeId = (typeof A.ranges)[number]['id'];
 
 /** Everything the filter bar holds. Plain values so it can be stored and compared. */
 export interface ActivityFilters {
-  view: ActivityViewId;
+  /** The Breakdown's group (Chat, CLI, Account, Project, Model). */
+  group: ActivityGroupId;
   range: ActivityRangeId;
+  /** How many whole periods back from now (0 = the current one). Not stored. Custom ranges step by editing `from` and `to`. */
+  offset: number;
   /** Local days (YYYY-MM-DD) for the custom range. */
   from: string;
   to: string;
   cli: string[];
+  /** Account (profile) id; '' = all. */
+  account: string;
+  /** A ticket key; '' = all. */
+  ticket: string;
   project: string;
   model: string;
   status: string;
@@ -38,26 +45,47 @@ export const parseDay = (s: string): number => {
 };
 
 export function defaultFilters(now: number): ActivityFilters {
-  return { view: A.defaultView, range: A.defaultRange, from: dayString(now - 7 * DAY_MS), to: dayString(now), cli: [], project: '', model: '', status: '', billing: '', errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '' };
+  return { group: A.defaultGroup, range: A.defaultRange, offset: 0, from: dayString(now - 7 * DAY_MS), to: dayString(now), cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '', errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '' };
 }
 
-/** The view's own period wins (Today, This week); the other views use the range picker. */
-export function effectiveRange(f: ActivityFilters): ActivityRangeId {
-  const v = A.views.find((x) => x.id === f.view)!;
-  return v.range ?? f.range;
-}
+/** The range the page shows. */
+export const effectiveRange = (f: ActivityFilters): ActivityRangeId => f.range;
 
-/** [since, until) in ms; `until` null = up to now. A custom range with a bad or reversed day falls back to the last week. */
+/** Length of a custom range in whole days (at least 1). */
+export const customDays = (f: ActivityFilters): number => {
+  const a = parseDay(f.from);
+  const b = parseDay(f.to);
+  return Number.isFinite(a) && Number.isFinite(b) && b >= a ? Math.round((b - a) / DAY_MS) + 1 : 7;
+};
+
+const addDays = (ts: number, n: number): number => { const d = new Date(ts); d.setDate(d.getDate() + n); return d.getTime(); };
+
+/**
+ * [since, until) in ms; `until` null = up to now. Ranges are whole local calendar days: Today is since midnight, 7 days is today and the six days before,
+ * 30 days is today and the 29 before. `offset` steps whole periods back (Today -> yesterday, 7 days -> the 7 days before). A custom range with a bad or
+ * reversed day falls back to the last week.
+ */
 export function periodOf(f: ActivityFilters, now: number): { sinceMs: number; untilMs: number | null } {
   const r = effectiveRange(f);
-  if (r === 'today') return { sinceMs: startOfDay(now), untilMs: null };
   if (r === 'custom') {
     const a = parseDay(f.from);
     const b = parseDay(f.to);
     if (Number.isFinite(a) && Number.isFinite(b) && b >= a) return { sinceMs: a, untilMs: Math.min(b + DAY_MS, now + 1) };
-    return { sinceMs: now - 7 * DAY_MS, untilMs: null };
+    return { sinceMs: addDays(startOfDay(now), -6), untilMs: null };
   }
-  return { sinceMs: now - A.ranges.find((x) => x.id === r)!.days * DAY_MS, untilMs: null };
+  const days = A.ranges.find((x) => x.id === r)!.days;
+  const off = Math.max(0, f.offset);
+  const today = startOfDay(now);
+  const since = addDays(today, -(days - 1) - off * days);
+  return off === 0 ? { sinceMs: since, untilMs: null } : { sinceMs: since, untilMs: addDays(since, days) };
+}
+
+/** The same period as whole calendar days for the time ledger: ends at the end of the last day (tomorrow's midnight for the current period). */
+export function timeRangeOf(f: ActivityFilters, now: number, maxDays: number): { from: number; to: number } {
+  const { sinceMs, untilMs } = periodOf(f, now);
+  const today = startOfDay(now);
+  const end = untilMs === null || untilMs > today ? addDays(today, 1) : untilMs;
+  return { from: end - sinceMs > maxDays * DAY_MS ? addDays(end, -maxDays) : sinceMs, to: end };
 }
 
 export const costNumber = (s: string): number | undefined => {
@@ -65,7 +93,7 @@ export const costNumber = (s: string): number | undefined => {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 };
 
-export function groupOf(f: ActivityFilters): ActivityGroupBy { return A.views.find((v) => v.id === f.view)!.group; }
+export const groupOf = (f: ActivityFilters): ActivityGroupBy => f.group;
 
 /** The ledger query for these filters. `extra` narrows it further (the drill-down). */
 export function buildQuery(f: ActivityFilters, now: number, extra: Partial<ActivityQuery> = {}): ActivityQuery {
@@ -76,6 +104,8 @@ export function buildQuery(f: ActivityFilters, now: number, extra: Partial<Activ
     ...(f.cli.length > 0 ? { cli: f.cli } : {}),
     ...(f.project !== '' ? { projectId: [f.project === '__none' ? '' : f.project] } : {}),
     ...(f.model !== '' ? { model: [f.model === '__none' ? '' : f.model] } : {}),
+    ...(f.account !== '' ? { accountId: [f.account === '__none' ? '' : f.account] } : {}),
+    ...(f.ticket.trim() !== '' ? { ticket: f.ticket.trim() } : {}),
     ...(f.billing !== '' ? { billing: f.billing } : {}),
     ...(f.errorsOnly ? { status: ['error' as const] } : f.status !== '' ? { status: [f.status as 'idle'] } : {}),
     ...(f.longTurns ? { minDurationMs: A.longTurnMs } : {}),
@@ -101,11 +131,13 @@ export function rowName(group: ActivityGroupBy, r: Pick<ActivityRow, 'key' | 'la
 }
 
 /** The filter in words, for the drawer and the file header. Names come from the caller (project ids are not words). */
-export function describeFilters(f: ActivityFilters, now: number, projectName: (id: string) => string, extra: string[] = []): string {
+export function describeFilters(f: ActivityFilters, now: number, projectName: (id: string) => string, extra: string[] = [], accountName: (id: string) => string = (id) => id): string {
   const { sinceMs, untilMs } = periodOf(f, now);
   const parts: string[] = [`${dayString(sinceMs)} to ${dayString(untilMs === null ? now : untilMs - 1)}`];
   if (f.cli.length > 0) parts.push(`${C.cli}: ${f.cli.map(cliLabel).join(', ')}`);
   if (f.project !== '') parts.push(`${C.project}: ${f.project === '__none' ? C.unknown.project : projectName(f.project)}`);
+  if (f.account !== '') parts.push(`${C.colName.account}: ${f.account === '__none' ? C.unknown.account : accountName(f.account)}`);
+  if (f.ticket.trim() !== '') parts.push(`Ticket: ${f.ticket.trim()}`);
   if (f.model !== '') parts.push(`${C.model}: ${f.model === '__none' ? C.unknown.model : f.model}`);
   if (f.billing !== '') parts.push(`${C.billing}: ${f.billing === 'plan' ? C.billingPlan : C.billingMetered}`);
   if (f.errorsOnly) parts.push(C.errorsOnly);
@@ -119,7 +151,7 @@ export function describeFilters(f: ActivityFilters, now: number, projectName: (i
 
 /** True when anything beyond the view and period is set. */
 export const hasFilters = (f: ActivityFilters): boolean =>
-  f.cli.length > 0 || f.project !== '' || f.model !== '' || f.status !== '' || f.billing !== '' || f.errorsOnly || f.bypassOnly || f.longTurns || costNumber(f.minCost) !== undefined;
+  f.cli.length > 0 || f.account !== '' || f.ticket.trim() !== '' || f.project !== '' || f.model !== '' || f.status !== '' || f.billing !== '' || f.errorsOnly || f.bypassOnly || f.longTurns || costNumber(f.minCost) !== undefined;
 
 /** Percent change from `before` to `now`; null when there is nothing to compare with (never a made-up 0). */
 export function changePercent(now: number | null, before: number | null): number | null {
@@ -163,12 +195,12 @@ export function sanitizeFilters(raw: unknown, now: number): ActivityFilters {
   if (typeof raw !== 'object' || raw === null) return d;
   const r = raw as Record<string, unknown>;
   const out: ActivityFilters = { ...d };
-  if (A.views.some((v) => v.id === r['view'])) out.view = r['view'] as ActivityViewId;
+  if (A.groups.some((g) => g.id === r['group'])) out.group = r['group'] as ActivityGroupId;
   if (A.ranges.some((v) => v.id === r['range'])) out.range = r['range'] as ActivityRangeId;
   if (typeof r['from'] === 'string' && Number.isFinite(parseDay(r['from']))) out.from = r['from'];
   if (typeof r['to'] === 'string' && Number.isFinite(parseDay(r['to']))) out.to = r['to'];
   if (Array.isArray(r['cli'])) out.cli = r['cli'].filter((x): x is string => typeof x === 'string').slice(0, A.storedListMax);
-  for (const k of ['project', 'model', 'status', 'minCost'] as const) if (typeof r[k] === 'string') out[k] = (r[k] as string).slice(0, A.storedTextMax);
+  for (const k of ['project', 'model', 'status', 'minCost', 'account', 'ticket'] as const) if (typeof r[k] === 'string') out[k] = (r[k] as string).slice(0, A.storedTextMax);
   if (r['billing'] === 'plan' || r['billing'] === 'metered' || r['billing'] === '') out.billing = r['billing'];
   for (const k of ['errorsOnly', 'bypassOnly', 'longTurns'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
   return out;
@@ -178,6 +210,6 @@ export function loadFilters(now: number): ActivityFilters {
   try { return sanitizeFilters(JSON.parse(window.localStorage.getItem(A.storageKey) ?? 'null'), now); } catch { return defaultFilters(now); }
 }
 export function saveFilters(f: ActivityFilters): void {
-  try { window.localStorage.setItem(A.storageKey, JSON.stringify(f)); } catch { /* a convenience only */ }
+  try { window.localStorage.setItem(A.storageKey, JSON.stringify({ ...f, offset: 0 })); } catch { /* a convenience only */ }
 }
 

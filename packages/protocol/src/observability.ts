@@ -342,7 +342,8 @@ export type SmokeStatus = z.infer<typeof SmokeStatus>;
 
 // ---- IDX-972 Usage page: Activity panel (`usage.activity`, `usage.activityExport`) ----
 
-export const ACTIVITY_GROUPS = ['day', 'cli', 'project', 'model', 'chat'] as const;
+/** ticket 1165 (wave 4): `account` groups by the account (profile) that ran the turn; its label is the profile's own label. */
+export const ACTIVITY_GROUPS = ['day', 'cli', 'project', 'model', 'chat', 'account'] as const;
 export const ActivityGroupBy = z.enum(ACTIVITY_GROUPS);
 export type ActivityGroupBy = z.infer<typeof ActivityGroupBy>;
 
@@ -412,8 +413,8 @@ export const ActivityResult = z.object({
   totals: ActivityTotals,
   /** The same filters over the equal period just before; null when nothing was recorded then. */
   previous: ActivityTotals.nullable(),
-  /** Output tokens per day and CLI, oldest first (the bars). */
-  days: z.array(z.object({ day: z.string(), cli: z.string(), out: z.number().nullable(), turns: z.number().int() })),
+  /** Output tokens and CLI-reported cost per day and CLI, oldest first (the bars). */
+  days: z.array(z.object({ day: z.string(), cli: z.string(), out: z.number().nullable(), turns: z.number().int(), /** ticket 1165: dollars the CLI reported that day for this CLI; null = none reported (never 0). */ costCliUsd: z.number().nullable().default(null) })),
   /** Everything the ledger has seen, for the filter menus (new CLIs appear here by themselves). */
   options: z.object({
     cli: z.array(z.string()),

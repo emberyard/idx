@@ -100,6 +100,24 @@ describe('IDX-157 session lifecycle', () => {
     expect(await env.sessions.lifecycleTick()).toEqual([id]);
   });
 
+  it('ticket 1165: scheduleList names every waiting job across the running chats, soonest first, and drops a cancelled one', async () => {
+    env = makeSessionEnv({ autoReply: true, lifecycle: { idleStopMs: () => MIN, maxLive: () => 6 } });
+    const id = await chat();
+    const d = env.lastDriver();
+    const call = (tid: string, name: string, input: unknown, out?: string): void => {
+      d.events.emit('message', { id: `u${tid}`, sessionId: id, role: 'assistant', ts: env.deps.now(), parts: [{ type: 'tool_use', id: tid, name, input }] });
+      if (out !== undefined) d.events.emit('message', { id: `r${tid}`, sessionId: id, role: 'user', ts: env.deps.now(), parts: [{ type: 'tool_result', id: tid, output: out, isError: false }] });
+    };
+    expect(env.sessions.scheduleList()).toEqual([]);
+    call('c1', 'CronCreate', { cron: '*/10 * * * *', prompt: 'check the build' }, 'Scheduled job id job1');
+    call('w1', 'ScheduleWakeup', { delaySeconds: 60, prompt: 'look again', reason: 'x' }, 'ok');
+    const list = env.sessions.scheduleList();
+    expect(list.map((x) => [x.sessionId, x.job.prompt, x.job.kind])).toEqual([[id, 'look again', 'wakeup'], [id, 'check the build', 'cron']]);
+    expect(list[0]!.projectId).toBe(env.projectId);
+    call('c2', 'CronDelete', { id: 'job1' }, 'ok');
+    expect(env.sessions.scheduleList().map((x) => x.job.kind)).toEqual(['wakeup']);
+  });
+
   it('the cap: starting one more stops the least recently used idle chat', async () => {
     env = make(60, 3);
     const ids: string[] = [];
