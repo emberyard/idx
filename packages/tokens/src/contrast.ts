@@ -184,6 +184,7 @@ export const PAIRS: readonly Pair[] = [
   T('button focus ring (full strength) on selected sidebar row', 'ring', ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
   // A primary button's ring sits one gap outside its fill (ring-offset), so the fill never has to carry it.
   T('primary button focus ring on window (offset clear of the fill)', 'ring', ['background'], 'ui'),
+  T('phone web `success` text on a card (styles.css, ResultDetail.tsx)', 'success', ['card']),
   T('info text on window (deprecated)', 'info-foreground', ['background']),
   T('tooltip text', 'background', ['foreground']),
   // Menus, palette, kbd
@@ -261,7 +262,6 @@ export const DEBT_PAIRS: readonly DebtPair[] = [
   { ...T('header pill "Working": status-working on a hovered chip', 'status-working', ['background', 'hover']), owner: 'S', fix: 'Working has no hue: ink + loader (ChatStatusPill.tsx)' },
   { ...T('"Working" word on the sidebar', 'status-working', ['sidebar', 'grain']), owner: 'S', fix: 'Working has no hue: ink + loader (StatusGlyph.tsx)' },
   { ...T('base `text-success` on the window (settings/OtherFiles.tsx)', 'success', ['background']), owner: 'S', fix: 'use `text-ok-text`, never the base fill as text' },
-  { ...T('phone web `success` text on a card (styles.css, ResultDetail.tsx)', 'success', ['card']), owner: 'S', fix: 'use `ok-text` for text on both phones' },
   { ...T('native `c.error` text on a card (chat/ToolCard.tsx)', 'error', ['card']), owner: 'S', fix: 'use `danger-text` for text; `danger-solid` is a fill' },
 ];
 

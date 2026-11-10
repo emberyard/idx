@@ -159,17 +159,17 @@ const meaning = {
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.72, 0.07, FOCUS_HUE),
-    /* Warm white over any surface: hover 6%, pressed 8.5%, selected 11%. Each steps >= 1.06 off the one before on every surface. */
-    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.085), 'overlay-selected': oklch(0.95, 0.01, NH, 0.11),
+    /* Warm white over any surface: hover 6%, pressed 11%, selected 16%: hover >= 1.10, pressed >= 1.16, selected >= 1.45 against the surface, on sidebar, window, card and popover. */
+    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.11), 'overlay-selected': oklch(0.95, 0.01, NH, 0.16),
   },
   light: {
     danger: oklch(0.55, 0.2, 24), 'danger-text': oklch(0.49, 0.19, 24), 'danger-surface': tint('danger', 9),
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
     attn: oklch(0.58, 0.15, 56), 'attn-text': oklch(0.48, 0.12, 55), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 50),
-    ok: oklch(0.56, 0.11, 152), 'ok-text': oklch(0.46, 0.12, 152), 'ok-surface': tint('ok', 9),
+    ok: oklch(0.54, 0.11, 152), 'ok-text': oklch(0.46, 0.12, 152), 'ok-surface': tint('ok', 9),
     focus: oklch(0.55, 0.075, FOCUS_HUE),
-    /* Warm ink over any surface: hover 6.5%, pressed 9%, selected 11%. */
-    'overlay-hover': oklch(0.3, 0.02, NH, 0.065), 'overlay-pressed': oklch(0.3, 0.02, NH, 0.09), 'overlay-selected': oklch(0.3, 0.02, NH, 0.11),
+    /* Warm ink over any surface: hover 6.5%, pressed 9%, selected 13%: hover >= 1.06, selected >= 1.25 against the surface. */
+    'overlay-hover': oklch(0.3, 0.02, NH, 0.065), 'overlay-pressed': oklch(0.3, 0.02, NH, 0.09), 'overlay-selected': oklch(0.3, 0.02, NH, 0.13),
   },
 } as const;
 /** The status roles that belong to a meaning (`MEANINGS` in meaning.ts maps each to its meaning). */
@@ -185,20 +185,20 @@ const light: Table = {
   /* Graphite ink, like the icon tile; hover lifts a step. */
   primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
   'primary-hover': n(0.36, 0.008),
-  secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.52, 0.012),
+  secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.49, 0.012), 'subtle-foreground': n(0.5, 0.012),
   message: n(0.92, 0.011),
   border: n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.48, 0.012),
+  sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
   'sidebar-guide': n(0.3, 0.02, 0.13), 'project-icon': n(0.5, 0.02),
   'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
   /* Deprecated, old values kept until lane S moves the last component (DEPRECATED_ROLES). */
-  'status-working': oklch(0.55, 0.11, 215), 'status-input': oklch(0.5, 0.17, 255), 'status-plan': oklch(0.56, 0.09, 180),
+  'status-working': oklch(0.55, 0.11, 215), 'status-input': oklch(0.5, 0.17, 255), 'status-plan': oklch(0.54, 0.09, 180),
   info: oklch(0.58, 0.14, 240), 'info-foreground': oklch(0.48, 0.14, 245), 'info-surface': tint('info', 8),
   /* Idle is a grey dot: .56 clears 3:1 on the light sidebar and its selected row (.66 measured 2.63; spec .58 gave 2.98 on the selected row). */
   'status-idle': n(0.56, 0.01),
@@ -220,7 +220,7 @@ const dark: Table = {
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
-  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.8, 0.011), 'subtle-foreground': n(0.76, 0.011),
+  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.79, 0.011),
   message: n(0.315, 0.0065),
   /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),

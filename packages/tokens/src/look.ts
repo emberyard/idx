@@ -69,13 +69,13 @@ const balancedV2: Record<ColorRole, string> = applyAliases({
   ...darkV2,
   background: n(0.3, 0.004), card: n(0.33, 0.004), popover: n(0.356, 0.005), message: n(0.375, 0.007),
   foreground: n(0.945, 0.007), 'foreground-strong': n(0.98, 0.005),
-  'muted-foreground': n(0.84, 0.011), 'subtle-foreground': n(0.82, 0.011),
+  'muted-foreground': n(0.84, 0.011), 'subtle-foreground': n(0.86, 0.011),
   sidebar: n(0.26, 0.004), 'sidebar-foreground': n(0.94, 0.007),
   'sidebar-muted-foreground': n(0.8, 0.011), 'sidebar-subtle-foreground': n(0.75, 0.011),
   'project-icon': n(0.76, 0.02),
   well: n(0.235, 0.004),
-  'status-idle': n(0.66, 0.01), 'attn-running': n(0.66, 0.01),
-  'danger-text': oklch(0.85, 0.1, 20), 'diff-del': oklch(0.74, 0.15, 18),
+  'status-idle': n(0.7, 0.01), 'attn-running': n(0.66, 0.01),
+  'danger-text': oklch(0.88, 0.09, 20), 'overlay-selected': oklch(0.95, 0.01, 85, 0.12), 'diff-del': oklch(0.74, 0.15, 18),
   backdrop: n(0.13, 0.005, 0.5),
 });
 

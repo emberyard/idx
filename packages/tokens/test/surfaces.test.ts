@@ -82,8 +82,25 @@ describe('state fills: hover, pressed and selected read on every surface, in eve
       });
     }
   }
+  // Coordinator thresholds (IDX-1170): the current chat must be unmistakable and a hover must be visible, on every surface the fills are used on.
+  for (const c of CASES.filter((x) => x.name === 'old look dark' || x.name === 'live dark' || x.name === 'old look light' || x.name === 'live light')) {
+    for (const sname of ['sidebar', 'window', 'card', 'popover']) {
+      it(`${c.name} on ${sname}: against the surface hover >= ${c.theme === 'dark' ? 1.1 : 1.06}, ${c.theme === 'dark' ? 'pressed >= 1.16, ' : ''}selected >= ${c.theme === 'dark' ? 1.45 : 1.25}, always in that order`, () => {
+        const layers = SURFACES[sname]!;
+        const base = paint(c.theme, layers, c.palette);
+        const h = contrast(paint(c.theme, [...layers, 'overlay-hover'], c.palette), base);
+        const p = contrast(paint(c.theme, [...layers, 'overlay-pressed'], c.palette), base);
+        const s = contrast(paint(c.theme, [...layers, 'overlay-selected'], c.palette), base);
+        expect(h, `${c.name} ${sname} hover`).toBeGreaterThanOrEqual(c.theme === 'dark' ? 1.1 : 1.06);
+        if (c.theme === 'dark') expect(p, `${c.name} ${sname} pressed`).toBeGreaterThanOrEqual(1.16);
+        expect(s, `${c.name} ${sname} selected`).toBeGreaterThanOrEqual(c.theme === 'dark' ? 1.45 : 1.25);
+        expect(h).toBeLessThan(p);
+        expect(p).toBeLessThan(s);
+      });
+    }
+  }
   it('the highlighted menu row is visible in light: selected over a white popover is >= 1.2 (the audit measured the old row at 1.000)', () => {
-    expect(contrast(paint('light', ['popover', 'overlay-selected']), paint('light', ['popover']))).toBeGreaterThanOrEqual(1.2);
+    expect(contrast(paint('light', ['popover', 'overlay-selected']), paint('light', ['popover']))).toBeGreaterThanOrEqual(1.25);
     expect(contrast(paint('dark', ['popover', 'overlay-selected']), paint('dark', ['popover']))).toBeGreaterThanOrEqual(1.2);
   });
   it('the old names are these fills: tab-active and sidebar-row-active are the selected fill, hover and sidebar-row-hover the hover fill', () => {

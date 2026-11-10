@@ -21,7 +21,7 @@ export type UndoVerdict = 'yes' | 'partly' | 'no' | 'unknown';
  */
 export const EMAIL_COLORS = {
   light: {
-    page: '#f8f5f1', card: '#ffffff', ink: '#282622', strong: '#181612', muted: '#66635c', subtle: '#6c6861',
+    page: '#f8f5f1', card: '#ffffff', ink: '#282622', strong: '#181612', muted: '#636059', subtle: '#66635c',
     border: '#d8d4cc', rule: '#ebe7e0', well: '#f5f2ec', wellBorder: '#e2ddd4', wellInk: '#282622',
     button: '#282622', buttonInk: '#fbfaf7', link: '#0062a6',
     urgent: '#b31124', urgentBar: '#cc2538', urgentSurface: '#fbeeef',
@@ -30,7 +30,7 @@ export const EMAIL_COLORS = {
     routine: '#66635c', routineBar: '#d8d4cc', routineSurface: '#f8f5f1',
   },
   dark: {
-    page: '#171613', card: '#23211f', ink: '#eae7e2', strong: '#f9f6f2', muted: '#c1bdb6', subtle: '#b4b1a9',
+    page: '#171613', card: '#23211f', ink: '#eae7e2', strong: '#f9f6f2', muted: '#c7c4bc', subtle: '#bebab3',
     border: '#f1eee7', rule: '#363532', well: '#1f1e1c', wellBorder: '#3a3936', wellInk: '#eae7e2',
     button: '#e8e4dd', buttonInk: '#181612', link: '#82c7f0',
     urgent: '#fda1a0', urgentBar: '#cc323e', urgentSurface: '#412a29',
