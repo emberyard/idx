@@ -33,7 +33,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   return (
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">
       <div className="flex w-full items-center justify-center gap-1">
-      <h1 className="max-w-full text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
+      <h1 className="page-title max-w-full [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
       </div>
 
     </div>

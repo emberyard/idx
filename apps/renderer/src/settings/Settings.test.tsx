@@ -17,6 +17,12 @@ const openAdvanced = async (user: { click: (el: Element) => Promise<void> }, id 
 };
 
 describe('Settings', () => {
+  it('IDX-1156: a settings page exposes exactly one level-1 heading, its title', () => {
+    renderWithIdx(ui, { state: { view: 'settings' } });
+    const h1 = screen.getAllByRole('heading', { level: 1 });
+    expect(h1).toHaveLength(1);
+    expect(h1[0]).toHaveTextContent('General');
+  });
   it('navigates sections and goes back', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'settings' } });
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();

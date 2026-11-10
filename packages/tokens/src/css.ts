@@ -2,7 +2,7 @@ import { parseColor, rgbaToHex } from './color.ts';
 import { phoneCssVars } from './phone.ts';
 import { ansiV2, colorsV2, fontV2, LOOK, lookBase, type LookTheme, radiusV2, sizeV2, textV2, themedV2 } from './look.ts';
 import {
-  ansi, ANSI_NAMES, ansiVar, breakpoints, ios, colors, QR_CODE, TERMINAL_SELECTION, TERMINAL_FIND, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed,
+  ansi, ANSI_NAMES, ansiVar, breakpoints, ios, colors, QR_CODE, TERMINAL_SELECTION, TERMINAL_FIND, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed, titles,
   type ThemeName,
 } from './tokens.ts';
 
@@ -69,6 +69,7 @@ function sharedVars(): string[] {
     decl('idx-font-sans', font.sans),
     decl('idx-font-mono', font.mono),
     ...Object.entries(text).flatMap(([k, [fs, lh]]) => [decl(`idx-text-${k}`, fs), decl(`idx-leading-${k}`, lh)]),
+    ...Object.entries(titles).flatMap(([k, t]) => [decl(`idx-title-${k}-size`, `var(--idx-text-${t.text})`), decl(`idx-title-${k}-leading`, `var(--idx-leading-${t.text})`), decl(`idx-title-${k}-weight`, t.weight)]),
     ...Object.entries(radius).map(([k, v]) => decl(`idx-radius-${k}`, v)),
     ...Object.entries(size).map(([k, v]) => decl(`idx-size-${k}`, v)),
     ...Object.entries(motion).map(([k, v]) => decl(`idx-motion-${k}`, v)),

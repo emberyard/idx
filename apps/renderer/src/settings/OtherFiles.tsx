@@ -111,7 +111,7 @@ export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
         className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
         <div className="flex min-w-0 items-center gap-2">
           <ShieldQuestion aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-          <h2 id={titleId} className="min-w-0 flex-1 text-sm font-medium">{titleOf(ask, cli)}</h2>
+          <h2 id={titleId} className="section-title min-w-0 flex-1">{titleOf(ask, cli)}</h2>
           <IconButton size="xs" label={C.notNow} data-other-file-choice="later" onClick={() => drop(ask, true)}><X /></IconButton>
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
