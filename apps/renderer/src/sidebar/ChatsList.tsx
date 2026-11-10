@@ -36,7 +36,8 @@ import { keepIds } from './listKeep';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { Age, ChatMark, SECTION_HEADER, SectionLabel, StateWord } from './marks';
+import { Age, ChatMark, SectionLabel, StateWord } from './marks';
+import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD, TRAIL } from './geometry';
 import { distinctPreview } from './rowDetail';
 
 /**
@@ -78,7 +79,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
     );
   }
   return (
-    <li className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} {...target}>
+    <li className={cn('group relative flex items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')} data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} {...target}>
       <button type="button" aria-current={active || undefined} onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }} onDoubleClick={() => setRenaming(true)}
         {...pressToDrag}
         onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); }}
@@ -86,18 +87,18 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); dragEndAsClick(e); }}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
-        className={cn('flex min-h-control-sm w-full items-center gap-2 rounded-md py-1 pl-2.5 pr-8 text-left transition-quick',
-          active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
-        <ChatMark kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} · ${limitTip}` } : {})} />
+        className={cn('flex min-h-control-sm min-w-0 flex-1 items-center gap-2 rounded-md py-1 pr-1 text-left', ROW_PAD)}>
+        <span className={ICON_SLOT}><ChatMark kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} · ${limitTip}` } : {})} /></span>
         {/* ticket 230: the title may shrink (a long one used to push the time past the sidebar's edge: "2h" read "2l"); the time keeps its width. */}
         <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm text-sidebar-foreground" />
         {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
-        <span className="ml-auto flex shrink-0 items-center justify-end gap-1 text-xs text-sidebar-subtle-foreground">
-          <StateWord kind={g.kind} />
-          <Age at={row.activity ?? row.lastAt} now={now} />
-        </span>
       </button>
-      <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
+      {/* ticket 1176: the meta sits beside the button on the one right edge; the hover actions overlay it. A waiting chat is in the pinned Needs you group, which says it. */}
+      <span data-row-trail onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }} className={cn(TRAIL, 'transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0')}>
+        {busy === 'needs_you' ? null : <StateWord kind={g.kind} />}
+        <Age at={row.activity ?? row.lastAt} now={now} />
+      </span>
+      <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
         entries={() => {
           const order = reorder ? moveEntries(reorder.visible, row.project.id, (to) => move(row.project.id, to)) : [];
           // ticket 529: a chat with no project gets the chat menu (the one chat-actions builder), never the project menu (Archive project, Discard sandbox).
@@ -183,7 +184,7 @@ export function ChatsList() {
   return (
     <section aria-label={GLOSSARY.noProject} className="flex flex-col gap-0.5">
       <Fold memory={{ value: open, set: (v) => actions.setNav({ quickOpen: v }) }} defaultOpen={false} data-sidebar-section="quick-chats"
-        headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
+        headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-px"
         label={<>
           <SectionLabel label={GLOSSARY.noProject} count={rows.length} />
           {/* ticket 879: no "N waiting" badge: a waiting chat keeps its row (and its dot) while the fold is closed, and the Needs you list counts it. */}
@@ -191,7 +192,7 @@ export function ChatsList() {
           {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">A chat with no project. Start one with New chat and leave it on No project.</p>
+          <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>A chat with no project. Start one with New chat and leave it on No project.</p>
         ) : null}
         {shown.length > 0 ? (
           <ul ref={listRef} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">

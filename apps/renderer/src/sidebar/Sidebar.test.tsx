@@ -80,7 +80,7 @@ describe('Sidebar (ticket 66): project-first', () => {
 
   it('a project with chats waiting on you shows a count badge, collapsed', () => {
     renderWithIdx(<Sidebar />, { state: base });
-    const row = screen.getByRole('button', { name: /^website/ });
+    const row = screen.getByRole('button', { name: /^website/ }).closest('[data-project-row]') as HTMLElement;
     expect(within(row).getAllByLabelText('1 needs you')).toHaveLength(1); // the count badge (no second marker)
   });
 

@@ -40,11 +40,15 @@ import { UpdateFooter } from '../shell/UpdateFooter';
 function NavItem({ icon, label, keys, current, onClick, count, testId }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; testId?: string }) {
   return (
     <button type="button" data-testid={testId} aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
-      className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
+      className={cn('group flex h-control w-full items-center gap-2 rounded-md pr-2 text-left text-sm font-medium text-sidebar-foreground transition-quick', ROW_PAD,
         current ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')}>
-      {icon}
-      <span className="flex-1">{label}{count !== undefined ? <span data-nav-count={count} className="ml-1.5 font-normal tabular-nums text-sidebar-muted-foreground">{' '}{count}</span> : null}</span>
-      <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{keys ? formatShortcut(keys) : null}</span>
+      <span className={ICON_SLOT}>{icon}</span>
+      <span className="flex-1">{label}</span>
+      {/* ticket 1176 (SB7): the count and the key hint share the age column, right aligned; the key hint takes the count's place on hover (no shift). */}
+      <span className="grid text-right text-xs tabular-nums">
+        {count !== undefined ? <span className="col-start-1 row-start-1 transition-quick group-hover:opacity-0 group-focus-visible:opacity-0"><span data-nav-count={count} className="font-normal text-attn-text">{count}</span></span> : null}
+        {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover:opacity-100 group-focus-visible:opacity-100"><span className="text-sidebar-muted-foreground">{formatShortcut(keys)}</span></span> : null}
+      </span>
     </button>
   );
 }
@@ -68,6 +72,8 @@ function InboxNav({ current }: { current: boolean }) {
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 import { UsageStrip } from '../usage/UsageStrip';
+import { UsageBar } from '../usage/UsageBar';
+import { ICON_SLOT, ROW_PAD } from './geometry';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -109,10 +115,10 @@ export function Sidebar() {
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
-      <nav ref={ref} aria-label="Sidebar" {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
-        className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
+      <nav ref={ref} aria-label="Sidebar" data-sidebar-edge {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
+        className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
-          <div className="flex flex-col gap-0.5 px-2 pt-0.5">
+          <div className="flex flex-col px-2 pt-2">
             {/* ticket 886: New chat starts where you are: in the project in front, and with no project only when none is in front
                 (Home, Projects, a chat with no project). ⌘N stays the key for a chat with no project, so the key is shown only when the button does that
                 (⌘T follows focus and is not always a chat: ticket 469). */}
@@ -150,7 +156,10 @@ export function Sidebar() {
         <UsageStrip place="sidebar" />
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
-        <footer className="flex h-control min-w-0 items-center gap-1 px-2 pb-2">
+        {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
+        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
+          <UsageBar place="sidebar" />
+          <span aria-hidden className="flex-1" />
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
@@ -198,9 +207,9 @@ function ArchivedEntry() {
   return (
     <div className="px-2 pb-1">
       <button type="button" data-archived-entry aria-current={current || undefined} onClick={() => actions.openArchive()}
-        className={cn('flex h-control-sm w-full items-center gap-2 rounded-md px-2.5 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground',
+        className={cn('flex h-control-sm w-full items-center gap-2 rounded-md pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', ROW_PAD,
           current && 'bg-sidebar-row-active text-sidebar-foreground')}>
-        <Archive aria-hidden className="size-icon-sm shrink-0" />
+        <span className={ICON_SLOT}><Archive aria-hidden className="size-icon-sm" /></span>
         <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-muted-foreground">({count})</span></span>
       </button>
     </div>
@@ -213,10 +222,10 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
   const project = useIdx((s) => s.projects[projectId]);
   const name = projectLabel(project);
   return (
-    <div className="flex flex-col gap-0.5 px-2 pt-2" data-project-switcher={projectId}>
+    <div className="flex flex-col px-2 pt-2" data-project-switcher={projectId}>
       <button type="button" aria-haspopup="dialog" aria-label={`Project: ${name}. Switch project`} onClick={() => actions.openBrowser({ kind: 'projects' })}
-        className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
-        <PlaceIcon project={project} className="size-icon shrink-0 text-sidebar-muted-foreground" />
+        className={cn('flex h-control w-full items-center gap-2 rounded-md pr-2 text-left text-sm font-medium text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover', ROW_PAD)}>
+        <span className={ICON_SLOT}><PlaceIcon project={project} className="size-icon text-sidebar-muted-foreground" /></span>
         <Truncate text={name} className="min-w-0 flex-1" />
         <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
       </button>
