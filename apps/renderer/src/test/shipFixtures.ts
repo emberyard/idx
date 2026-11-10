@@ -23,8 +23,8 @@ export const plan = (o: Partial<CommitPlan> = {}): CommitPlan => ({
   files: [
     { path: 'src/sort.py', status: 'modified', add: 18, del: 2, fromChat: true, untracked: false, unreviewed: 0 },
     { path: 'README.md', status: 'modified', add: 3, del: 0, fromChat: true, untracked: false, unreviewed: 2 },
-    { path: 'notes.txt', status: 'added', add: 40, del: 0, fromChat: false, untracked: true, unreviewed: 0 },
-    { path: '.env', status: 'added', add: 1, del: 0, fromChat: false, untracked: true, unreviewed: 0 },
+    { path: 'notes.txt', status: 'added', add: 40, del: 0, fromChat: false, untracked: true, unreviewed: 1 },
+    { path: '.env', status: 'added', add: 1, del: 0, fromChat: false, untracked: true, unreviewed: 1 },
   ],
   secrets: [{ path: '.env', line: 1, kind: 'GitHub token', match: 'ghp_••••••••••••••••••••' }],
   draft: { subject: 'ABC-12 Add is_sorted helper', body: 'Added the helper.\n\nFiles: 2 (+21 −2)' },

@@ -40,6 +40,23 @@ describe('Commit sheet (spec 5.1)', () => {
     expect(within(row('README.md')).getByTestId('commit-tag')).toHaveTextContent('Not reviewed (2 changes)');
   });
 
+  it('"Not reviewed" shows only on a tracked file this chat changed: never on files from elsewhere, and never on an untracked file (no noise)', async () => {
+    const base = plan();
+    const files = [...base.files, { path: 'src/new.py', status: 'added' as const, add: 12, del: 0, fromChat: true, untracked: true, unreviewed: 1 }];
+    // Its own chat id: the sheet shares one in-flight plan per chat.
+    const client = createFakeHost({ 'git.commitPlan': () => plan({ files }) });
+    openSheet('s9', 'commit');
+    renderWithIdx(<CommitSheet sessionId="s9" />, { client });
+    await screen.findByTestId('commit-files');
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const tags = (p: string): string[] => within(row(p)).queryAllByTestId('commit-tag').map((t) => t.textContent ?? '');
+    expect(tags('src/sort.py')).toEqual([]); // reviewed
+    expect(tags('README.md')).toEqual(['Not reviewed (2 changes)']);
+    // A new file the chat made is untracked too: "Untracked" says it.
+    expect(tags('src/new.py')).toEqual(['Untracked']);
+    for (const p of ['notes.txt', '.env']) expect(tags(p).some((t) => t.startsWith('Not reviewed'))).toBe(false);
+  });
+
   it('commits exactly the ticked paths with the edited message: one press on a chat copy, nothing before it', async () => {
     const { client, commit } = mount();
     await screen.findByTestId('commit-files');

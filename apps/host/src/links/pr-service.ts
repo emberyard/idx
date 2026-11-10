@@ -130,6 +130,18 @@ export class PrService {
     return [branch, repo.head ?? '', remote.code === 0 ? remote.stdout.trim() : '', remoteUrl].join('\0');
   }
 
+  /** The remote branch the head is closest to: the one with the fewest commits in `origin/<b>..HEAD` (never one with none). `bases` is in preference order; the first of a tie wins. Read-only `git log`. */
+  private async nearestBase(folder: string, bases: readonly string[]): Promise<string | null> {
+    let best: { base: string; n: number } | null = null;
+    for (const b of bases.slice(0, REVIEW.commit.baseCandidatesMax)) {
+      const r = await this.d.runner.git(folder, ['log', '--format=%h', '-n', '500', `refs/remotes/origin/${b}..HEAD`], { maxBytes: SHIP_HOST.limits.logBytes });
+      if (r.code !== 0) continue;
+      const n = r.stdout.split('\n').filter((l) => l !== '').length;
+      if (n > 0 && (best === null || n < best.n)) best = { base: b, n };
+    }
+    return best?.base ?? null;
+  }
+
   async plan(sessionId: string): Promise<PrPlan> {
     const s = this.d.host.session(sessionId);
     const repo = await this.d.core.repo(s.cwd);
@@ -154,7 +166,9 @@ export class PrService {
     // The remote's default branch first, then the rest.
     const bases = defaultBranch !== null && defaultBranch !== head ? [defaultBranch, ...listed.filter((b) => b !== defaultBranch)] : listed;
     const remembered = this.setting(baseKey(s.projectId));
-    const base = remembered !== null && bases.includes(remembered) ? remembered : defaultBranch ?? bases[0] ?? 'main';
+    // Else the remote branch this one was cut from (fewest commits ahead of it; a tie goes to the default branch), so a repository
+    // that merges into `dev` is not offered `main`.
+    const base = remembered !== null && bases.includes(remembered) ? remembered : await this.nearestBase(repo.folder, bases) ?? defaultBranch ?? bases[0] ?? 'main';
 
     const baseRef = `refs/remotes/origin/${base}`;
     const haveBase = (await this.d.runner.git(repo.folder, ['rev-parse', '--verify', '-q', baseRef])).code === 0;
@@ -254,7 +268,7 @@ export class PrService {
     const row = this.d.store.get(sessionId);
     const cached = parseChecks(row?.lastChecksJson ?? null);
     if (cached !== null) {
-      if (cached.pr.state === 'OPEN' && !this.tracked.has(sessionId) && row?.prNumber != null && !allDone(cached.checks) && (row.pushedAt === null || this.d.now() - row.pushedAt < REVIEW.checks.stopAfterMs)) this.track(sessionId, row.prNumber, row.pushedAt ?? this.d.now());
+      if (cached.pr.state === 'OPEN' && !this.tracked.has(sessionId) && row?.prNumber != null && (row.pushedAt === null || this.d.now() - row.pushedAt < REVIEW.checks.stopAfterMs)) this.track(sessionId, row.prNumber, row.pushedAt ?? this.d.now());
       return cached;
     }
     const s = this.d.host.session(sessionId);
@@ -352,7 +366,9 @@ export class PrService {
     if (info.state !== 'OPEN') { this.tracked.delete(e.sessionId); return; }              // merged or closed
     if (list.length > 0 && !pending(list)) {                                              // every check completed
       if (list.every((c) => c.bucket === 'pass' || c.bucket === 'skipping')) this.d.store.set(e.sessionId, { fixSends: 0 });
-      this.tracked.delete(e.sessionId);
+      // Keep looking while the PR is open, at the slow rate and inside the same stop limits (merged, closed, archived, 6 hours, 3 failures):
+      // a check that passed can fail later, and a new push starts new checks.
+      e.nextAt = now + JIRA_LINKS.gh.pollMs;
       return;
     }
     // Something is pending (or no check has appeared yet): look again soon while the chat is open in a window, less often otherwise.
@@ -435,6 +451,5 @@ function parseChecks(json: string | null): PrChecksResult | null {
   } catch { return null; }
 }
 
-function allDone(checks: readonly PrCheck[]): boolean { return checks.length > 0 && !pending(checks); }
 
 export { suggestedBranch };

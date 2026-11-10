@@ -391,6 +391,11 @@ describe('commit: only the ticked paths', () => {
     const plan2 = await e.git.commitPlan(e.sid);
     expect(plan2.draft.subject).toBe('IDX-12 Add is_sorted helper');
     expect(plan2.branch.suggested).toBe('feat/IDX-12-add-is-sorted-helper');
+    // A chat title that already starts with the key (the key may come from the title): it is not written twice.
+    e.env.deps.db.prepare("UPDATE sessions SET title = 'IDX-12 Add is_sorted helper' WHERE id = ?").run(e.sid);
+    const plan3 = await e.git.commitPlan(e.sid);
+    expect(plan3.draft.subject).toBe('IDX-12 Add is_sorted helper');
+    expect(plan3.branch.suggested).toBe('feat/IDX-12-add-is-sorted-helper');
   });
 });
 
