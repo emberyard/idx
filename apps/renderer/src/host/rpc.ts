@@ -17,7 +17,7 @@ import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, Compa
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
-// IDX-1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
+// ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
 export type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
@@ -408,9 +408,9 @@ export interface RpcMap {
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
   'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
-  /** IDX-1166: put back what a revert replaced (only while the file still equals what the revert wrote). */
+  /** ticket 1166: put back what a revert replaced (only while the file still equals what the revert wrote). */
   'session.revertUndo': { params: { sessionId: string; undoToken: string }; result: { path: string } };
-  /** IDX-1166: the files of one scope of the Changes view (`unavailable` says why a scope cannot be shown). */
+  /** ticket 1166: the files of one scope of the Changes view (`unavailable` says why a scope cannot be shown). */
   'session.changes': { params: SessionChangesParams; result: SessionChangesResult };
   'review.get': { params: { sessionId: string }; result: ReviewGetResult };
   'review.accept': { params: { sessionId: string; path: string; hunkHash?: string; on: boolean }; result: Record<string, never> };
@@ -594,7 +594,7 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
-  /** IDX-1166: a chat's pull request or its checks changed; read this, never poll. */
+  /** ticket 1166: a chat's pull request or its checks changed; read this, never poll. */
   pr: PrEvent;
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
