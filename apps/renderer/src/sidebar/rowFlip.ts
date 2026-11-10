@@ -1,10 +1,11 @@
 import { type RefObject, useLayoutEffect, useRef } from 'react';
+import { slide } from '../lib/flip';
 import { liveReorder } from '../lib/liveReorder';
 
 /**
  * ticket 653: when a chat list re-sorts (a reply landed, then the pointer left the sidebar), each row slides from where it was to where it is
  * now (FLIP: measure, invert with a transform, play to none) instead of jumping, so the eye can follow the chat that moved. Transform only,
- * the motion tokens' `slow` duration and `out` curve; nothing under prefers-reduced-motion (rows jump), and nothing right after a drag (the
+ * the motion tokens' `base` duration and `standard` curve (the shared FLIP in lib/flip.ts); nothing under prefers-reduced-motion (rows jump), and nothing right after a drag (the
  * drag's own glide places the row). Rows are the `[data-chat-row]` elements inside `ref`; `orderKey` is the order shown.
  */
 export function useRowFlip(ref: RefObject<HTMLElement | null>, orderKey: string, attr: 'chatRow' | 'quickChat' = 'chatRow'): void {
@@ -21,16 +22,11 @@ export function useRowFlip(ref: RefObject<HTMLElement | null>, orderKey: string,
     lastKey.current = orderKey;
     tops.current = now;
     if (!moved || before.size === 0 || liveReorder.active() || liveReorder.moved()) return;
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const css = getComputedStyle(document.documentElement);
-    const duration = Number.parseFloat(css.getPropertyValue('--idx-motion-slow')) || 0;
-    const easing = css.getPropertyValue('--ease-out').trim() || 'ease-out';
-    if (duration <= 0) return;
     for (const r of rows) {
       const was = before.get(idOf(r));
       const dy = was === undefined ? 0 : was - now.get(idOf(r))!;
-      if (Math.abs(dy) < 1 || typeof r.animate !== 'function') continue;
-      r.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration, easing });
+      if (Math.abs(dy) < 1) continue;
+      slide(r, { y: dy }, { ms: 'base', curve: 'standard' }); // list re-sort: base 180, standard (IDX-1181)
     }
   }, [ref, orderKey, attr]);
 }

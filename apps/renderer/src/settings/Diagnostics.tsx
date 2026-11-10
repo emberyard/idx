@@ -418,7 +418,7 @@ function ErrorRow({ e, memory }: { e: ErrorRecord; memory: FoldMemory }) {
   const fold = useFold(e.id, false, { memory });
   return (
     <li className="border-b border-border last:border-b-0">
-      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'items-start px-4 py-2 hover:bg-sidebar-row-hover')}>
+      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'items-start px-4 py-2 state-fill')}>
         <FoldChevron open={fold.open} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{e.message}</span>

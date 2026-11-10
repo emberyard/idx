@@ -50,7 +50,7 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
         <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
         <input type="search" aria-controls={count > 0 ? listId : undefined} aria-activedescendant={count > 0 ? activeDomId : undefined} aria-autocomplete="list" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={query} autoFocus={autoFocus}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
-          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-ring" />
       </label>
       <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{count}</span>
       <Segmented label={`Sort ${label}`} value={sort} onValueChange={setSort} options={SORTS.map((o) => ({ value: o.id, label: o.label }))} />

@@ -40,7 +40,7 @@ function ReaderSwitches() {
   );
   return (
     <details className="w-full">
-      <summary className="cursor-pointer rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="usage-readers-note">{C.readersTitle}</summary>
+      <summary className="cursor-pointer rounded-md text-sm text-foreground focus-ring" data-testid="usage-readers-note">{C.readersTitle}</summary>
       <p className="mt-2 max-w-prose text-xs text-muted-foreground">{C.readersNote}</p>
       <div className="mt-2 flex max-w-md flex-col">
         {row('readGrokUsage', C.readSwitch.grok)}
@@ -132,7 +132,7 @@ function Credit({ p, daily, now }: { p: Profile; daily: ReturnType<typeof spendO
           <p className="text-xs text-muted-foreground">{C.creditHelp}</p>
           <div className="flex items-center gap-2">
             <input aria-label={C.creditInput} inputMode="decimal" placeholder={C.creditInput} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') set(); }}
-              className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm tabular-nums focus-ring" />
             <Button size="xs" variant="outline" disabled={!amountOk} onClick={set}>{C.creditSet}</Button>
           </div>
         </>
@@ -205,9 +205,9 @@ export function UsagePage() {
                     const session = sessions[r.sessionId];
                     const title = session?.title ?? C.deletedChat;
                     return (
-                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group hover:bg-hover">
+                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group state-fill">
                       <td className="sticky left-0 bg-background px-3 py-2 align-top group-hover:bg-hover">
-                        {session ? <button type="button" className="whitespace-normal break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
+                        {session ? <button type="button" className="whitespace-normal break-words text-left hover:underline focus-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
                       </td>
                       <td className="px-3 py-2 align-top text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.sharePercent === null ? <span className="text-muted-foreground" title={C.notReported}><span className="sr-only">{C.notReported}</span>—</span> : `${r.sharePercent.toFixed(1)}%`}</td>

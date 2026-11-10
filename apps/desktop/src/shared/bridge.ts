@@ -249,6 +249,8 @@ export interface IdxBridge {
   /** IDX-211: Display size. Sets this window's page zoom (clamped by main); resolves to the factor applied. */
   readonly display: {
     setZoom(factor: number): Promise<number>;
+    /** IDX-1181: tell main the theme choice (System, Light, Dark) so the next window opens in the right colour. */
+    setTheme?(pref: 'system' | 'light' | 'dark'): Promise<void>;
     /** Ticket 519: the screen this window is on. `id` keeps two screens of the same size apart. */
     current(): Promise<{ id: string; width: number; height: number }>;
     onChanged(cb: (d: { id: string; width: number; height: number }) => void): Unsubscribe;

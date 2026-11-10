@@ -42,12 +42,12 @@ function Row({ f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { f: Fou
   const unsaved = f.card.unsaved ? `${PROJECT_CARDS.copy.unsaved}: ${unsavedWhy(f.card).join('; ')}` : '';
   const [menu, setMenu] = useState(false);
   return (
-    <div role="row" data-found-row={f.path} data-found-state={f.state} className="group flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover">
+    <div role="row" data-found-row={f.path} data-found-state={f.state} className="group flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-quick state-fill">
       <span className={COL.folder}>
         <span className="flex min-w-0 items-center gap-1">
           {f.worktrees.length > 0 ? (
             <button type="button" data-found-toggle={f.path} aria-expanded={open} aria-label={`${C.worktrees(f.worktrees.length)}: ${name}`} onClick={toggle}
-              className="flex size-icon shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              className="flex size-icon shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-ring">
               {open ? <ChevronDown className="size-icon-status" /> : <ChevronRight className="size-icon-status" />}
             </button>
           ) : null}

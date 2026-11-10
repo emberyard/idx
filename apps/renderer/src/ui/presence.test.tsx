@@ -33,13 +33,20 @@ it('reopening mid-exit keeps the same layer, no longer closing', () => {
   expect(screen.getByTestId('layer')).not.toHaveAttribute('data-closing');
 });
 
-it('prefers-reduced-motion: no exit hold, the layer goes in the same render', () => {
+it('prefers-reduced-motion: the exit fade stays (travel and scale are zeroed in CSS), so the layer still never pops out', () => {
   mockMatchMedia((q) => q.includes('reduce'));
   document.documentElement.style.setProperty('--idx-motion-exit', '120ms');
-  expect(exitMs()).toBe(0);
+  expect(exitMs()).toBe(120);
   const { rerender } = render(<Layer open />);
   rerender(<Layer open={false} />);
+  expect(screen.getByTestId('layer')).toHaveAttribute('data-closing');
+  act(() => { vi.advanceTimersByTime(130); });
   expect(screen.queryByTestId('layer')).toBeNull();
+});
+
+it('the base token holds a surface that slides out beside a moving column for 180 ms', () => {
+  document.documentElement.style.setProperty('--idx-motion-base', '180ms');
+  expect(exitMs('base')).toBe(180);
 });
 
 function Surface() { return <div data-testid="surface" className={useEnterMotion('animate-panel-in')} />; }

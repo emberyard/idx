@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 /**
  * ticket 61 motion: how long a leaving layer stays mounted for its exit animation. Read from the `--idx-motion-exit`
  * token at the moment of closing, so the CSS is the single source; 0 (unmount at once) under prefers-reduced-motion
- * or when the stylesheet is absent (tests).
+ * or when the stylesheet is absent (tests). `base` (180) is for a surface that slides out beside a moving column (the sidebar, the panel).
  */
-export function exitMs(): number {
+export function exitMs(token: 'exit' | 'base' = 'exit'): number {
   if (typeof window === 'undefined' || typeof document === 'undefined') return 0; // a timer firing after the window is gone
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 0;
-  const v = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--idx-motion-exit'));
+  // IDX-1181: reduced motion keeps the fade (the CSS holds travel at 0 and shortens every duration to `fast`), so a layer still never pops out.
+  const v = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--idx-motion-${token}`));
   return Number.isFinite(v) && v > 0 ? v : 0;
 }
 
@@ -17,17 +17,17 @@ export function exitMs(): number {
  * Keeps a closing layer mounted for its exit animation. `closing` is true while it plays: render the layer with
  * `data-closing` (its exit class) and stop it taking input. With no exit time the layer unmounts in the same render.
  */
-export function usePresence(open: boolean): { mounted: boolean; closing: boolean } {
+export function usePresence(open: boolean, token: 'exit' | 'base' = 'exit'): { mounted: boolean; closing: boolean } {
   const [shown, setShown] = useState(open);
   // Render-phase updates of own state (React re-renders before committing): no frame where the layer blinks out.
   if (open && !shown) setShown(true);
   const closing = !open && shown;
-  if (closing && exitMs() <= 0) setShown(false);
+  if (closing && exitMs(token) <= 0) setShown(false);
   useEffect(() => {
     if (!closing) return;
-    const t = window.setTimeout(() => setShown(false), exitMs());
+    const t = window.setTimeout(() => setShown(false), exitMs(token));
     return () => window.clearTimeout(t);
-  }, [closing]);
+  }, [closing, token]);
   return { mounted: open || shown, closing };
 }
 
@@ -37,6 +37,8 @@ export function usePresence(open: boolean): { mounted: boolean; closing: boolean
  */
 const gate = { settled: false, quiet: 0 };
 export function markMotionSettled(): void { gate.settled = true; }
+/** True for a moment after quietEnterMotion(): a layout change in this window is a re-mount, not something the person just did. */
+export function motionIsQuiet(): boolean { return performance.now() - gate.quiet <= RENDERER.motionQuietMs; }
 /**
  * A re-mount that is not an opening (Settings ▸ back swaps the sidebar and chat column; the window crossing the
  * wide breakpoint re-parents the sidebar) must not replay enter motion. Call during the render that causes it:

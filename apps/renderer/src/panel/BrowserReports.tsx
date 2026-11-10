@@ -81,11 +81,11 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
   return (
     <div ref={root} data-testid="browser-reports" className="flex w-reports-list shrink-0 flex-col border-r border-border">
       <div className="flex items-center gap-1 p-1.5">
-        <label className="flex h-control-xs min-w-0 flex-1 items-center gap-1.5 rounded-md border border-field-border bg-background px-2 focus-within:ring-2 focus-within:ring-ring">
+        <label className="flex h-control-xs min-w-0 flex-1 items-center gap-1.5 rounded-md border border-field-border bg-background px-2 focus-ring-within">
           <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
           <input type="search" aria-label={COPY.search} placeholder={COPY.search} value={query} onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }}
-            className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none" />
+            className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus-ring" />
         </label>
         <Tooltip label={COPY.hideList}>
           <IconButton label={COPY.hideList} size="xs" variant="ghost-muted" onClick={() => setOpen(false)}><PanelLeftClose /></IconButton>
@@ -108,9 +108,9 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
               const on = !!tab && tab.id === activeId;
               return (
                 <div key={r.path} role="listitem" data-report={r.path} data-active={on ? '' : undefined} data-changed={changed ? '' : undefined}
-                  className={cn('group flex h-control-sm items-center gap-1 rounded-md pr-0.5 text-xs', on ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
+                  className={cn('group flex h-control-sm items-center gap-1 rounded-md pr-0.5 text-xs', on ? 'bg-hover text-foreground' : 'text-muted-foreground state-fill hover:text-foreground')}>
                   <button type="button" aria-current={on ? 'page' : undefined} title={r.gone ? `${r.path} · ${COPY.gone}` : r.path} onClick={() => onOpen(r, changed)}
-                    className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1.5 text-left focus-ring">
                     <FileText aria-hidden className="size-icon-sm shrink-0 opacity-70" />
                     <span className={cn('min-w-0 flex-1 truncate', r.gone && 'line-through opacity-60')}>{reportName(r)}</span>
                     {r.mtime > 0 ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground group-hover:hidden">{formatAge(Math.max(0, now - r.mtime))}</span> : null}
@@ -118,7 +118,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
                   {changed ? (
                     <Tooltip label={COPY.changedHelp}>
                       <button type="button" aria-label={`${COPY.reload}: ${reportName(r)} (${COPY.changed})`} data-testid="report-changed" onClick={() => onOpen(r, true)}
-                        className="flex size-control-xs shrink-0 items-center justify-center rounded-md hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        className="flex size-control-xs shrink-0 items-center justify-center rounded-md state-fill focus-ring">
                         <span aria-hidden className="size-2 rounded-full bg-info" />
                       </button>
                     </Tooltip>

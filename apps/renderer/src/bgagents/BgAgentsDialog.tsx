@@ -25,7 +25,7 @@ function Row({ a, now, busy, asking, peeking, peekText, onAsk, onCancel, onStop,
 }) {
   const live = a.status === 'running' || a.status === 'waiting';
   return (
-    <li data-bg-agent={a.id} data-bg-status={a.status} className="flex flex-col gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-hover">
+    <li data-bg-agent={a.id} data-bg-status={a.status} className="flex flex-col gap-1 rounded-md px-2 py-1.5 text-sm state-fill">
       <div className="flex min-w-0 items-center gap-2">
         <Truncate text={a.name} className="min-w-0 flex-1 font-medium text-foreground" />
         <span className="shrink-0 text-xs text-muted-foreground" data-bg-started>{a.startedAt === null ? C.startedUnknown : C.startedAgo(formatAge(now - a.startedAt))}</span>

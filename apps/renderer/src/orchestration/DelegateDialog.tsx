@@ -40,7 +40,7 @@ export function DelegateDialog({ open, onOpenChange, mainId, onStarted }: { open
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           {C.taskLabel}
           <textarea data-delegate-task value={task} onChange={(e) => setTask(e.target.value)} placeholder={C.taskPlaceholder} rows={5} maxLength={ORCHESTRATION.taskMax}
-            className="rounded-md border border-border bg-background p-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            className="rounded-md border border-border bg-background p-2 text-sm text-foreground focus-ring" />
         </label>
         <div className="flex flex-wrap gap-3">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">

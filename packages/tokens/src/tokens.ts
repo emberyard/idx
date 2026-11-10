@@ -511,13 +511,16 @@ export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number
  * - `base` 180ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill.
  * - `slow` 240ms: big surfaces entering. Right panel, terminal drawer, sidebar, pop-out placeholders, a new message.
  * - `exit` 120ms: anything leaving is quicker than it came (the eye already knows what it was).
+ * - `enter-delay` 60ms: a control that arrives beside a moving surface waits this long, so the surface leaves first.
+ * - `attention` 1200ms: a one-shot "look here" (a waiting chat's edge flash, a found setting's tint). Nothing else is that slow except the loops.
+ * Desktop has no press scale: a pressed control is a fill step (`overlay-pressed`), never a size or opacity change (IDX-1181).
  * Curves (see `ease`): `out` for things arriving, `in` for leaving, `standard` for in-place state, `drawer` for
  * surfaces sliding from an edge. Distances: `rise` is how far a message/toast travels, `shift` a panel or drawer.
  * `stream-fade` is opacity only (a streaming reply's new block), so streamed text never moves.
  */
 export const motion = {
-  fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms',
-  'press-scale': '0.97', 'popup-scale': '0.98', rise: '4px', shift: '12px',
+  fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms', attention: '1200ms', 'enter-delay': '60ms',
+  'popup-scale': '0.98', rise: '4px', shift: '12px',
   'pulse-period': '2000ms', 'skeleton-period': '2400ms',
   // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
   // loader uses (sidebar rows, and every loader under reduced motion). Stepped timing (`steps()`) was dropped: a mark that jumps a sixth of a

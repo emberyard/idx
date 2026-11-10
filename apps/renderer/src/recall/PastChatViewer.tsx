@@ -118,8 +118,8 @@ export function PastChatViewer() {
               return (
                 <li key={m.seq}>
                   <button type="button" data-seq={m.seq} ref={hit ? hitRef : undefined} aria-pressed={on} data-hit={hit || undefined} onClick={() => setPicked(m.seq)}
-                    className={cn('w-full rounded-md border-l-2 py-2 pl-3 pr-3 text-left transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      on ? 'border-l-foreground bg-hover' : 'border-l-transparent hover:bg-hover')}>
+                    className={cn('w-full rounded-md border-l-2 py-2 pl-3 pr-3 text-left transition-quick focus-ring',
+                      on ? 'border-l-foreground bg-hover' : 'border-l-transparent state-fill')}>
                     <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{m.role === 'user' ? C.you : C.reply}</span>
                     {/* The picked message shows whole, with the remembered words marked; the others stay short until picked. */}
                     <span className={cn('block whitespace-pre-wrap break-words text-sm leading-relaxed', !on && 'line-clamp-(--past-chat-clamp)')} style={on ? undefined : ({ '--past-chat-clamp': RECALL.read.clampLines } as React.CSSProperties)}>

@@ -87,7 +87,7 @@ export function FoundFoldersDetail() {
       toast({ title: C.settingsSaved, tone: 'success' });
     } catch { toast({ title: C.settingsInvalid, tone: 'error' }); }
   };
-  const area = 'min-h-16 w-full rounded-md border border-border bg-background p-2 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const area = 'min-h-16 w-full rounded-md border border-border bg-background p-2 font-mono text-xs text-foreground focus-ring';
   return (
     <div data-found-settings className="flex flex-col gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
       <label className="flex flex-col gap-1">{C.settingsRoots}
@@ -106,7 +106,7 @@ export function FoundFoldersDetail() {
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">{C.settingsDepth}
           <input data-found-depth type="number" min={FOUND_FOLDERS.depth.min} max={FOUND_FOLDERS.depth.max} value={depth} disabled={!loaded} onChange={(e) => setDepth(Number(e.target.value) || FOUND_FOLDERS.depth.default)}
-            className="h-control-sm w-16 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            className="h-control-sm w-16 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-ring" />
         </label>
         <span className="flex-1" />
         <Button size="xs" variant="ghost" data-found-reset disabled={!loaded || isDefault} onClick={() => void save(true)}>{C.settingsReset}</Button>

@@ -63,12 +63,12 @@ describe('sidebar row', () => {
     renderWithIdx(<Sidebar />, { state: st() });
     const auto = document.querySelector('[data-chat-row="a"]')!;
     expect(auto.querySelector('[data-preview]')).toBeNull();
-    expect(auto.querySelector('button')).toHaveAttribute('title', expect.stringContaining('7 files · +210 −40 · PR #9'));
+    expect(auto.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('7 files · +210 −40 · PR #9'));
     expect(auto).toHaveTextContent('IDX-123 · Tidy the sidebar');
     const named = document.querySelector('[data-chat-row="b"]')!;
     expect(named).toHaveTextContent('My own name');
     expect(named).not.toHaveTextContent(/^IDX-123 · My own name/);
-    expect(named.querySelector('button')).toHaveAttribute('title', expect.stringContaining('IDX-123 · 7 files'));
+    expect(named.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('IDX-123 · 7 files'));
   });
   it('a narrow window keeps one-line rows: no did line', () => {
     mockMatchMedia(() => false);

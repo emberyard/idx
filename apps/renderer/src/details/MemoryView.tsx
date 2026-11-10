@@ -30,7 +30,7 @@ function ForkLinksRow({ sessionId, projectId, nonce }: { sessionId: string; proj
       {peers.map((x) => (
         <li key={`${x.dir}:${x.sessionId}`}>
           <button type="button" data-fork-link={x.dir} data-fork-peer={x.sessionId} onClick={() => open(x.sessionId)}
-            className="min-w-0 truncate text-left text-xs text-foreground underline decoration-muted-foreground/50 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title={x.label}>{x.label}</button>
+            className="min-w-0 truncate text-left text-xs text-foreground underline decoration-muted-foreground/50 hover:decoration-current focus-ring" title={x.label}>{x.label}</button>
         </li>
       ))}
     </ul>
@@ -83,7 +83,7 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
           <textarea aria-label={CHAT_MEMORY.copy.edit} autoFocus value={draft} rows={3} maxLength={CHAT_MEMORY.appendMaxChars}
             onChange={(ev) => setDraft(ev.target.value)}
             onKeyDown={(ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setEditing(false); setDraft(e.text); } }}
-            className="w-full rounded-lg border border-field-border bg-background px-2 py-1 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            className="w-full rounded-lg border border-field-border bg-background px-2 py-1 text-sm text-foreground focus-ring" />
         ) : (
           <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{e.text}</span>
         )}

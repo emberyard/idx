@@ -346,12 +346,12 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   {e.keys ? <Kbd keys={e.keys} /> : null}
                   {e.onPin ? (
                     <button type="button" aria-label={e.pinned ? MODEL_MENU.copy.unpin : MODEL_MENU.copy.pin} aria-pressed={e.pinned === true} data-testid={`pin:${e.id}`}
-                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover"
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill"
                       onClick={(ev) => { ev.stopPropagation(); e.onPin?.(); }}><Star aria-hidden className={e.pinned ? 'fill-current' : ''} /></button>
                   ) : null}
                   {e.onRemove ? (
                     <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
-                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill focus-ring"
                       onClick={(ev) => { ev.stopPropagation(); e.onRemove?.(); }}><X aria-hidden /></button>
                   ) : null}
                 </div>

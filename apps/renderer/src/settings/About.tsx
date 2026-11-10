@@ -135,7 +135,7 @@ function NoticeRow({ n, memory }: { n: Notice; memory: FoldMemory }) {
   const fold = useFold(`${n.name}@${n.version}`, false, { memory });
   return (
     <li className="border-b border-border last:border-b-0">
-      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-row-slim px-4 py-1.5 hover:bg-hover')}>
+      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-row-slim px-4 py-1.5 state-fill')}>
         <FoldChevron open={fold.open} />
         <span className="min-w-0 flex-1 truncate">{n.name}</span>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{n.version}</span>

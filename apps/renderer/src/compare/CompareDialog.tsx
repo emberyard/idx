@@ -126,7 +126,7 @@ function StartForm({ client, projectId, onStarted }: { client: HostClient; proje
       <p className="text-muted-foreground">{C.intro}</p>
       <label className="flex flex-col gap-1"><span className="text-xs text-muted-foreground">{C.taskLabel}</span>
         <textarea data-compare-task value={task} maxLength={TRY_N_WAYS.maxTaskChars} onChange={(e) => { setTask(e.target.value); }} placeholder={C.taskPlaceholder} rows={4}
-          className="w-full resize-y rounded-lg border border-field-border bg-background p-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /></label>
+          className="w-full resize-y rounded-lg border border-field-border bg-background p-2.5 text-sm text-foreground focus-ring" /></label>
       <Segmented label="Mode" value={mode} onValueChange={setMode} options={[{ value: 'code', label: C.modeCode }, { value: 'research', label: C.modeResearch }]} />
       <p className="text-xs text-muted-foreground">{mode === 'code' ? C.modeCodeHint : C.modeResearchHint}</p>
       <Segmented label={C.runsLabel} value={String(count)} onValueChange={(v) => { setCount(Number(v)); }}
@@ -160,7 +160,7 @@ function RunList({ client, projectId, onOpen }: { client: HostClient; projectId:
     <div data-compare-list className="mt-4 flex flex-col gap-1 border-t border-border pt-3">
       <h3 className="text-xs font-medium text-muted-foreground">{C.list}</h3>
       {runs.map((r) => (
-        <button key={r.id} type="button" data-compare-run={r.id} onClick={() => { onOpen(r.id); }} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button key={r.id} type="button" data-compare-run={r.id} onClick={() => { onOpen(r.id); }} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm state-fill focus-ring">
           <span className="min-w-0 flex-1 truncate">{r.task}</span><span className="text-xs text-muted-foreground">{r.lanes} · {r.mode}</span>
         </button>
       ))}

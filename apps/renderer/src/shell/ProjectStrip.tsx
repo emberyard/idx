@@ -279,7 +279,7 @@ export function ProjectStrip() {
             <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
               style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
               onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
-              className={cn('absolute right-0 top-1/2 inline-flex shrink-0 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground [&_svg]:size-icon-sm',
+              className={cn('absolute right-0 top-1/2 inline-flex shrink-0 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-quick state-fill hover:text-foreground [&_svg]:size-icon-sm',
                 'invisible group-hover/tab:visible group-focus-within/tab:visible focus-visible:visible')}>
               <X aria-hidden />
             </button>

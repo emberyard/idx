@@ -1,4 +1,5 @@
 import { LIVE_REORDER } from '#config';
+import { ease, motion } from '@idx/tokens';
 
 /**
  * ticket 415 live reorder: ONE engine behind every drag-to-reorder list (project tab strip, sidebar projects and chats, queued messages,
@@ -192,7 +193,7 @@ function cleanup(a: Active, pulse: boolean) {
   // Back to the stylesheet next frame (the real order has rendered by then).
   requestAnimationFrame(() => { for (const el of a.els) el.style.transition = ''; });
   if (pulse && a.look === 'glide' && dragged && !reduced() && typeof dragged.animate === 'function') {
-    dragged.animate([{ opacity: LIVE_REORDER.settleOpacity, transform: `scale(${LIVE_REORDER.settleScale})` }, { opacity: 1, transform: 'none' }], { duration: LIVE_REORDER.settleMs, easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim() || 'ease-out' });
+    dragged.animate([{ opacity: LIVE_REORDER.settleOpacity, transform: `scale(${LIVE_REORDER.settleScale})` }, { opacity: 1, transform: 'none' }], { duration: Number.parseFloat(motion.base), easing: ease.out });
   }
 }
 

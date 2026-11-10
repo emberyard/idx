@@ -133,7 +133,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <ChevronRight aria-hidden className={cn('absolute size-icon-sm opacity-0 transition-quick group-hover:opacity-100 group-focus-within:opacity-100', expanded && 'rotate-90')} />
           </button>
           <button type="button" data-project-open aria-current={active || undefined} onClick={open}
-            title={[`${projectLabel(project)}: click to open, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n')}
+            aria-description={[`${projectLabel(project)}: click to open, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n')}
             {...pressToDrag}
             onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, project.id); preload().drag.start(project.id); }}
             onDrag={(e) => dragSlop.note(e)}
@@ -184,7 +184,7 @@ export function ShowAllChats({ projectId, total, nested = false }: { projectId: 
   const actions = useActions();
   return (
     <button type="button" data-show-all-chats={projectId ?? 'quick'} onClick={() => actions.openBrowser({ kind: 'chats', projectId })}
-      className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-ring-inset', nested ? LABEL_PAD_NESTED : LABEL_PAD)}>
+      className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset', nested ? LABEL_PAD_NESTED : LABEL_PAD)}>
       {CHAT_LIST.copy.viewAll(total)}
     </button>
   );

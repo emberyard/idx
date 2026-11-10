@@ -57,13 +57,13 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const b = rowOf(/Billing rewrite/);
     expect(b.querySelector('[data-preview]')).toBeNull();
-    expect(b).toHaveAttribute('title', expect.stringContaining(`split the invoice export${CHAT_IDENTITY.joiner}now handle refunds`));
+    expect(b).toHaveAttribute('aria-description', expect.stringContaining(`split the invoice export${CHAT_IDENTITY.joiner}now handle refunds`));
   });
   it('ticket 885: the row line says what the chat is for first, the diff facts after it and never alone', () => {
     const st = state();
     st.sessions.b = { ...st.sessions.b, labels: { did: { files: 1, add: 290, del: 0 } } as never };
     renderWithIdx(<Sidebar />, { state: st });
-    const hover = rowOf(/Billing rewrite/).getAttribute('title')!;
+    const hover = rowOf(/Billing rewrite/).getAttribute('aria-description')!;
     expect(hover).toMatch(/split the invoice export.*now handle refunds.*1 file/);
     expect(hover.indexOf('split the invoice')).toBeLessThan(hover.indexOf('1 file'));
   });
@@ -71,7 +71,7 @@ describe('chat identity row (ticket 599)', () => {
     const st = state();
     st.sessions.a = { ...st.sessions.a, pinned: true, title: 'Keep me', titleSource: 'auto-local' };
     renderWithIdx(<Sidebar />, { state: st });
-    expect(rowOf(/Keep me/)).toHaveAttribute('title', expect.stringContaining('fix the sidebar overflow'));
+    expect(rowOf(/Keep me/)).toHaveAttribute('aria-description', expect.stringContaining('fix the sidebar overflow'));
   });
   it('ticket 1159: the CLI mark shows only when the chat\'s CLI differs from the default CLI', () => {
     renderWithIdx(<Sidebar />, { state: state() });

@@ -1,0 +1,9 @@
+{
+  "headline": "Nothing jumps: panels and the sidebar slide, and every control shows its state",
+  "improved": [
+    "The right panel and the sidebar slide in and out, and the chat moves with them instead of jumping, in one set of timings.",
+    "Switches, tabs, links, the search box and the panel button now show hover, pressed and selected, and every focus ring is complete.",
+    "Changing the theme fades instead of flipping, the window opens in your chosen theme's colour, and the first screen has the sidebar's real width so nothing shifts when the app appears.",
+    "With reduced motion on, nothing travels or scales; only short fades remain."
+  ]
+}
