@@ -5,6 +5,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { plan, protectedPlan } from '../test/shipFixtures';
 import { renderWithIdx } from '../test/render';
 import { CommitSheet } from './CommitSheet';
+import { ShipSheets } from './ShipParts';
 import { getShipUi, openSheet, resetShipStore } from './shipStore';
 
 vi.mock('../host/preload', () => ({ preload: () => ({ openExternal: vi.fn() }) }));
@@ -176,6 +177,23 @@ describe('Commit sheet (spec 5.1)', () => {
       expect(screen.queryByTestId('commit-secrets')).toBeNull();
       expect(screen.getByTestId('ship-confirm')).toHaveAttribute('data-risk', 'low');
     });
+  });
+
+  it('sends the plan token it was given; a refused plan is read again and shown with the reason, never retried silently (negative)', async () => {
+    let n = 0;
+    const commit = vi.fn((_p: unknown) => { throw new Error('The files or the branch changed since the plan was made. Open it again.'); });
+    const client = createFakeHost({ 'git.commitPlan': () => plan({ token: `tok${++n}` }), 'git.commit': commit });
+    openSheet('s1', 'commit');
+    renderWithIdx(<ShipSheets sessionId="s1" fixSends={0} runIds={[]} />, { client });
+    await screen.findByTestId('commit-files');
+    await tap(answer());
+    expect(commit.mock.calls[0]![0]).toMatchObject({ planToken: 'tok1' });
+    await screen.findByTestId('ship-notice');
+    expect(screen.getByTestId('ship-notice')).toHaveTextContent('Open it again');
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(client.calls.filter((c) => c.method === 'git.commitPlan')).toHaveLength(2); // read again
+    expect(commit).toHaveBeenCalledTimes(1); // not retried
+    expect(getShipUi('s1').sheet).toBe('commit'); // the sheet stays
   });
 
   it('Not now closes the sheet and writes nothing', async () => {

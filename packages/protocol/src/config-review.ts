@@ -611,6 +611,7 @@ export const SHIP_UI = {
   internalRepo: 'internal',
   publicWarn: (repo: string): string => `${repo} is public. Anyone can read what you send.`,
   repoLine: (repo: string, visibility: string): string => `${repo} · ${visibility}`,
+} as const;
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // IDX-1166 lane C: the host side of committing, pushing, opening a pull request and reading its checks. Numbers and plain words in one place.

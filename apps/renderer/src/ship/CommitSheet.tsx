@@ -6,7 +6,8 @@ import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Button, Check, Input, Skeleton, toast } from '../ui';
 import { ShipConfirm } from './ShipConfirm';
-import { closeSheet, refreshShip, setCommitted } from './shipStore';
+import { isPlanRefusal } from './planRefusal';
+import { closeSheet, refreshShip, replan, setCommitted } from './shipStore';
 import { branchSlug } from './model';
 
 const S = REVIEW.copy.sheet;
@@ -71,12 +72,20 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
   const targetBranch = asNew ? newName.trim() : plan.branch.name;
 
   const commit = async (): Promise<void> => {
-    const r = await client.call('git.commit', {
-      sessionId, paths: chosen.map((f) => f.path), subject: subject.trim(), body,
+    let r: { sha: string; branch: string };
+    try {
+      r = await client.call('git.commit', {
+      sessionId, ...(plan.token ? { planToken: plan.token } : {}), paths: chosen.map((f) => f.path), subject: subject.trim(), body,
       ...(asNew ? { newBranch: newName.trim() } : {}),
       ...(onProtected ? { confirmProtected: true } : {}),
       ...(findings.length > 0 ? { secretsReviewed: true } : {}),
-    });
+      });
+    } catch (e) {
+      // A refused plan is read again and shown with the reason: never retried on its own.
+      const m = errorMessage(e);
+      if (isPlanRefusal(m)) replan(sessionId, m);
+      throw e;
+    }
     setCommitted(sessionId, { sha: r.sha, branch: r.branch });
     toast({ title: SHIP_UI.committedToast(r.sha.slice(0, 7), r.branch), tone: 'success' });
   };

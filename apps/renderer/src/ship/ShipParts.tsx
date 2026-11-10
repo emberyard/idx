@@ -77,7 +77,7 @@ function FixConfirm({ sessionId, fixSends }: { sessionId: string; fixSends: numb
     <ShipConfirm id={`fix:${sessionId}:${fixSends}`} sessionId={sessionId} action="send-failure" ctx={{ sendNumber: fixSends + 1 }} headline={C.thirdSend(fixSends)}
       consequence={SHIP_UI.sendFixWhat} label={C.card.sendFailure}
       detail={<ReportFold text={report.data?.text ?? null} error={report.error} open />}
-      onConfirm={async () => { await client.call('pr.sendFailure', { sessionId }); markFixSent(sessionId); }}
+      onConfirm={async () => { await client.call('pr.sendFailure', { sessionId, confirmThird: true }); markFixSent(sessionId); }}
       onNotNow={() => closeSheet(sessionId)} onDone={() => closeSheet(sessionId)} describeError={errorMessage} />
   );
 }
@@ -116,9 +116,10 @@ function RerunConfirm({ sessionId, runIds }: { sessionId: string; runIds: string
 
 /** The sheet or confirm that is open for this chat. Rendered by the ship bar (Changes view) or, when none is on screen, under the latest card. */
 export function ShipSheets({ sessionId, fixSends, runIds }: { sessionId: string; fixSends: number; runIds: string[] }) {
-  const { sheet } = useShipUi(sessionId);
-  if (sheet === 'commit') return <CommitSheet sessionId={sessionId} />;
-  if (sheet === 'ship') return <ShipSheet sessionId={sessionId} />;
+  const { sheet, planNonce, notice } = useShipUi(sessionId);
+  const note = notice ? <p data-testid="ship-notice" role="status" className="mb-2 text-sm text-foreground">{notice}</p> : null;
+  if (sheet === 'commit') return <>{note}<CommitSheet key={planNonce} sessionId={sessionId} /></>;
+  if (sheet === 'ship') return <>{note}<ShipSheet key={planNonce} sessionId={sessionId} /></>;
   if (sheet === 'fix') return <FixConfirm sessionId={sessionId} fixSends={fixSends} />;
   if (sheet === 'rerun') return <RerunConfirm sessionId={sessionId} runIds={runIds} />;
   return null;

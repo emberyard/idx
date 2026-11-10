@@ -9,7 +9,8 @@ import { Button, Check, Input, Skeleton, toast } from '../ui';
 import { SheetShell } from './CommitSheet';
 import { isProtectedBranch, shipCommands, titleHasKey } from './model';
 import { ShipConfirm } from './ShipConfirm';
-import { closeSheet, refreshShip } from './shipStore';
+import { isPlanRefusal } from './planRefusal';
+import { closeSheet, refreshShip, replan } from './shipStore';
 import { setPr } from './usePr';
 
 const S = REVIEW.copy.ship;
@@ -64,7 +65,14 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
   const [renameError, setRenameError] = useState<string | null>(null);
 
   const create = async (): Promise<void> => {
-    const pr = await client.call('pr.create', { sessionId, base, title: title.trim(), body, draft, ...(noKey && !keyFound ? { allowNoKey: true } : {}) });
+    let pr;
+    try {
+      pr = await client.call('pr.create', { sessionId, base, title: title.trim(), body, draft, ...(noKey && !keyFound ? { allowNoKey: true } : {}), ...(isPublic ? { confirmPublic: true } : {}), ...(plan.token ? { planToken: plan.token } : {}) });
+    } catch (e) {
+      const m = errorMessage(e);
+      if (isPlanRefusal(m)) replan(sessionId, m);
+      throw e;
+    }
     setPr(client, sessionId, pr);
     lsSet(baseKey, base);
     lsSet(draftKey, draft ? '1' : '0');

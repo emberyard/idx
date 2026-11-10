@@ -72,6 +72,25 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
+  it('a public repository sends confirmPublic only after the hold, with the plan token', async () => {
+    const { create } = mount(prPlan({ visibility: 'public', token: 'ptok' }));
+    await screen.findByTestId('ship-commits');
+    await tap(screen.getByTestId('approval-review'));
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.pointerDown(screen.getByTestId('approval-hold'), { button: 0 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(SERIOUS_APPROVAL.holdMs + 50); });
+    expect(create.mock.calls[0]![0]).toMatchObject({ confirmPublic: true, planToken: 'ptok' });
+  });
+
+  it('a private repository never sends confirmPublic', async () => {
+    const { create } = mount();
+    await screen.findByTestId('ship-commits');
+    await tap(allow());
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await tap(allow());
+    expect(create.mock.calls[0]![0]).not.toHaveProperty('confirmPublic');
+  });
+
   it('an already pushed branch runs only gh pr create and says Open PR; Draft adds --draft and is remembered per project', async () => {
     const { create } = mount(prPlan({ pushed: true }));
     await screen.findByTestId('ship-commits');

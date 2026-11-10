@@ -263,6 +263,7 @@ describe('failing checks come back into the chat (spec 6)', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
     await user.click(within(screen.getByTestId('ship-confirm')).getByTestId('approval-allow'));
     expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith({ sessionId: 's1', confirmThird: true }); // only after the owner's confirm
   });
 
   it('"What the agent gets" is one fold away and reads the host only when opened', async () => {

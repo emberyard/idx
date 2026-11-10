@@ -19,11 +19,14 @@ export interface ShipUi {
   /** When the failure was last sent to the agent from here, and whether that fix turn has been seen running (the row says "waiting for the agent" until it ends). */
   fixSentAt: number | null;
   fixSeenRunning: boolean;
+  /** Bumped when the host refused a plan: the open sheet reads a fresh plan, and says why (never a silent retry). */
+  planNonce: number;
+  notice: string | null;
   /** Bumped to make the card and bar read git again (after a commit, an undo, a push). */
   nonce: number;
 }
 
-const EMPTY: ShipUi = { sheet: null, checksOpen: false, committed: null, undone: {}, reverted: {}, fixSentAt: null, fixSeenRunning: false, nonce: 0 };
+const EMPTY: ShipUi = { sheet: null, checksOpen: false, committed: null, undone: {}, reverted: {}, fixSentAt: null, fixSeenRunning: false, planNonce: 0, notice: null, nonce: 0 };
 let all: Readonly<Record<string, ShipUi>> = {};
 const subs = new Set<() => void>();
 const mounted = new Map<string, number>();
@@ -39,7 +42,8 @@ export function useShipUi(sessionId: string): ShipUi {
   return useSyncExternalStore(subscribe, () => all[sessionId] ?? EMPTY, () => EMPTY);
 }
 
-export const openSheet = (sessionId: string, sheet: SheetKind): void => set(sessionId, (s) => ({ ...s, sheet }));
+export const openSheet = (sessionId: string, sheet: SheetKind): void => set(sessionId, (s) => ({ ...s, sheet, notice: null }));
+export const replan = (sessionId: string, notice: string): void => set(sessionId, (s) => ({ ...s, planNonce: s.planNonce + 1, notice }));
 export const closeSheet = (sessionId: string): void => set(sessionId, (s) => (s.sheet === null ? s : { ...s, sheet: null }));
 export const setChecksOpen = (sessionId: string, open: boolean): void => set(sessionId, (s) => ({ ...s, checksOpen: open }));
 export const setCommitted = (sessionId: string, c: ShipUi['committed']): void => set(sessionId, (s) => ({ ...s, committed: c, nonce: s.nonce + 1 }));
