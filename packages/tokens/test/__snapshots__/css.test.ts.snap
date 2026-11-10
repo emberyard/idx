@@ -465,11 +465,13 @@ exports[`toCss > is stable 1`] = `
   }
 }
 :root {
+  --idx-zoom: 1;
+  --idx-floor: calc(12px / var(--idx-zoom));
   --idx-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --idx-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --idx-text-caption: 12px;
+  --idx-text-caption: max(12px, var(--idx-floor));
   --idx-leading-caption: 16px;
-  --idx-text-meta: 13px;
+  --idx-text-meta: max(13px, var(--idx-floor));
   --idx-leading-meta: 18px;
   --idx-text-ui: 14px;
   --idx-leading-ui: 20px;
@@ -483,15 +485,17 @@ exports[`toCss > is stable 1`] = `
   --idx-leading-title-page: 28px;
   --idx-text-stat: 22px;
   --idx-leading-stat: 28px;
-  --idx-text-3xs: 12px;
+  --idx-text-md-h1: 20px;
+  --idx-leading-md-h1: 28px;
+  --idx-text-3xs: max(12px, var(--idx-floor));
   --idx-leading-3xs: 16px;
-  --idx-text-2xs: 12px;
+  --idx-text-2xs: max(12px, var(--idx-floor));
   --idx-leading-2xs: 16px;
-  --idx-text-xs: 13px;
+  --idx-text-xs: max(13px, var(--idx-floor));
   --idx-leading-xs: 18px;
-  --idx-text-code-inline: 13px;
+  --idx-text-code-inline: max(13px, var(--idx-floor));
   --idx-leading-code-inline: 18px;
-  --idx-text-code: 13px;
+  --idx-text-code: max(13px, var(--idx-floor));
   --idx-leading-code: 20px;
   --idx-text-sm: 14px;
   --idx-leading-sm: 20px;
@@ -661,8 +665,6 @@ exports[`toCss > is stable 1`] = `
   --idx-ios-leading-largeTitle: 41px;
   --idx-ios-title: 28px;
   --idx-ios-leading-title: 34px;
-  --idx-ios-title2: 22px;
-  --idx-ios-leading-title2: 28px;
   --idx-ios-title3: 20px;
   --idx-ios-leading-title3: 25px;
   --idx-ios-headline: 17px;
@@ -671,8 +673,6 @@ exports[`toCss > is stable 1`] = `
   --idx-ios-leading-body: 22px;
   --idx-ios-prose: 17px;
   --idx-ios-leading-prose: 25px;
-  --idx-ios-callout: 16px;
-  --idx-ios-leading-callout: 21px;
   --idx-ios-subhead: 15px;
   --idx-ios-leading-subhead: 20px;
   --idx-ios-footnote: 13px;
@@ -1309,12 +1309,6 @@ exports[`toCss > is stable 1`] = `
 :root[data-look="v2"] {
   --idx-font-sans: "Inter Bundled", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --idx-font-mono: "JetBrains Mono Bundled", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --idx-text-3xs: 12px;
-  --idx-leading-3xs: 16px;
-  --idx-text-prose: 14px;
-  --idx-leading-prose: 23px;
-  --idx-text-prompt: 14px;
-  --idx-leading-prompt: 23px;
   --idx-size-sidebar: 248px;
 }
 @theme inline {
@@ -1437,6 +1431,8 @@ exports[`toCss > is stable 1`] = `
   --text-title-page--line-height: var(--idx-leading-title-page);
   --text-stat: var(--idx-text-stat);
   --text-stat--line-height: var(--idx-leading-stat);
+  --text-md-h1: var(--idx-text-md-h1);
+  --text-md-h1--line-height: var(--idx-leading-md-h1);
   --text-3xs: var(--idx-text-3xs);
   --text-3xs--line-height: var(--idx-leading-3xs);
   --text-2xs: var(--idx-text-2xs);
