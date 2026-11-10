@@ -1,0 +1,6 @@
+{
+  "headline": "Small fixes.",
+  "behind": [
+    "The quick check for pull requests into dev now also runs the tests in other packages that scan the changed package, such as the check that finds hard-coded numbers in host code."
+  ]
+}

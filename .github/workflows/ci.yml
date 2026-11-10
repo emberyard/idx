@@ -47,6 +47,7 @@ jobs:
       fast: ${{ steps.paths.outputs.fast }}
       light: ${{ steps.paths.outputs.light }}
       renderer: ${{ steps.paths.outputs.renderer }}
+      guards: ${{ steps.paths.outputs.guards }}
       regression: ${{ steps.paths.outputs.regression }}
       packages: ${{ steps.paths.outputs.packages }}
       dependents: ${{ steps.paths.outputs.dependents }}
@@ -74,7 +75,7 @@ jobs:
           node scripts/ci/classify-changes.mjs --branch "$HEAD_REF" --title "$PR_TITLE" --base "$BASE_REF" --same-repo "$SAME_REPO" \
             --name-status "$RUNNER_TEMP/ci-files.txt" --diff "$RUNNER_TEMP/ci-diff.txt" | tee "$RUNNER_TEMP/ci-lane.txt"
           grep -E '^(heavy|fast|light|renderer|regression)=(true|false)$' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
-          grep -E '^(packages|dependents)=' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
+          grep -E '^(packages|dependents|guards)=' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
           echo "files:"
           cat "$RUNNER_TEMP/ci-files.txt"
 
@@ -164,6 +165,28 @@ jobs:
           # packages installed on THIS machine; on Linux that drops the macOS-only SDK package, so a desktop test that ran after the
           # build failed "ships the macOS arm64 native packages". Tests never need the build output (the full lane tests before building).
           pnpm -r --if-present "${with_deps[@]}" build
+
+  # IDX-1188: tests that live in a package this pull request does not test but read the files of one it changed (for example the
+  # renderer's constants lint scans host and desktop source). scripts/ci/guard-map.json lists them; the classifier names the ones that
+  # apply. Without this a host-only change skipped constantsLint and merged green (IDX-1166).
+  guards:
+    needs: [changes]
+    if: needs.changes.result == 'success' && needs.changes.outputs.light == 'true' && needs.changes.outputs.guards != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Cross-package guard tests
+        env:
+          GUARDS: ${{ needs.changes.outputs.guards }}
+        run: node scripts/ci/run-guards.mjs "$GUARDS"
 
   # IDX-1169: the renderer tests of the light lane, in the same 4 shards as the full lane's `renderer-test`. Runs only when the
   # classifier put @idx/renderer in the light test list (renderer=true). `gate` needs it, so a red shard blocks the merge.
@@ -328,7 +351,7 @@ jobs:
   # run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
   # packages/protocol/test/ci-classify.test.ts runs this script against every combination.
   gate:
-    needs: [changes, check, renderer-test, release-bump-fast, light, renderer-test-light, promotion-regression]
+    needs: [changes, check, renderer-test, release-bump-fast, light, renderer-test-light, guards, promotion-regression]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -340,38 +363,42 @@ jobs:
           FAST_JOB: ${{ needs.release-bump-fast.result }}
           LIGHT_JOB: ${{ needs.light.result }}
           RLIGHT_JOB: ${{ needs.renderer-test-light.result }}
+          GUARDS_JOB: ${{ needs.guards.result }}
           PROMO: ${{ needs.promotion-regression.result }}
           CHANGES: ${{ needs.changes.result }}
           HEAVY: ${{ needs.changes.outputs.heavy }}
           FAST: ${{ needs.changes.outputs.fast }}
           LIGHT: ${{ needs.changes.outputs.light }}
           RLIGHT: ${{ needs.changes.outputs.renderer }}
+          GUARDS: ${{ needs.changes.outputs.guards }}
           REGRESSION: ${{ needs.changes.outputs.regression }}
         run: |
-          echo "check=$CHECK renderer=$RENDER fast-job=$FAST_JOB light-job=$LIGHT_JOB renderer-light-job=$RLIGHT_JOB promo=$PROMO changes=$CHANGES heavy=$HEAVY fast=$FAST light=$LIGHT renderer=$RLIGHT regression=$REGRESSION"
+          echo "check=$CHECK renderer=$RENDER fast-job=$FAST_JOB light-job=$LIGHT_JOB renderer-light-job=$RLIGHT_JOB guards-job=$GUARDS_JOB promo=$PROMO changes=$CHANGES heavy=$HEAVY fast=$FAST light=$LIGHT renderer=$RLIGHT guards=${GUARDS:+yes} regression=$REGRESSION"
           if [ "$CHANGES" != success ]; then
-            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = true ] && [ "$FAST" = false ] && [ "$LIGHT" != true ] && [ "$REGRESSION" != true ]; then
-            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = true ] && [ "$FAST" = false ] && [ "$REGRESSION" = true ]; then
-            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$PROMO" = success ] && exit 0
+            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = success ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = false ] && [ "$FAST" = false ] && [ "$LIGHT" != true ]; then
-            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = false ] && [ "$FAST" = true ] && [ "$LIGHT" != true ]; then
-            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = success ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = success ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = false ] && [ "$FAST" = false ] && [ "$LIGHT" = true ] && [ "$REGRESSION" != true ]; then
             [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = success ] && [ "$PROMO" = skipped ] || exit 1
             # IDX-1169: the sharded renderer tests must have run exactly when the classifier asked for them.
+            # IDX-1188: likewise the cross-package guard job, exactly when the classifier named guards.
+            if [ -n "$GUARDS" ]; then [ "$GUARDS_JOB" = success ] || exit 1; else [ "$GUARDS_JOB" = skipped ] || exit 1; fi
             if [ "$RLIGHT" = true ]; then [ "$RLIGHT_JOB" = success ] && exit 0; else [ "$RLIGHT_JOB" = skipped ] && exit 0; fi
             exit 1
           fi
