@@ -6,7 +6,7 @@ import { TimeView } from '../settings/TimeView';
 import { UsagePage } from '../settings/UsagePage';
 
 /**
- * IDX-1165 (L0): Activity is a place, not a Settings page. This is the stub lane L3 replaces: today's Usage page and Time view stacked, so nothing is lost
+ * ticket 1165 (L0): Activity is a place, not a Settings page. This is the stub lane L3 replaces: today's Usage page and Time view stacked, so nothing is lost
  * before the real regions (Limits, Cost, Scheduled, Time) land. `region: 'time'` scrolls the Time view into view.
  */
 export function ActivityPage() {

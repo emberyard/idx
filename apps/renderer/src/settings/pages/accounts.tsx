@@ -9,7 +9,7 @@ import { Section, Sections } from '../row';
 import { CliMemoryReset } from './legacyRows';
 
 /**
- * Accounts & CLIs (IDX-1165, L0): where each CLI is found (it was on General), then the accounts. Lane L2 turns this into one card per CLI with its accounts
+ * Accounts & CLIs (ticket 1165, L0): where each CLI is found (it was on General), then the accounts. Lane L2 turns this into one card per CLI with its accounts
  * inside, "Detect all", and "Forget remembered choices…" in each card's menu (the row below is that action until then). Usage is on Activity now.
  */
 export function Accounts() {

@@ -99,7 +99,7 @@ function Group({ group }: { group: PermissionGroup }) {
 }
 
 /** Settings ▸ Mac permissions: the explanation, the guard, the setup button and the three groups. */
-/** `guard` false leaves the AppleScript switch out: it stays on Trust (Agents on this Mac) while the rest moves to Diagnostics (IDX-1165). */
+/** `guard` false leaves the AppleScript switch out: it stays on Trust (Agents on this Mac) while the rest moves to Diagnostics (ticket 1165). */
 export function PermissionsCenter({ guard = true }: { guard?: boolean } = {}) {
   const loaded = usePermissions((s) => s.loaded);
   const refresh = usePermissions((s) => s.refresh);

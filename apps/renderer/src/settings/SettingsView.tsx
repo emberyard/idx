@@ -53,7 +53,7 @@ function PageMenu({ section, title }: { section: string; title: string }) {
 }
 
 /**
- * IDX-1165: Settings is one 760 column, centred, with the page's title and ⋯ menu, then its sections. No group tabs, no wide mode. Esc, ⌘W and Back leave it for the
+ * ticket 1165: Settings is one 760 column, centred, with the page's title and ⋯ menu, then its sections. No group tabs, no wide mode. Esc, ⌘W and Back leave it for the
  * view it was opened from. A page the search opened scrolls to its row, ringed.
  */
 export function SettingsView() {

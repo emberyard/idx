@@ -16,7 +16,7 @@ const EVENT_SWITCHES = [['emailChatFinished', 'chatFinished'], ['emailChatFailed
 
 /**
  * ticket 916 / ticket 933 / ticket 957: where Bypass and the other events email: the address, the four event switches, and (folded) the domain, the senders, the
- * quote switch and the key file. IDX-1165 (L0): split from BypassHeldList; it now belongs to Notifications ▸ Email.
+ * quote switch and the key file. ticket 1165 (L0): split from BypassHeldList; it now belongs to Notifications ▸ Email.
  */
 export function EmailRows() {
   const client = useClient();

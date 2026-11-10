@@ -25,7 +25,7 @@ const dateOf = (e: ArchiveEntry) => new Date(e.archivedAt ?? e.lastAt).toLocaleS
 const entryText = (e: ArchiveEntry) => `${e.title} ${e.where}`;
 
 /**
- * ticket 174, ticket 455, IDX-1165: the Archive, now the Archived tab of Projects (it was a page of its own). Everything archived is hidden, never deleted, and lives
+ * ticket 174, ticket 455, ticket 1165: the Archive, now the Archived tab of Projects (it was a page of its own). Everything archived is hidden, never deleted, and lives
  * here as one-line rows (Name, Kind, Project, Archived, by) you can sort and search. Restore (one or many) puts it back in its
  * project and lists; Delete… (in the row's ⋯ menu; projects and sandboxes only, after a confirm) is the only way anything is deleted.
  * ticket 655: a chat row has no ⋯ and no Delete…: chats are never deleted, only archived.

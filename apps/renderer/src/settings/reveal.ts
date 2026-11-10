@@ -5,7 +5,7 @@ import type { SettingsSection } from '../store/store';
 import type { SettingEntry } from './settingsIndex';
 
 /**
- * ticket 935, IDX-1165: the setting a search result or a deep link asked to show. The Settings page reads it: the page's Advanced fold opens itself, the
+ * ticket 935, ticket 1165: the setting a search result or a deep link asked to show. The Settings page reads it: the page's Advanced fold opens itself, the
  * row (`data-setting-key`) or section (`data-settings-section`) scrolls to the middle of the page and is ringed for a moment (`data-setting-reveal`).
  * Rows not yet converted to the row components are still found by their label. `nonce` lets the same result be chosen twice.
  */

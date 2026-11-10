@@ -197,7 +197,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const enoughForTabs = useIdx((s) => s.windowProjectIds.length >= 2 && s.view !== 'settings');
   const showTabs = tabsPref && enoughForTabs;
   useBrowserPrefsSync(); // ticket 527
-  // IDX-1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
+  // ticket 1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
   const { width: windowWidth } = useWindowSize();
   const settingsTopNav = windowWidth < LAYOUT.settingsTopNavBelow;
 

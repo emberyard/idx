@@ -28,7 +28,7 @@ export function useBackLabel(): string {
 }
 
 /**
- * IDX-1165: the Settings list takes the sidebar slot at its width, so the left edge never jumps. A search box, the 10 entries, a hairline, one closed
+ * ticket 1165: the Settings list takes the sidebar slot at its width, so the left edge never jumps. A search box, the 10 entries, a hairline, one closed
  * Advanced group (Labs, Diagnostics, About; it opens itself when one of them is shown, and remembers its state) and the way back, which Esc also takes.
  */
 export function SettingsNav() {

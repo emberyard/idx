@@ -10,7 +10,7 @@ import { DEFAULT_RESET_VALUES, hasReset, pendingResets, type ResetChange, type R
 const C = SETTINGS_RESET.copy;
 
 /**
- * ticket 589, IDX-1165: "Reset this page\u2026" lives in the page's \u22EF menu, only while something in that page differs from its default; the confirm lists each setting with
+ * ticket 589, ticket 1165: "Reset this page\u2026" lives in the page's \u22EF menu, only while something in that page differs from its default; the confirm lists each setting with
  * what it is now and what it goes back to. It writes only the keys named in `SETTINGS_RESET.sections`, so sign-in, accounts, trust levels set per project and stored
  * credentials are out of its reach (`SETTINGS_RESET.excluded`). `useSettingsReset` gives the menu its entry; `dialog` is rendered once beside the menu.
  */

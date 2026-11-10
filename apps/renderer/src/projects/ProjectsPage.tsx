@@ -260,7 +260,7 @@ export function ProjectsPage() {
     void client.call('found.list', {}).then((r) => { if (live) setFoundCount(r.folders.length); }).catch(() => undefined);
     return () => { live = false; };
   }, [client, foundOn]);
-  // IDX-1165: `view: 'archive'` (an old link) shows Projects ▸ Archived; `past` is lane L4's tab and reads as Projects until it lands.
+  // ticket 1165: `view: 'archive'` (an old link) shows Projects ▸ Archived; `past` is lane L4's tab and reads as Projects until it lands.
   const shownTab: ShownTab = archiveView || tab === 'archived' ? 'archived' : legacyTab === 'found' && !foundOn ? 'projects' : legacyTab ?? 'projects';
   const root = useRef<HTMLElement>(null);
   const width = useElementWidth(root);

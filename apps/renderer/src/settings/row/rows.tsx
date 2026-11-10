@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, EllipsisVertical, RotateCcw, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
-import { SETTING_HOMES, SETTINGS_NAV, type SettingsEntryId } from '#config';
+import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { cn } from '../../lib/cn';
 import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Segmented, Switch, Tooltip } from '../../ui';
 import { StackContext } from './context';
@@ -69,7 +69,7 @@ export interface SettingRowProps {
 
 /**
  * The frame of every row: label on the left, the control right-aligned in the 760 column, the reset slot between them, one line of help under the label.
- * `grid minmax(0,1fr) 24px auto`, gap 12, padding 12 / 16, 48 high with help and 40 without.
+ * a grid of the label, a 24-wide reset slot and the control; spec section 3 gives the sizes.
  */
 export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, children }: SettingRowProps) {
   const w = wordsOf(k, label, help);
@@ -111,7 +111,7 @@ function LegacyHelp({ text }: { text: ReactNode }) {
   return (
     <div className="type-meta break-words text-muted-foreground">
       <p className={open ? 'text-pretty' : 'line-clamp-3 text-pretty'}>{text}</p>
-      {text.length > 240 ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="type-meta font-medium text-foreground focus-ring hover:underline">{open ? C.less : C.more}</button> : null}
+      {text.length > SIMPLER.copy.descriptionClamp ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="type-meta font-medium text-foreground focus-ring hover:underline">{open ? C.less : C.more}</button> : null}
     </div>
   );
 }

@@ -153,14 +153,14 @@ export function Sidebar() {
         </div>
         {/* ticket 626: the usage strip (Settings ▸ General ▸ Usage strip: sidebar footer, top bar or off). */}
         <UsageStrip place="sidebar" />
-        {/* IDX-1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
+        {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
         <UpdateFooter />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
         <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
           <UsageBar place="sidebar" />
           <span aria-hidden className="flex-1" />
-          {/* IDX-1165: Activity (limits, cost, scheduled work, time) is a place you visit: its door sits left of the gear. */}
+          {/* ticket 1165: Activity (limits, cost, scheduled work, time) is a place you visit: its door sits left of the gear. */}
           <Tooltip label="Activity" keys={keysFor('activity.go')}>
             <IconButton label="Activity" size="sm" variant="ghost-muted" data-testid="activity-button" onClick={() => actions.openActivity()}><Gauge /></IconButton>
           </Tooltip>

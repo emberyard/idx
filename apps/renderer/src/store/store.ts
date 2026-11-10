@@ -22,13 +22,13 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 /** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
-/** IDX-1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
+/** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
 export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'cockpit';
-/** IDX-1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
+/** ticket 1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
 export type ProjectsTab = 'projects' | 'past' | 'archived';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
-/** IDX-1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
+/** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
 export type SettingsSection = 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'labs' | 'diagnostics' | 'about';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
@@ -143,16 +143,16 @@ export interface IdxState {
   view: View;
   /** ticket 456: which tab of the Projects page is showing (not persisted). */
   projectsTab: ProjectsTab;
-  /** IDX-1165, until lane L4 replaces them: the two tabs that left the list (Chats with no project, Found folders) still show from here, so nothing is lost. Not persisted. */
+  /** ticket 1165, until lane L4 replaces them: the two tabs that left the list (Chats with no project, Found folders) still show from here, so nothing is lost. Not persisted. */
   projectsLegacyTab: 'noProject' | 'found' | null;
   /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
   projectCards: Record<string, ProjectCard>;
   settingsSection: SettingsSection;
-  /** IDX-1165: a sub-view of the page (About › Third-party notices). */
+  /** ticket 1165: a sub-view of the page (About › Third-party notices). */
   settingsSub: 'notices' | null;
-  /** IDX-1165: where Esc, ⌘W and Back go from Settings: the view it was opened from (null = the chat). */
+  /** ticket 1165: where Esc, ⌘W and Back go from Settings: the view it was opened from (null = the chat). */
   settingsReturn: View | null;
-  /** IDX-1165: the part of Activity a link asked to scroll to. */
+  /** ticket 1165: the part of Activity a link asked to scroll to. */
   activityRegion: 'time' | null;
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */

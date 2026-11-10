@@ -258,7 +258,7 @@ export function CommandPalette() {
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
       sc('settings.open', 'Open settings', () => actions.openSettings()),
-      // IDX-1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
+      // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
       sc('activity.go', 'Activity', () => actions.openActivity()),
       cmd('past-chats', 'Past chats', () => actions.openProjects('past')),
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.

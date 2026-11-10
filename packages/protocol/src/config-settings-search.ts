@@ -29,6 +29,8 @@ export const SETTINGS_SEARCH = {
   /** Rows listed under Settings in ⌘K and in the Settings search box. */
   paletteLimit: 8,
   boxLimit: 40,
+  /** ticket 1165: a place (Activity, Projects) outranks a setting that only mentions its word ("usage"): more than two score tiers. */
+  placeBoost: 500,
   /** How long a found setting stays ringed after it scrolls into view. */
   highlightMs: 2400,
   /** How long the page waits for a setting that loads late (host settings) before it gives up and leaves the page at its top. */

@@ -258,7 +258,7 @@ export function useGlobalShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
-      // IDX-1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
+      // ticket 1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
       if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
       const id = selectActiveSessionId(store.getState());
       if (id) requestStop(id); // ticket 221 / ticket 665: sends the queued messages as one, else asks first

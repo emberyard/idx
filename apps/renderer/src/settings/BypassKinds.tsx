@@ -12,7 +12,7 @@ type Choice = 'notify' | 'hold';
 /**
  * ticket 916 (was ticket 739's held list): Settings ▸ Trust ▸ Bypass. Bypass never stops to ask: each risky kind runs and the person is told. Per kind: Tell me
  * (default) or Hold and ask, with Reset per row and Reset all; below, what runs without a notice, and the kinds he told Bypass to stop asking for per
- * project, each with Ask again. IDX-1165 (L0): split from BypassHeldList; the email rows are `EmailRows` (Notifications).
+ * project, each with Ask again. ticket 1165 (L0): split from BypassHeldList; the email rows are `EmailRows` (Notifications).
  */
 export function BypassKinds() {
   const client = useClient();

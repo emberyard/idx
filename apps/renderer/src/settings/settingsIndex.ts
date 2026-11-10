@@ -10,7 +10,7 @@ import { slotOf } from './row/homeValue';
 import type { SettingsRoute } from './routes';
 
 /**
- * ticket 935, IDX-1165: every Settings entry and every setting, findable by name and by plainer words, from ⌘K and from the search box in Settings. The rows are
+ * ticket 935, ticket 1165: every Settings entry and every setting, findable by name and by plainer words, from ⌘K and from the search box in Settings. The rows are
  * BUILT from `SETTING_HOMES` (one record per stored key), so a new setting is findable the moment it has a home; Labs rows come from the live Labs
  * list (`labEntries`). Places that left Settings (Activity, Projects) are results too: they open their place.
  */
@@ -191,7 +191,7 @@ export function searchSettings(entries: readonly SettingEntry[], query: string, 
     .map((entry) => {
       const s = matchScore(query, entry.title, `${entry.words ?? ''} ${whereOf(entry)} ${entry.row ?? ''}`);
       // A page ranks just above its own rows when both match equally; a place ranks above a setting that only mentions its word.
-      return s === null ? null : { entry, score: s + (entry.isPage ? 1 : 0) + (entry.place ? 500 : 0) };
+      return s === null ? null : { entry, score: s + (entry.isPage ? 1 : 0) + (entry.place ? SETTINGS_SEARCH.placeBoost : 0) };
     })
     .filter((x): x is { entry: SettingEntry; score: number } => x !== null)
     .sort((a, b) => b.score - a.score)

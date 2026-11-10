@@ -9,7 +9,7 @@ import { useFoldWanted } from './reveal';
 export { StackContext };
 
 /**
- * IDX-1165: the old row, now a thin wrapper over the framework's row frame (label left, control right-aligned in the 760 column, one grid), so a page that
+ * ticket 1165: the old row, now a thin wrapper over the framework's row frame (label left, control right-aligned in the 760 column, one grid), so a page that
  * has not been converted yet (lanes L1 / L2) sits in the new frame with the new anatomy. It has no home key: it is found by its label, and its own
  * words keep their length and markup until the page is converted to `S/row/*`.
  */
@@ -25,7 +25,7 @@ export const Card = ({ children }: { children: ReactNode }) => <div className="r
 
 /**
  * ticket 737 (Simpler layout): the rows whose default suits most days, folded at the end of a card. Closed by default; a search result inside the fold opens it.
- * IDX-1165: pages now have one `AdvancedFold` of their own; this stays for a card's own fold until the page is converted.
+ * ticket 1165: pages now have one `AdvancedFold` of their own; this stays for a card's own fold until the page is converted.
  */
 export function Advanced({ id, label, hint, children }: { id: string; label?: string | undefined; hint?: string | undefined; children: ReactNode }) {
   const [open, setOpen] = useState(false);

@@ -308,13 +308,13 @@ export interface Actions {
   resize(part: ResizablePart, px: number): void;
   setResizing(resizing: boolean): void;
   openDiff(target: DiffTarget): void;
-  /** IDX-1165: any id, old or new (`SETTINGS_ROUTES`): Settings entries stay in Settings, 'usage' and 'time' open Activity, 'archive' opens Projects ▸ Archived. `reveal` scrolls a section or row into view. */
+  /** ticket 1165: any id, old or new (`SETTINGS_ROUTES`): Settings entries stay in Settings, 'usage' and 'time' open Activity, 'archive' opens Projects ▸ Archived. `reveal` scrolls a section or row into view. */
   openSettings(section?: SettingsTarget, opts?: { reveal?: Reveal; query?: string }): void;
-  /** IDX-1165: back to the view Settings was opened from (the chat when there was none). */
+  /** ticket 1165: back to the view Settings was opened from (the chat when there was none). */
   closeSettings(): void;
-  /** IDX-1165: the Activity place; `region: 'time'` scrolls its Time region into view. */
+  /** ticket 1165: the Activity place; `region: 'time'` scrolls its Time region into view. */
   openActivity(region?: 'time'): void;
-  /** IDX-1165: Projects ▸ Archived (the toast's View archived, the project menu, ⌘K ▸ Show archived). */
+  /** ticket 1165: Projects ▸ Archived (the toast's View archived, the project menu, ⌘K ▸ Show archived). */
   openArchive(opts?: { query?: string }): void;
   /** ticket 174: archived chats in a project (for its menu). */
   archivedCount(projectId: string): number;

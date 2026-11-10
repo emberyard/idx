@@ -9,7 +9,7 @@ import { type ThemePreference, useTheme } from '../../theme/theme';
 import { toast } from '../../ui';
 
 /**
- * IDX-1165: one value, one default, one reset, for any key that has a home (`SETTING_HOMES`). Rows read through here so a moved host row never
+ * ticket 1165: one value, one default, one reset, for any key that has a home (`SETTING_HOMES`). Rows read through here so a moved host row never
  * draws a stale value: the host's settings load once per page (`HostSettingsProvider`) and a host control is disabled until they have.
  */
 export interface HomeValue<T> {

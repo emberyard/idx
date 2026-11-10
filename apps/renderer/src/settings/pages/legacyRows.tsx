@@ -15,7 +15,7 @@ import { Button, DropdownMenu, Switch, Tabs, toast } from '../../ui';
 import { Row } from '../parts';
 
 /**
- * IDX-1165 (L0): the rows that lived inside SettingsView.tsx, moved here unchanged (moves only). Pages L1 / L2 convert them to `S/row/*`, one by one,
+ * ticket 1165 (L0): the rows that lived inside SettingsView.tsx, moved here unchanged (moves only). Pages L1 / L2 convert them to `S/row/*`, one by one,
  * and delete each from this file as its replacement lands.
  */
 

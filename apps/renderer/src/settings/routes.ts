@@ -1,7 +1,7 @@
 import type { ProjectsTab, SettingsSection } from '../store/store';
 
 /**
- * IDX-1165 (wave 4): every old Settings id, and the places that left Settings, resolve to ONE target here. `actions.openSettings(...)` calls
+ * ticket 1165 (wave 4): every old Settings id, and the places that left Settings, resolve to ONE target here. `actions.openSettings(...)` calls
  * `resolveSettingsTarget`, so every call site, palette command, guide link and stored id lands on the right entry.
  *
  * `reveal` scrolls a section (`section`) or a row (`key`, the `data-setting-key`) into view, ringed, once the page is shown.

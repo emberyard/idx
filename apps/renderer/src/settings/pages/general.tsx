@@ -12,7 +12,7 @@ import { advancedCount } from './count';
 import { AgentProgressLines, AutoContinueRows, DefaultEditor, KeepAwakeRow, NewChatCli } from './legacyRows';
 
 /**
- * General (IDX-1165, L0): what the old General and Chats pages held that is about how the app behaves day to day, in the sections of the new tree, with
+ * General (ticket 1165, L0): what the old General and Chats pages held that is about how the app behaves day to day, in the sections of the new tree, with
  * today's rows. Lane L1 converts each to `S/row/*`. New chats · Chats · Links and files · This Mac · After a restart, then the Advanced fold.
  */
 export function General() {

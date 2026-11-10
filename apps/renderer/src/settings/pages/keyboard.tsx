@@ -29,7 +29,7 @@ function MutedHints() {
 }
 
 /**
- * Keyboard (IDX-1165, L0): Message box · Hints · Shortcuts. The shortcut list is read only (rebinding is not built, open point 2); every key comes from the one table in
+ * Keyboard (ticket 1165, L0): Message box · Hints · Shortcuts. The shortcut list is read only (rebinding is not built, open point 2); every key comes from the one table in
  * config.ts. "Open the shortcuts guide" is gone: the guide opens with its key and from ⌘K. Lane L1 converts the rows and adds the list's filter.
  */
 export function Keyboard() {

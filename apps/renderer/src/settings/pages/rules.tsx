@@ -6,7 +6,7 @@ import { SharedInstructions } from '../SharedInstructions';
 import { WorkingRules } from '../WorkingRules';
 
 /**
- * Rules & memory (IDX-1165, L0): the three pages that were Working rules, Shared instructions and Shared context, now one page of three sections with today's
+ * Rules & memory (ticket 1165, L0): the three pages that were Working rules, Shared instructions and Shared context, now one page of three sections with today's
  * components. Lane L2 makes the instructions one table and adds the Lessons row. `instructions` and `context` links scroll to their section.
  */
 export function Rules() {

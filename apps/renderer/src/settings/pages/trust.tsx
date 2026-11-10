@@ -9,7 +9,7 @@ import { Section, Sections } from '../row';
 import { AllowRules, TrustLevelRow } from '../TrustSettings';
 
 /**
- * Trust (IDX-1165, L0): the old Trust page without the email rows (Notifications) and Mac permissions (Diagnostics), plus Shell commands (it was on Chats) and the
+ * Trust (ticket 1165, L0): the old Trust page without the email rows (Notifications) and Mac permissions (Diagnostics), plus Shell commands (it was on Chats) and the
  * AppleScript switch. Nothing here changes a default or a stored value; lane L2 groups Bypass by severity and converts the rows.
  */
 export function Trust() {
