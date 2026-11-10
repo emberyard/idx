@@ -73,7 +73,7 @@ describe('registerCoreHandlers', () => {
 
   it('registers every method except terminal.*, files.*, yantra.*, trust.*, otherFiles.*, permissions.*, draft.*, rollback.*, instructions.*, phone.*, connections.* and the CLI bridge methods mcp.call / mcp.state / mcp.undo (own modules)', () => {
     const { handlers } = wire();
-    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('otherFiles.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('db.') && !m.startsWith('rollback.') && !m.startsWith('draft.') && !m.startsWith('phone.') && !m.startsWith('instructions.') && !m.startsWith('connections.') && !['mcp.call', 'mcp.state', 'mcp.undo'].includes(m) && !SHIP_LANE_C.includes(m)).sort();
+    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('otherFiles.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('db.') && !m.startsWith('rollback.') && !m.startsWith('draft.') && !m.startsWith('phone.') && !m.startsWith('instructions.') && !m.startsWith('connections.') && !['mcp.call', 'mcp.state', 'mcp.undo'].includes(m)).sort();
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 
