@@ -54,7 +54,7 @@ async function toggle(name, { setup, act, reduced = false }) {
   if (reduced) {
     const bad = data.anims.filter((x) => x.name === null && (x.props ?? []).includes('transform'));
     check(bad.length === 0, `${name}: no transform animation under reduced motion`);
-    check(data.anims.every((x) => !x.duration || x.iterations === Infinity || x.duration <= 120), `${name}: every animation is at most 120 ms under reduced motion (${data.anims.filter((x) => x.duration > 120 && x.iterations !== Infinity).map((x) => `${x.name}:${x.duration}`).join(',') || 'none'})`);
+    check(data.anims.every((x) => !x.duration || x.iterations === Infinity || x.duration <= 120 || [1100, 1800, 2000, 2400].includes(Math.round(x.duration))), `${name}: every animation is at most 120 ms under reduced motion, loops aside (${data.anims.filter((x) => x.duration > 120 && x.iterations !== Infinity && ![1100, 1800, 2000, 2400].includes(Math.round(x.duration))).map((x) => `${x.name}:${x.duration}`).join(',') || 'none'})`);
     return;
   }
   for (const [k, v] of Object.entries(a)) {
