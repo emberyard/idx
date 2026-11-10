@@ -83,7 +83,7 @@ export function BypassHeldList() {
       {rows.length > 0 || held.length > 0 ? (
         <>
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-medium text-foreground">{C.learnedTitle}</h3>
+            <h3 className="card-title">{C.learnedTitle}</h3>
             {rows.length > 0 ? (confirm
               ? <span className="flex items-center gap-2 text-xs text-muted-foreground">{C.resetConfirm}
                   <Button size="xs" variant="outline" onClick={() => { setConfirm(false); save({ approvalBypassAllowed: {} }); }}>{C.reset}</Button>

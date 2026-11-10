@@ -73,6 +73,24 @@ describe('Transcript rows', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('IDX-1155: the person\'s own message is the right-aligned user-message bubble; the reply is not', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, {
+      state: {
+        activeProjectId: 'p1', sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) },
+        messages: { s1: [
+          makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('please rename the file')], ts: 1 }),
+          makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Renamed it.')], ts: 2 }),
+        ] },
+        messagesLoad: { s1: { status: 'ready', error: null } },
+      },
+    });
+    const mine = screen.getByTestId('user-message');
+    expect(mine).toHaveTextContent('please rename the file');
+    expect(mine.parentElement!.parentElement).toHaveClass('justify-end'); // pushed to the right edge
+    expect(screen.getAllByTestId('user-message')).toHaveLength(1); // the reply has no bubble
+    expect(screen.getByText('Renamed it.').closest('[data-testid=user-message]')).toBeNull();
+  });
+
   it('ticket 326: a user bubble sizes to its text: the 70% cap is on the column, not on a bubble inside a shrink-to-fit parent; the Rewind button takes no room', () => {
     renderWithIdx(<Transcript sessionId="s1" />, {
       state: {

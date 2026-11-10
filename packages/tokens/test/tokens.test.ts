@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
 import { paint, resolveToken } from '../src/contrast.ts';
 import { cie76 } from './cie76.ts';
-import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, windowBackground } from '../src/tokens.ts';
+import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, titles, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
@@ -105,6 +105,15 @@ describe('themes', () => {
 });
 
 describe('scales', () => {
+  it('IDX-1156: the title ladder is page 22/600, section 18/600, card 16/500, all from the text scale', () => {
+    expect(titles.page).toEqual({ text: 'xl', weight: '600' });
+    expect(titles.section).toEqual({ text: 'lg', weight: '600' });
+    expect(titles.card).toEqual({ text: 'base', weight: '500' });
+    expect(text[titles.page.text][0]).toBe('22px');
+    expect(text[titles.section.text][0]).toBe('18px');
+    expect(text[titles.card.text][0]).toBe('16px');
+    expect(text[titles.page.text][0]).not.toBe(text.sm[0]);
+  });
   it('IDX-926: no text step under 12 px, and only captions at 12', () => {
     for (const [k, [fs]] of Object.entries(text)) expect(Number.parseFloat(fs), k).toBeGreaterThanOrEqual(12);
     expect(Object.entries(text).filter(([, [fs]]) => fs === '12px').map(([k]) => k).sort()).toEqual(['2xs', '3xs']);

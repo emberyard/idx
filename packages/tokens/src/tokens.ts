@@ -112,7 +112,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
     'primary-hover': n(0.36, 0.008),
     secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.52, 0.012),
-    hover: n(0.3, 0.02, 0.065), message: n(0.935, 0.011),
+    hover: n(0.3, 0.02, 0.065), message: n(0.92, 0.011),
     border: n(0.87, 0.012), input: n(0.82, 0.013),
     /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
     'field-border': n(0.62, 0.012),
@@ -221,6 +221,17 @@ export const text = {
   lg: ['18px', '26px'],
   xl: ['22px', '30px'],
 } as const satisfies Record<string, readonly [string, string]>;
+
+/**
+ * IDX-1156 title ladder (UI review 10 Nov 2026, problem 5): the step in `text` and the weight each kind of title takes, so a page,
+ * a section and a card are never set at body size. Components use the `page-title`, `section-title` and `card-title` utilities
+ * (styles.css), which read these vars; nothing sets a title size or weight by hand.
+ */
+export const titles = {
+  page: { text: 'xl', weight: '600' },
+  section: { text: 'lg', weight: '600' },
+  card: { text: 'base', weight: '500' },
+} as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600' | '700' }>;
 
 /**
  * IDX-743: the native iPhone app's type, Apple's default (Large) Dynamic Type sizes for the iOS text styles in the SF system font

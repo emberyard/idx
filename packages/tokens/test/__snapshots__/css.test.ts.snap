@@ -17,7 +17,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted-foreground: oklch(0.5 0.012 85);
   --idx-subtle-foreground: oklch(0.52 0.012 85);
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
-  --idx-message: oklch(0.935 0.011 85);
+  --idx-message: oklch(0.92 0.011 85);
   --idx-border: oklch(0.87 0.012 85);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
@@ -462,6 +462,15 @@ exports[`toCss > is stable 1`] = `
   --idx-leading-lg: 26px;
   --idx-text-xl: 22px;
   --idx-leading-xl: 30px;
+  --idx-title-page-size: var(--idx-text-xl);
+  --idx-title-page-leading: var(--idx-leading-xl);
+  --idx-title-page-weight: 600;
+  --idx-title-section-size: var(--idx-text-lg);
+  --idx-title-section-leading: var(--idx-leading-lg);
+  --idx-title-section-weight: 600;
+  --idx-title-card-size: var(--idx-text-base);
+  --idx-title-card-leading: var(--idx-leading-base);
+  --idx-title-card-weight: 500;
   --idx-radius-sm: 6px;
   --idx-radius-md: 8px;
   --idx-radius-control: 8px;
@@ -644,7 +653,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted-foreground: oklch(0.5 0.012 85);
   --idx-subtle-foreground: oklch(0.52 0.012 85);
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
-  --idx-message: oklch(0.935 0.011 85);
+  --idx-message: oklch(0.92 0.011 85);
   --idx-border: oklch(0.27 0.02 85 / 0.1);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);

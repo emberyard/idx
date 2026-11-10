@@ -37,7 +37,7 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 function Section({ id, count, children, empty, foot }: { id: HomeSectionId; count: number; children: ReactNode; empty: boolean; foot?: ReactNode }) {
   return (
     <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-1">
-      <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-sm font-medium text-foreground">
+      <h2 className="section-title flex items-baseline gap-2 px-2 pb-0.5 pt-1">
         {C.sections[id]}{count > 0 ? <span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span> : null}
       </h2>
       {empty ? <p data-home-empty={id} className="px-2 pb-1.5 text-xs text-muted-foreground">{C.empty[id]}</p> : <ul className="flex flex-col gap-px">{children}</ul>}
@@ -181,7 +181,7 @@ function EmptyNext() {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-6">
       <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-sm flex-col items-center gap-3 text-center">
-        <h2 className="text-base font-medium text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
+        <h2 className="card-title">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
         <div>
           {hasProjects
             ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
@@ -255,7 +255,7 @@ export function HomePage() {
   return (
     <SidebarHold.Provider value={hold}>
       <section ref={root} aria-label={C.title} data-home-page className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-6">
-        <h1 className="text-sm font-medium text-foreground">{C.title}</h1>
+        <h1 className="page-title">{C.title}</h1>
         <Body width={width} />
       </section>
     </SidebarHold.Provider>

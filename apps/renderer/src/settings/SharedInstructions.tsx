@@ -71,7 +71,7 @@ function ScopeCard({ title, scope, projectId }: { title: string; scope: 'user' |
   return (
     <Card>
       <div className="border-b border-border px-4 py-3" data-scope={scope}>
-        <h2 className="text-sm font-medium">{title}</h2>
+        <h2 className="section-title">{title}</h2>
         {v ? (
           <>
             <p className="break-words text-xs text-muted-foreground" data-source>

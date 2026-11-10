@@ -67,7 +67,7 @@ export function ArchivePage() {
           <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
             <IconButton label={ACTION_COPY.backToChats} size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
           </Tooltip>
-          <h1 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+          <h1 className="page-title flex min-w-0 items-center gap-2">
             <ArchiveIcon aria-hidden className="size-icon shrink-0 text-muted-foreground" />Archive
             <span className="font-normal text-muted-foreground tabular-nums">{all.length > 0 ? `· ${all.length}` : ''}</span>
           </h1>
