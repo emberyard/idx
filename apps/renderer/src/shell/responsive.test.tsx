@@ -184,9 +184,9 @@ describe('chat column: fluid, centred reading width', () => {
     const { container } = renderWithIdx(<ChatView />, { state: chat });
     expect(container.querySelector('[data-placement]')).toHaveClass('@container');
     const slab = screen.getByRole('form', { name: 'Composer' }).parentElement!;
-    expect(slab).toHaveClass('max-w-(--chat-measure)', 'mx-auto', 'w-full') // ticket 1162: Auto follows the shared reading measure;
+    expect(slab).toHaveClass('max-w-chat-auto', 'mx-auto', 'w-full');
   });
-  it.each([['narrow', 'max-w-chat'], ['medium', 'max-w-(--chat-measure)'], ['wide', 'max-w-chat-wide'], ['full', 'max-w-none']] as const)('the %s width uses %s', (w, cls) => {
+  it.each([['narrow', 'max-w-chat'], ['medium', 'max-w-chat-fluid'], ['wide', 'max-w-chat-wide'], ['full', 'max-w-none']] as const)('the %s width uses %s', (w, cls) => {
     usePrefs.getState().update({ chatWidth: w });
     renderWithIdx(<Composer />, { state: chat });
     expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass(cls);
