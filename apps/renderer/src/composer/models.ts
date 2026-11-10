@@ -285,7 +285,7 @@ export function modelChipLabel(current: string | null | undefined, menu: ModelMe
     if (named) return named;
   }
   const resolved = defaultName(models);
-  return resolved && resolved !== 'Auto' && resolved !== MODELS.autoLabel ? resolved : menu.auto.label;
+  return resolved && resolved !== 'Auto' && resolved !== MODELS.autoLabel && !isBareDefault(resolved) ? resolved : menu.auto.label;
 }
 
 /** The real name behind the default row: the explicit row it resolves to, else its description. */
@@ -339,11 +339,14 @@ export function quietModelName(model: string | null | undefined, models: readonl
   return tail.length > CHAT_IDENTITY.quietMax ? `${tail.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : tail;
 }
 
+/** ticket 1157: a bare "Default" names no model; the chip says it is the model ("Default model"). */
+const isBareDefault = (name: string): boolean => /^default(\s*\(.*\))?$/i.test(name.trim());
+
 export function modelLabel(model: string | null | undefined, models: readonly ModelInfo[]): string {
-  if (!model || model === MODELS.defaultAlias) return defaultName(models) ?? MODELS.unknownLabel;
+  if (!model || model === MODELS.defaultAlias) { const n = defaultName(models); return n === null ? MODELS.unknownLabel : isBareDefault(n) ? MODELS.autoLabel : n; }
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
   // ticket 92: a raw Gemini id reads as its friendly name; a custom id (ticket 97) too when it has that shape.
-  if (hit) return isDefaultModel(hit) ? hit.displayName : displayNameOf(hit);
+  if (hit) return isDefaultModel(hit) ? (isBareDefault(hit.displayName) ? MODELS.autoLabel : hit.displayName) : displayNameOf(hit);
   // Gemini's Auto reads "Auto" even before its list has loaded; a bare alias never shows in lower case (ticket 176).
   if (model === MODELS.autoAlias) return MODELS.autoLabel;
   return geminiModelName(model)?.label ?? humanModelId(model);

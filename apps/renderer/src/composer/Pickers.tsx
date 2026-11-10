@@ -1,14 +1,14 @@
 import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Plus, UserRound } from 'lucide-react';
+import { ChevronDown, Lock, Plus, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
 import { MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
-import { consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
+import { chatCli, consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
 import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
@@ -316,16 +316,17 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
   const consentFor = useIdx((s) => s.draft.consentFor ?? null);
   const chatId = useChatSessionId();
   const locked = chatId !== null;
-  const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
+  const session = useIdx((s) => (chatId ? s.sessions[chatId] : undefined));
+  const draftProfileId = useIdx((s) => s.draft.profileId);
   const [confirming, setConfirming] = useState<Profile | null>(null);
-  const current = profiles.find((p) => p.id === profileId);
-  const cli: AgentChoice = current ? kindInfo(current).agent : 'claude';
+  // ticket 1157: a started chat names its own CLI (`session.kind`), never a default.
+  const { profile: current, cli } = chatCli(profiles, session, draftProfileId);
   const cliName = AGENT_CHOICE_LABEL[cli];
   const sameCli = profiles.filter((p) => kindInfo(p).agent === cli);
   const metaDetails = useAccountMeta((s) => s.details);
   const plan = current ? planOf(metaDetails[current.id]) : undefined;
   // The account name rides along only when this CLI has a second account to tell it from.
-  const label = current ? CLI_CHIP.label(cliName, sameCli.length > 1 ? current.label : undefined) : 'No CLI';
+  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No CLI';
   const choose = (p: Profile) => {
     if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
     actions.setDraftProfile(p.id);
@@ -360,7 +361,7 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
           provider === 'dsh' ? DSH_CLI.previewWarning : null,
         ].filter(Boolean).join(' · ');
         entries.push({
-          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === profileId,
+          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === current?.id,
           ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : {}),
           ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
           onSelect: () => choose(p),
@@ -391,10 +392,11 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
         trigger={(p) => (
           <Button {...p} disabled={locked && !canSwitch} title={title}
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
-            className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
+            // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
+            className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
             {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}
             {current ? <BrandIcon id={cli} size="icon-sm" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
-            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
+            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? <Lock data-testid="cli-locked-icon" aria-hidden /> : <ChevronDown />}
           </Button>
         )} />
       {flow.dialogs}
