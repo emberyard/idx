@@ -11,11 +11,11 @@ import { PictureInPicture2, Pin, SquareTerminal, Trash2 } from 'lucide-react';
 import { BranchBadge, useBranchBadge } from '../chat/branchBadge';
 import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
-import { useMemo, useRef, useState } from 'react';
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
+import { type GlyphKind, type MenuEntry, toast, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
 import { useItemShown } from './layout';
@@ -25,7 +25,7 @@ import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
-import { Age, ChatMark, ModeBadge, StateWord } from './marks';
+import { Age, ChatMark, ModeBadge, STATE_WORD, StateWord } from './marks';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { buildChatActions, type ChatAction, chatFacts } from '../chat/chatActions';
@@ -148,6 +148,13 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const modelBit = !slim && showModel ? quietModelName(session.model, models) : null;
   const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode);
   const activeTag = useSmartTag();
+  // ticket 1159: the title has priority over the state word. Needs you (and Limit) always show their word; Working, Failed and Done drop theirs
+  // (the icon stays, the word moves to the hover text) while the title would otherwise be cut.
+  const rowBtn = useRef<HTMLButtonElement | null>(null);
+  const markKind: GlyphKind = stopped || interrupted ? 'idle' : glyph.kind;
+  const stateWord = STATE_WORD[markKind]?.word ?? '';
+  const droppable = stateWord !== '' && stateWord !== 'Needs you' && stateWord !== 'Limit';
+  const dropWord = useDropStateWord(rowBtn, droppable, `${stateWord}|${titleKey(session, about)}`);
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -179,10 +186,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const smartHover = [session.smart?.summary, session.smart ? `${SMART_TITLES.copy.updatedWhen}` : ''].filter(Boolean).join(' · ');
   // ticket 1159: a chat row is one line; everything the second line used to say (what it did, the model, the CLI, why it is stopped) is the hover text.
   const stoppedHint = interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : '';
-  const hoverText = [named, smartHover, cliName, modelBit ?? '', ...meta, stoppedHint].filter(Boolean).join(' \u00b7 ');
+  const hoverText = [named, stateWord, smartHover, cliName, modelBit ?? '', ...meta, stoppedHint].filter(Boolean).join(' \u00b7 ');
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
       <button
+        ref={rowBtn}
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
@@ -206,7 +214,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         <span className="flex min-w-0 items-center gap-2">
           {/* ticket 1159: idle (and a stopped or interrupted chat, which used to be a hollow ring) has no mark; its tooltip lives on the row. */}
           <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(limitTip || quietMark ? { title: [quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' \u00b7 ') } : {})} />
-          <Truncate text={title} full={about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm leading-snug', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
+          <Truncate data-row-title text={title} full={about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm leading-snug', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {slim ? null : <BranchBadge sessionId={session.id} />}
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
@@ -215,13 +223,13 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* ticket 755: one mark per blocked row, its dot (no rail, no cause word: the Needs you list says what it needs). The tag is only your come-back flag. */}
           {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
           {/* The ⋯ sits in the reserved end slot. The time stays (Cursor keeps duration on the row). */}
-          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 pr-6 text-xs text-sidebar-subtle-foreground">
+          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
             {mode && showMode ? <span className="inline-flex"><ModeBadge info={mode} neutral /></span> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
             <CliMark session={session} />
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
-            {slim ? null : <StateWord kind={stopped || interrupted ? 'idle' : glyph.kind} />}
+            {slim || (droppable && dropWord) ? null : <StateWord kind={markKind} />}
             <span className="shrink-0"><Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} /></span>
           </span>
         </span>
@@ -248,4 +256,42 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
       {handoff.dialog}
     </div>
   );
+}
+
+/** The gap between the state word and the time (the trail's own gap), in layout units the title gives up for the word. */
+const WORD_GAP = 8;
+
+/** What the title is made of, so the word is re-judged when it changes. */
+const titleKey = (s: Session, about: string): string => `${s.title}|${about}|${s.pinned ? 1 : 0}`;
+
+/**
+ * ticket 1159: true while the row's title would be cut with the state word shown. Measured on the row (title width, word width), re-checked
+ * when the row resizes; the word comes back as soon as the title fits beside it again. Without a layout (tests) it stays false.
+ */
+function useDropStateWord(row: RefObject<HTMLElement | null>, droppable: boolean, key: string): boolean {
+  const [drop, setDrop] = useState(false);
+  const wordW = useRef(0);
+  const dropped = useRef(false);
+  dropped.current = drop;
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el || !droppable) { setDrop(false); return; }
+    const check = () => {
+      const title = el.querySelector<HTMLElement>('[data-row-title]');
+      if (!title || title.clientWidth === 0) return;
+      const word = el.querySelector<HTMLElement>('[data-state-word]');
+      if (word && word.offsetWidth > 0) wordW.current = word.offsetWidth + WORD_GAP;
+      const natural = title.scrollWidth;
+      // Shown: cut when the text is wider than its box. Dropped: the word may return only if the text fits with its room taken away again.
+      setDrop(dropped.current ? natural > title.clientWidth - wordW.current : natural > title.clientWidth + 1);
+    };
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    const t = el.querySelector('[data-row-title]');
+    if (t) ro.observe(t);
+    return () => ro.disconnect();
+  }, [row, droppable, key]);
+  return drop;
 }

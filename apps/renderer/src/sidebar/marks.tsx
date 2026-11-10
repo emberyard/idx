@@ -76,5 +76,7 @@ export const STATE_WORD: Readonly<Partial<Record<GlyphKind, { word: string; tone
 export function StateWord({ kind }: { kind: GlyphKind }) {
   const w = STATE_WORD[kind];
   if (!w) return null;
-  return <span data-state-word={w.word} className={cn('hidden shrink-0 whitespace-nowrap text-xs @3xs:inline', w.tone)}>{w.word}</span>;
+  // ticket 1159: Needs you (and Limit) show at every sidebar width; the other words only where there is room.
+  const always = w.word === 'Needs you' || w.word === 'Limit';
+  return <span data-state-word={w.word} className={cn('shrink-0 whitespace-nowrap text-xs', always ? 'inline' : 'hidden @3xs:inline', w.tone)}>{w.word}</span>;
 }
