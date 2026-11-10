@@ -1,68 +1,89 @@
-import { INTERRUPT, SHORTCUT_LEARNING, SHORTCUT_SCOPE_LABELS, SHORTCUTS, type ShortcutScope, shortcutInfo, type ShortcutId } from '#config';
+import { SHORTCUT_LEARNING, SHORTCUT_SCOPE_LABELS, SHORTCUTS, type ShortcutScope, shortcutInfo, type ShortcutId, INTERRUPT } from '#config';
+import { useState } from 'react';
 import { muteShortcut, resetShortcutHints } from '../../keys/hints';
 import { useLearn } from '../../keys/learnStore';
-import { usePrefs } from '../../theme/prefs';
-import { Button, Switch, Tabs } from '../../ui';
-import { KeysRow, Section, Sections } from '../row';
-import { Row } from '../parts';
-import { VimComposerRow } from './legacyRows';
+import { loadVimSettings, saveVimSettings, useVimSettings } from '../../composer/vimSettings';
+import { useClient } from '../../store/context';
+import { formatShortcut } from '../../lib/format';
+import { Button, Input, toast } from '../../ui';
+import { type Choice, ActionRow, KeysRow, Section, Sections, SegmentedRow, SettingRow, SwitchRow } from '../row';
+import { useEffect } from 'react';
+import { ownModel } from './models';
 
-/** ticket 498: shortcuts the user asked not to be reminded about, each with a way back. */
-function MutedHints() {
+const C = SHORTCUT_LEARNING.copy;
+const MODES: readonly Choice<'normal' | 'relentless'>[] = SHORTCUT_LEARNING.hints.modeIds.map((id) => ({ value: id as 'normal' | 'relentless', label: C.modeLabels[id] }));
+
+/** ticket 359: vim keys in the message box. Off until turned on, because it changes what typing does. Kept by the composer's own store so the box changes at once. */
+function VimRow() {
+  const client = useClient();
+  const on = useVimSettings((s) => s.enabled);
+  const loaded = useVimSettings((s) => s.loaded);
+  useEffect(() => { void loadVimSettings(client); }, [client]);
+  const save = (composerVim: boolean) => {
+    void saveVimSettings(client, composerVim).then((saved) => { if (!saved) toast({ title: "Setting wasn't saved", tone: 'error' }); });
+  };
+  return <SwitchRow k="composerVim" model={ownModel<boolean>({ value: on, default: false, ready: loaded, set: save, label: 'Vim keys in the message box' })} />;
+}
+
+/** ticket 498: shortcuts the person asked not to be reminded about, each with a way back. */
+function MutedRow() {
   const mutedMap = useLearn((l) => l.state.muted);
   const muted = Object.keys(mutedMap) as ShortcutId[];
-  const C = SHORTCUT_LEARNING.copy;
   return (
-    <Row label={C.mutedTitle} description={C.mutedDescription}>
-      {muted.length === 0 ? <span data-testid="muted-none" className="type-meta text-muted-foreground">{C.mutedNone}</span> : (
-        <ul data-testid="muted-hints" className="flex flex-col items-end gap-1">
+    <SettingRow k="mutedShortcuts" {...(muted.length === 0 ? { help: C.mutedNone } : {})}
+      below={muted.length === 0 ? null : (
+        <ul data-testid="muted-hints" className="flex flex-col">
           {muted.map((id) => (
-            <li key={id} className="flex items-center gap-2 type-ui">
-              <span>{shortcutInfo(id).label}</span>
+            <li key={id} className="flex h-7 items-center justify-between gap-2 type-ui">
+              <span className="min-w-0 truncate">{shortcutInfo(id).label}</span>
               <Button size="xs" variant="outline" onClick={() => muteShortcut(id, false)}>{C.unmute}</Button>
             </li>
           ))}
         </ul>
-      )}
-    </Row>
+      )}>
+      <span data-setting-key="action:unmuteHint" {...(muted.length === 0 ? { 'data-testid': 'muted-none' } : {})} className="type-meta text-muted-foreground">{muted.length === 0 ? C.mutedNone : `${muted.length} muted`}</span>
+    </SettingRow>
+  );
+}
+
+/** The shortcut list, read only (rebinding is not built, open point 2), with a filter. Every key comes from the one table in config.ts. */
+function ShortcutList() {
+  const [query, setQuery] = useState('');
+  const scopes = Object.keys(SHORTCUT_SCOPE_LABELS) as ShortcutScope[];
+  const q = query.trim().toLowerCase();
+  const match = (s: (typeof SHORTCUTS)[number]) => q === '' || s.label.toLowerCase().includes(q) || formatShortcut(s.keys[0] ?? '').toLowerCase().includes(q) || s.keys.some((k) => k.toLowerCase().includes(q));
+  const shown = scopes.map((scope) => ({ scope, rows: SHORTCUTS.filter((s) => s.scope === scope && match(s)) })).filter((g) => g.rows.length > 0);
+  return (
+    <>
+      <Input type="search" size="sm" aria-label="Filter shortcuts" data-testid="shortcut-filter" placeholder="Filter shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-70" />
+      {shown.length === 0 ? <p className="type-meta text-muted-foreground">No shortcut matches.</p> : null}
+      {shown.map(({ scope, rows }) => (
+        <Section key={scope} name={SHORTCUT_SCOPE_LABELS[scope]}>
+          {rows.map((s) => <KeysRow key={s.id} label={s.label} keys={s.keys} />)}
+        </Section>
+      ))}
+    </>
   );
 }
 
 /**
- * Keyboard (ticket 1165, L0): Message box · Hints · Shortcuts. The shortcut list is read only (rebinding is not built, open point 2); every key comes from the one table in
- * config.ts. "Open the shortcuts guide" is gone: the guide opens with its key and from ⌘K. Lane L1 converts the rows and adds the list's filter.
+ * Keyboard (ticket 1165, L1): Message box · Hints · Shortcuts. "Open the shortcuts guide" is gone: the guide opens with its key and from ⌘K.
+ * The Shortcuts section is the read-only list, grouped by where each key works, with a filter box.
  */
 export function Keyboard() {
-  const prefs = usePrefs();
-  const scopes = Object.keys(SHORTCUT_SCOPE_LABELS) as ShortcutScope[];
-  const C = SHORTCUT_LEARNING.copy;
   return (
     <Sections>
       <Section name="Message box">
-        <Row label={INTERRUPT.setting.label} description={INTERRUPT.setting.description}>
-          <Switch aria-label={INTERRUPT.setting.label} checked={prefs.stopWithSingleEsc} onChange={(e) => prefs.update({ stopWithSingleEsc: e.target.checked })} />
-        </Row>
-        <VimComposerRow />
+        <SwitchRow k="stopWithSingleEsc" more={INTERRUPT.setting.description} />
+        <VimRow />
       </Section>
       <Section name="Hints">
-        <Row label={C.hintsLabel} description={C.hintsDescription}>
-          <Switch aria-label={C.hintsLabel} checked={prefs.showShortcutHints} onChange={(e) => prefs.update({ showShortcutHints: e.target.checked })} />
-        </Row>
-        <Row label={C.modeLabel} description={C.modeDescription}>
-          <Tabs label={C.modeLabel} value={prefs.shortcutHintMode} onValueChange={(v) => prefs.update({ shortcutHintMode: v as 'normal' | 'relentless' })}
-            items={SHORTCUT_LEARNING.hints.modeIds.map((id) => ({ value: id, label: C.modeLabels[id] }))} />
-          {prefs.shortcutHintMode !== SHORTCUT_LEARNING.hints.defaultMode ? <Button variant="outline" size="sm" onClick={() => prefs.update({ shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode })}>{C.modeReset}</Button> : null}
-        </Row>
-        <Row label={C.resetHints} description={C.resetHintsDescription}>
-          <Button size="sm" variant="outline" onClick={resetShortcutHints}>{C.resetHints}</Button>
-        </Row>
-        <MutedHints />
+        <SwitchRow k="showShortcutHints" />
+        <SegmentedRow<'normal' | 'relentless'> k="shortcutHintMode" options={MODES} more={C.modeDescription} />
+        <ActionRow k="action:resetShortcutHints" action={C.resetHints} onClick={resetShortcutHints} more={C.resetHintsDescription} />
+        <MutedRow />
       </Section>
-      {scopes.map((scope) => (
-        <Section key={scope} name={SHORTCUT_SCOPE_LABELS[scope]}>
-          {SHORTCUTS.filter((s) => s.scope === scope).map((s) => <KeysRow key={s.id} label={s.label} keys={s.keys} />)}
-        </Section>
-      ))}
+      <Section name="Shortcuts" bare><ShortcutList /></Section>
     </Sections>
   );
 }

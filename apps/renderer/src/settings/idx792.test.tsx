@@ -9,12 +9,12 @@ import { Row } from './parts';
 const ui = <><SettingsNav /><SettingsView /></>;
 
 describe('IDX-792 settings round 2', () => {
-  it('S15: Data has an Archive row and no Archive tab', async () => {
-    const { user, store } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'data' } });
+  it('S15 (IDX-1165): Data has Archive rules that name where the archive is, no Open the Archive button and no Archive tab', () => {
+    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'data' } });
     expect(screen.queryByRole('tab', { name: 'Archive' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Data' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Open the Archive' }));
-    expect(store.getState().view).toBe('archive');
+    expect(screen.queryByRole('button', { name: 'Open the Archive' })).toBeNull();
+    expect(document.querySelector('[data-settings-section="Archive rules"]')).toHaveTextContent(/Projects.*Archived/);
   });
 
   it('S21 (IDX-1165): ten entries, then Advanced with Labs, Diagnostics and About; no tabs', () => {

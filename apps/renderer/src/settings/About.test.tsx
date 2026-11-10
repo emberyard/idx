@@ -37,6 +37,8 @@ describe('Settings ▸ About (IDX-33)', () => {
   it('IDX-212: shows the app\'s own proprietary notice and copyright, with the full text on demand', async () => {
     const { user } = renderWithIdx(ui, about);
     expect(screen.getByText('UNLICENSED')).toBeInTheDocument();
+    const licenceRow = screen.getByText('Licence', { selector: 'span' }).closest('[data-settings-row]') as HTMLElement;
+    await user.click(within(licenceRow).getByRole('button', { name: 'More' }));
     expect(screen.getByText(new RegExp(`proprietary software, private beta use only\\. ${ABOUT.copyright}`))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Licence text' }));
     await waitFor(() => expect(screen.getByTestId('app-licence-text')).toHaveTextContent('All rights reserved'));

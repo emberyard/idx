@@ -21,21 +21,13 @@ const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'sho
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
 
 const UNCONVERTED: readonly string[] = [
-  'sandboxCleanupDays', 'claudePath', 'geminiPath', 'grokPath', 'cursorPath', 'kimiPath', 'opencodePath', 'dshPath', 'mcpReadTools', 'mcpReadChats', 'mcpWriteSettings',
-  'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'recallIndex', 'smartTitles', 'grokUseClaudeSetup', 'kimiEnabled', 'opencodeEnabled',
-  'readAgyUsage', 'readGrokUsage', 'readCursorUsage', 'phoneAccessDefault', 'chatIdleStopMinutes', 'approvalTimeoutSec', 'approvalAwayMinutes', 'approvalCautionWhenAway',
-  'quietFilesAskFirst', 'approvalBypassHeld', 'approvalBypassAllowed', 'approvalAlwaysAsk', 'bypassNoticeEmail', 'bypassNoticeKeyFile', 'emailDomain', 'emailSenders.alerts',
-  'emailSenders.activity', 'emailIncludeSaid', 'emailChatFinished', 'emailChatFailed', 'emailUsageLimit', 'emailRelease', 'tidyEmptyChats', 'dailyRealCliCheck',
-  'usageTracking', 'spendAlerts.dayUsd', 'spendAlerts.monthUsd', 'spendAlerts.chatUsd', 'spendAlerts.atMonthLimit', 'supervisorOff', 'supervisorLimits', 'notifyAttention',
-  'notifyFinished', 'notifySound', 'keepAwake', 'agentsControlMacApps', 'agentProgressSummaries', 'shellMode', 'composerVim', 'autoContinueInterrupted', 'workingRulesEnabled',
-  'workingRules', 'layeredDefaults', 'intelFilesEnabled', 'latestModelsFirst', 'newChatCli', 'grokStart.model', 'grokStart.effort', 'grokContextWindow', 'editor',
-  'chatSurface', 'autoResumeClaude', 'showShortcutHints', 'shortcutHintMode', 'rememberModeChoice', 'tuning.toastMs', 'tuning.toastErrorMs', 'tuning.toastMax',
-  'tuning.undoToastMs', 'tuning.archiveToastMs', 'tuning.tooltipDelayMs', 'tuning.toolOutputLines', 'tuning.toolDiffLines', 'tuning.promptHistory', 'tuning.paletteResults',
-  'stopWithSingleEsc', 'terminalScrollback', 'terminalCopyOnSelect', 'linkMode', 'fileOpen', 'openPins.file', 'linkSites', 'runShellEnabled', 'runShellConfirmAll',
-  'runShellOff', 'runShellCustom', 'browserSearch', 'browserStart', 'browserAttachErrors', 'endOfTurnSeconds', 'endOfTurnSteps', 'stuckJobMinutes', 'recapOn',
-  'recapMinutes', 'newChatSuggest', 'observer.stuck', 'observer.failing', 'mutedShortcuts', 'action:forgetCliMemory', 'action:resetShortcutHints', 'action:detectAll',
-  'action:resetSidebar', 'action:resetSavedKeys', 'action:refreshLoginShell', 'action:rebuildIndexes', 'action:backupNow', 'action:importYantra', 'action:removeAllData',
-  'action:unmuteHint',
+  'claudePath', 'geminiPath', 'grokPath', 'cursorPath', 'kimiPath', 'opencodePath', 'dshPath', 'mcpReadTools', 'mcpReadChats', 'mcpWriteSettings',
+  'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'grokUseClaudeSetup', 'kimiEnabled', 'opencodeEnabled', 'readAgyUsage', 'readGrokUsage',
+  'readCursorUsage', 'phoneAccessDefault', 'approvalTimeoutSec', 'approvalAwayMinutes', 'approvalCautionWhenAway', 'quietFilesAskFirst', 'approvalBypassHeld',
+  'approvalBypassAllowed', 'approvalAlwaysAsk', 'dailyRealCliCheck', 'supervisorOff', 'supervisorLimits', 'agentsControlMacApps', 'shellMode',
+  'workingRulesEnabled', 'workingRules', 'layeredDefaults', 'intelFilesEnabled', 'grokStart.model', 'grokStart.effort', 'grokContextWindow', 'rememberModeChoice',
+  'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom', 'action:forgetCliMemory', 'action:detectAll',
+  'action:resetSavedKeys', 'action:refreshLoginShell', 'action:rebuildIndexes',
 ];
 
 /** The verdict of each of the 253 options of the wave 4 spec, section 2 (S stays, M moves, O moves out to a place, R removed), by row number. */
@@ -81,8 +73,8 @@ describe('IDX-1165: every key has one home', () => {
 
 describe('IDX-1165: every key is reachable from exactly one place (ratchet)', () => {
   it('a setting row carries its key once, on its own entry; the unconverted list only shrinks', async () => {
-    // A window that chose its own size shows the "use the size above here too" row.
-    usePrefs.getState().update({ displaySizeByWindow: { [preload().windowId]: 'large' } });
+    // A window that chose its own size shows the "use the size above here too" row; a site the person chose shows the sites list.
+    usePrefs.getState().update({ displaySizeByWindow: { [preload().windowId]: 'large' }, linkSites: { 'example.com': 'browser' } });
     const found = await rendered();
     const settings = Object.entries(SETTING_HOMES).flatMap(([k, h]) => (h.kind === 'setting' ? [[k, h] as const] : []));
     const problems: string[] = [];
@@ -96,7 +88,7 @@ describe('IDX-1165: every key is reachable from exactly one place (ratchet)', ()
     }
     for (const k of UNCONVERTED) if (SETTING_HOMES[k]?.kind !== 'setting') problems.push(`${k} is in UNCONVERTED but is not a setting home`);
     expect(problems).toEqual([]);
-    usePrefs.getState().update({ displaySizeByWindow: {} });
+    usePrefs.getState().update({ displaySizeByWindow: {}, linkSites: {} });
   }, 90_000);
   it('a place, a state and a retired key render no control in Settings', async () => {
     const found = await rendered();

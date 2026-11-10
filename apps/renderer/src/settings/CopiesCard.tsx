@@ -1,17 +1,18 @@
 import { useState } from 'react';
+import { DATA_PAGE } from '#config';
 import { WORKTREE_TASK, byteText } from '@idx/protocol/config-worktree';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Button, Dialog } from '../ui';
-import { Card, Row } from './parts';
+import { SettingRow } from './row';
 
 const C = WORKTREE_TASK.copy;
 
 /**
- * Ticket 804: chat copies. Reclaim is offered only after a copy has sat unused, and only after a confirm that names
+ * Ticket 804: chat copies, the last rows of Data ▸ Storage. Reclaim is offered only after a copy has sat unused, and only after a confirm that names
  * the install and build folders. Source and git are not in that list.
  */
-export function CopiesCard() {
+export function ChatCopies() {
   const client = useClient();
   const list = useAsync(() => client.call('worktree.copies', {}), []);
   const [ask, setAsk] = useState<{ sessionId: string; paths: string[]; bytes: number } | null>(null);
@@ -28,26 +29,26 @@ export function CopiesCard() {
     }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (
-    <Card>
-      <Row label={C.copiesTitle} description={C.reclaimHelp}>
-        {copies.length === 0 ? <span className="text-xs text-muted-foreground" data-copies-empty>{C.copiesEmpty}</span> : null}
-      </Row>
+    <>
+      <SettingRow label={DATA_PAGE.copy.storageCopies} help={DATA_PAGE.copy.copiesHelp} more={C.reclaimHelp}>
+        {copies.length === 0 ? <span className="type-meta text-muted-foreground" data-copies-empty>{C.copiesEmpty}</span> : null}
+      </SettingRow>
       {copies.map((c) => (
-        <Row key={c.sessionId} label={c.title} description={c.branch} compact>
+        <SettingRow key={c.sessionId} label={c.title} help={c.branch}>
           <div className="flex items-center gap-2" data-chat-copy={c.sessionId}>
-            {freed[c.sessionId] !== undefined ? <span data-reclaim-freed={c.sessionId}>{C.reclaimFreed(byteText(freed[c.sessionId]!))}</span> : null}
+            {freed[c.sessionId] !== undefined ? <span className="type-meta" data-reclaim-freed={c.sessionId}>{C.reclaimFreed(byteText(freed[c.sessionId]!))}</span> : null}
             {c.idle && c.bytes > 0 && freed[c.sessionId] === undefined ? (
               <>
-                <span data-reclaim-size={c.sessionId} className="text-xs text-muted-foreground">{C.reclaimWould(byteText(c.bytes))}</span>
+                <span data-reclaim-size={c.sessionId} className="type-meta text-muted-foreground">{C.reclaimWould(byteText(c.bytes))}</span>
                 <Button size="sm" variant="outline" data-reclaim={c.sessionId} onClick={() => { setError(''); setAsk({ sessionId: c.sessionId, paths: c.paths, bytes: c.bytes }); }}>{C.reclaim}</Button>
               </>
-            ) : freed[c.sessionId] === undefined ? <span className="text-xs text-muted-foreground">{C.copiesRecent}</span> : null}
+            ) : freed[c.sessionId] === undefined ? <span className="type-meta text-muted-foreground">{C.copiesRecent}</span> : null}
           </div>
-        </Row>
+        </SettingRow>
       ))}
       {ask ? (
         <Dialog open onOpenChange={(o) => { if (!o) setAsk(null); }} title={C.reclaimTitle} description={C.reclaimHelp}>
-          <div className="flex flex-col gap-2 px-4 pb-4 text-sm" data-reclaim-confirm={ask.sessionId}>
+          <div className="flex flex-col gap-2 px-4 pb-4 type-ui" data-reclaim-confirm={ask.sessionId}>
             {error ? <p className="text-error-foreground">{error}</p> : null}
             <p>{C.reclaimWould(byteText(ask.bytes))}</p>
             <ul data-reclaim-paths className="type-code">{ask.paths.map((p) => <li key={p}>{p}</li>)}</ul>
@@ -58,6 +59,6 @@ export function CopiesCard() {
           </div>
         </Dialog>
       ) : null}
-    </Card>
+    </>
   );
 }

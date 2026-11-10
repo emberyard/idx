@@ -180,6 +180,7 @@ export const RECALL = {
     noTarget: 'Open a chat first, then quote into it.',
     quotedHeader: (source: string) => `From a past chat (${source}):`,
     settingIndex: 'Search all past chats on this Mac',
+    settingIndexShort: 'Reads other CLIs\u2019 saved chats so ⌘K can find them.',
     settingIndexHelp: 'Reads the chats Claude Code, Codex, Gemini, Grok and Cursor saved on this Mac into a private word index for ⌘K. Read-only: chat files are never changed. Secrets are removed.',
     settingTools: 'Chats can look up past chats',
     settingToolsHelp: 'Gives every chat two read-only tools: search past chats and read one. Each read shows as one line in the chat. No approval is asked.',

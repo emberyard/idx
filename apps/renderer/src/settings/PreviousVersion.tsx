@@ -7,7 +7,7 @@ import { compactTime } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Button, Dialog } from '../ui';
-import { Row } from './parts';
+import { SettingRow } from './row';
 
 type Ready = Extract<RollbackInfo, { state: 'ready' }>;
 
@@ -28,13 +28,16 @@ export function PreviousVersion() {
   const ready = data?.state === 'ready' ? data : null;
   const blocked = ready !== null && (ready.restore.kind === 'no-backup' || ready.restore.kind === 'unknown');
   const busy = progress.phase === 'downloading' || progress.phase === 'installing';
+  const long = ready !== null && ready.restore.kind === 'no-backup' ? C.noBackup(ready.target.version) : ready !== null && ready.restore.kind === 'unknown' ? C.unknownSchema(ready.target.version) : undefined;
   return (
     <>
-      <Row label={C.row} description={<span data-testid="rollback-description">{busy ? progressText(progress) : description}</span>}>
-        {ready ? (
-          <Button size="sm" variant="outline" data-testid="rollback-open" disabled={blocked || busy} onClick={() => setConfirming(true)}>{C.button(ready.target.version)}</Button>
-        ) : null}
-      </Row>
+      <div data-testid="rollback-description">
+        <SettingRow label={C.row} help={busy ? progressText(progress) : description} more={long}>
+          {ready ? (
+            <Button size="sm" variant="outline" data-testid="rollback-open" disabled={blocked || busy} onClick={() => setConfirming(true)}>{C.button(ready.target.version)}</Button>
+          ) : null}
+        </SettingRow>
+      </div>
       {ready && (fallback !== null || (blocked && ready.restore.kind === 'unknown')) ? <Fallback info={ready} reason={fallback} /> : null}
       {ready && confirming ? (
         <ConfirmRollback info={ready} onClose={() => setConfirming(false)} onFallback={(why) => { setConfirming(false); setFallback(why); }} />
@@ -46,8 +49,8 @@ export function PreviousVersion() {
 function describe(d: Ready): string {
   const C = ROLLBACK.copy;
   const head = C.describe(d.target.version, d.target.date ?? '');
-  if (d.restore.kind === 'no-backup') return `${head} ${C.noBackup(d.target.version)}`;
-  if (d.restore.kind === 'unknown') return `${head} ${C.unknownSchema(d.target.version)}`;
+  if (d.restore.kind === 'no-backup') return C.noBackupShort(d.target.version);
+  if (d.restore.kind === 'unknown') return C.unknownSchemaShort(d.target.version);
   return head;
 }
 
