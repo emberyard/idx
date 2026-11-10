@@ -33,8 +33,10 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
     await loadUsage(conn);
     setRefreshing(false);
   };
-  const fill = (s: UsageState): string => (s === 'limited' ? c.error : s === 'near' ? c['attn-needs'] : c.accent);
-  const tone = (s: UsageState): string => (s === 'limited' ? c['error-foreground'] : s === 'near' ? c['attn-needs-foreground'] : c.foreground);
+  // Red only at 100%; a limit below that, or near one, is amber with its word.
+  const full = (s: UsageState, p: number | null): boolean => s === 'limited' && p !== null && p >= 100;
+  const fill = (s: UsageState, p: number | null): string => (full(s, p) ? c.danger : s === 'limited' || s === 'near' ? c.attn : c.accent);
+  const tone = (s: UsageState, p: number | null): string => (full(s, p) ? c['danger-text'] : s === 'limited' || s === 'near' ? c['attn-text'] : c.foreground);
   return (
     <Screen testID="screen-usage">
       <Bar title={C.title} onBack={back} />
@@ -50,7 +52,7 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                     <SectionTitle title={a.label} />
                     <Group>
                       <View style={st.state}>
-                        <T style={[TYPE.subhead, SEMIBOLD, s.grow, { color: tone(a.state) }]} testID={`usage-state-${i}`}>{verdict(a)}</T>
+                        <T style={[TYPE.subhead, SEMIBOLD, s.grow, { color: tone(a.state, a.windows.find((x) => x.percent !== null)?.percent ?? null) }]} testID={`usage-state-${i}`}>{verdict(a)}</T>
                         {/* No report time is not news: the state word stands alone (it used to sit next to a second "Unknown"). */}
                         {a.reportedAt === null ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.reported(ago(a.reportedAt))}</T>}
                       </View>
@@ -58,11 +60,11 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                         <View key={w.id} style={[st.win, { borderTopWidth: HAIRLINE, borderTopColor: c.separator }]} testID={`usage-window-${i}-${w.id}`}>
                           <View style={st.line}>
                             <T style={[TYPE.body, st.grow, { color: c.foreground }]}>{w.label}</T>
-                            <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : C.left(Math.max(0, 100 - w.percent))}</T>
+                            <T style={[TYPE.body, { color: tone(w.state, w.percent) }]}>{w.percent === null ? C.unknown : C.left(Math.max(0, 100 - w.percent))}{w.state === 'near' || w.state === 'limited' ? ` · ${C.state[w.state]}` : ''}</T>
                           </View>
                           {w.percent !== null ? (
                             <View style={[st.track, { backgroundColor: c.muted }]} testID={`usage-meter-${i}-${w.id}`}>
-                              <View style={[st.fill, { width: `${Math.min(100, w.percent)}%`, backgroundColor: fill(w.state) }]} />
+                              <View style={[st.fill, { width: `${Math.min(100, w.percent)}%`, backgroundColor: fill(w.state, w.percent) }]} />
                             </View>
                           ) : null}
                           {w.resetsAt !== null ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.resets(new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</T> : null}

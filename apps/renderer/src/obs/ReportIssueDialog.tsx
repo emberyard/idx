@@ -67,7 +67,7 @@ export function ReportIssueDialog() {
                 </li>
               ))}
             </ul>
-            <pre aria-label={`Contents of ${shown ?? ''}`} className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 font-mono text-xs text-well-foreground">
+            <pre aria-label={`Contents of ${shown ?? ''}`} className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 type-code text-well-foreground">
               {file?.preview || '(empty)'}
             </pre>
           </div>

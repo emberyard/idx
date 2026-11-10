@@ -227,7 +227,7 @@ function ResizeEdges({ name, cellWidth, cellHeight, onStep }: { name: string; ce
 
 function StatusDot({ id }: { id: string }) {
   const status = useIdx((s) => frontSession(s.sessions, s.activeSessionByProject[id], id)?.status ?? 'idle');
-  const tone = status === 'working' ? 'bg-warning-foreground' : status === 'error' ? 'bg-error-foreground' : 'bg-muted-foreground';
+  const tone = status === 'working' ? 'bg-foreground/60' : status === 'error' ? 'bg-danger' : 'bg-muted-foreground';
   const label = status === 'working' ? TILES.copy.status.working : status === 'error' ? TILES.copy.status.error : TILES.copy.status.idle;
   return <span data-status-dot={status} role="img" aria-label={label} className={cn('size-2 shrink-0 rounded-full', tone)} />;
 }
@@ -312,7 +312,7 @@ function CompactBody({ id }: { id: string }) {
   const lines = tailLines(text, TILES.compactFillLines);
   const shown = lines.length > 0 ? lines : title ? [title] : [];
   return (
-    <div data-compact-lines aria-readonly="true" className="flex min-h-0 flex-1 flex-col justify-end gap-0.5 overflow-hidden px-2 py-2 font-mono text-xs">
+    <div data-compact-lines aria-readonly="true" className="flex min-h-0 flex-1 flex-col justify-end gap-0.5 overflow-hidden px-2 py-2 type-code">
       {shown.length === 0 ? <p className="text-muted-foreground">{TILES.copy.noChats}</p> : shown.map((l, i) => <p key={i} className="truncate">{l}</p>)}
     </div>
   );

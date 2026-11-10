@@ -67,7 +67,7 @@ function Result({ r, onOpen }: { r: SyncCheckResult; onOpen: (f: SyncFinding) =>
         if (list.length === 0) return null;
         return (
           <section key={rule} className="flex min-w-0 flex-col gap-1" data-sync-rule={rule} aria-label={C.rules[rule].title}>
-            <h4 className="text-sm font-semibold" title={C.rules[rule].hint}>{C.rules[rule].title} <span className="font-normal text-muted-foreground">({list.length})</span></h4>
+            <h4 className="card-title" title={C.rules[rule].hint}>{C.rules[rule].title} <span className="font-normal text-muted-foreground">({list.length})</span></h4>
             <ul className="flex min-w-0 flex-col divide-y divide-border">
               {list.map((f) => (
                 <li key={f.id} className="flex min-w-0 items-center justify-between gap-3 py-1.5" data-sync-finding={f.id}>

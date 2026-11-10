@@ -76,7 +76,7 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   );
   const head = (
     <div className="flex min-w-0 flex-col gap-1">
-      <h2 data-testid="item-title" className="min-w-0 truncate text-sm font-medium" title={abs}>{name}</h2>
+      <h2 data-testid="item-title" className="min-w-0 truncate card-title" title={abs}>{name}</h2>
       <p className="truncate text-xs text-muted-foreground" title={abs}>{projectRelative(root, abs)}</p>
       <p className="text-xs text-muted-foreground tabular-nums">{facts.join(' · ')}</p>
       {actions}
@@ -138,8 +138,8 @@ function Changes({ calls }: { calls: ReturnType<typeof editsOf> }) {
         const lines = editLines(c.name, c.input);
         return (
           <section key={c.id} className="flex min-w-0 flex-col gap-1">
-            <h3 className="text-xs font-medium text-muted-foreground">{calls.length > 1 ? C.editOf(i + 1, calls.length) : c.name === 'Write' ? C.newFile : DETAILS.copy.diff.title}{c.isError ? ' · failed' : ''}</h3>
-            {lines ? <div className="overflow-x-auto rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground"><UnifiedLines lines={lines} numbers={false} /></div> : <p className="text-xs text-muted-foreground">{DETAILS.copy.diff.tooLarge}</p>}
+            <h3 className="group-label text-muted-foreground">{calls.length > 1 ? C.editOf(i + 1, calls.length) : c.name === 'Write' ? C.newFile : DETAILS.copy.diff.title}{c.isError ? ' · failed' : ''}</h3>
+            {lines ? <div className="overflow-x-auto rounded-md border border-well-border bg-well py-1 type-code text-well-foreground"><UnifiedLines lines={lines} numbers={false} /></div> : <p className="text-xs text-muted-foreground">{DETAILS.copy.diff.tooLarge}</p>}
           </section>
         );
       })}

@@ -67,7 +67,7 @@ export function TicketItem({ t, now }: { t: TicketRow; now: number }) {
         title={`${t.key} · ${C.ticketChats(t.chats.length)}\n${t.chats.map(sessionLabel).join('\n')}\n${C.ticketNoJira}`}
         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={look.glyph} label={word} /></span>
-        <span className="shrink-0 font-mono text-xs text-foreground">{t.key}</span>
+        <span className="shrink-0 type-code text-foreground">{t.key}</span>
         <Truncate text={sessionLabel(t.newest)} className="min-w-0 flex-1 text-sm text-muted-foreground" />
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.ticketChats(t.chats.length)}</span>
         <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(Math.max(0, now - t.at))}</span>

@@ -93,8 +93,8 @@ function CompareView({ client, id, onBack }: { client: HostClient; id: string; o
         ))}
       </div>
       <div data-compare-agreement className="grid gap-2 text-sm md:grid-cols-2">
-        <div><h3 className="mb-1 text-xs font-medium text-muted-foreground">{C.agree}</h3>{run.agree.length === 0 ? <p className="text-xs text-muted-foreground">{C.agreeNone}</p> : <ul className="list-disc pl-4">{run.agree.map((s) => <li key={s}>{s}</li>)}</ul>}</div>
-        <div><h3 className="mb-1 text-xs font-medium text-muted-foreground">{C.disagree}</h3><ul className="list-disc pl-4">{run.differ.map((d) => <li key={`${d.n}-${d.text}`}><span className="text-muted-foreground">{C.runLabel(d.n)}: </span>{d.text}</li>)}</ul></div>
+        <div><h3 className="mb-1 group-label text-muted-foreground">{C.agree}</h3>{run.agree.length === 0 ? <p className="text-xs text-muted-foreground">{C.agreeNone}</p> : <ul className="list-disc pl-4">{run.agree.map((s) => <li key={s}>{s}</li>)}</ul>}</div>
+        <div><h3 className="mb-1 group-label text-muted-foreground">{C.disagree}</h3><ul className="list-disc pl-4">{run.differ.map((d) => <li key={`${d.n}-${d.text}`}><span className="text-muted-foreground">{C.runLabel(d.n)}: </span>{d.text}</li>)}</ul></div>
       </div>
     </div>
   );
@@ -158,7 +158,7 @@ function RunList({ client, projectId, onOpen }: { client: HostClient; projectId:
   if (runs.length === 0) return null;
   return (
     <div data-compare-list className="mt-4 flex flex-col gap-1 border-t border-border pt-3">
-      <h3 className="text-xs font-medium text-muted-foreground">{C.list}</h3>
+      <h3 className="group-label text-muted-foreground">{C.list}</h3>
       {runs.map((r) => (
         <button key={r.id} type="button" data-compare-run={r.id} onClick={() => { onOpen(r.id); }} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm state-fill focus-ring">
           <span className="min-w-0 flex-1 truncate">{r.task}</span><span className="text-xs text-muted-foreground">{r.lanes} · {r.mode}</span>

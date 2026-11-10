@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { CircleAlert, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
 
@@ -190,7 +190,7 @@ export function UsagePage() {
 
       <section className="flex flex-col gap-3" data-usage-eaters>
         <h2 className="section-title">{C.eatTitle}</h2>
-        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
+        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-danger-text" role="alert"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
             <div className="max-w-full overflow-x-auto border-b border-border">
               <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:align-bottom">
                 <thead><tr className="text-left text-xs text-muted-foreground">
@@ -258,8 +258,8 @@ export function UsagePage() {
                         {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
                         {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
                       </ul>
-                    ) : failedWhy ? <p className="text-sm text-error-foreground" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
-                    {hasFigures && failedWhy ? <p className="text-xs text-error-foreground" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
+                    ) : failedWhy ? <p className="text-sm text-danger-text" data-testid="usage-failed"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
+                    {hasFigures && failedWhy ? <p className="text-xs text-danger-text" data-testid="usage-failed"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.failedKept(failedWhy)}</p> : null}
                     {stampAt !== undefined || hasFigures ? (
                       <p className="text-xs text-muted-foreground" data-testid="usage-checked">
                         {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}

@@ -1,5 +1,5 @@
 import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, LONG_CHAT, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
-import { Bot, Eye, Layers, SquareTerminal, X, XCircle, type LucideIcon } from 'lucide-react';
+import { Bot, Eye, Layers, SquareTerminal, TriangleAlert, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { formatAge, formatDuration } from '../lib/format';
@@ -98,7 +98,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         <span className="flex min-w-0 items-center gap-2">
           <span data-bg-name className="min-w-0 truncate text-foreground" title={hover}>{title}</span>
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
-          {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-warning-foreground">{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
+          {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
           {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
           <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
             {formatDuration(elapsed)}
@@ -109,7 +109,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         {/* ticket 756: one muted line, the latest. The full command stays on the name. */}
         {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate text-muted-foreground" title={lastLine}>{lastLine}</span> : null}
         {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
-        {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-warning-foreground">{stuck.reason}</span> : null}
+        {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-muted-foreground">{stuck.reason}</span> : null}
         {silent && silentMs !== null ? (
           <span data-bg-silent className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground">
             <span className="tabular-nums">{BACKGROUND_WORK.silent(formatDuration(silentMs))}</span>
@@ -118,7 +118,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         ) : null}
         {percent !== null ? (
           <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-hover">
-            <div className="h-full rounded-full bg-status-working" style={{ width: `${percent}%` }} />
+            <div className="h-full rounded-full bg-foreground/70" style={{ width: `${percent}%` }} />
           </div>
         ) : null}
         {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
@@ -157,10 +157,10 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
   const lastLine = tail.length > 0 ? tail[tail.length - 1] : fallback[0];
   return (
     <li data-bg-job={task.taskId} data-bg-failed="" className="flex min-w-0 items-start gap-2 px-2 py-1.5">
-      <XCircle aria-hidden className="mt-0.5 size-icon shrink-0 text-attn-error-foreground" />
+      <XCircle aria-hidden className="mt-0.5 size-icon shrink-0 text-danger" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span data-bg-state className="shrink-0 font-medium text-attn-error-foreground">{BACKGROUND_WORK.failed}</span>
+          <span data-bg-state className="shrink-0 font-medium text-danger-text">{BACKGROUND_WORK.failed}</span>
           <span data-bg-name className="min-w-0 truncate text-foreground" title={BACKGROUND_WORK.commandHover(task.description)}>{title}</span>
           {task.endedAt !== undefined ? <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">{BACKGROUND_WORK.failedAgo(formatAge(Math.max(0, now - task.endedAt)))}</span> : null}
         </span>
@@ -237,7 +237,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
         {/* ticket 630: one slow spinner per chat, in its header; lists are static. */}
         <Layers aria-hidden className="size-icon-sm shrink-0" />
         <span data-bg-summary className="min-w-0 truncate font-normal">{summary}</span>
-        {failed.length > 0 ? <span data-bg-failed-count className="shrink-0 font-normal tabular-nums text-attn-error-foreground">{BACKGROUND_WORK.failedCount(failed.length)}</span> : null}
+        {failed.length > 0 ? <span data-bg-failed-count className="shrink-0 font-normal tabular-nums text-danger-text">{BACKGROUND_WORK.failedCount(failed.length)}</span> : null}
       </button>
       {open ? (
         <ul>

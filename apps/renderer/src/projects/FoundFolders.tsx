@@ -155,7 +155,7 @@ export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }
         ) : null}
         <Button size="xs" variant="outline" data-found-scan disabled={s.running} onClick={() => void run(() => client.call('found.scan', {}))}>{s.running ? <Loader /> : <RefreshCw aria-hidden />}{C.scanNow}</Button>
       </div>
-      {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-warning-foreground">{C.partial}</p> : null}
+      {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-muted-foreground">{C.partial}</p> : null}
       {res.cap !== null ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.limited(res.cap)}</p> : null}
       {res.folders.length === 0 ? (
         <p role="status" data-found-empty className="px-4 py-6 text-sm text-muted-foreground">{s.running || s.finishedAt === null ? '' : C.empty}</p>

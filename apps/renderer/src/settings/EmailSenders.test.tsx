@@ -33,7 +33,7 @@ describe('IDX-933 email colours follow the app', () => {
   const hex = (c: string) => rgbaToHex(parseColor(c)).toLowerCase();
   const pairs: Array<[keyof typeof EMAIL_COLORS.light, keyof typeof colors.light]> = [
     ['page', 'background'], ['card', 'card'], ['ink', 'foreground'], ['strong', 'foreground-strong'], ['muted', 'muted-foreground'],
-    ['subtle', 'subtle-foreground'], ['border', 'border'], ['button', 'primary'], ['buttonInk', 'primary-foreground'], ['link', 'info-foreground'],
+    ['subtle', 'subtle-foreground'], ['border', 'border'], ['button', 'primary'], ['buttonInk', 'primary-foreground'], ['link', 'focus-text'],
     ['urgent', 'error-foreground'], ['notable', 'attn-needs-foreground'], ['notableBar', 'attn-needs'], ['good', 'success-foreground'],
   ];
   it('light uses the app’s light tokens', () => {

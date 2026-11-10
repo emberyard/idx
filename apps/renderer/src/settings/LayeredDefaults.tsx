@@ -67,7 +67,7 @@ function ItemCard({ item, onSave }: { item: LayeredItemView; onSave: (text: stri
         {editing ? (
           <div className="flex flex-col gap-2">
             <textarea aria-label={`${C.edit}: ${item.title}`} rows={5} maxLength={LAYERED_DEFAULTS.textMaxChars} value={draft} onChange={(e) => setDraft(e.target.value)}
-              className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 font-mono text-xs text-foreground shadow-none focus-ring" />
+              className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 type-code text-foreground shadow-none focus-ring" />
             <div className="flex gap-2">
               <Button size="xs" onClick={() => { void onSave(draft).then(() => setEditing(false)); }}>{C.save}</Button>
               <Button size="xs" variant="ghost" onClick={() => setEditing(false)}>{C.cancel}</Button>
@@ -76,7 +76,7 @@ function ItemCard({ item, onSave }: { item: LayeredItemView; onSave: (text: stri
         ) : null}
         {showDiff ? (
           item.edited ? (
-            <pre data-diff className="max-h-60 overflow-auto rounded-lg border border-border bg-background p-2 font-mono text-xs break-words whitespace-pre-wrap">
+            <pre data-diff className="max-h-60 overflow-auto rounded-lg border border-border bg-background p-2 type-code break-words whitespace-pre-wrap">
               {diff.map((l, n) => (
                 <span key={n} data-op={l.op} className={l.op === 'add' ? 'block text-success-foreground' : l.op === 'remove' ? 'block text-diff-del' : 'block text-muted-foreground'}>
                   {l.op === 'add' ? '+ ' : l.op === 'remove' ? '− ' : '  '}{l.text}

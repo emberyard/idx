@@ -142,7 +142,7 @@ export function RunConfirm({ run }: { run: RunShell }) {
       className="border-b border-well-border bg-well px-3 py-2 font-sans text-xs text-well-foreground">
       <p className="font-medium">{C.confirmTitle}</p>
       <p className="text-well-muted">{why}</p>
-      <pre data-run-confirm-text className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-well-border bg-well-raised p-2 font-mono text-code">{run.text}</pre>
+      <pre data-run-confirm-text className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-well-border bg-well-raised p-2 type-code">{run.text}</pre>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button size="xs" variant="primary" data-run-confirm-run onClick={run.confirm}>{C.confirmRun}</Button>
         <Button ref={cancel} size="xs" variant="outline" data-run-confirm-cancel onClick={run.cancel}>{C.confirmCancel}</Button>

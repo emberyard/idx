@@ -90,13 +90,13 @@ function RemoveDialog() {
             {preview.dirtyLines.length > 0 ? (
               <div>
                 <p className="text-muted-foreground">{C.uncommitted}</p>
-                <ul data-copy-dirty className="font-mono text-xs">{preview.dirtyLines.map((l) => <li key={l}>{l}</li>)}</ul>
+                <ul data-copy-dirty className="type-code">{preview.dirtyLines.map((l) => <li key={l}>{l}</li>)}</ul>
               </div>
             ) : null}
             {preview.unpushed.length > 0 ? (
               <div>
                 <p className="text-muted-foreground">{C.unpushed}{preview.unpushedNote ? ` (${preview.unpushedNote})` : ''}</p>
-                <ul data-copy-unpushed className="font-mono text-xs">{preview.unpushed.map((l) => <li key={l}>{l}</li>)}</ul>
+                <ul data-copy-unpushed className="type-code">{preview.unpushed.map((l) => <li key={l}>{l}</li>)}</ul>
               </div>
             ) : null}
           </>

@@ -57,7 +57,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
       </Group>
     )
   );
-  const fileTone = (add: number, del: number) => (del === 0 && add > 0 ? c.success : add === 0 && del > 0 ? c.error : c.foreground);
+  const fileTone = (add: number, del: number) => (del === 0 && add > 0 ? c['ok-text'] : add === 0 && del > 0 ? c['danger-text'] : c.foreground);
   const shownFiles = filesOpen ? result.files.list : result.files.list.slice(0, R.filesShown);
   const hiddenFiles = result.files.list.length - shownFiles.length;
   return (
@@ -77,8 +77,8 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
             {d.checks.length === 0 ? <T style={[TYPE.subhead, st.pad, { color: c['muted-foreground'] }]} testID="result-checks-none">{R.checksNone}</T> : (
               <View style={st.chips} testID="result-checks">
                 {d.checks.map((ch) => (
-                  <View key={ch.id} style={[st.chip, { borderColor: ch.ok ? c.success : c.error, backgroundColor: c.card }]} testID={`check-${ch.id}`}>
-                    <T style={[TYPE.footnote, { color: ch.ok ? c.success : c['error-foreground'] }]}>{ch.ok ? R.checkPassed : R.checkFailed}</T>
+                  <View key={ch.id} style={[st.chip, { borderColor: ch.ok ? c.ok : c.danger, backgroundColor: c.card }]} testID={`check-${ch.id}`}>
+                    <T style={[TYPE.footnote, { color: ch.ok ? c['ok-text'] : c['danger-text'] }]}>{ch.ok ? R.checkPassed : R.checkFailed}</T>
                     <T style={[TYPE.footnote, { color: c.foreground }]}>{ch.label}</T>
                   </View>
                 ))}
@@ -93,8 +93,8 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
               {shownFiles.map((f, i) => (
                 <View key={f.path} style={[st.file, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
                   <T style={[TYPE.code, st.path, { color: fileTone(f.add, f.del) }]} numberOfLines={1} ellipsizeMode="middle">{f.path}</T>
-                  <T style={[TYPE.footnote, { color: f.add > 0 ? c.success : c['muted-foreground'] }]}>+{f.add}</T>
-                  <T style={[TYPE.footnote, { color: f.del > 0 ? c.error : c['muted-foreground'] }]}>−{f.del}</T>
+                  <T style={[TYPE.footnote, { color: f.add > 0 ? c['ok-text'] : c['muted-foreground'] }]}>+{f.add}</T>
+                  <T style={[TYPE.footnote, { color: f.del > 0 ? c['danger-text'] : c['muted-foreground'] }]}>−{f.del}</T>
                 </View>
               ))}
               {hiddenFiles > 0 ? (

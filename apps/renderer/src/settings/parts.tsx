@@ -64,7 +64,7 @@ export function Advanced({ id, label, hint, children }: { id: string; label?: st
         <ChevronRight aria-hidden className={cn('mt-0.5 size-icon-sm transition-quick', open && 'rotate-90')} />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span>{label ?? SIMPLER.copy.advanced}</span>
-          <span className="text-xs font-normal leading-snug">{hint ?? SIMPLER.copy.advancedHint}</span>
+          <span className="text-xs font-normal">{hint ?? SIMPLER.copy.advancedHint}</span>
         </span>
       </button>
       {open ? <div data-advanced-rows={id} className="border-t border-border">{children}</div> : null}

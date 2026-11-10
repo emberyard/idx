@@ -95,7 +95,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
       <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card border-border bg-card">
         <div className="flex flex-col gap-2 px-3 py-2.5">
           <div className="flex items-center gap-2">
-            <h3 className="flex-1 text-xs font-medium text-foreground">{END_OF_TURN.copy.title}</h3>
+            <h3 className="flex-1 group-label text-foreground">{END_OF_TURN.copy.title}</h3>
             <Button size="xs" variant="ghost-muted" data-recap-action="hide-summary" onClick={() => setSummaryGone(turnSummary.id)}>{RECAP.copy.continue}</Button>
           </div>
           <TurnSummaryParts summary={turnSummary.summary} />
@@ -124,7 +124,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   return (
     <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card border-border bg-card">
       <div className="flex flex-col gap-2 px-3 py-2.5">
-        <h3 className="text-xs font-medium text-foreground">{C.title}</h3>
+        <h3 className="group-label text-foreground">{C.title}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
           {rows.map((row) => (
             <div key={row.id} data-recap-row={row.id} className="contents">

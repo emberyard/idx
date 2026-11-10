@@ -66,7 +66,7 @@ export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
         {groups.seeHeadlines.map((h) => <p key={h} className="text-sm">{h}</p>)}
         {groups.seeSections.map(({ key, label, lines }) => (
           <div key={key} className="flex flex-col gap-0.5">
-            <h5 className="text-xs font-medium text-muted-foreground">{label}</h5>
+            <h5 className="group-label text-muted-foreground">{label}</h5>
             <ul className="flex list-disc flex-col gap-0.5 pl-5 text-sm text-muted-foreground">
               {lines.map((l) => <li key={l}>{l}</li>)}
             </ul>

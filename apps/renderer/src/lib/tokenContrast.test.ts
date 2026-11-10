@@ -128,9 +128,7 @@ function worstElementRatio(p: ElementPair): number {
  * Pairs the audit found failing that are painted today. Each is owned by a lane that removes the pair; the test requires them to STILL fail, so
  * a fix deletes the line. A new failing pair must be fixed, never added here.
  */
-const KNOWN_DEBT: Record<string, string> = {
-  'status-working on hover': 'lane S: Working has no hue (ink + loader); chat/ChatStatusPill.tsx. Measured 3.88:1 in light.',
-};
+const KNOWN_DEBT: Record<string, string> = {};
 
 describe('element pairs: every text-on-surface pair painted on one element is measured (IDX-1170)', () => {
   it('finds pairs (self-test on scratch sources)', () => {

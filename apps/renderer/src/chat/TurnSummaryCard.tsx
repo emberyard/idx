@@ -9,7 +9,7 @@ const C = END_OF_TURN.copy;
 function Section({ name, heading, children }: { name: string; heading: string; children: React.ReactNode }) {
   return (
     <section data-summary-part={name} aria-label={heading} className="flex min-w-0 flex-col gap-0.5">
-      <h4 className="text-xs font-normal text-muted-foreground">{heading}</h4>
+      <h4 className="group-label text-muted-foreground">{heading}</h4>
       {children}
     </section>
   );

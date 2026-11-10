@@ -72,7 +72,7 @@ describe('ticket 810: context ring', () => {
   it('turns amber only near the limit', () => {
     renderWithIdx(<ContextRing sessionId="s1" />, { state: chat('claude', 720_000, 1_000_000) });
     expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'near');
-    expect(screen.getByTestId('context-ring').className).toContain('text-status-approval');
+    expect(screen.getByTestId('context-ring').className).toContain('text-attn');
   });
 
   it('a CLI with no categories shows used and limit only', async () => {

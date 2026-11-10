@@ -122,7 +122,7 @@ export function PastChatViewer() {
                       on ? 'border-l-foreground bg-hover' : 'border-l-transparent state-fill')}>
                     <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{m.role === 'user' ? C.you : C.reply}</span>
                     {/* The picked message shows whole, with the remembered words marked; the others stay short until picked. */}
-                    <span className={cn('block whitespace-pre-wrap break-words text-sm leading-relaxed', !on && 'line-clamp-(--past-chat-clamp)')} style={on ? undefined : ({ '--past-chat-clamp': RECALL.read.clampLines } as React.CSSProperties)}>
+                    <span className={cn('block whitespace-pre-wrap break-words type-read', !on && 'line-clamp-(--past-chat-clamp)')} style={on ? undefined : ({ '--past-chat-clamp': RECALL.read.clampLines } as React.CSSProperties)}>
                       {on ? <Marked text={m.text} marks={wordMarks(m.text, words, RECALL.read.marksPerWord)} /> : m.text}
                     </span>
                   </button>

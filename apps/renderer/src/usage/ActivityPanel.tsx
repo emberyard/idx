@@ -44,7 +44,7 @@ function Tile({ id, label, value, sub, onClick, lead = false, title }: { id: str
   const body = (
     <>
       <span className="text-xs text-muted-foreground">{label}</span>
-      <b className={cn(lead ? 'text-3xl font-medium' : 'text-xl', 'tabular-nums', quiet && 'text-base font-normal text-muted-foreground')}>{value}</b>
+      <b className={cn(quiet ? 'type-ui text-muted-foreground' : 'type-stat')}>{value}</b>
       {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
     </>
   );
@@ -95,7 +95,7 @@ function DayBars({ days }: { days: ActivityResult['days'] }) {
   return (
     <section className="flex flex-col gap-2 border-b border-border pb-3" data-activity-days aria-label={C.daysTitle}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="text-sm font-medium">{C.daysTitle}</h3>
+        <h3 className="card-title">{C.daysTitle}</h3>
         <span className="flex-1" />
         <ul className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
           {clis.map((c) => <li key={c} className="flex items-center gap-1"><i aria-hidden className="size-2.5 rounded-sm" style={swatch(c)} />{cliLabel(c)}</li>)}
@@ -161,7 +161,7 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
                   <div className="truncate" title={name}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
                 </td>
-                <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
+                <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-danger-text' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
                 <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>
                 <td className={num(costText(r))}><Figure text={costText(r)} /></td>
                 <td className={num(timeText(r))}><Figure text={timeText(r)} /></td>
@@ -312,7 +312,7 @@ export function ActivityPanel() {
       {ledgerOff ? <p className="text-xs text-muted-foreground" data-testid="activity-ledger-off">{C.ledgerOffTitle}. {C.ledgerOff}</p> : null}
 
       {data.status === 'error' ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-error-foreground" role="alert" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm text-danger-text" role="alert" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
       ) : !res ? <p className="text-sm text-muted-foreground">{C.loading}</p> : nothingEver ? (
         <div data-testid="activity-empty" className="flex max-w-sm flex-col gap-1 pt-6">
           <p className="text-sm text-foreground">{C.emptyTitle}</p>
@@ -378,11 +378,11 @@ export function ActivityPanel() {
           {drill ? (
             <section ref={drillRef} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3" data-activity-behind aria-label={C.behind(rowName(group, drill.row))}>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{C.behind(group === 'day' ? dayLabel(drill.row.key) : rowName(group, drill.row))}</h3>
+                <h3 className="min-w-0 flex-1 truncate card-title">{C.behind(group === 'day' ? dayLabel(drill.row.key) : rowName(group, drill.row))}</h3>
                 <Button size="xs" variant="ghost" onClick={() => setDrill(null)}><X aria-hidden className="size-icon-sm" />{C.behindClose}</Button>
               </div>
               <p className="text-xs text-muted-foreground" data-testid="activity-filter-used">{C.filterUsed}: {filterText([group === 'day' ? dayLabel(drill.row.key) : `${C.colName[group]}: ${rowName(group, drill.row)}`])}</p>
-              {drilled.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{C.failed(drilled.error ?? '')}</p>
+              {drilled.status === 'error' ? <p className="text-sm text-danger-text" role="alert">{C.failed(drilled.error ?? '')}</p>
                 : !drilled.data ? <p className="text-sm text-muted-foreground">{C.loading}</p>
                   : drilled.data.rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.behindEmpty}</p>
                     : <ChatRows rows={drilled.data.rows} onOpen={open} now={now} />}

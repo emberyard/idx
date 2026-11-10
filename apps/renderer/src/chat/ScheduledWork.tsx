@@ -37,7 +37,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
   };
   return (
     <section data-testid="scheduled-work" aria-label={C.title} className="transcript-card min-w-0 border-border bg-card text-xs">
-      <h3 className="flex items-center gap-2 px-2 pt-1.5 font-normal text-muted-foreground">
+      <h3 className="flex items-center gap-2 px-2 pt-1.5 group-label text-muted-foreground">
         <CalendarClock aria-hidden className="size-icon-sm shrink-0" />
         <span>{C.title}</span>
         <span className="font-normal tabular-nums">{C.count(jobs.length)}</span>

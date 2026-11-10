@@ -9,11 +9,16 @@ import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { exitMs } from './presence';
+import { StatusGlyph } from './StatusGlyph';
 
 export interface ToastInput {
   title: string;
   description?: string;
-  tone?: 'neutral' | 'success' | 'warning' | 'error';
+  /**
+   * ticket 1172 meaning map: `success` green + check, `error` red + circle-alert, `attn` amber + the Needs-you triangle (work cannot continue until the person
+   * acts), `warning` a warning that needs no action: ink + triangle-alert (never amber), `neutral` ink + info (never blue).
+   */
+  tone?: 'neutral' | 'success' | 'warning' | 'attn' | 'error';
   action?: { label: string; onClick: () => void };
   /** ticket 67: a second, quieter action (e.g. "Report…" next to "Details"). */
   secondaryAction?: { label: string; onClick: () => void };
@@ -63,8 +68,10 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
 }));
 export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 
-const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert } as const;
-const TINT = { neutral: 'text-foreground', success: 'text-success-foreground', warning: 'text-warning-foreground', error: 'text-error-foreground' } as const;
+const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, attn: TriangleAlert, error: CircleAlert } as const;
+const TINT = { neutral: 'text-muted-foreground', success: 'text-ok-text', warning: 'text-muted-foreground', attn: 'text-attn-text', error: 'text-danger-text' } as const;
+/** The lead word a screen reader hears before the title, so the tone is never colour alone. */
+const LEAD = { neutral: '', success: 'Done. ', warning: 'Warning. ', attn: 'Needs you. ', error: 'Error. ' } as const;
 
 /**
  * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
@@ -159,9 +166,11 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
       className="pointer-events-auto flex animate-toast-in gap-2.5 rounded-lg border border-border bg-popover p-3 shadow-none data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
-      <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
+      {tone === 'attn'
+        ? <span aria-hidden data-toast-mark="attn" className="mt-0.5 inline-flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind="approval" label="Needs you" /></span>
+        : <Icon aria-hidden data-toast-mark={tone} className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />}
       <div className="min-w-0 flex-1">
-        <p className="text-sm">{t.title}</p>
+        <p className="text-sm"><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").

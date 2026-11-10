@@ -110,7 +110,7 @@ export function ViewWindow() {
         ) : (
           <>
             <PictureInPicture2 aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-            <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
+            <h1 className="min-w-0 flex-1 truncate card-title">{title}</h1>
           </>
         )}
         {g && waiting ? <span data-testid="view-attention"><StatusGlyph kind={g.kind} label={g.label} /></span> : null}

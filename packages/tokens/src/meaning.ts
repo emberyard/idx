@@ -51,7 +51,7 @@ export const MEANINGS: readonly Meaning[] = [
   },
   {
     id: 'focus', name: 'You are here',
-    tokens: ['focus'],
+    tokens: ['focus', 'focus-text'],
     shapes: ['ring', 'underline'],
     words: [],
     mayAppear: 'focus ring, text selection, keyboard-highlighted row edge, links on the phone, a checked tick',

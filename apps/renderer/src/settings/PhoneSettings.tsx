@@ -1,4 +1,4 @@
-import { Copy, Smartphone } from 'lucide-react';
+import { Copy, Smartphone, TriangleAlert, CircleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
@@ -185,13 +185,13 @@ export function PhoneSettings() {
               <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
             </div>
           </Row>
-          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}
+          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
           {pairing ? (
             <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
               <PairingQr matrix={pairing.qr} label={C.pairTitle} />
               <div className="flex min-w-0 flex-col gap-2">
-                <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
-                {pairing.url.startsWith('http://') ? <p className="text-xs text-warning-foreground" data-testid="phone-pair-plain">{C.pairPlainHttp}</p> : null}
+                <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
                 <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
                 <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
               </div>
@@ -208,7 +208,7 @@ export function PhoneSettings() {
           {s.tailscale.serving ? null : (
             <div className="flex flex-col gap-2 px-4 py-3 text-sm">
               <div className="flex items-center gap-2">
-                <code data-testid="phone-serve-command" className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono text-xs whitespace-nowrap">{s.tailscale.serveCommand}</code>
+                <code data-testid="phone-serve-command" className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted px-2 py-1 type-code whitespace-nowrap">{s.tailscale.serveCommand}</code>
                 <Button size="sm" variant="outline" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
               </div>
               <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
@@ -227,7 +227,7 @@ export function PhoneSettings() {
           <Row compact label={d.name}
             description={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${d.lastVia === 'tailscale' ? C.viaTailscale : C.viaLan}` : ''}`}>
             <div className="flex items-center gap-2">
-              {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-success" /> : null}
+              {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-ok" /> : null}
               <Button size="xs" variant="outline" data-testid="phone-revoke" onClick={() => setRemoving({ id: d.id, name: d.name })}>{C.revoke}</Button>
             </div>
           </Row>

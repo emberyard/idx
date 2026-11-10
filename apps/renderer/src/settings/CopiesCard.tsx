@@ -50,7 +50,7 @@ export function CopiesCard() {
           <div className="flex flex-col gap-2 px-4 pb-4 text-sm" data-reclaim-confirm={ask.sessionId}>
             {error ? <p className="text-error-foreground">{error}</p> : null}
             <p>{C.reclaimWould(byteText(ask.bytes))}</p>
-            <ul data-reclaim-paths className="font-mono text-xs">{ask.paths.map((p) => <li key={p}>{p}</li>)}</ul>
+            <ul data-reclaim-paths className="type-code">{ask.paths.map((p) => <li key={p}>{p}</li>)}</ul>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setAsk(null)}>{C.cancel}</Button>
               <Button data-reclaim-go onClick={go}>{C.reclaimConfirm}</Button>

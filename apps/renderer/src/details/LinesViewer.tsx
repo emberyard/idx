@@ -75,7 +75,7 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
       </div>
       {filtering ? <p data-testid="output-matches" className="text-xs text-muted-foreground tabular-nums">{picked.length === 0 ? DETAILS.copy.noMatches : DETAILS.copy.matches(picked.length, lines.length)}</p> : null}
       {text === '' ? <p className="text-xs text-muted-foreground">{running ? DETAILS.copy.running : emptyText ?? DETAILS.copy.noOutput}</p> : (
-        <div data-testid="output-lines" data-wrap={wrap || undefined} className={cn('max-w-full rounded-md border border-well-border bg-well py-1.5 font-mono text-code-inline text-well-foreground', wrap ? '' : 'overflow-x-auto')}>
+        <div data-testid="output-lines" data-wrap={wrap || undefined} className={cn('max-w-full rounded-md border border-well-border bg-well py-1.5 type-code text-well-foreground', wrap ? '' : 'overflow-x-auto')}>
           {shown.map((r, i) => {
             if (r.kind === 'frames') {
               const open = frames.has(r.lines[0]!.no);

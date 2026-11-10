@@ -232,7 +232,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         ) : null}
       />
       {reconnecting ? (
-        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-warning-surface px-3 py-1 text-xs text-warning-foreground">
+        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…
         </div>
       ) : null}

@@ -70,8 +70,10 @@
     background: var(--idx-background);
     color: var(--idx-foreground);
     font-family: var(--idx-font-sans);
-    font-size: var(--idx-text-sm);
-    line-height: var(--idx-leading-sm);
+    font-size: var(--idx-text-ui);
+    line-height: var(--idx-leading-ui);
+    /* ticket 1173: figures line up everywhere (a column of ages, costs, counts); only reading text is proportional (type-read, .prose-idx). */
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
@@ -291,11 +293,16 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   &[data-fade=end], &[data-fade=both] { --fade-end: var(--idx-size-strip-fade); }
   mask-image: linear-gradient(to bottom, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
 }
-/* ticket 1156: the title ladder. Sizes and weights come from the `titles` tokens (page 22/600, section 18/600, card 16/500). */
+/*
+ * ticket 1173: the type roles (spec §3.3). One role = one size, line, weight, tracking and numerals, defined once in packages/tokens (`typeRoles`,
+ * `titles`) and used through these utilities. A component names the role; it never sets a size and a weight together by hand
+ * (typeGuard.test.ts). Titles carry the strong ink; the other roles take their colour from the element.
+ */
 @utility page-title {
   font-size: var(--idx-title-page-size);
   line-height: var(--idx-title-page-leading);
   font-weight: var(--idx-title-page-weight);
+  letter-spacing: -0.01em;
   color: var(--idx-foreground-strong);
 }
 @utility section-title {
@@ -310,13 +317,64 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: var(--idx-title-card-weight);
   color: var(--idx-foreground-strong);
 }
-/* ticket 211 / ticket 424: a group label in the sidebar (layer 1 of section > project > chat): small, sentence case, widely tracked and in the
-   subtle colour, so a section header can never be mistaken for a project (semibold, strong) or a chat (normal weight) row. */
+/* Conversation text: answers, the user bubble and the message box read at one size, so you write at the size you read. */
+@utility type-read {
+  font-size: var(--idx-text-read);
+  line-height: var(--idx-leading-read);
+  font-weight: 400;
+  font-variant-numeric: proportional-nums;
+}
+/* UI body, row title, menu item, table cell. */
+@utility type-ui {
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
+  font-weight: 400;
+}
+@utility type-button {
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
+  font-weight: 500;
+}
+/* Second line, description, a table's numbers in a meta row. */
+@utility type-meta {
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-meta);
+  font-weight: 400;
+}
+/* ticket 211 / ticket 424 / ticket 1173: a group label in the sidebar and every small section label, column header and table header (meta size, 500). */
 @utility group-label {
-  font-size: var(--idx-text-xs);
-  line-height: var(--idx-leading-xs);
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-meta);
   font-weight: 500;
   letter-spacing: 0;
+}
+/* Times, counts, key hints, chips, badges, the risk chip: never wraps. */
+@utility type-caption {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+@utility type-code {
+  font-family: var(--idx-font-mono);
+  font-size: var(--idx-text-code);
+  line-height: var(--idx-leading-code);
+  font-weight: 400;
+}
+/* Inline code: the mono face at the code size (13), on the line of the text around it. One code size, so a screen gains no extra size from it. */
+@utility type-code-inline {
+  font-family: var(--idx-font-mono);
+  font-size: var(--idx-text-code);
+  line-height: inherit;
+  font-weight: 400;
+}
+/* A big number (usage, time). */
+@utility type-stat {
+  font-size: var(--idx-text-stat);
+  line-height: var(--idx-leading-stat);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 @utility app-drag { -webkit-app-region: drag; }
 @utility app-no-drag { -webkit-app-region: no-drag; }
@@ -340,9 +398,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 @utility rail-in {
   animation: idx-rail-in var(--idx-motion-base) var(--ease-out) backwards;
 }
-/* ticket 416 / ticket 636: the terminal in front pulses its edge once when its chat starts needing him (--attn-needs); a finished reply never flashes. */
+/* ticket 416 / ticket 636: the terminal in front pulses its edge once when its chat starts needing him (--attn); a finished reply never flashes. */
 @utility attn-flash {
-  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn-needs); animation: idx-attn-flash var(--idx-motion-attention) var(--ease-out); }
+  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn); animation: idx-attn-flash var(--idx-motion-attention) var(--ease-out); }
 }
 @keyframes idx-attn-flash {
   0% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) color-mix(in oklab, var(--attn-flash) 70%, transparent); }
@@ -387,7 +445,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & .line.diff-add { background: var(--idx-diff-add-surface); }
   & .line.diff-del { background: var(--idx-diff-del-surface); }
   & .line.diff-hunk { color: var(--idx-well-muted); }
-  & .line[data-target] { background: color-mix(in srgb, var(--idx-warning) 20%, transparent); }
+  & .line[data-target] { background: color-mix(in srgb, var(--idx-focus) 20%, transparent); }
   &[data-line-numbers] code { counter-reset: line; }
   /* ticket 59: a wrapped line continues at the code column, not under the number (hanging indent = gutter 4ch + 2ch). */
   &[data-line-numbers] .line { padding-left: 6ch; text-indent: -6ch; }
@@ -407,7 +465,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   max-width: 75ch;
   margin-inline: auto;
   padding-block: var(--idx-size-block-gap);
-  & .prose-idx { font-size: max(var(--idx-text-prose), var(--idx-text-base)); line-height: 1.65; }
+  & .prose-idx { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); }
 }
 /*
  * ticket 926: a wide table fades at its right edge while there is more to scroll to (component audit: "cut at the right edge with no cue").
@@ -421,8 +479,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   animation-timeline: scroll(self inline);
 }
 @utility prose-idx {
-  font-size: var(--idx-text-prose);
-  line-height: var(--idx-leading-prose);
+  font-size: var(--idx-text-read);
+  line-height: var(--idx-leading-read);
+  font-variant-numeric: proportional-nums;
   /* ticket 149: an unbroken long word, URL or path wraps instead of widening the transcript (code blocks scroll). */
   overflow-wrap: anywhere;
   min-width: 0;
@@ -441,14 +500,16 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
   & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: max(var(--idx-size-prose-measure), var(--chat-measure)); }
-  /* ticket 1161: answers read at the base size wherever the chat column is at least 42.5rem wide, which is every window the app opens at. */
-  /* 42.5rem = 680 CSS pixels of column (a container query cannot read a token). */
-  @container (min-width: 42.5rem) { font-size: var(--idx-text-base); line-height: 1.65; }
-  /* ticket 1161: a chat has three sizes (title, body and meta): a heading in an answer is a title, so body size and semibold. */
-  & h1 { font-size: 1em; font-weight: 600; line-height: 1.4; }
-  & h2 { font-size: 1em; font-weight: 600; line-height: 1.4; }
-  & h3 { font-size: 1em; font-weight: 600; line-height: 1.45; }
-  & h4, & h5, & h6 { font-size: 1em; font-weight: 600; line-height: 1.4; }
+  /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
+     all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
+  & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }
+  & h2 { font-size: var(--idx-text-title-section); line-height: var(--idx-leading-title-section); font-weight: 600; }
+  & h3 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 600; }
+  & h4, & h5, & h6 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 500; }
+  /* A heading takes room above (it opens a new part) and sits close to what it introduces. */
+  & > * + h1, & > * + h2 { margin-top: 1.5em; }
+  & > * + h3, & > * + h4, & > * + h5, & > * + h6 { margin-top: 1.1em; }
+  & > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0.4em; }
   & a { overflow-wrap: anywhere; }
   & ul, & ol { margin: 0; list-style: disc; padding-left: 1.5em; }
   & ol { list-style: decimal; }
@@ -464,9 +525,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & blockquote { margin: 0; border-left: calc(var(--idx-size-focus-ring) * 1.5) solid var(--idx-field-border); padding-left: 0.9em; color: var(--idx-muted-foreground); }
   & blockquote p { margin: 0; }
   /* ticket 222 / ticket 801: a wide table scrolls; the first column stays put; rows alternate so cells stay readable. */
-  & table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+  & table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--idx-text-ui); line-height: var(--idx-leading-ui); font-variant-numeric: tabular-nums; }
   & th, & td { border: var(--idx-size-hairline) solid var(--idx-border); padding: 0.25em 0.5em; overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; background: var(--idx-card); }
-  & th { font-weight: 600; background: var(--idx-muted); white-space: nowrap; }
+  & th { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); font-weight: 500; background: var(--idx-muted); white-space: nowrap; }
   & tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--idx-muted) 72%, var(--idx-card)); }
   & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; }
   & th:first-child { z-index: 2; }
@@ -533,11 +594,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-settings-layout] { padding-top: 1.5rem; }
-/* ticket 1161: the viewport-width bump of the prose size (a larger size from a wide viewport) is gone: the answer is the base size at every width, see prose-idx. */
-/* ticket 1161: a chat reads in three sizes: title, body and meta. Everything small in the transcript (steps, cards, notices, times)
-   is meta; the user's bubble is body. Scoped to the transcript so the sidebar, header and message box keep their own sizes. */
-[role='log'] :is(.text-sm, .text-2xs, .text-3xs) { font-size: var(--idx-text-xs); line-height: var(--idx-leading-xs); }
-[role='log'] .text-prose { font-size: var(--idx-text-base); line-height: var(--idx-leading-base); }
+/* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
+   override this block used to hold (the bubble forced to 16) is gone: the user bubble and the answer are both `read` (text-read, prose-idx). */
+[role='log'] :is(.text-sm, .text-2xs, .text-3xs) { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
 /* ticket 962: an empty chat is one block, centred. The transcript column must not keep growing, or the title
    parks at the bottom of the window. order:-1 is only the New chat page (no session header). On an existing
    empty chat it pulled the composer over the header. */

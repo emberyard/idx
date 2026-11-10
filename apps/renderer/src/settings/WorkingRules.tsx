@@ -117,7 +117,7 @@ function RuleCard({ rule, disabled, onToggle, onText, onReset }: { rule: Working
           <textarea aria-label={`${C.editLabel}: ${rule.title}`} rows={6} maxLength={C.textMaxChars} value={draft} disabled={disabled}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => { const t = draft.trim(); if (t !== rule.text.trim()) onText(t); }}
-            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 font-mono text-xs text-foreground shadow-none focus-ring disabled:opacity-(--idx-effect-disabled-opacity)" />
+            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 type-code text-foreground shadow-none focus-ring disabled:opacity-(--idx-effect-disabled-opacity)" />
         ) : null}
       </div>
     </Card>

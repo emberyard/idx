@@ -23,7 +23,7 @@ export function Connections() {
     <div className="flex flex-col gap-3">
       <ConnectionsOverview reload={reload} />
       <div className="flex items-start gap-3">
-        <p className="flex-1 text-sm text-muted-foreground">{MCP.copy.title}: from your Claude Code settings, as the open chat sees them. Add or remove them with <code className="font-mono text-xs">claude mcp</code> or a project&apos;s <code className="font-mono text-xs">.mcp.json</code>.</p>
+        <p className="flex-1 text-sm text-muted-foreground">{MCP.copy.title}: from your Claude Code settings, as the open chat sees them. Add or remove them with <code className="type-code">claude mcp</code> or a project&apos;s <code className="type-code">.mcp.json</code>.</p>
         <Button size="sm" variant="outline" onClick={() => setReload((n) => n + 1)}><RefreshCw aria-hidden />Refresh</Button>
       </div>
       <Card>

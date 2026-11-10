@@ -102,7 +102,7 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col gap-1.5">
-      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+      <h3 className="group-label text-muted-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -125,7 +125,7 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
     <div data-testid="agent-view" data-status={task?.status ?? (item.live ? 'running' : 'completed')} className="flex min-w-0 flex-col gap-4 p-3">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 data-testid="agent-title" className="shrink-0 text-sm font-medium">{type}</h2>
+          <h2 data-testid="agent-title" className="shrink-0 card-title">{type}</h2>
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><StatusGlyph kind={state.glyph} label={state.label} />{state.label}</span>
           <span className="flex-1" />
           {running && task && canStop ? (
@@ -134,11 +134,11 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
         </div>
         {description ? <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p> : null}
         {stats.length > 0 ? <p className="text-xs text-muted-foreground tabular-nums">{stats.join(' · ')}</p> : null}
-        {!denial && task?.status === 'failed' && task.error ? <p className="text-xs text-error-foreground wrap-anywhere">{task.error}</p> : null}
+        {!denial && task?.status === 'failed' && task.error ? <p className="text-xs text-danger-text wrap-anywhere">{task.error}</p> : null}
       </div>
       {prompt ? (
         <Section title={DETAILS.copy.prompt}>
-          <pre data-testid="agent-prompt" className="max-h-composer-max overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{prompt}</pre>
+          <pre data-testid="agent-prompt" className="max-h-composer-max overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{prompt}</pre>
         </Section>
       ) : null}
       <Section title={`${DETAILS.copy.steps}${steps > 0 ? ` · ${steps}` : ''}`}>
@@ -259,7 +259,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
             <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
           </Tooltip>
         ) : null}
-        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate text-sm font-medium focus-ring">
+        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate card-title focus-ring">
           {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : null /* ticket 631: nothing open: the panel body says so once */}
         </h2>
         {same.length > 1 ? (
@@ -309,7 +309,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
       </div>
       {details.follow ? (
         <div data-testid="follow-status" data-paused={details.paused || undefined} className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
-          <Radio aria-hidden className={cn('size-icon-sm shrink-0', !details.paused && runningId && 'text-status-working')} />
+          <Radio aria-hidden className={cn('size-icon-sm shrink-0', !details.paused && runningId && 'text-foreground')} />
           <span className="min-w-0 flex-1">{details.paused ? DETAILS.copy.followPaused : runningId ? DETAILS.copy.followOn : DETAILS.copy.followIdle}</span>
           {details.paused ? <Button size="xs" variant="ghost-muted" onClick={() => detailsMemory.resumeFollow(chat)}>{DETAILS.copy.resumeFollow}</Button> : null}
         </div>

@@ -115,7 +115,7 @@ function List({ title, id, rows }: { title: string; id: string; rows: { key: str
           {rows.map((r) => (
             <li key={r.key} className="flex items-baseline justify-between gap-2 text-sm">
               <span className="min-w-0 truncate" title={r.name}>{r.name}</span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{r.value}</span>
+              <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{r.value}</span>
             </li>
           ))}
         </ul>

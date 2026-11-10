@@ -73,7 +73,7 @@ function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
       <div className="flex flex-col items-start gap-4 p-6">
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-foreground">{C.screen.selectedTitle}</p>
-          <p className="text-2xl font-medium text-foreground">{when(chosen.createdAt)}</p>
+          <p className="type-stat text-foreground">{when(chosen.createdAt)}</p>
           <p className="text-sm text-muted-foreground">{formatBytes(chosen.bytes)}{chosen.schema != null ? ` · ${C.settings.schemaOf(chosen.schema)}` : ''}{C.settings.reason[chosen.reason] ? ` · ${C.settings.reason[chosen.reason]}` : ''}</p>
           <p className="max-w-prose text-sm text-muted-foreground">{can ? C.screen.selectedBody : (chosen.usable ? C.screen.newerBackup : C.screen.unusableBackup)}</p>
           {can ? <Button size="sm" variant="primary" className="self-start" disabled={busy} data-testid="recovery-pick" onClick={() => onRestore(chosen.name)}>{busy ? C.screen.busy : C.screen.pickerRestore}</Button> : null}
@@ -147,7 +147,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
       <div className="app-drag h-topbar shrink-0 border-b border-border" />
       <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)]">
         <aside className="flex w-sidebar flex-col gap-4 border-r border-border bg-card px-8 py-10">
-          <p data-testid="recovery-title" className="text-lg font-medium text-foreground">{info.title}</p>
+          <p data-testid="recovery-title" className="section-title">{info.title}</p>
           <p data-testid="recovery-reason" className="text-sm text-muted-foreground">{info.reason}</p>
           <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>
           <p className="mt-auto text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
