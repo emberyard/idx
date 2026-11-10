@@ -144,7 +144,7 @@ function HeaderTurn({ sessionId, hidden, column, className, compact }: { session
   const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
   const turn = useTurn(sessionId, now);
   if (hidden) return null;
-  // IDX-1158: the pill owns the state words (Working / Needs you / Error / Done); the tag keeps the come-back flag and the other-column states.
+  // ticket 1158: the pill owns the state words (Working / Needs you / Error / Done); the tag keeps the come-back flag and the other-column states.
   return (
     <>
       {column ? null : <ChatStatusPill sessionId={sessionId} className={className} />}

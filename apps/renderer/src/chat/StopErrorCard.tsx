@@ -25,7 +25,7 @@ export function hasSetupNotice(reason: string): boolean {
 
 /** The end of the transcript of a chat that stopped with an error (one with messages; an empty one gets the start-failure screen). */
 export function TranscriptStopError({ sessionId }: { sessionId: string }) {
-  // IDX-1158: a chat in the error state always gets the card; when the host kept no text (lastError empty) it says the plain fallback.
+  // ticket 1158: a chat in the error state always gets the card; when the host kept no text (lastError empty) it says the plain fallback.
   const reason = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : null));
   const hasMessages = useIdx((s) => (s.messages[sessionId]?.length ?? 0) > 0);
   if (reason === null || !hasMessages || (reason !== '' && hasSetupNotice(reason))) return null;

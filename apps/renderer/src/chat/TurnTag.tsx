@@ -31,7 +31,7 @@ const TONE: Record<TurnInfo['turn'], string> = {
  * `header` also says Not sure (the honest answer for a CLI in a terminal that reports nothing) and Nothing pending. The sentence behind it
  * is the tooltip. Colour is never the only channel: the words are there.
  */
-export function TurnTag({ info, variant, now, className, compact = false, column = false, sessionId, pilled = false }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** ticket 942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined; /** IDX-1158: the header's status pill says Working / Needs you / Error, so the tag keeps only the flag. */ pilled?: boolean }) {
+export function TurnTag({ info, variant, now, className, compact = false, column = false, sessionId, pilled = false }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** ticket 942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined; /** ticket 1158: the header's status pill says Working / Needs you / Error, so the tag keeps only the flag. */ pilled?: boolean }) {
   // ticket 737 (Simpler layout): one attention vocabulary: Needs you / Working, and Not sure only where the CLI cannot tell (no "Nothing pending").
   const simpler = useSimpler();
   const quiet = useQuietMark(sessionId, variant === 'header' && info?.turn === 'ai');
@@ -43,7 +43,7 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   // ticket 617: a row says Your turn only when the chat is blocked on you (approval, question, error); finished and working say nothing there
   // (the unread dot and the spinner do). ticket 632 (H1): the header of the chat you are reading says the same: a tag only for a blocker
   // (Your turn, Nothing pending and Not sure were words about a chat already in front); working is the one loader (ticket 651). An unfocused column keeps every state.
-  const working = !pilled && variant === 'header' && !column && info.turn === 'ai';
+  const working = variant === 'header' && !column && info.turn === 'ai';
   // ticket 755: a row carries one mark for a blocked chat, its dot; what it needs is said once, in the Needs you list. The row tag is only the
   // person's own come-back flag.
   // ticket 925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
