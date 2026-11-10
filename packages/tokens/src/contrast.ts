@@ -89,7 +89,7 @@ export const PAIRS: readonly Pair[] = [
   T('subtle text (labels, placeholders) on window', 'subtle-foreground', ['background']),
   T('subtle text on card', 'subtle-foreground', ['card']),
   T('file tree: ignored entry on hovered row', 'subtle-foreground', ['background', 'hover']),
-  S('user bubble vs window', ['background', 'message'], ['background']),
+  S('user bubble vs window (IDX-1155: a bubble must stand off the page)', ['background', 'message'], ['background'], { min: 1.15 }),
   S('card vs window', ['card'], ['background']),
   S('popover vs window', pop, ['background']),
   S('hover fill vs window', ['background', 'hover'], ['background']),

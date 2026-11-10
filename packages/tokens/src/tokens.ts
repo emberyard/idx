@@ -112,7 +112,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
     'primary-hover': n(0.36, 0.008),
     secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.52, 0.012),
-    hover: n(0.3, 0.02, 0.065), message: n(0.935, 0.011),
+    hover: n(0.3, 0.02, 0.065), message: n(0.92, 0.011),
     border: n(0.87, 0.012), input: n(0.82, 0.013),
     /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
     'field-border': n(0.62, 0.012),
