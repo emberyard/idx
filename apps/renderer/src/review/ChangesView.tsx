@@ -126,7 +126,7 @@ function Changes({ projectId }: { projectId: string }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [targetPath, setTargetPath] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(true);
-  const [viewportW, setViewportW] = useState<number>(VIEW.column);
+  const [viewportW, setViewportW] = useState<number>(VIEW.assumedWidth);
   // What belongs to one scope of one chat resets with it: a revert shown in This turn is not "reverted" in Whole chat.
   const viewKey = `${sessionId ?? ''}|${scope}|${messageId ?? ''}`;
   const keyRef = useRef(viewKey);

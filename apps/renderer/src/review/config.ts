@@ -17,6 +17,10 @@ export const VIEW = {
   /** Line-number gutters (characters, minimum) and the pin slot (px). */
   numberCh: 4,
   pinSlot: 20,
+  /** Below this panel width the per-piece buttons show their icon only (the name stays whole). */
+  compactBelow: 520,
+  /** The body width assumed before the first measurement (the docked panel). */
+  assumedWidth: 760,
   /** Rows drawn above and below the viewport (px). */
   overscanPx: 480,
   /** Lines parsed per idle slice (spec: 2,000). */

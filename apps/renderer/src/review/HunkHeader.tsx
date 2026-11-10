@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronRight, Code, TriangleAlert, Undo2 } from 'lu
 import { cn } from '../lib/cn';
 import { Button, IconButton, Tooltip } from '../ui';
 import { useBody } from './ctx';
+import { VIEW } from './config';
 import { type FileModel, type HunkModel, revertKeyOf } from './flatten';
 
 const C = REVIEW.copy;
@@ -42,7 +43,7 @@ export function FileName({ fm }: { fm: FileModel }) {
 }
 
 /** One slot of a header's action row. Fixed width, so labels change in place and nothing around them moves. */
-const slot = 'min-w-24 justify-start';
+const slotFor = (compact: boolean): string => (compact ? '' : 'min-w-24 justify-start');
 const reveal = 'transition-quick opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100 data-[cursor]:opacity-100';
 
 export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: FileModel; collapsed: boolean; cursor: boolean; pinned?: boolean }) {
@@ -55,11 +56,14 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
   const notMine = b.scope === 'commit' && b.chatFiles.size > 0 && !b.chatFiles.has(fm.path);
   const comments = b.fileCommentCount(fm.path);
   const confirming = b.confirming === fm.path;
+  const compact = b.viewportW < VIEW.compactBelow;
+  const slot = slotFor(compact);
+  const lbl = (t: string): string | null => (compact ? null : t);
   return (
     <div data-testid="file-header" data-path-id={fm.path} data-cursor={cursor || undefined} data-accepted={accepted || undefined} data-pinned={pinned || undefined} data-target={b.targetPath === fm.path || undefined}
       className={cn('group/head flex h-full min-w-0 items-center gap-2 border-b border-border bg-card pl-3 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
       <button type="button" data-diff-header aria-expanded={!collapsed} aria-label={`${collapsed ? 'Open' : 'Fold'} ${fm.path}`} onClick={() => b.act.toggleFile(fm.path)}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-ring-inset">
+        className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-sm text-left focus-ring-inset">
         {collapsed ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
         <StatusLetter status={fm.status} />
         <FileName fm={fm} />
@@ -79,12 +83,12 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
         <>
           {refused ? <RefusedNote /> : null}
           {rev ? (
-            rev.undoToken ? <Button size="xs" variant="ghost-muted" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{C.undoRevert}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+            rev.undoToken ? <Button size="xs" variant="ghost-muted" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="xs" variant="ghost-muted" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" onClick={() => b.act.revertFile(fm)}><Undo2 />{C.revertFile}</Button>
+            <Button size="xs" variant="ghost-muted" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(C.revertFile)}</Button>
           )}
-          <Button size="xs" variant="ghost-muted" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} data-testid="file-accept" onClick={() => b.act.acceptFile(fm)}>
-            <Check />{accepted ? C.accepted : C.acceptFile}
+          <Button size="xs" variant="ghost-muted" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
+            <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
           </Button>
         </>
       ) : null}
@@ -115,6 +119,9 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
   const needWs = b.whitespaceHidden;
   const disabledHint = needWs ? C.needWhitespace : undefined;
   const label = `change ${hunk.index + 1} of ${fm.hunks.length}`;
+  const compact = b.viewportW < VIEW.compactBelow;
+  const slot = slotFor(compact);
+  const lbl = (t: string): string | null => (compact ? null : t);
   return (
     <div data-testid="hunk-header" data-hunk={hunk.hash} data-accepted={accepted || undefined} data-reverted={reverted || undefined} data-cursor={cursor || undefined}
       className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>
@@ -130,17 +137,17 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
         {off ? null : (
           <>
             {reverted ? (
-              b.reverted.get(key)?.undoToken || b.reverted.get(fm.path)?.undoToken ? <Button size="xs" variant="ghost-muted" className={slot} data-testid="hunk-undo-revert" aria-label={`${C.undoRevert} ${label} in ${fm.path}`} onClick={() => b.act.undoRevert(b.reverted.has(key) ? key : fm.path)}><Undo2 />{C.undoRevert}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+              b.reverted.get(key)?.undoToken || b.reverted.get(fm.path)?.undoToken ? <Button size="xs" variant="ghost-muted" className={slot} data-testid="hunk-undo-revert" aria-label={`${C.undoRevert} ${label} in ${fm.path}`} onClick={() => b.act.undoRevert(b.reverted.has(key) ? key : fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : accepted ? (
               <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : (
               <Button size="xs" variant="ghost-muted" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
-                onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{C.revert}</Button>
+                onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>
             )}
             {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : (
               <Button size="xs" variant="ghost-muted" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} data-testid="hunk-accept"
                 aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} title={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
-                <Check />{accepted ? C.accepted : C.accept}
+                <Check />{lbl(accepted ? C.accepted : C.accept)}
               </Button>
             )}
           </>
