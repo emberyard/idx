@@ -172,7 +172,7 @@ describe('Settings', () => {
         ? { id: 'b1', state: 'configured', detail: 'Bedrock · profile work', checkedAt: 1 }
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
-    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
     expect(await screen.findByRole('heading', { name: 'Accounts & CLIs' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
@@ -181,9 +181,13 @@ describe('Settings', () => {
     expect(await within(row).findByText(/Configured · profile work/)).toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: /Sign in/ })).toBeNull(); // metered: no CLI login, details only
     // ticket 78 (v0.1.8 review): a signed-in account no longer offers "Sign in"; its menu has Switch account / Sign out.
-    expect(await screen.findByRole('button', { name: 'Signed in: Personal' })).toBeInTheDocument();
+    // ticket 1165: the row's ⋯ menu holds those; its first items are Switch account / Sign out for a signed-in account.
+    const personalMenu = await screen.findByRole('button', { name: 'Personal: more' });
     expect(screen.queryByRole('button', { name: 'Sign in Personal' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Signed in: Gemini' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gemini: more' })).toBeInTheDocument();
+    await user.click(personalMenu);
+    expect(await screen.findByRole('menuitem', { name: /Switch account/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Sign out/ })).toBeInTheDocument();
     expect(client.calls.filter((c) => c.method === 'account.status').map((c) => (c.params as { id: string }).id).sort()).toEqual(['b1', 'gemini', 'personal']);
   });
   it('about shows versions and drives updates', async () => {

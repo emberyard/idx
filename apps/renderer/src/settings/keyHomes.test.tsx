@@ -9,6 +9,8 @@ import { preload } from '../host/preload';
 import type { SettingsSection } from '../store/store';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { SettingsView } from './SettingsView';
+import { useLabsStore } from '../store/labs';
+import { CLI_BRIDGE } from '#config';
 
 /**
  * IDX-1165 (wave 4, section 8): every stored key has exactly ONE home, and is reachable from exactly one place in the interface.
@@ -21,13 +23,7 @@ const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'sho
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
 
 const UNCONVERTED: readonly string[] = [
-  'claudePath', 'geminiPath', 'grokPath', 'cursorPath', 'kimiPath', 'opencodePath', 'dshPath', 'mcpReadTools', 'mcpReadChats', 'mcpWriteSettings',
-  'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'grokUseClaudeSetup', 'kimiEnabled', 'opencodeEnabled', 'readAgyUsage', 'readGrokUsage',
-  'readCursorUsage', 'phoneAccessDefault', 'approvalTimeoutSec', 'approvalAwayMinutes', 'approvalCautionWhenAway', 'quietFilesAskFirst', 'approvalBypassHeld',
-  'approvalBypassAllowed', 'approvalAlwaysAsk', 'dailyRealCliCheck', 'supervisorOff', 'supervisorLimits', 'agentsControlMacApps', 'shellMode',
-  'workingRulesEnabled', 'workingRules', 'layeredDefaults', 'intelFilesEnabled', 'grokStart.model', 'grokStart.effort', 'grokContextWindow', 'rememberModeChoice',
-  'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom', 'action:forgetCliMemory', 'action:detectAll',
-  'action:resetSavedKeys', 'action:refreshLoginShell', 'action:rebuildIndexes',
+
 ];
 
 /** The verdict of each of the 253 options of the wave 4 spec, section 2 (S stays, M moves, O moves out to a place, R removed), by row number. */
@@ -41,7 +37,16 @@ const OPTION_VERDICTS =
 const rendered = async () => {
   const found = new Map<string, { page: string; n: number }[]>();
   for (const page of PAGES) {
-    const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) });
+    // Connections shows the CLI bridge switches only while its lab is on, so the check renders it on.
+    useLabsStore.setState({ snapshot: { features: [{ id: CLI_BRIDGE.labId, name: CLI_BRIDGE.copy.section, what: '', writes: '', since: '0.1.73', ships: 'off', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] } as never, load: 'ready' });
+    const group = (id: string, setting: string) => ({ id, setting, label: id, help: 'h', on: false, isDefault: true });
+    const client = createFakeHost({
+      'mcp.status': () => ({ sessionId: null, servers: [] }),
+      // Accounts & CLIs shows "Reset saved keys" only when the secret store is sealed or unusable.
+      'secrets.status': () => ({ state: 'unavailable', message: 'No keychain', sealed: true, keyRequested: false }) as never,
+      'mcp.state': () => ({ on: true, readTools: true, writeSettings: false, readChats: false, command: 'claude mcp add x', tools: [], later: [], allowed: [], changes: [],
+        groups: [group('read', 'mcpReadTools'), group('chatText', 'mcpReadChats'), group('settings', 'mcpWriteSettings'), group('chats', 'mcpControlChats'), group('dangerous', 'mcpDangerous')] }) as never,
+    });
     const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: page, projects: { p1: makeProject({ id: 'p1', name: 'demo' }) } } });
     await settle();
     for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]')) await act(async () => { t.click(); });

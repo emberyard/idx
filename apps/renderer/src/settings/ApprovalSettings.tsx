@@ -1,49 +1,37 @@
 import { APPROVALS, PHONE_REMOTE } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
-import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
 import type { ApprovalEntry } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, DropdownMenu, Switch, toast } from '../ui';
-import { Row } from './parts';
+import { Button } from '../ui';
+import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
 
 const C = APPROVALS.copy;
-const secLabel = (s: number): string => (s === APPROVALS.timeout.never ? C.never : `${s} s`);
 
-/** Settings ▸ Trust & permissions: how long to wait before the judge answers a safe request, and the away rule. */
+/** `approvalTimeoutSec` in the control's words: unset reads as the default 30 s (the stored value stays whatever it was until a choice is made). */
+const TIMEOUT: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ? raw : APPROVALS.timeout.defaultSec), write: (v) => Number(v), default: String(APPROVALS.timeout.defaultSec) };
+const TIMEOUT_CHOICES: readonly Choice<string>[] = APPROVALS.timeout.choices.map((s) => ({ value: String(s), label: s === APPROVALS.timeout.never ? C.never : `Within ${s} s` }));
+/** `approvalAwayMinutes`: 0 (or unset) = wait for me. */
+const AWAY: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ? raw : AWAY_ANSWER.offMinutes), write: (v) => Number(v), default: String(AWAY_ANSWER.offMinutes) };
+const awayLabel = (m: number): string => (m <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitLabel : AWAY_ANSWER.copy.minutesText(m));
+
+/** Settings ▸ Trust ▸ When I'm away: how long to wait before the judge answers a safe request, and the away rule. Same three writes as before, now in the row components. */
 export function ApprovalRows() {
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), [client]);
-  const sec = settings.data?.approvalTimeoutSec ?? APPROVALS.timeout.defaultSec;
-  const caution = settings.data?.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway;
-  const stored = settings.data?.approvalAwayMinutes;
-  const awayMin = stored ?? AWAY_ANSWER.offMinutes;
-  const save = (patch: { approvalAwayMinutes?: number; approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean }) => {
-    void client.call('settings.set', patch).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
-  };
+  const host = useHostSettings();
+  const stored = host.data?.approvalAwayMinutes;
+  const awayChoices: Choice<string>[] = [{ value: String(AWAY_ANSWER.offMinutes), label: AWAY_ANSWER.copy.waitLabel }, ...AWAY_ANSWER.minuteChoices.map((m) => ({ value: String(m), label: AWAY_ANSWER.copy.minutesText(m) }))];
+  // A stored value that is not one of the choices (set by hand) still shows as itself.
+  if (typeof stored === 'number' && stored > AWAY_ANSWER.offMinutes && !awayChoices.some((c) => c.value === String(stored))) awayChoices.push({ value: String(stored), label: awayLabel(stored) });
   return (
-    <>
-      <Row label={C.timeoutLabel} description={C.timeoutHelp}>
-        <DropdownMenu label={C.timeoutLabel} align="end"
-          entries={APPROVALS.timeout.choices.map((s) => ({ kind: 'item' as const, id: String(s), label: s === APPROVALS.timeout.never ? C.never : `Within ${s} s`, checked: s === sec, description: s === APPROVALS.timeout.never ? 'Wait for me' : 'Judge decides', onSelect: () => save({ approvalTimeoutSec: s }) }))}
-          trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${C.timeoutLabel}: ${secLabel(sec)}`}>{secLabel(sec)}<ChevronDown /></Button>} />
-      </Row>
-      <Row label={AWAY_ANSWER.copy.minutesLabel} description={AWAY_ANSWER.copy.minutesHelp}>
-        <div className="flex items-center gap-2">
-          {awayMin > AWAY_ANSWER.offMinutes ? <Button size="xs" variant="ghost-muted" data-action="reset-away-minutes" onClick={() => save({ approvalAwayMinutes: AWAY_ANSWER.offMinutes })}>{AWAY_ANSWER.copy.reset}</Button> : null}
-          <DropdownMenu label={AWAY_ANSWER.copy.minutesLabel} align="end"
-            entries={[{ kind: 'item' as const, id: 'off', label: AWAY_ANSWER.copy.waitLabel, checked: awayMin <= AWAY_ANSWER.offMinutes, onSelect: () => save({ approvalAwayMinutes: AWAY_ANSWER.offMinutes }) }, ...AWAY_ANSWER.minuteChoices.map((m) => ({ kind: 'item' as const, id: String(m), label: AWAY_ANSWER.copy.minutesText(m), checked: m === awayMin, onSelect: () => save({ approvalAwayMinutes: m }) }))]}
-            trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${AWAY_ANSWER.copy.minutesLabel}: ${awayMin <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitLabel : AWAY_ANSWER.copy.minutesText(awayMin)}`}>{awayMin <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitLabel : AWAY_ANSWER.copy.minutesText(awayMin)}<ChevronDown /></Button>} />
-        </div>
-      </Row>
-      <Row label={C.cautionLabel} description={C.cautionHelp}>
-        <Switch aria-label={C.cautionLabel} checked={caution} onChange={(e) => save({ approvalCautionWhenAway: e.target.checked })} />
-      </Row>
-    </>
+    <Section name="When I’m away">
+      <SelectRow<string> k="approvalTimeoutSec" more={C.timeoutHelp} enc={TIMEOUT} options={TIMEOUT_CHOICES} />
+      <SelectRow<string> k="approvalAwayMinutes" more={AWAY_ANSWER.copy.minutesHelp} enc={AWAY} options={awayChoices} />
+      <SwitchRow k="approvalCautionWhenAway" more={C.cautionHelp} />
+    </Section>
   );
 }
 
@@ -58,11 +46,11 @@ export function ApprovalsLog() {
   const entries = log.data?.entries ?? [];
   const asked = new Set(log.data?.alwaysAsk ?? []);
   const toggle = (ruleId: string, on: boolean) => { void client.call('approvals.alwaysAsk', { ruleId, on }).then(log.retry, () => {}); };
-  if (log.status === 'ready' && entries.length === 0) return <p className="text-sm text-muted-foreground">{C.empty}</p>;
-  return (
-    <ul className="rounded-lg border border-border bg-card">
+  const empty = log.status === 'ready' && entries.length === 0;
+  const list = empty ? <p className="type-meta text-muted-foreground">{C.empty}</p> : (
+    <ul>
       {entries.slice(0, APPROVALS.logShown).map((e) => (
-        <li key={e.id} className="flex flex-col gap-1 border-b border-border px-4 py-2 last:border-b-0">
+        <li key={e.id} data-setting-item={e.id} className="flex flex-col gap-1 border-b border-border/70 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate text-xs" title={e.summary}>{e.summary}</code>
             <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : ''}</span>
@@ -77,6 +65,7 @@ export function ApprovalsLog() {
       ))}
     </ul>
   );
+  return <SettingRow k="approvalAlwaysAsk" below={list} />;
 }
 
 /**

@@ -31,7 +31,7 @@ const host = () => createFakeHost({
 const diag = { state: { view: 'settings' as const, settingsSection: 'diagnostics' as const } };
 
 describe('Settings ▸ Diagnostics (ticket 67)', () => {
-  it('shows versions, health, budgets with measured values, disk use, your week and recent errors', async () => {
+  it('shows versions, health, budgets with measured values, disk use and recent errors', async () => {
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
     expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
     expect(await screen.findByText('2.1.295')).toBeInTheDocument(); // Claude Code version
@@ -46,13 +46,10 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByText(/Budget 100 ms · 4 measured this week, average 40 ms/)).toBeInTheDocument();
     expect(screen.getByText('35 ms')).toBeInTheDocument();
     expect(screen.getByText('730 ms')).toBeInTheDocument(); // startup from main
-    // Your week: aggregate counts, Claude vs Gemini split, tools and cost by model.
-    const week = screen.getByTestId('your-week');
-    expect(within(week).getByText('17')).toBeInTheDocument();
-    expect(within(week).getByText('claude 15 · gemini 2')).toBeInTheDocument();
-    expect(within(week).getByText('Read 9 · Bash 7')).toBeInTheDocument();
-    expect(within(week).getByText('12k in · 3k out · $1.25')).toBeInTheDocument();
-    expect(within(week).getByText('6')).toBeInTheDocument();
+    // The time and usage cards left (they live in Activity and Data).
+    expect(screen.queryByTestId('time-open')).toBeNull();
+    expect(screen.queryByText('Your week')).toBeNull();
+    expect(screen.queryByTestId('your-week')).toBeNull();
     // Disk + errors with details.
     expect(screen.getByText('50 MB')).toBeInTheDocument();
     const errs = screen.getByRole('list', { name: 'Recent errors' });
@@ -60,28 +57,6 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByLabelText('Error details').textContent).toContain('pid 11');
     await user.click(screen.getByRole('button', { name: 'Clear errors' }));
     expect(pm().obs.clearErrors).toHaveBeenCalled();
-  });
-
-  it('IDX-496: the usage ledger shows its size, switches off, exports and resets (asks once)', async () => {
-    let status: { enabled: boolean; rows: number; since: string | null } = { enabled: true, rows: 1234, since: '2026-09-01' };
-    const h = host();
-    h.handlers['usage.status'] = () => status;
-    h.handlers['settings.set'] = (p) => { status = { ...status, enabled: p.usageTracking ?? true }; return { sandboxCleanupDays: 0 }; };
-    h.handlers['usage.export'] = () => ({ path: '/Users/x/Downloads/IDX-usage-1.json', rows: 1234 });
-    h.handlers['usage.reset'] = () => { status = { ...status, rows: 0, since: null }; return { deleted: 1234 }; };
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /><ToastViewport /></>, { ...diag, client: h });
-    expect(await screen.findByText('1,234 rows saved · since 2026-09-01')).toBeInTheDocument();
-    const sw = screen.getByRole('switch', { name: 'Record usage' });
-    expect(sw).toBeChecked();
-    await user.click(sw);
-    expect(h.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ usageTracking: false });
-    expect(await screen.findByText(/^Off\. Nothing new is recorded/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Export…' }));
-    expect(await screen.findByText('Saved to /Users/x/Downloads/IDX-usage-1.json')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Reset…' }));
-    expect(h.calls.some((c) => c.method === 'usage.reset')).toBe(false); // asks first
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText('No rows yet')).toBeInTheDocument();
   });
 
   it('IDX-709: the daily real-CLI check is Off by default, switches on, and lists the last run per CLI', async () => {
@@ -95,11 +70,12 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     const h = host();
     // Slow answer on purpose: the switch renders (disabled) before the answer lands, so the test must wait for the data, not just the switch.
     h.handlers['smoke.last'] = async () => { await new Promise((r) => setTimeout(r, 50)); return { enabled, runs }; };
-    h.handlers['settings.set'] = (p) => { enabled = p.dailyRealCliCheck ?? false; return { sandboxCleanupDays: 0 }; };
+    h.handlers['settings.set'] = (p) => { enabled = p.dailyRealCliCheck ?? false; return { sandboxCleanupDays: 0, dailyRealCliCheck: enabled }; };
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
     const sw = await screen.findByRole('switch', { name: 'Daily real-CLI check' });
     await waitFor(() => { expect(sw).toBeEnabled(); });
     expect(sw).not.toBeChecked();
+    await screen.findByTestId('smoke-claude');
     expect(within(screen.getByTestId('smoke-claude')).getByText('Answered')).toBeInTheDocument();
     expect(within(screen.getByTestId('smoke-agy')).getByText('Newer than checked: check the harness')).toBeInTheDocument();
     expect(within(screen.getByTestId('smoke-grok')).getByText('Signed out')).toBeInTheDocument();
@@ -125,6 +101,52 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     const ok = await screen.findByTestId('gemini-cli-version');
     expect(within(ok).getByText(GEMINI_CLI.verified.max)).toBeInTheDocument();
     expect(within(ok).queryByText('Newer than checked')).toBeNull();
+  });
+
+  it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {
+    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    await screen.findByText('2.1.295');
+    for (const k of ['approvalAlwaysAsk', 'dailyRealCliCheck', 'supervisorOff', 'supervisorLimits', 'action:refreshLoginShell', 'action:rebuildIndexes']) {
+      expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
+    }
+    expect(document.querySelector('[data-setting-key="agentsControlMacApps"]')).toBeNull(); // Trust renders it
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
+    const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
+    const order = ['Health', 'Running now', 'Supervisor', 'Approvals log', 'Real CLI check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
+    expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
+    expect(screen.queryByText('Account usage')).toBeNull();
+    expect(screen.queryByText('Your week')).toBeNull();
+    expect(screen.queryByTestId('time-open')).toBeNull();
+    expect(screen.getByText('Background service version')).toBeInTheDocument();
+  });
+
+  it('IDX-1165: Refresh login shell calls shellEnv.refresh once and shows the new PATH', async () => {
+    const h = host();
+    h.handlers['shellEnv.refresh'] = () => ({ source: 'login-shell', shell: '/bin/zsh', path: '/new/bin', resolvedAt: 2, durationMs: 120, timedOut: false, imported: ['PATH'] });
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
+    await screen.findByText('fallback · /bin/zsh · 10000 ms · timed out');
+    await user.click(screen.getByRole('button', { name: 'Refresh login shell' }));
+    expect(await screen.findByText('/new/bin')).toBeInTheDocument();
+    expect(h.calls.filter((c) => c.method === 'shellEnv.refresh')).toHaveLength(1);
+    expect(screen.getByText('login shell · /bin/zsh · 120 ms')).toBeInTheDocument();
+  });
+
+  it('IDX-1165: Rebuild search indexes runs both rebuilds, and leaves an index that is off alone', async () => {
+    const h = host();
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
+    await screen.findByText('2.1.295');
+    const row = document.querySelector('[data-setting-key="action:rebuildIndexes"]') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'Rebuild' }));
+    await waitFor(() => { expect(h.calls.filter((c) => c.method === 'search.rebuild')).toHaveLength(1); });
+    expect(h.calls.filter((c) => c.method === 'recall.rebuild')).toHaveLength(1);
+    const off = host();
+    off.handlers['recall.status'] = () => ({ enabled: false, state: 'off', chats: 0, messages: 0, bytes: 0, lastPassAt: null, unreadable: [] });
+    const second = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: off });
+    await second.user.click(await within(second.container).findByRole('button', { name: 'Rebuild' }));
+    await waitFor(() => { expect(off.calls.filter((c) => c.method === 'search.rebuild')).toHaveLength(1); });
+    expect(off.calls.filter((c) => c.method === 'recall.rebuild')).toHaveLength(0);
   });
 
   it('Report an issue… previews every file, then saves to Downloads (nothing uploaded)', async () => {

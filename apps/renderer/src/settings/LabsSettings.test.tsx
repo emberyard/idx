@@ -1,6 +1,6 @@
 import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_PARK, DAY_MS, LABS, ROLLBACK, type LabFeature } from '#config';
+import { AUTO_PARK, CLI_BRIDGE, DAY_MS, LABS, ROLLBACK, type LabFeature } from '#config';
 import { makeSession } from '../test/fixtures';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -61,8 +61,9 @@ describe('Settings ▸ Labs (IDX-708)', () => {
   });
 
   it('IDX-785 S4: a Labs path opens the page that exists (Trust, and Diagnostics under About)', async () => {
-    const ids = ['supervisor', 'approvals.away-answer'];
-    const client = labsHost(LABS.features.filter((f) => ids.includes(f.id)).map(fromFeature));
+    // No registered lab names a Settings path today, so the row says so itself.
+    const base = fromFeature(LABS.features.find((f) => !f.retired && f.id !== CLI_BRIDGE.labId)!);
+    const client = labsHost([{ ...base, what: 'Moved to Settings > Trust > Answer for me. A note stays in Settings > Diagnostics.' }]);
     stop = startLabsFeed(client);
     const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
     for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more); // the words with the links sit behind More
@@ -74,8 +75,10 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     await user.click(diagnostics[0]!);
     expect(store.getState().settingsSection).toBe('diagnostics');
     store.setState({ settingsSection: 'labs' });
+    await waitFor(() => expect(document.querySelector('[data-lab]')).not.toBeNull());
     for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more);
-    await user.click(await screen.findByRole('button', { name: 'Settings > Trust' }));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Settings > Trust' }).length).toBeGreaterThan(0));
+    await user.click(screen.getAllByRole('button', { name: 'Settings > Trust' })[0]!);
     expect(store.getState().settingsSection).toBe('permissions');
     expect(trust).toBeTruthy();
   });

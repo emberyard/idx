@@ -1,12 +1,13 @@
 import { MCP } from '#config';
-import { CircleAlert, Plug, Power, RefreshCw } from 'lucide-react';
+import { CircleAlert, EllipsisVertical, Plug, Power, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { plural } from '../lib/format';
 import { useClient } from '../store/context';
-import { Badge, type BadgeTone, Button, EmptyState, Loader, SkeletonList, toast } from '../ui';
+import { Badge, type BadgeTone, Button, DropdownMenu, EmptyState, IconButton, Loader, SkeletonList, Switch, toast } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
+import { SettingRow } from './row';
 
 /*
  * ticket 201: the MCP servers a running Claude chat has (SDK mcpServerStatus), each with its state in plain words, its tool
@@ -22,7 +23,11 @@ function detail(s: McpServer): string {
   return [s.scope, s.status === 'connected' ? plural(s.toolCount, 'tool') : null, s.serverVersion ? `v${s.serverVersion}` : null].filter(Boolean).join(' · ');
 }
 
-export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: string | null; initial?: McpServer[] | undefined; reload?: number }) {
+/**
+ * `variant="list"` is the chat menu's dialog (cards with buttons). `variant="rows"` is Settings ▸ Connections (ticket 1165): one settings row per server,
+ * the row switch is Turn on / off (`mcp.toggle`) and the row ⋯ holds Reconnect (`mcp.reconnect`).
+ */
+export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }: { sessionId: string | null; initial?: McpServer[] | undefined; reload?: number; variant?: 'list' | 'rows' }) {
   const client = useClient();
   const [servers, setServers] = useState<McpServer[] | null>(initial ?? null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -60,6 +65,38 @@ export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: stri
   if (servers === null) return <SkeletonList rows={3} label="Loading MCP servers" />;
   if (!target) return <EmptyState compact icon={Plug} title="No chat is running" description="Open or start a chat to see its MCP servers." />;
   if (servers.length === 0) return <EmptyState compact icon={Plug} title={MCP.copy.none} description="Add one with claude mcp add, or in a project's .mcp.json." />;
+  if (variant === 'rows') {
+    return (
+      <ul aria-label="MCP servers" className="flex flex-col">
+        {servers.map((s) => {
+          const off = s.status === 'disabled';
+          const pending = busy === s.name;
+          const help = (
+            <div className="flex flex-col gap-0.5">
+              <p className={s.error ? 'break-words text-danger-text' : 'break-words'} title={detail(s)}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
+              {MCP.statusHelp[s.status] ? <p>{MCP.statusHelp[s.status]}</p> : null}
+              {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
+                ? <p className="truncate type-code-inline" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+            </div>
+          );
+          return (
+            <li key={s.name} data-mcp-server={s.name} data-status={s.status} className="border-b border-border/70 last:border-b-0">
+              <SettingRow label={s.name} legacyHelp={help}>
+                <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
+                {pending ? <Loader /> : null}
+                <Switch aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} checked={!off} disabled={pending} onChange={() => void act(s, off ? 'on' : 'off')} />
+                {off ? null : (
+                  <DropdownMenu label={`${s.name} menu`} align="end"
+                    entries={[{ kind: 'item', id: 'reconnect', label: MCP.copy.reconnect, icon: RefreshCw, disabled: pending, onSelect: () => void act(s, 'reconnect') }]}
+                    trigger={(p) => <IconButton {...p} label={`${s.name}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+                )}
+              </SettingRow>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
   return (
     <ul aria-label="MCP servers" className="flex flex-col">
       {servers.map((s) => {

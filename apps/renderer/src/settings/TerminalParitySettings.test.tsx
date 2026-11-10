@@ -46,7 +46,13 @@ describe('Settings ▸ Accounts: extra environment variables of a Claude account
     });
     const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
     // ticket 68: an account's extra variables sit under its Edit.
-    const open = async () => { await r.user.click(await screen.findByRole('button', { name: 'Edit Personal' })); };
+    // ticket 1165: Edit… is in the row's ⋯ menu and opens a dialog; the variables sit under its Advanced fold.
+    const open = async () => {
+      await r.user.click(await screen.findByRole('button', { name: 'Personal: more' }));
+      await r.user.click(await screen.findByRole('menuitem', { name: 'Edit…' }));
+      const dlg = await screen.findByRole('dialog', { name: 'Edit Personal' });
+      await r.user.click(within(dlg).getByRole('button', { name: /Advanced/ }));
+    };
     return { ...r, open };
   };
   it('adds a variable (value never shown back) and the list refreshes', async () => {

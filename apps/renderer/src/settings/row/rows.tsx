@@ -64,6 +64,8 @@ export interface SettingRowProps {
   legacyHelp?: ReactNode;
   /** The control goes under the label (a wide choice, or a narrow page). */
   stack?: boolean | undefined;
+  /** Extra `data-*` attributes (a row of a collection names its item: `data-setting-item`, and the testids the row had before it was converted). */
+  attrs?: Readonly<Record<`data-${string}`, string | undefined>> | undefined;
   children?: ReactNode;
 }
 
@@ -71,14 +73,14 @@ export interface SettingRowProps {
  * The frame of every row: label on the left, the control right-aligned in the 760 column, the reset slot between them, one line of help under the label.
  * a grid of the label, a 24-wide reset slot and the control; spec section 3 gives the sizes.
  */
-export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, children }: SettingRowProps) {
+export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, children }: SettingRowProps) {
   const w = wordsOf(k, label, help);
   const stack = useContext(StackContext) || Boolean(stackProp);
   const [open, setOpen] = useState(false);
   const moreId = useId();
   const hasHelp = Boolean(w.help) || Boolean(error) || Boolean(legacyHelp);
   return (
-    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
+    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
       className={cn('group/row group/sw grid items-center gap-x-3 border-b border-border/70 px-4 py-3 last:border-b-0', hasHelp ? 'min-h-12' : 'min-h-10',
         stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
