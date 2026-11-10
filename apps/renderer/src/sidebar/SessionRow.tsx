@@ -218,7 +218,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         <span className="flex min-w-0 items-center gap-2">
           {/* ticket 1159: idle (and a stopped or interrupted chat, which used to be a hollow ring) has no mark; its tooltip lives on the row. */}
           <span className={ICON_SLOT}><ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(limitTip || quietMark ? { title: [quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' \u00b7 ') } : {})} /></span>
-          <Truncate data-row-title text={title} full={about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm leading-snug', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
+          <Truncate data-row-title text={title} full={about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {slim ? null : <BranchBadge sessionId={session.id} />}
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}

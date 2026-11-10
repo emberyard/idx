@@ -151,7 +151,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           <RiskChip permission={permission} />
         </header>
       ) : rowLine}
-      {variant === 'full' ? <h3 data-headline className="mt-1 min-w-0 text-base font-medium text-foreground">{title}</h3> : null}
+      {variant === 'full' ? <h3 data-headline className="mt-1 min-w-0 card-title">{title}</h3> : null}
       {variant === 'full' && note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       {/* The consequence in plain words; red only for High. A Bypass-held request says why it was held instead. */}
       {permission.held ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
@@ -235,7 +235,7 @@ function RowHead({ permission, now }: { permission: Permission; now: number }) {
     <div data-testid="approval-row-head" className="flex min-w-0 items-baseline gap-2">
       {project ? <span className="shrink-0 text-sm text-muted-foreground">{project}</span> : null}
       {session ? <CliMark session={session} /> : null}
-      <span className="min-w-0 flex-1 truncate text-base text-foreground">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
+      <span className="min-w-0 flex-1 truncate text-title-card text-foreground">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
       <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{formatAge(waited)}</span>
     </div>
   );

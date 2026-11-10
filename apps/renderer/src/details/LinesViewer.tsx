@@ -34,7 +34,7 @@ export function Marked({ text, query }: { text: string; query: string }) {
 
 function Row({ line, query, wrap, bad }: { line: OutLine; query: string; wrap: boolean; bad: boolean }) {
   return (
-    <div data-line={line.no} className="flex gap-3 px-2.5">
+    <div data-line={line.no} className="flex gap-3 px-2">
       <span aria-hidden className="w-10 shrink-0 select-none text-right text-muted-foreground tabular-nums">{line.no}</span>
       <span className={cn('min-w-0 flex-1', wrap ? 'whitespace-pre-wrap wrap-anywhere' : 'whitespace-pre', bad && 'text-error-foreground')}><Marked text={line.text} query={query} />{'\u200b'}</span>
     </div>
@@ -63,7 +63,7 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
       <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="toolbar" aria-label="Output controls">
         <div className="relative min-w-40 flex-1">
           <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label={DETAILS.copy.search} placeholder={DETAILS.copy.searchPlaceholder} value={query} onChange={(e) => { setQuery(e.target.value); setPages(1); }} className="pl-7 pr-7" />
+          <Input aria-label={DETAILS.copy.search} placeholder={DETAILS.copy.searchPlaceholder} value={query} onChange={(e) => { setQuery(e.target.value); setPages(1); }} className="pl-8 pr-8" />
           {query ? <IconButton label="Clear search" size="xs" variant="ghost-muted" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setQuery('')}><X /></IconButton> : null}
         </div>
         <Tooltip label={DETAILS.copy.wrap}><IconButton label={DETAILS.copy.wrap} size="sm" variant="ghost-muted" aria-pressed={wrap} className={cn(wrap && 'bg-hover text-foreground')} onClick={() => setWrap(!wrap)}><WrapText /></IconButton></Tooltip>
@@ -75,14 +75,14 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
       </div>
       {filtering ? <p data-testid="output-matches" className="text-xs text-muted-foreground tabular-nums">{picked.length === 0 ? DETAILS.copy.noMatches : DETAILS.copy.matches(picked.length, lines.length)}</p> : null}
       {text === '' ? <p className="text-xs text-muted-foreground">{running ? DETAILS.copy.running : emptyText ?? DETAILS.copy.noOutput}</p> : (
-        <div data-testid="output-lines" data-wrap={wrap || undefined} className={cn('max-w-full rounded-md border border-well-border bg-well py-1.5 font-mono text-code-inline text-well-foreground', wrap ? '' : 'overflow-x-auto')}>
+        <div data-testid="output-lines" data-wrap={wrap || undefined} className={cn('max-w-full rounded-md border border-well-border bg-well py-1.5 type-code text-well-foreground', wrap ? '' : 'overflow-x-auto')}>
           {shown.map((r, i) => {
             if (r.kind === 'frames') {
               const open = frames.has(r.lines[0]!.no);
               return (
                 <div key={`f${r.lines[0]!.no}`}>
                   <button type="button" data-frames aria-expanded={open} onClick={() => setFrames((s) => { const n = new Set(s); if (open) n.delete(r.lines[0]!.no); else n.add(r.lines[0]!.no); return n; })}
-                    className="flex w-full items-center gap-3 px-2.5 py-0.5 text-left text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    className="flex w-full items-center gap-3 px-2 py-0.5 text-left text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <span className="w-10 shrink-0 text-right text-muted-foreground tabular-nums select-none">{r.lines[0]!.no}</span>
                     <span>{open ? 'Hide' : 'Show'} {DETAILS.copy.frames(r.lines.length)}</span>
                   </button>
@@ -93,11 +93,11 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
             return <Row key={`${r.line.no}-${i}`} line={r.line} query={query} wrap={wrap} bad={failed && isFailingLine(r.line.text)} />;
           })}
           {hidden > 0 ? (
-            <div className="px-2.5 pt-1">
+            <div className="px-2 pt-1">
               <Button size="xs" variant="ghost-muted" onClick={() => setPages(pages + 1)}>{DETAILS.copy.moreLines(Math.min(hidden, DETAILS.outputPageLines))}</Button>
             </div>
           ) : null}
-          {omittedChars > 0 ? <p className="px-2.5 pt-1 text-xs text-muted-foreground">… {plural(omittedChars, 'more character', 'more characters')} not shown</p> : null}
+          {omittedChars > 0 ? <p className="px-2 pt-1 text-xs text-muted-foreground">… {plural(omittedChars, 'more character', 'more characters')} not shown</p> : null}
         </div>
       )}
     </>

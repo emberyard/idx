@@ -266,14 +266,10 @@ describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)
 
 /**
  * IDX-585 (kept, narrowed by IDX-1170): the meaning-colour distance rules now live in meaning.test.ts (OKLab >= .10 between status hues, >= .12
- * from the focus blue, never hue alone). What stays here is the CIE76 helper's own check and the approval/question split that still exists
- * while `status-input` (deprecated) is painted: approval and input are not the same hex.
+ * from the focus blue, never hue alone). What stays here is the CIE76 helper's own check.
  */
 describe('status colour distance (IDX-585, CIE76)', () => {
   for (const t of ['light', 'dark'] as const) {
-    it(`${t}: approval and input are not the same hex`, () => {
-      expect(colors[t]['status-approval']).not.toBe(colors[t]['status-input']);
-    });
     it(`${t}: the four meaning colours are at least 11 apart in CIE76 (danger, attn, ok, focus)`, () => {
       const SET = ['danger', 'attn', 'ok', 'focus'] as const;
       for (let i = 0; i < SET.length; i++) for (let j = i + 1; j < SET.length; j++) {

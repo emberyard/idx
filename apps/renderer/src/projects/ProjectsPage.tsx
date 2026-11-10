@@ -20,7 +20,7 @@ import { useLab } from '../store/labs';
 import { FoundFoldersPanel } from './FoundFolders';
 import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuickChat, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import type { ProjectsTab } from '../store/store';
-import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
+import { Button, EmptyState, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { ChatMark } from '../sidebar/marks';
 import { rovingTab } from '../ui/tablist';
 import { YantraHomeButton } from '../yantra-import/YantraPicker';
@@ -156,7 +156,14 @@ function ProjectsTable() {
       <ListHeader label={PROJECTS_PAGE.searchLabel} query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} count={list.length} autoFocus />
       {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : list.length === 0 ? (
-        <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? PROJECTS_PAGE.empty : ACTION_COPY.noMatch('projects', query)}</p>
+        infos.length === 0 ? (
+          // ticket 1178 E1: first launch. One centred block with the two ways to start, instead of one grey line in a big empty card.
+          <EmptyState variant="page" icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} description={PROJECTS_PAGE.emptyHint}
+            action={<div className="flex items-center gap-2" data-testid="projects-empty-actions">
+              <Button size="sm" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
+              <Button size="sm" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
+            </div>} />
+        ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
         <div role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-1 flex-col">
           <TableHeader showWindow={elsewhere.size > 0} />

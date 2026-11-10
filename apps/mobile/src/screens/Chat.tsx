@@ -140,8 +140,8 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
               maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             {working ? (
               <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                <View style={[st.stopSquare, { backgroundColor: c['error-foreground'] }]} />
+                style={({ pressed }) => [st.round, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
+                <View style={[st.stopSquare, { backgroundColor: c.foreground }]} />
               </Pressable>
             ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel={offline ? PHONE_CHAT_V2.copy.macUnreachable : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled} onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
@@ -174,14 +174,14 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
         const bad = failed.has(p.id);
         return [(
           <View key={i} style={st.step} testID="step">
-            <View style={[st.stepDot, { backgroundColor: bad ? c.error : c['attn-running'] }]} />
-            <T style={[TYPE.footnote, s.shrink, { color: bad ? c['error-foreground'] : c['muted-foreground'] }]} numberOfLines={2}>{stepTitle(p.name, p.input)}{bad ? ` · ${A.toolFailed}` : ''}</T>
+            <View style={[st.stepDot, { backgroundColor: bad ? c.danger : c['muted-foreground'] }]} />
+            <T style={[TYPE.footnote, s.shrink, { color: bad ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={2}>{stepTitle(p.name, p.input)}{bad ? ` · ${A.toolFailed}` : ''}</T>
           </View>
         )];
       }
       case 'files_changed': return [<T key={i} style={muted}>{A.changedFiles(p.files.length)}</T>];
       case 'worked': return [<T key={i} style={muted}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</T>];
-      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : c['muted-foreground'] }]}>{p.title}</T>];
+      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['danger-text'] : c['muted-foreground'] }]}>{p.title}</T>];
       default: return [];
     }
   });

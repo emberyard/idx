@@ -6,7 +6,7 @@ import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, FileText, PanelLeft, PanelTop, PictureInPicture2, Plus, RotateCw, Square, X,
+  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, FileText, PanelLeft, PanelTop, PictureInPicture2, Plus, RotateCw, Square, TriangleAlert, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
@@ -103,7 +103,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     const site = siteOf(pageUrl);
     if (!site || !shouldWarnLogin(site)) return;
     markLoginWarned(site);
-    toast({ title: OPEN_LINKS.copy.loginWarning, tone: 'warning', action: { label: OPEN_LINKS.copy.loginWarningAction, onClick: () => { if (active) void api.command(active.id, { type: 'openIn', app: 'default' }); } } });
+    toast({ title: OPEN_LINKS.copy.loginWarning, tone: 'attn', action: { label: OPEN_LINKS.copy.loginWarningAction, onClick: () => { if (active) void api.command(active.id, { type: 'openIn', app: 'default' }); } } });
   }, [pageUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const popped = useIdx((s) => (active && !onlyTab ? poppedElsewhere(s, { kind: 'browser', projectId, ref: { tabId: active.id } }) : null));
   // ticket 516: Annotate (Labs). Off for a page that did not load, a popped-out tab and a page that is not web or a local file.
@@ -433,19 +433,19 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {/* ticket 657: a local file has no word chip; its page icon sits in the field (the words stay for screen readers). */}
         {tag && tag !== 'file' ? (
           <span data-address-tag={tag} title={BROWSER_LOAD.labelHelp[tag]}
-            className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-xs', tag === 'insecure' ? 'bg-warning-surface text-warning-foreground' : 'bg-hover text-muted-foreground')}>
-            {BROWSER_LOAD.labels[tag]}
+            className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-xs', tag === 'insecure' ? 'bg-overlay-hover text-foreground' : 'bg-hover text-muted-foreground')}>
+            {tag === 'insecure' ? <TriangleAlert aria-hidden className="mr-0.5 inline size-icon-sm align-text-bottom" /> : null}{BROWSER_LOAD.labels[tag]}
           </span>
         ) : null}
         {/* ticket 760: the slot shrinks (min-w-0, width auto so it can). Clip it: the input's intrinsic width
             otherwise paints over the next button once the bar is at the panel minimum (Annotate, ships On). */}
         <div className="relative flex min-w-0 flex-1 basis-16 overflow-hidden">
-          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-7 text-transparent')} value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
+          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')} value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
             onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
             onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
           {fileShown ? (
             // ticket 657: the file's name always shows; the folder (relative to the project) gives way first. Click = edit the full address.
-            <div aria-hidden data-address-display className="pointer-events-none absolute inset-0 flex min-w-0 items-center gap-1.5 pl-2.5 pr-2.5 text-sm">
+            <div aria-hidden data-address-display className="pointer-events-none absolute inset-0 flex min-w-0 items-center gap-1.5 pl-2 pr-2 text-sm">
               <span data-address-tag="file" title={TABS.fileHelp} className="flex shrink-0"><FileText className="size-icon-sm text-muted-foreground" /><span className="sr-only">{BROWSER_LOAD.labels.file}</span></span>
               <span className="flex min-w-0">
                 <span className="min-w-0 truncate text-muted-foreground [direction:rtl]"><bdi>{folderOf(shownUrl, projectPath) ?? ''}</bdi></span>
@@ -461,7 +461,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             <IconButton label={annotate.on ? ANNOTATE.copy.actionOn : ANNOTATE.copy.action} size="sm" className="relative" aria-pressed={annotate.on}
               variant={annotate.on ? 'secondary' : 'ghost-muted'} disabled={!annotate.pageKey} onClick={annotate.toggle}>
               <Crosshair />
-              {annotateOpen > 0 ? <span data-testid="annotate-count" aria-label={ANNOTATE.copy.countBadge(annotateOpen)} className="absolute -right-0.5 -top-0.5 rounded-full bg-hover px-1 text-xs leading-none tabular-nums text-foreground">{annotateOpen}</span> : null}
+              {annotateOpen > 0 ? <span data-testid="annotate-count" aria-label={ANNOTATE.copy.countBadge(annotateOpen)} className="absolute -right-0.5 -top-0.5 rounded-full bg-hover px-1 type-caption text-foreground">{annotateOpen}</span> : null}
             </IconButton>
           </Tooltip>
         ) : null}
@@ -471,7 +471,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               <IconButton {...p} label={active?.errors ? `${bar.developer}: ${bar.consoleCounts(active.errors, active.warnings)}` : bar.developer} size="sm" className="relative"
                 variant={active?.devtools || consoleOpen || active?.device ? 'secondary' : 'ghost-muted'} disabled={!active}>
                 <Bug />
-                {active?.errors ? <span data-testid="console-errors" className="absolute -right-0.5 -top-0.5 rounded-full bg-error-surface px-1 text-xs leading-none tabular-nums text-error-foreground">{active.errors}</span> : null}
+                {active?.errors ? <span data-testid="console-errors" className="absolute -right-0.5 -top-0.5 rounded-full bg-danger-surface px-1 type-caption text-danger-text">{active.errors}</span> : null}
               </IconButton>
             </Tooltip>
           )} />

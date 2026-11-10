@@ -44,7 +44,6 @@ function contractAliases(t: ThemeName, well: string = colors[t].well): string[] 
     decl('error', 'var(--idx-error)'),
     decl('success', 'var(--idx-success)'),
     decl('warning', 'var(--idx-warning)'),
-    decl('info', 'var(--idx-info)'),
     decl('font-mono', 'var(--idx-font-mono)'),
     decl('text-code', `${terminalFont.size}px`),
     decl('control-radius', 'var(--idx-radius-control)'),

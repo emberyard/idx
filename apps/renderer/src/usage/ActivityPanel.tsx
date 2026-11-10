@@ -161,7 +161,7 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
                   <div className="truncate" title={name}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
                 </td>
-                <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
+                <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-danger-text' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
                 <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>
                 <td className={num(costText(r))}><Figure text={costText(r)} /></td>
                 <td className={num(timeText(r))}><Figure text={timeText(r)} /></td>
@@ -312,7 +312,7 @@ export function ActivityPanel() {
       {ledgerOff ? <p className="text-xs text-muted-foreground" data-testid="activity-ledger-off">{C.ledgerOffTitle}. {C.ledgerOff}</p> : null}
 
       {data.status === 'error' ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-error-foreground" role="alert" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm text-danger-text" role="alert" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
       ) : !res ? <p className="text-sm text-muted-foreground">{C.loading}</p> : nothingEver ? (
         <div data-testid="activity-empty" className="flex max-w-sm flex-col gap-1 pt-6">
           <p className="text-sm text-foreground">{C.emptyTitle}</p>
@@ -382,7 +382,7 @@ export function ActivityPanel() {
                 <Button size="xs" variant="ghost" onClick={() => setDrill(null)}><X aria-hidden className="size-icon-sm" />{C.behindClose}</Button>
               </div>
               <p className="text-xs text-muted-foreground" data-testid="activity-filter-used">{C.filterUsed}: {filterText([group === 'day' ? dayLabel(drill.row.key) : `${C.colName[group]}: ${rowName(group, drill.row)}`])}</p>
-              {drilled.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{C.failed(drilled.error ?? '')}</p>
+              {drilled.status === 'error' ? <p className="text-sm text-danger-text" role="alert">{C.failed(drilled.error ?? '')}</p>
                 : !drilled.data ? <p className="text-sm text-muted-foreground">{C.loading}</p>
                   : drilled.data.rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.behindEmpty}</p>
                     : <ChatRows rows={drilled.data.rows} onOpen={open} now={now} />}

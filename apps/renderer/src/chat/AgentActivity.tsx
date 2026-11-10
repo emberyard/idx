@@ -152,7 +152,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
       {open ? (
         <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-1">
           <p data-hook-source>{HOOK_BLOCK.copy.source(block.event, block.tool, block.file)}. {HOOK_BLOCK.copy.sourceNote}</p>
-          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{text}</pre> : null}
+          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{text}</pre> : null}
         </div>
       ) : null}
     </div>
@@ -201,7 +201,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       <button {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail}
         className={cn(FOLD_HEADER, 'min-h-control-xs text-xs enabled:hover:text-foreground')}>
         {detail ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
-        <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-error-foreground', toned && part.tone === 'warning' && 'text-warning-foreground')} />
+        <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-danger', toned && part.tone === 'warning' && 'text-muted-foreground')} />
         {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
         <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
@@ -216,7 +216,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       ) : open && detail && !detail.includes('\n') && detail.length < AGENT_ACTIVITY.shortReplyChars ? (
         <p {...fold.panelProps} className="mb-1 ml-6 text-sm text-foreground">{detail}</p>
       ) : open && detail ? (
-        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
+        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{detail}</pre>
       ) : null}
     </div>
   );

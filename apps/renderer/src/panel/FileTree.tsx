@@ -103,9 +103,9 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
         style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
         className={cn(
-          'flex h-control-xs w-full items-center gap-1.5 rounded-sm pr-2 text-left text-xs transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          special ? 'cursor-default' : 'hover:bg-hover',
-          node.path === selected && 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]',
+          'flex h-control-xs w-full items-center gap-1 rounded-sm pr-2 text-left text-xs transition-quick focus-ring-inset',
+          special ? 'cursor-default' : 'hover:bg-overlay-hover',
+          node.path === selected && 'bg-overlay-selected text-foreground-strong',
           dim && 'text-muted-foreground',
         )}
       >

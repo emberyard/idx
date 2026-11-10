@@ -108,7 +108,7 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert, picked
       {open && file.kind !== undefined && file.kind !== 'text' ? (
         <p {...fold.panelProps} className="px-3 pb-2 text-xs text-muted-foreground">{file.kind === 'binary' ? 'Binary file' : 'Too large to diff'}</p>
       ) : open ? (
-        <div {...fold.panelProps} className="overflow-x-auto bg-well font-mono text-code-inline text-well-foreground">
+        <div {...fold.panelProps} className="overflow-x-auto bg-well type-code text-well-foreground">
           {hunks.map((h, i) => (
             <div key={h.header}>
               <div className="flex items-center pr-1">
@@ -210,7 +210,7 @@ function ProjectDiff({ projectId }: { projectId: string }) {
   const foldAll = useScopeFoldAll(foldScope, fileIds, true);
   // ticket 252: ⌥⌘E / ⇧⌥⌘E act here while focus is in the Diff list.
   useFoldRegion('diff', { expand: foldAll.expandAll, collapse: foldAll.collapseAll });
-  if (!sessionId || turns.length === 0) return <EmptyState compact icon={FileDiff} title="No changes in this chat yet" />;
+  if (!sessionId || turns.length === 0) return <EmptyState variant="page" icon={FileDiff} title="No changes in this chat yet" description="Files the agent edits show here, turn by turn." />;
   const turnIndex = turns.findIndex((t) => t.messageId === messageId);
   const wanted = target?.sessionId === sessionId && target.messageId === messageId ? target.path ?? null : null;
   return (
@@ -228,7 +228,7 @@ function ProjectDiff({ projectId }: { projectId: string }) {
         <FoldScopeContext.Provider value={foldScope}>
         <AsyncBoundary status={diff.status} error={diff.error && /^Unknown diff\b/.test(diff.error) ? CHANGED_FILES.diffGone : diff.error} isEmpty={!diff.data || diff.data.length === 0} onRetry={diff.retry} errorTitle="Diff didn't load"
           skeleton={<div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>}
-          empty={<EmptyState compact icon={FileDiff} title="This turn changed no files" />}>
+          empty={<EmptyState variant="page" icon={FileDiff} title="This turn changed no files" />}>
           {(diff.data ?? []).map((f) => {
             const rel = projectRelative(root, f.path);
             const abs = f.path.startsWith('/') ? f.path : joinPath(root, f.path);

@@ -1,70 +1,106 @@
 /**
- * IDX-727 (IDX-706 plan 4.3, reshaped by the IDX-737 simplicity review): Home, the page a main window lands on when nothing is in front.
- * Rules only, from data the window already holds (attention, chat labels, recap, project cards, snoozes); no model, no network, no Jira call.
- * A read-only display, so no Labs switch (roadmap rule). No new state words: rows use the attention states (`ATTENTION_STATE`).
- * One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
+ * IDX-727 Home, replaced by the Inbox in IDX-1163 (wave 2): one page that shows every chat that needs you, every chat that is working and
+ * what finished today. It reads data the window already holds plus two host calls (`session.messages` limit 1 for a waiting chat whose
+ * request is not loaded, `session.results` for Done today). No model, no Jira call. The view id stays `home`.
+ * One file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
 
 const DAY = 86_400_000;
 
 export const HOME_PAGE = {
-  /**
-   * Sections, top to bottom on a narrow page. Never reordered. IDX-879: Home says only what the sidebar does not. Needs you is not here
-   * (the sidebar's Needs you list is the one place for blocked chats) and the open projects are not here (the sidebar is the one project list).
-   */
-  sections: ['review', 'working', 'pickUp', 'unsaved', 'tickets'] as const,
-  /** Page width (CSS px) from which the sections sit in 2 or 3 columns, and which sections each column holds (top to bottom). */
-  columns: [
-    { minPx: 2400, layout: [['review', 'working'], ['pickUp', 'unsaved'], ['tickets']] },
-    { minPx: 1100, layout: [['review', 'working'], ['pickUp', 'unsaved', 'tickets']] },
-  ] as const,
-  /** Pick up where you left: this many chats you touched last (not already listed above). */
-  pickUpMax: 5,
-  /** Ready for review: a chat that names a pull request counts for this long after its last activity. */
-  prSeenMs: 7 * DAY,
-  /** Ready for review / Unsaved work / My tickets: at most this many rows each; the rest are counted in a quiet line. */
-  rowsMax: 12,
+  /** Page width (CSS px) from which the three columns sit side by side, and from which two do. Below the second, one column. */
+  threeColumnsMinPx: 1700,
+  twoColumnsMinPx: 1280,
+  /** Column weights when three sit side by side (800 / 520 / 510 of a 1926 main area). */
+  columnFlex: { needs: 1.6, working: 1.05, done: 1 },
+  /** Working shows this many rows, Done today this many; "Show n more" adds the rest. */
+  workingShown: 12,
+  doneShown: 10,
+  /** Needs you shows every row; past this many the column is windowed (`ui/VirtualList`). */
+  needsVirtualiseOver: 20,
+  /** A virtual row's height (px): the row is a fixed height only in the windowed case. */
+  needsRowPx: 148,
+  /** Fetches of a waiting chat's pending request in flight at once. */
+  requestFetchMax: 4,
+  /** `session.results` is asked again this long after a chat leaves Working (debounce). */
+  resultsDebounceMs: 1_000,
   /** My tickets: chats that name a ticket, active in this window of time. */
   ticketWindowMs: 30 * DAY,
+  /** Unsaved work / My tickets: at most this many rows each; the rest are counted. */
+  foldRowsMax: 12,
+  /** A Working row shows "quiet 2m" after this long without output, and in amber after the second figure. */
+  quietAfterMs: 30_000,
+  quietAmberMs: 5 * 60_000,
+  /** An answered Needs you row keeps its height and says what happened for this long (and while the pointer is in its column). */
+  answeredLingerMs: 3_000,
+  /** An answer click older than this no longer explains a row that left (an Undo, a slip). */
+  answeredFreshMs: 60_000,
+  /** A working chat's live step is rebuilt at most this often (ms), . */
+  liveStepKeepMs: 3_000,
+  /** The page counts as narrow (one-line command, no last-output age) under this width (px). */
+  narrowPx: 1100,
+  /** How long "Copied" stays after Copy handoff. */
+  copiedMs: 1_600,
+  /** Longest reason / summary line (characters) kept for a row. */
+  summaryChars: 180,
   copy: {
-    title: 'Home',
-    navLabel: 'Home',
-    paletteCommand: 'Home',
-    sections: {
-      review: 'Ready for review',
-      working: 'Working',
-      pickUp: 'Recent chats',
-      unsaved: 'Unsaved work in old folders',
-      tickets: 'My tickets',
-    },
+    title: 'Inbox',
+    navLabel: 'Inbox',
+    paletteCommand: 'Inbox',
+    counts: (needs: number, working: number, done: number) => `${needs === 0 ? 'Nothing needs you' : needs === 1 ? '1 needs you' : `${needs} need you`} · ${working} working · ${done} done today`,
+    columns: { needs: 'Needs you', working: 'Working', done: 'Done today' },
     empty: {
-      review: 'No unread replies or pull requests to look at.',
+      needs: 'Nothing needs you.',
       working: 'No chat is working.',
-      pickUp: 'No recent chats.',
-      unsaved: 'No old folder holds unsaved work.',
-      tickets: 'No chat names a ticket yet.',
+      done: 'Nothing finished today.',
     },
-    /** Where a row's fact came from, when it is not an attention state word. */
-    prSeen: (n: number) => `PR #${n}`,
-    asked: 'You asked',
-    recapLoading: 'Reading…',
-    noRecap: 'No words yet',
-    more: (n: number) => `${n} more`,
-    ticketChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
-    ticketNoJira: 'From chat titles and branches on this Mac; Jira is not read.',
-    noProject: 'No project',
-    /** IDX-790: an empty Home is one next step, not six zero cards. */
+    /** First launch / no chat at all: one line and one next step. */
     nextTitle: 'A project is a folder on this Mac.',
     openFolder: 'Open a folder',
-    newChat: 'New chat',
-    nextHint: 'Drop a folder here.',
-    /** IDX-925: projects exist but none is open in this window. */
     closedTitle: 'No project is open in this window',
-    closedHint: 'Your projects are closed in this window, not gone. Reopen one from Projects.',
     openProjects: 'Open Projects',
-    /** IDX-879: projects are open but nothing is ready, working, recent, unsaved or ticketed: one quiet line, not a second project list. */
-    quiet: 'Nothing new here. Your projects and anything that needs you are in the sidebar.',
+    more: (n: number) => `Show ${n} more`,
+    less: 'Show fewer',
+    noProject: 'No project',
+    /** Working row. */
+    working: 'Working',
+    stop: 'Stop this chat',
+    elapsed: (t: string) => t,
+    quiet: (t: string) => `quiet ${t}`,
+    /** Needs you row. */
+    moreInChat: (n: number) => `+${n} more in this chat`,
+    denyNote: 'Deny with a note…',
+    askEdit: (file: string) => `Edit ${file}`,
+    failedChip: 'Failed',
+    needsChip: 'Needs you',
+    answer: 'Answer',
+    openPlan: 'Open plan',
+    openChat: 'Open chat',
+    loadingRequest: 'Loading the request…',
+    otherQuestions: 'Several questions',
+    /** After an answer. */
+    allowed: 'Allowed',
+    denied: 'Denied',
+    answerFailed: 'Could not send that answer. Open the chat to look at it.',
+    /** Row menu. */
+    menu: 'More for this chat',
+    copyCommand: 'Copy command',
+    copyHandoff: 'Copy handoff',
+    copied: 'Copied',
+    copyFailed: 'Could not copy',
+    /** Done row. */
+    review: 'Review',
+    failed: 'Failed',
+    noWrittenAnswer: 'Finished without a written answer',
+    files: (n: number, add: number, del: number) => `${n} ${n === 1 ? 'file' : 'files'} +${add} −${del}`,
+    unread: 'New',
+    /** Folds under Done today. */
+    unsaved: 'Unsaved work',
+    tickets: 'My tickets',
+    ticketChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
+    ticketNoJira: 'From chat titles and branches on this Mac; Jira is not read.',
+    keys: 'J K move · Return opens · 1 allow · 3 deny · H copies the handoff',
+    /** A chat that sits Idle a long time is not listed; the project line of an unsaved folder. */
+    unsavedAge: (t: string) => t,
   },
 } as const;
-
-export type HomeSectionId = (typeof HOME_PAGE.sections)[number];

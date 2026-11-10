@@ -21,9 +21,9 @@ describe('chatAttention', () => {
       expect(isLoud({ state: st })).toBe(false);
       expect(lookOf({ state: st, reason: null }).rail).toBeUndefined();
     }
-    // ticket 636: the colours are the attention tokens: amber = attn-needs, red = attn-error (and their text-contrast foregrounds).
-    expect(lookOf({ state: 'needs_you', reason: 'error' })).toMatchObject({ rail: 'bg-attn-error', text: 'text-attn-error-foreground' });
-    expect(Object.values(ATTENTION_VISUAL.reason).filter((l) => l.rail !== 'bg-attn-error').every((l) => l.rail === 'bg-attn-needs' && l.text === 'text-attn-needs-foreground')).toBe(true);
+    // ticket 636: the colours are the attention tokens: amber = attn, red = danger (ticket 1172; and their text variants).
+    expect(lookOf({ state: 'needs_you', reason: 'error' })).toMatchObject({ rail: 'bg-danger', text: 'text-danger-text' });
+    expect(Object.values(ATTENTION_VISUAL.reason).filter((l) => l.rail !== 'bg-danger').every((l) => l.rail === 'bg-attn' && l.text === 'text-attn-text')).toBe(true);
     expect(lookOf({ state: 'running', reason: null }).glyph).toBe('running'); // a still ring, never the spinner
     expect(lookOf({ state: 'new_reply', reason: null }).glyph).toBe('unread'); // an ink dot, never the green check
   });

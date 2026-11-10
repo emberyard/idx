@@ -47,71 +47,11 @@ const HAND_CODE = /font-mono text-(?:xs|2xs|code-inline|code)(?![\w-])|text-(?:x
 
 const count = (src: string, re: RegExp) => [...src.matchAll(re)].length;
 
-/** Source -> allowed count. Shrink only (today's exceptions; each file belongs to a lane that was in flight). */
-const BASELINE_HEADINGS: Record<string, number> = {
-  'approval/ApprovalCard.tsx': 1,
-  'browse/Browser.tsx': 1,
-  'chat/TranscriptRow.tsx': 1,
-  'cockpit/CockpitPage.tsx': 1,
-  'details/CliLoadedView.tsx': 1,
-  'details/DetailsView.tsx': 3,
-  'details/ItemViews.tsx': 1,
-  'details/MemoryView.tsx': 1,
-  'orchestration/ChildrenBoard.tsx': 1,
-  'panel/BrowserViewStart.tsx': 3,
-  'settings/SettingsView.tsx': 4,
-  'settings/TimeView.tsx': 1,
-  'sidebar/NeedsYouRail.tsx': 1,
-  'sidebar/ThisProject.tsx': 1,
-  'sidebar/TurnList.tsx': 1,
-};
-const BASELINE_OFF_SCALE: Record<string, number> = {
-  'approval/ApprovalCard.tsx': 2,
-  'chat/SessionHeader.tsx': 1,
-  'cockpit/CockpitPage.tsx': 1,
-  'palette/CommandPalette.tsx': 1,
-  'settings/Diagnostics.tsx': 1,
-  'settings/TimeView.tsx': 1,
-  'shell/TopBar.tsx': 1,
-};
-const BASELINE_LEADING: Record<string, number> = {
-  'chat/CommandSteps.tsx': 1,
-  'chat/SessionHeader.tsx': 2,
-  'cockpit/CockpitPage.tsx': 1,
-  'panel/BrowserView.tsx': 2,
-  'settings/parts.tsx': 1,
-  'shell/ProjectStrip.tsx': 1,
-  'shell/TopBar.tsx': 1,
-  'sidebar/SessionRow.tsx': 1,
-  'ui/CliMark.tsx': 1,
-  'ui/EmptyState.tsx': 1,
-};
-const BASELINE_HAND_CODE: Record<string, number> = {
-  'chat/AgentActivity.tsx': 2,
-  'chat/CommandSteps.tsx': 2,
-  'chat/ElicitationCard.tsx': 1,
-  'details/DetailsView.tsx': 1,
-  'details/FilePreviews.tsx': 3,
-  'details/ItemViews.tsx': 3,
-  'details/LinesViewer.tsx': 1,
-  'home/HomePage.tsx': 1,
-  'panel/BrowserViewConsole.tsx': 1,
-  'panel/BrowserViewStart.tsx': 1,
-  'panel/DiffView.tsx': 1,
-  'panel/FilesView.tsx': 1,
-  'settings/About.tsx': 3,
-  'settings/ClaudeCodePath.tsx': 1,
-  'settings/CliBridge.tsx': 1,
-  'settings/CliPathField.tsx': 1,
-  'settings/Diagnostics.tsx': 2,
-  'settings/DiagnosticsHistory.tsx': 3,
-  'settings/IntelSettings.tsx': 1,
-  'settings/McpServers.tsx': 1,
-  'settings/PhoneSettings.tsx': 1,
-  'settings/SharedInstructions.tsx': 1,
-  'settings/TimeView.tsx': 2,
-  'shell/TilesView.tsx': 1,
-};
+/** Source -> allowed count. Shrink only. Every exception is gone (the last lanes merged); add an entry only with a reason, and it can only go down. */
+const BASELINE_HEADINGS: Record<string, number> = {};
+const BASELINE_OFF_SCALE: Record<string, number> = {};
+const BASELINE_LEADING: Record<string, number> = {};
+const BASELINE_HAND_CODE: Record<string, number> = {};
 
 const RULES: Array<[string, (src: string) => number, Record<string, number>]> = [
   ['a heading with no title utility (use page-title, section-title, card-title or group-label)', handSizedHeadings, BASELINE_HEADINGS],

@@ -1,6 +1,6 @@
 import { ELICITATION } from '#config';
 import { focusCardIfIdle, focusIsIdle } from './cardFocus';
-import { ExternalLink, FormInput } from 'lucide-react';
+import { ExternalLink, FormInput, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
@@ -144,8 +144,8 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
       ) : null}
       {f.description ? <p id={`${id}-d`} className="text-xs text-muted-foreground">{f.description}</p> : null}
       {control}
-      {f.secret ? <p id={`${id}-s`} className="text-xs text-warning-foreground">{copy.secretWarn}</p> : null}
-      {error ? <p id={`${id}-e`} role="alert" className="text-xs text-error-foreground">{error}</p> : null}
+      {f.secret ? <p id={`${id}-s`} className="text-xs text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{copy.secretWarn}</p> : null}
+      {error ? <p id={`${id}-e`} role="alert" className="text-xs text-danger-text">{error}</p> : null}
     </div>
   );
 }
@@ -171,12 +171,12 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
         <div className="mt-2 flex flex-col gap-1">
           <p className="text-xs text-muted-foreground">{copy.urlHost}: <strong data-elicitation-host className="font-semibold text-foreground">{u.host}</strong></p>
           {/* The full address, as text only: it is not a link, so nothing can open it by accident. */}
-          <p data-elicitation-url className="rounded-md bg-well px-3 py-2 font-mono text-code-inline wrap-anywhere text-well-foreground">
+          <p data-elicitation-url className="rounded-md bg-well px-3 py-2 type-code wrap-anywhere text-well-foreground">
             {rest[0]}<mark className="bg-transparent font-semibold text-foreground">{u.host}</mark>{rest.slice(1).join(u.host)}
           </p>
-          {u.unusual ? <p role="alert" className="text-xs text-warning-foreground">{copy.urlWarnIdn}</p> : null}
+          {u.unusual ? <p role="alert" className="text-xs text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{copy.urlWarnIdn}</p> : null}
         </div>
-      ) : <p role="alert" className="mt-2 text-sm text-error-foreground">{copy.badUrl}</p>}
+      ) : <p role="alert" className="mt-2 text-sm text-danger-text">{copy.badUrl}</p>}
       <p className="mt-2 text-xs text-muted-foreground">{copy.urlConsent}</p>
       <Footer>
         <Button ref={open} size="sm" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>

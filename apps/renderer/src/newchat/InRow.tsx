@@ -36,10 +36,10 @@ export function InRow() {
     <div role="radiogroup" aria-label={PROJECTS_PAGE.inAria} data-in-row className={cn('mx-auto flex w-full flex-wrap items-center gap-1.5 px-gutter pb-2', width)}>
       <span className="text-xs text-muted-foreground">{PROJECTS_PAGE.inLabel}</span>
       <button type="button" role="radio" aria-checked data-in-option="none"
-        className="flex h-control-xs items-center rounded-full border border-border bg-hover px-2.5 text-xs font-medium text-foreground">{PROJECTS_PAGE.noProject}</button>
+        className="flex h-control-xs items-center rounded-full border border-border bg-hover px-2 text-xs font-medium text-foreground">{PROJECTS_PAGE.noProject}</button>
       {open.map((p) => (
         <button key={p.id} type="button" role="radio" aria-checked={false} data-in-option={p.id} onClick={() => pick(p.id)}
-          className={cn('flex h-control-xs max-w-48 items-center gap-1.5 rounded-full border border-transparent px-2.5 text-xs text-muted-foreground transition-quick hover:border-border hover:bg-hover hover:text-foreground')}>
+          className={cn('flex h-control-xs max-w-48 items-center gap-1.5 rounded-full border border-transparent px-2 text-xs text-muted-foreground transition-quick hover:border-border hover:bg-hover hover:text-foreground')}>
           <PlaceIcon project={p} className="size-icon-sm shrink-0" />
           <Truncate text={projectLabel(p)} />
         </button>

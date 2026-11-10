@@ -20,8 +20,8 @@ export const PHONE_LOOK = {
   danger: { fill: 'danger-surface', text: 'danger-text' },
   /** Quiet chips (a mode that differs, a file count). */
   quiet: { fill: 'muted', text: 'muted-foreground' },
-  /** Links only (steel blue); never a button. */
-  link: 'info-foreground',
+  /** Links only (the focus steel blue, underlined on screen); never a button. */
+  link: 'focus-text',
   /** A card one step above `card` (the Mac card, a needs-you card). */
   raised: 'popover',
 } as const satisfies {

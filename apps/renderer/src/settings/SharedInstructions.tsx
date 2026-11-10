@@ -1,4 +1,5 @@
 import { SHARED_INSTRUCTIONS as S } from '@idx/protocol/config-shared-instructions';
+import { TriangleAlert } from 'lucide-react';
 import type { SharedCliRow, SharedPreview, SharedScopeView } from '@idx/protocol/schemas';
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -40,7 +41,7 @@ export function SharedInstructions() {
   );
 }
 
-const TONE = { 'in-sync': 'success', 'out-of-date': 'warning', 'not-set-up': 'neutral', 'not-available': 'neutral' } as const;
+const TONE = { 'in-sync': 'ok', 'out-of-date': 'neutral', 'not-set-up': 'neutral', 'not-available': 'neutral' } as const;
 
 function ScopeCard({ title, scope, projectId }: { title: string; scope: 'user' | 'project'; projectId: string | null }) {
   const client = useClient();
@@ -77,7 +78,7 @@ function ScopeCard({ title, scope, projectId }: { title: string; scope: 'user' |
             <p className="break-words text-xs text-muted-foreground" data-source>
               {C.sourceLabel}: {v.source ? C.sourceLine(v.source.path, v.source.tokens) : v.problem ? C.sourceBlocked(v.problem) : C.sourceNone(scope === 'user' ? 'in ~/.claude' : 'in this project')}
             </p>
-            {v.secrets.length > 0 ? <p className="text-xs text-warning-foreground" role="alert">{C.secretWarn(v.secrets.join(', '))}</p> : null}
+            {v.secrets.length > 0 ? <p className="text-xs text-muted-foreground" role="alert"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.secretWarn(v.secrets.join(', '))}</p> : null}
           </>
         ) : <p className="text-xs text-muted-foreground">…</p>}
       </div>
@@ -101,14 +102,14 @@ function ScopeCard({ title, scope, projectId }: { title: string; scope: 'user' |
               <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
                 <span className="text-muted-foreground">{C.where}</span>
                 <code className="break-all">{preview.file}</code>
-                <Badge tone={preview.blocked ? 'warning' : 'neutral'}>{C.action[preview.action]}</Badge>
+                <Badge tone={preview.blocked ? 'danger' : 'neutral'}>{C.action[preview.action]}</Badge>
                 {preview.tokens > 0 ? <span className="text-muted-foreground">{C.tokens(preview.tokens)}</span> : null}
               </header>
               {preview.reason ? <p className="px-3 py-2 text-xs text-muted-foreground">{preview.reason}</p> : null}
               {preview.removed.length + preview.added.length === 0 ? (preview.reason ? null : <p className="px-3 py-2 text-xs text-muted-foreground">{C.noDiff}</p>) : (
-                <pre className="overflow-auto px-3 py-2 font-mono text-xs">
-                  {preview.removed.map((l, i) => <div key={`r${i}`} data-diff="removed" className="text-error-foreground">{`- ${l}`}</div>)}
-                  {preview.added.map((l, i) => <div key={`a${i}`} data-diff="added" className="text-success-foreground">{`+ ${l}`}</div>)}
+                <pre className="overflow-auto px-3 py-2 type-code">
+                  {preview.removed.map((l, i) => <div key={`r${i}`} data-diff="removed" className="text-danger-text">{`- ${l}`}</div>)}
+                  {preview.added.map((l, i) => <div key={`a${i}`} data-diff="added" className="text-ok-text">{`+ ${l}`}</div>)}
                 </pre>
               )}
             </section>

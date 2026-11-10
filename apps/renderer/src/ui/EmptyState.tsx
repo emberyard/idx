@@ -20,7 +20,7 @@ export function EmptyState({ icon: Icon, title, description, action, tone = 'neu
   const error = tone === 'error';
   if (variant === 'page') {
     return (
-      <div role={error ? 'alert' : 'status'} data-empty-page className="flex min-h-full w-full flex-col items-center justify-center px-6 pb-[20%] text-center">
+      <div role={error ? 'alert' : 'status'} data-empty-page className="flex min-h-full w-full flex-1 flex-col items-center justify-center px-6 pb-[20%] text-center">
         <div className="flex max-w-80 flex-col items-center gap-3">
           <span aria-hidden className="grid size-10 place-items-center rounded-full bg-overlay-hover">
             <Icon className={cn('size-icon-lg', error ? 'text-error-foreground' : 'text-muted-foreground')} />
@@ -39,7 +39,7 @@ export function EmptyState({ icon: Icon, title, description, action, tone = 'neu
     <div role={error ? 'alert' : 'status'} className={cn('flex flex-col items-start text-left', compact ? 'gap-1.5 py-2' : 'gap-2 py-4')}>
       <Icon aria-hidden className={cn('size-icon', error ? 'text-error-foreground' : 'text-muted-foreground')} />
       <p className={cn('max-w-md text-sm font-medium [overflow-wrap:anywhere]', error ? 'text-error-foreground' : 'text-foreground')}>{title}</p>
-      {description ? <p className="max-w-md text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{description}</p> : null}
+      {description ? <p className="max-w-md text-sm text-muted-foreground [overflow-wrap:anywhere]">{description}</p> : null}
       {action}
     </div>
   );

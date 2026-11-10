@@ -65,14 +65,14 @@ export function ChatMark({ kind, label, title, quiet, className }: { kind: Glyph
 
 /** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */
 export const STATE_WORD: Readonly<Partial<Record<GlyphKind, { word: string; tone: string }>>> = {
-  approval: { word: 'Needs you', tone: 'text-attn-needs-foreground' },
-  'approval-safe': { word: 'Needs you', tone: 'text-attn-needs-foreground' },
-  'approval-serious': { word: 'Needs you', tone: 'text-attn-needs-foreground' },
-  answer: { word: 'Needs you', tone: 'text-attn-needs-foreground' },
-  input: { word: 'Needs you', tone: 'text-attn-needs-foreground' },
-  plan: { word: 'Needs you', tone: 'text-attn-needs-foreground' },
-  limit: { word: 'Limit', tone: 'text-attn-needs-foreground' },
-  error: { word: 'Failed', tone: 'text-attn-error-foreground' },
+  approval: { word: 'Needs you', tone: 'text-attn-text' },
+  'approval-safe': { word: 'Needs you', tone: 'text-attn-text' },
+  'approval-serious': { word: 'Needs you', tone: 'text-attn-text' },
+  answer: { word: 'Question', tone: 'text-attn-text' },
+  input: { word: 'Question', tone: 'text-attn-text' },
+  plan: { word: 'Plan', tone: 'text-attn-text' },
+  limit: { word: 'Limit', tone: 'text-attn-text' },
+  error: { word: 'Failed', tone: 'text-danger-text' },
   working: { word: 'Working', tone: 'text-sidebar-muted-foreground' },
   running: { word: 'Working', tone: 'text-sidebar-muted-foreground' },
   done: { word: 'Done', tone: 'text-sidebar-muted-foreground' },
@@ -82,6 +82,6 @@ export function StateWord({ kind }: { kind: GlyphKind }) {
   const w = STATE_WORD[kind];
   if (!w) return null;
   // ticket 1159: Needs you (and Limit) show at every sidebar width; the other words only where there is room.
-  const always = w.word === 'Needs you' || w.word === 'Limit';
+  const always = w.tone === 'text-attn-text';
   return <span data-state-word={w.word} className={cn('shrink-0 whitespace-nowrap text-xs', always ? 'inline' : 'hidden @3xs:inline', w.tone)}>{w.word}</span>;
 }

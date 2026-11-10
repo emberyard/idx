@@ -14,9 +14,10 @@ const shapeOf = (kind: GlyphKind): string => {
   return `span:${container.querySelector('span span')?.className ?? ''}`;
 };
 
-it('approval, input and plan have three different shapes', () => {
-  const shapes = (['approval', 'input', 'plan'] as const).map(shapeOf);
-  expect(new Set(shapes).size).toBe(3);
+it('approval, input, plan and answer wear ONE mark (the filled triangle): a chat that needs you looks the same whatever it waits for (ticket 1172)', () => {
+  const shapes = (['approval', 'input', 'plan', 'answer'] as const).map(shapeOf);
+  expect(new Set(shapes).size).toBe(1);
+  expect(shapes[0]).toMatch(/fill$/);
 });
 it('the three approval levels have three different shapes (low = open triangle, caution = triangle, serious = octagon)', () => {
   const [safe, caution, serious] = (['approval-safe', 'approval', 'approval-serious'] as const).map(shapeOf);
@@ -25,16 +26,14 @@ it('the three approval levels have three different shapes (low = open triangle, 
   expect(caution).toMatch(/fill$/);
   expect(serious!.split(':')[1]!.split(' ')).toHaveLength(8);
 });
-it('input is a square, plan is a diamond, neither a triangle', () => {
-  expect(shapeOf('input')).toMatch(/rounded/);
-  expect(shapeOf('input')).not.toMatch(/rotate-45/);
-  expect(shapeOf('plan')).toMatch(/rotate-45/);
+it('there is no square and no diamond any more: the question and the plan are told by their label and hover text, not by a second shape', () => {
+  for (const k of ['input', 'plan'] as const) { expect(shapeOf(k)).not.toMatch(/rounded|rotate-45/); expect(render(<StatusGlyph kind={k} label={k} />).container.querySelector('[data-glyph]')?.getAttribute('title')).toBeTruthy(); }
 });
 it('serious uses the danger colour, the others do not', () => {
   const cls = (k: GlyphKind) => render(<StatusGlyph kind={k} label={k} />).container.querySelector('svg')?.getAttribute('class') ?? '';
-  expect(cls('approval-serious')).toMatch(/status-error/);
-  expect(cls('approval')).toMatch(/status-approval/);
-  expect(cls('approval-safe')).toMatch(/status-approval/);
+  expect(cls('approval-serious')).toMatch(/text-danger/);
+  expect(cls('approval')).toMatch(/text-attn/);
+  expect(cls('approval-safe')).toMatch(/text-attn/);
 });
 it('every kind keeps its data-glyph and a title', () => {
   const { container } = render(<StatusGlyph kind="approval-serious" label="Needs you" />);
