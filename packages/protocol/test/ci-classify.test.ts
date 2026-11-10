@@ -140,11 +140,11 @@ describe('classify-changes lanes (IDX-844)', () => {
     const run = (args: string[]) => spawnSync('node', [join(ROOT, 'scripts/ci/classify-changes.mjs'), ...args], { encoding: 'utf8' });
     const ok = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'ns.txt'), '--diff', join(dir, 'd.txt')]);
     expect(ok.status).toBe(0);
-    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nlight=false\nregression=false\npackages=\ndependents=\nreason=.+\n$/);
+    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nlight=false\nrenderer=false\nregression=false\npackages=\ndependents=\nreason=.+\n$/);
     const bad = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'missing.txt'), '--diff', join(dir, 'd.txt')]);
     expect(bad.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\n/);
     const none = run([]);
-    expect(none.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\nlight=false\nregression=false\n/);
+    expect(none.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\nlight=false\nrenderer=false\nregression=false\n/);
   });
 });
 
@@ -158,6 +158,15 @@ describe('classify-changes dev lane (IDX-1113)', () => {
     expect(r).toMatchObject({ lane: 'light', heavy: false, fast: false, light: true, regression: false });
     expect(r.packages).toBe('@idx/desktop,@idx/protocol');
     expect(r.dependents).toBe('');
+  });
+  it('renderer=true only when the renderer is in the test list, not when it is only a dependent (IDX-1169)', () => {
+    expect(devPr(['apps/renderer/src/App.tsx', 'packages/tokens/src/index.ts']).renderer).toBe(true);
+    expect(devPr(['apps/desktop/src/main/index.ts']).renderer).toBe(false);
+    const dep = devPr(['packages/protocol/src/config.ts'], { deps: { '@idx/renderer': ['@idx/protocol'] } });
+    expect(dep.dependents).toBe('@idx/renderer');
+    expect(dep.renderer).toBe(false);
+    expect(lib.formatOutput(devPr(['apps/renderer/src/App.tsx']))).toMatch(/\nlight=true\nrenderer=true\nregression=false\n/);
+    expect(devPr(['pnpm-lock.yaml']).renderer ?? false).toBe(false);
   });
   it('dependents are typechecked, not added to the test list', () => {
     const r = devPr(['packages/protocol/src/config.ts'], { deps: { '@idx/renderer': ['@idx/protocol'], '@idx/desktop': ['@idx/host'] } });
@@ -189,7 +198,7 @@ describe('ci.yml gate script (IDX-844)', () => {
     return body.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
   })();
   const results = ['success', 'failure', 'cancelled', 'skipped'];
-  const run = (env: Record<string, string>) => spawnSync('bash', ['-ec', gate], { env: { PATH: process.env.PATH ?? '', LIGHT: 'false', REGRESSION: 'false', LIGHT_JOB: 'skipped', PROMO: 'skipped', ...env }, encoding: 'utf8' }).status;
+  const run = (env: Record<string, string>) => spawnSync('bash', ['-ec', gate], { env: { PATH: process.env.PATH ?? '', LIGHT: 'false', RLIGHT: 'false', REGRESSION: 'false', LIGHT_JOB: 'skipped', RLIGHT_JOB: 'skipped', PROMO: 'skipped', ...env }, encoding: 'utf8' }).status;
   const pass = (e: Record<string, string>) => run(e) === 0;
 
   it('passes in exactly four shapes and fails every other combination', () => {
@@ -228,6 +237,14 @@ describe('ci.yml gate script (IDX-844)', () => {
     expect(pass({ ...light, LIGHT_JOB: 'success' })).toBe(true);
     expect(pass({ ...light, LIGHT_JOB: 'failure' })).toBe(false);
     expect(pass({ ...light, LIGHT_JOB: 'skipped' })).toBe(false);
+    // IDX-1169: with the renderer in the light test list, every shard job must have succeeded too.
+    const lightR = { ...light, LIGHT_JOB: 'success', RLIGHT: 'true' };
+    expect(pass({ ...lightR, RLIGHT_JOB: 'success' })).toBe(true);
+    for (const r of ['failure', 'cancelled', 'skipped', '']) expect(pass({ ...lightR, RLIGHT_JOB: r })).toBe(false);
+    expect(pass({ ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'success' })).toBe(false); // ran when not asked for: contradictory
+    expect(pass({ ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'skipped' })).toBe(true);
+    // a renderer shard job that ran on any other lane is not a valid shape
+    expect(pass({ CHANGES: 'success', HEAVY: 'true', FAST: 'false', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', RLIGHT_JOB: 'success' })).toBe(false);
     const promo = { CHANGES: 'success', HEAVY: 'true', FAST: 'false', LIGHT: 'false', REGRESSION: 'true', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', LIGHT_JOB: 'skipped' };
     expect(pass({ ...promo, PROMO: 'success' })).toBe(true);
     expect(pass({ ...promo, PROMO: 'skipped' })).toBe(false);
@@ -238,8 +255,11 @@ describe('ci.yml gate script (IDX-844)', () => {
 describe('ci.yml wiring (IDX-844)', () => {
   it('the fast job needs changes, runs only on fast=true, and gate needs it', () => {
     expect(workflow).toMatch(/\n  release-bump-fast:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.fast == 'true'\n/);
-    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, renderer-test, release-bump-fast, light, promotion-regression\]\n/);
+    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, renderer-test, release-bump-fast, light, renderer-test-light, promotion-regression\]\n/);
     expect(workflow).toContain("needs.changes.outputs.light == 'true'");
+    // IDX-1169: the light lane's renderer tests are sharded 4 ways like the full lane's, and run only when asked for.
+    expect(workflow).toMatch(/\n  renderer-test-light:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.light == 'true' && needs\.changes\.outputs\.renderer == 'true'\n/);
+    expect(workflow.split('vitest run --shard=${{ matrix.shard }}/4').length - 1).toBe(2);
     expect(workflow).toContain('node scripts/ci/promotion-check.mjs');
     expect(workflow).not.toContain('regression.sh');
   });

@@ -15,7 +15,7 @@ Required check names stay `gate` and `ticket-key` on both branches.
 
 | Pull request | What runs |
 | --- | --- |
-| Into `dev`, every file inside a workspace package | Light lane: typecheck, build, and tests of those packages only (`light` job). |
+| Into `dev`, every file inside a workspace package | Light lane: typecheck, build, and tests of those packages only (`light` job). When `apps/renderer` is one of them, its suite runs in 4 parallel shards (`renderer-test-light`, like the full lane) instead of inside `light`; `gate` needs both. |
 | Into `dev`, but a lockfile, a root script, or a workflow changed | Full lane. Doubt stays full. |
 | Docs only | Notes lane, as before. |
 | Release version bump | Fast lane, as before, including when the base is `dev`. |
