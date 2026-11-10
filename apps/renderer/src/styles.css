@@ -3,6 +3,9 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* ticket 1161: the conversation width. Prose, tables, code and the message box all read this (the value, 720 CSS pixels, is size.chat-measure in packages/tokens). */
+:root { --chat-measure: var(--idx-size-chat-measure); }
+
 @theme {
   /* ticket 651: every repeating indicator is smooth. The stepped versions jumped and held, which read as a stall. */
   --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) var(--ease-standard) infinite;
@@ -96,8 +99,6 @@
     }
   }
   :root {
-    /* ticket 1162: the one reading measure (CSS px). The message box takes it; the transcript column (ticket 1161) uses the same variable. */
-    --chat-measure: var(--idx-size-chat-measure);
     --shiki-foreground: var(--idx-well-foreground);
     --shiki-background: transparent;
     --shiki-token-keyword: var(--idx-syntax-keyword);
