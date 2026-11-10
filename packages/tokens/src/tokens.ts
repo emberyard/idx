@@ -21,6 +21,20 @@ const tint = (role: string, pct: number) => `color-mix(in srgb, var(--idx-${role
 const NH = 85;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
+/**
+ * IDX-1170 (colour overhaul, lane T): ONE meaning per colour, ONE colour per meaning (`meaning.ts` is the map; docs/design/design-language.md
+ * §0 states it in one table). Four status hues, everything else is ink:
+ *  - `danger`  red   (h 22): stop and read. A mode that never asks (Bypass), High risk, a failed chat, an error, a destructive action, a meter at 100%.
+ *  - `attn`    amber (h 54-68): waits on YOU. Needs you (approval, question, plan), a limit you must act on, a meter at warn. Nothing else.
+ *  - `ok`      green (h 152): done, allowed, saved.
+ *  - `focus`   steel blue (h 240): where you are (focus ring, selection, links on the phone, a checked tick). Never a status.
+ * Working, idle, stopped, queued, info and warnings that need no action have NO hue: ink, a shape and a word. Each hue comes as a fill/glyph
+ * (`x`), text (`x-text`, 4.5:1 on its own surface) and a tint (`x-surface`). `danger-solid` + `on-danger` is the one solid red (destructive
+ * button, hold-to-allow). `overlay-hover/-pressed/-selected` are translucent state fills that read on any surface.
+ * The old names (`error*`, `warning*`, `success*`, `status-approval/-done/-error`, `attn-needs*`, `attn-error*`, `hover`, `tab-active`,
+ * `sidebar-row-hover/-active`) are ALIASES of the new tokens (`ROLE_ALIASES`): the same value, so lanes M, S and Y can move components over
+ * and delete the alias. `DEPRECATED_ROLES` are the old tokens that keep their old value until lane S removes the last use.
+ */
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
   'primary', 'primary-foreground', 'primary-hover', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
@@ -28,11 +42,15 @@ export const COLOR_ROLES = [
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border', 'info', 'info-foreground', 'info-surface',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
-  'sidebar-row-hover', 'sidebar-row-active', 'sidebar-row-selected', 'sidebar-guide',
+  'sidebar-row-hover', 'sidebar-row-active', 'sidebar-guide',
   'tab-active', 'project-icon',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
   'status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error', 'status-idle',
-  'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-new', 'attn-running', 'attn-info',
+  'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-new', 'attn-running',
+  'danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger',
+  'attn', 'attn-text', 'attn-surface', 'attn-border',
+  'ok', 'ok-text', 'ok-surface', 'focus',
+  'overlay-hover', 'overlay-pressed', 'overlay-selected',
   'well', 'well-foreground', 'well-muted', 'well-border', 'well-raised',
   'diff-add', 'diff-add-surface', 'diff-del', 'diff-del-surface',
   'syntax-keyword', 'syntax-string', 'syntax-comment', 'syntax-function', 'syntax-constant',
@@ -103,90 +121,130 @@ const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCE
 export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150, kimi: 115 } as const;
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
-export const colors: Record<ThemeName, Record<ColorRole, string>> = {
-  light: {
-    /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. */
-    background: n(0.972, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
-    card: n(1, 0), popover: n(1, 0),
-    /* Graphite ink, like the icon tile; hover lifts a step. */
-    primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
-    'primary-hover': n(0.36, 0.008),
-    secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.52, 0.012),
-    hover: n(0.3, 0.02, 0.065), message: n(0.92, 0.011),
-    border: n(0.87, 0.012), input: n(0.82, 0.013),
-    /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
-    'field-border': n(0.62, 0.012),
-    ring: oklch(0.55, 0.075, FOCUS_HUE), selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-    error: oklch(0.55, 0.2, 22), 'error-foreground': oklch(0.5, 0.19, 22), 'error-surface': tint('error', 8),
-    'error-contrast': '#ffffff',
-    success: oklch(0.6, 0.14, 152), 'success-foreground': oklch(0.47, 0.12, 152), 'success-surface': tint('success', 9),
-    warning: oklch(0.72, 0.15, 62), 'warning-foreground': oklch(0.48, 0.12, 55), 'warning-surface': tint('warning', 10),
-    'warning-border': tint('warning', 55),
-    info: oklch(0.58, 0.14, 240), 'info-foreground': oklch(0.48, 0.14, 245), 'info-surface': tint('info', 8),
-    sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.48, 0.012),
-    'sidebar-border': n(0.87, 0.012), 'sidebar-row-hover': n(0.3, 0.02, 0.06), 'sidebar-row-active': n(1, 0),
-    'sidebar-row-selected': n(0.985, 0.004),
-    /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the raised tab in front, the one folder colour. */
-    'sidebar-guide': n(0.3, 0.02, 0.13), 'tab-active': n(1, 0), 'project-icon': n(0.5, 0.02),
-    'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
-    /* IDX-424: a step deeper than before (3.1-3.4:1 on the sidebar was the floor); now every shape clears ~3.6:1. */
-    'status-working': oklch(0.55, 0.11, 215), 'status-approval': oklch(0.6, 0.15, 58),
-    'status-input': oklch(0.5, 0.17, 255), 'status-plan': oklch(0.56, 0.09, 180),
-    'status-done': oklch(0.56, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
-    /*
-     * IDX-636 (attention audit IDX-630, ATT-04): the attention palette. Amber means Needs you and nothing else; red is the error reason;
-     * a new reply is ink, running is grey (shape carries it), a notice that is not about a chat is neutral. `-foreground` = the same hue
-     * at text contrast (4.5:1 on the sidebar).
-     */
-    'attn-needs': oklch(0.6, 0.15, 58), 'attn-needs-foreground': oklch(0.48, 0.12, 55),
-    'attn-error': oklch(0.57, 0.19, 18), 'attn-error-foreground': oklch(0.5, 0.19, 22),
-    'attn-new': n(0.2, 0.0075), 'attn-running': n(0.66, 0.01), 'attn-info': n(0.5, 0.012),
-    /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
-    well: n(0.99, 0.004),
-    ...onWellLight,
-    backdrop: n(0.3, 0.02, 0.16),
-    ...projectAccents(0.55, 0.13),
-    ...cliAccents(0.55, 0.13),
-  },
+/**
+ * IDX-1170: the old names that now point at a meaning token. `old: new` means "the old role has exactly the new role's value, in every theme";
+ * a test (tokens.test.ts) keeps that true. A lane that moves a component off an old name deletes nothing here until the last use is gone
+ * (the class guard, `apps/renderer/src/lib/tokenGuard.test.ts`, lists the files still on each); then it removes the entry and the role.
+ */
+export const ROLE_ALIASES = {
+  error: 'danger-solid', 'error-foreground': 'danger-text', 'error-surface': 'danger-surface', 'error-contrast': 'on-danger',
+  'status-error': 'danger', 'attn-error': 'danger', 'attn-error-foreground': 'danger-text',
+  warning: 'attn', 'warning-foreground': 'attn-text', 'warning-surface': 'attn-surface', 'warning-border': 'attn-border',
+  'status-approval': 'attn', 'attn-needs': 'attn', 'attn-needs-foreground': 'attn-text',
+  success: 'ok', 'success-foreground': 'ok-text', 'success-surface': 'ok-surface', 'status-done': 'ok',
+  ring: 'focus',
+  hover: 'overlay-hover', 'tab-active': 'overlay-selected', 'sidebar-row-hover': 'overlay-hover', 'sidebar-row-active': 'overlay-selected',
+} as const satisfies Partial<Record<string, string>>;
+export type AliasedRole = keyof typeof ROLE_ALIASES;
+
+/**
+ * Old roles that are NOT aliases of a new token: they keep their old value for now because components still paint with them and their
+ * meaning is being removed (lane S): Working blue / teal, the question square, the plan diamond, info blue, and the phone's "new reply" ink.
+ * No new code may use them (class guard); each goes when its last file moves.
+ */
+export const DEPRECATED_ROLES = ['status-working', 'status-input', 'status-plan', 'info', 'info-foreground', 'info-surface', 'attn-new'] as const;
+
+/** Writes every alias from its target (call after a theme table has been built or overridden). */
+export function applyAliases<T extends Record<string, string>>(table: T): T {
+  const out: Record<string, string> = { ...table };
+  for (const [old, now] of Object.entries(ROLE_ALIASES)) out[old] = out[now]!;
+  return out as T;
+}
+
+/** The meaning tokens (see the header of COLOR_ROLES). Dark / light values: spec COLOUR-TYPE-SPEC §3.1 and §3.4. */
+const meaning = {
   dark: {
-    /* IDX-962 dark is the primary theme (cool ink, hue 250). Elevation, lightest at the top of a stack:
-       well 0.11 < sidebar 0.13 < background 0.20 < card 0.27 < popover 0.31 < message 0.35.
-       Steps stay at least 1.08 apart (a closer ladder failed that floor). Not pure black. */
-    background: n(0.2), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
-    card: n(0.27), popover: n(0.31),
-    /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
-    primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
-    'primary-hover': n(0.85, 0.01),
-    secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.8, 0.011), 'subtle-foreground': n(0.73, 0.011),
-    hover: n(0.95, 0.01, 0.07), message: n(0.33, 0.0065),
-    border: n(0.95, 0.01, 0.11), input: n(0.95, 0.01, 0.16),
-    'field-border': n(0.95, 0.01, 0.46),
-    ring: oklch(0.72, 0.07, FOCUS_HUE), selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-    error: oklch(0.56, 0.19, 22), 'error-foreground': oklch(0.78, 0.12, 18), 'error-surface': tint('error', 14),
-    'error-contrast': '#ffffff',
-    success: oklch(0.7, 0.13, 152), 'success-foreground': oklch(0.8, 0.12, 152), 'success-surface': tint('success', 12),
-    warning: oklch(0.76, 0.13, 65), 'warning-foreground': oklch(0.85, 0.1, 70), 'warning-surface': tint('warning', 9),
-    'warning-border': tint('warning', 32),
-    info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
-    sidebar: n(0.13), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
-    'sidebar-border': n(0.95, 0.01, 0.09),
-    /* IDX-424: hover was 1.06:1 (hard to see); selected a step higher so it reads as "raised", like the tab in front. */
-    'sidebar-row-hover': n(0.24), 'sidebar-row-active': n(0.295), 'sidebar-row-selected': n(0.25),
-    'sidebar-guide': n(0.95, 0.01, 0.12), 'tab-active': n(0.315), 'project-icon': n(0.72, 0.02),
-    'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
-    'status-working': oklch(0.78, 0.11, 205), 'status-approval': oklch(0.8, 0.14, 68),
-    'status-input': oklch(0.7, 0.14, 255), 'status-plan': oklch(0.78, 0.08, 175),
-    'status-done': oklch(0.75, 0.1, 152), 'status-error': oklch(0.7, 0.16, 18), 'status-idle': n(0.6, 0.01),
-    'attn-needs': oklch(0.8, 0.14, 68), 'attn-needs-foreground': oklch(0.85, 0.1, 70),
-    'attn-error': oklch(0.7, 0.16, 18), 'attn-error-foreground': oklch(0.78, 0.12, 18),
-    'attn-new': n(0.975, 0.006), 'attn-running': n(0.6, 0.01), 'attn-info': n(0.8, 0.011),
-    well: n(0.11),
-    ...onWellDark,
-    /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
-    backdrop: n(0.13, 0.005, 0.55),
-    ...projectAccents(0.78, 0.15),
-    ...cliAccents(0.78, 0.15),
+    danger: oklch(0.7, 0.16, 22), 'danger-text': oklch(0.8, 0.11, 20), 'danger-surface': tint('danger', 16),
+    'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
+    attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
+    ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
+    focus: oklch(0.72, 0.07, FOCUS_HUE),
+    /* Warm white over any surface: hover 6%, pressed 8.5%, selected 11%. Each steps >= 1.06 off the one before on every surface. */
+    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.085), 'overlay-selected': oklch(0.95, 0.01, NH, 0.11),
   },
+  light: {
+    danger: oklch(0.55, 0.2, 24), 'danger-text': oklch(0.49, 0.19, 24), 'danger-surface': tint('danger', 9),
+    'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
+    attn: oklch(0.58, 0.15, 56), 'attn-text': oklch(0.48, 0.12, 55), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 50),
+    ok: oklch(0.56, 0.11, 152), 'ok-text': oklch(0.46, 0.12, 152), 'ok-surface': tint('ok', 9),
+    focus: oklch(0.55, 0.075, FOCUS_HUE),
+    /* Warm ink over any surface: hover 6.5%, pressed 9%, selected 11%. */
+    'overlay-hover': oklch(0.3, 0.02, NH, 0.065), 'overlay-pressed': oklch(0.3, 0.02, NH, 0.09), 'overlay-selected': oklch(0.3, 0.02, NH, 0.11),
+  },
+} as const;
+/** The status roles that belong to a meaning (`MEANINGS` in meaning.ts maps each to its meaning). */
+export type MeaningRole = keyof (typeof meaning)['dark'];
+export const MEANING_ROLES = Object.keys(meaning.dark) as readonly MeaningRole[];
+
+type Table = Omit<Record<ColorRole, string>, AliasedRole | MeaningRole>;
+const light: Table = {
+  /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. Light ladder: sidebar .946 < window .972 < card = popover 1.0;
+     a light popover is told from a card by its border and the `menu` shadow, never by its fill. */
+  background: n(0.972, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
+  card: n(1, 0), popover: n(1, 0),
+  /* Graphite ink, like the icon tile; hover lifts a step. */
+  primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
+  'primary-hover': n(0.36, 0.008),
+  secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.52, 0.012),
+  message: n(0.92, 0.011),
+  border: n(0.87, 0.012), input: n(0.82, 0.013),
+  /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
+  'field-border': n(0.62, 0.012),
+  selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
+  sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.48, 0.012),
+  'sidebar-border': n(0.87, 0.012),
+  /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
+     row are `overlay-selected` now: IDX-1170.) */
+  'sidebar-guide': n(0.3, 0.02, 0.13), 'project-icon': n(0.5, 0.02),
+  'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
+  /* Deprecated, old values kept until lane S moves the last component (DEPRECATED_ROLES). */
+  'status-working': oklch(0.55, 0.11, 215), 'status-input': oklch(0.5, 0.17, 255), 'status-plan': oklch(0.56, 0.09, 180),
+  info: oklch(0.58, 0.14, 240), 'info-foreground': oklch(0.48, 0.14, 245), 'info-surface': tint('info', 8),
+  /* Idle is a grey dot: .56 clears 3:1 on the light sidebar and its selected row (.66 measured 2.63; spec .58 gave 2.98 on the selected row). */
+  'status-idle': n(0.56, 0.01),
+  /* Ink, not hue: a new reply is ink, running is grey (shape carries it). */
+  'attn-new': n(0.2, 0.0075), 'attn-running': n(0.66, 0.01),
+  /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
+  well: n(0.99, 0.004),
+  ...onWellLight,
+  backdrop: n(0.3, 0.02, 0.16),
+  ...projectAccents(0.55, 0.13),
+  ...cliAccents(0.55, 0.13),
+};
+const dark: Table = {
+  /* Dark is the primary theme (warm charcoal, hue 85). Elevation, lightest at the top of a stack (IDX-1170, spec §3.2):
+     well .12 < sidebar .145 < window .205 < card .25 < popover .29 < message .315.
+     Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
+  background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
+  card: n(0.25), popover: n(0.29),
+  /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
+  primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
+  'primary-hover': n(0.85, 0.01),
+  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.8, 0.011), 'subtle-foreground': n(0.76, 0.011),
+  message: n(0.315, 0.0065),
+  /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
+  border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
+  'field-border': n(0.95, 0.01, 0.46),
+  selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
+  sidebar: n(0.145), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
+  'sidebar-border': n(0.95, 0.01, 0.12),
+  'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
+  'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
+  'status-working': oklch(0.78, 0.11, 205), 'status-input': oklch(0.7, 0.14, 255), 'status-plan': oklch(0.78, 0.08, 175),
+  info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
+  'status-idle': n(0.6, 0.01),
+  'attn-new': n(0.975, 0.006), 'attn-running': n(0.6, 0.01),
+  well: n(0.12),
+  ...onWellDark,
+  /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
+  backdrop: n(0.13, 0.005, 0.55),
+  ...projectAccents(0.78, 0.15),
+  ...cliAccents(0.78, 0.15),
+};
+
+export const colors: Record<ThemeName, Record<ColorRole, string>> = {
+  light: applyAliases({ ...light, ...meaning.light }) as Record<ColorRole, string>,
+  dark: applyAliases({ ...dark, ...meaning.dark }) as Record<ColorRole, string>,
 };
 
 /** Native window background (desktop main, before the renderer paints): the page background as hex (Electron). */
@@ -201,14 +259,27 @@ export const font = {
 } as const;
 
 /**
- * [font-size, line-height]. IDX-926 type scale (desktop critique, 4 Nov 2026: 57-76% of the characters on Home, Projects, New chat and
- * Settings were 12 px while answers were 15): four roles, nothing under 12.
- * - caption 12 (`3xs`, `2xs`): times, key hints, counts. Was 11 and 12.
- * - meta 13 (`xs`, the most used size): a row's second line, chips, descriptions, labels. Was 12. 13 is the macOS system body size.
- * - UI 14 (`sm`): buttons, menus, row titles, settings. Prose 15 (`prose`, `prompt`; 16 in a wide reading column, see `prose-idx`).
- * - titles: `base` 16 (card), `lg` 18 (section), `xl` 22 (page). `xl` was 20.
+ * [font-size, line-height]. IDX-1170 type scale (spec §3.3): eight desktop roles, then the old keys as aliases of them for one release.
+ * Nothing under 12 px at any size (the Compact display size draws 12 px at 10.8; the Y lane scales captions with `--idx-zoom`).
+ * - `caption` 12/16: times, counts, key hints, badges, the risk chip. Always tabular, never wraps.
+ * - `meta` 13/18: a row's second line, column and table headers, descriptions (the most used size).
+ * - `ui` 14/20: buttons, menu items, row titles, table cells, settings.
+ * - `read` 15/24: conversation text (answers, the user bubble, the message box), one size so you write at the size you read.
+ * - `title-card` 16/22 (500), `title-section` 17/24 (600), `title-page` 22/28 (600), `stat` 22/28 (600, tabular): the titles and the big number.
+ * - `code` 13/20 and `code-inline` 13/18: mono.
+ * Old keys (same values, kept until lane Y moves the last use; `TYPE_ALIASES` names the target): `3xs`, `2xs` = caption, `xs` = meta, `sm` = ui,
+ * `prose`, `prompt` = read (the new look still sets these two to 14/23 in look.ts until lane Y adopts `read`), `base` 16/24, `lg` 18/26, `xl` 22/30.
  */
 export const text = {
+  caption: ['12px', '16px'],
+  meta: ['13px', '18px'],
+  ui: ['14px', '20px'],
+  read: ['15px', '24px'],
+  'title-card': ['16px', '22px'],
+  'title-section': ['17px', '24px'],
+  'title-page': ['22px', '28px'],
+  stat: ['22px', '28px'],
+  /* Old keys. */
   '3xs': ['12px', '16px'],
   '2xs': ['12px', '16px'],
   xs: ['13px', '18px'],
@@ -222,15 +293,36 @@ export const text = {
   xl: ['22px', '30px'],
 } as const satisfies Record<string, readonly [string, string]>;
 
+/** Old `text` key -> the role that replaces it (lane Y moves components over, then deletes the old key). */
+export const TYPE_ALIASES = {
+  '3xs': 'caption', '2xs': 'caption', xs: 'meta', sm: 'ui', prose: 'read', prompt: 'read', base: 'title-card', lg: 'title-section', xl: 'title-page',
+} as const satisfies Partial<Record<keyof typeof text, keyof typeof text>>;
+
 /**
- * IDX-1156 title ladder (UI review 10 Nov 2026, problem 5): the step in `text` and the weight each kind of title takes, so a page,
- * a section and a card are never set at body size. Components use the `page-title`, `section-title` and `card-title` utilities
- * (styles.css), which read these vars; nothing sets a title size or weight by hand.
+ * The desktop type roles with everything that makes a role (spec §3.3): size and line from `text`, weight, tracking, numerals, wrapping.
+ * Lane Y's usage tests read this table; the CSS utilities in styles.css are built from it.
+ */
+export const typeRoles = {
+  'title-page': { text: 'title-page', weight: '600', tracking: '-0.01em', numerals: 'proportional', wrap: 'one line, ellipsis' },
+  'title-section': { text: 'title-section', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'max 2 lines' },
+  'title-card': { text: 'title-card', weight: '500', tracking: '0', numerals: 'proportional', wrap: 'max 3 lines (Inbox row: 1 line + ellipsis)' },
+  read: { text: 'read', weight: '400', tracking: '0', numerals: 'proportional', wrap: 'wraps, measure 68ch' },
+  ui: { text: 'ui', weight: '400', tracking: '0', numerals: 'tabular', wrap: 'rows: 1 line + ellipsis' },
+  meta: { text: 'meta', weight: '400', tracking: '0', numerals: 'tabular', wrap: '1 line + ellipsis; descriptions max 2 lines' },
+  caption: { text: 'caption', weight: '500', tracking: '0.01em', numerals: 'tabular', wrap: 'never wraps' },
+  code: { text: 'code', weight: '400', tracking: '0', numerals: 'tabular', wrap: 'blocks scroll' },
+  stat: { text: 'stat', weight: '600', tracking: '-0.01em', numerals: 'tabular', wrap: 'one line' },
+} as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600'; tracking: string; numerals: 'tabular' | 'proportional'; wrap: string }>;
+
+/**
+ * IDX-1156 title ladder (UI review 10 Nov 2026, problem 5), moved to the type roles by IDX-1170: a page, a section and a card are never set at
+ * body size. Components use the `page-title`, `section-title` and `card-title` utilities (styles.css), which read these vars; nothing sets a
+ * title size or weight by hand. Section is 17 (was 18), card keeps 16 with a 22 line.
  */
 export const titles = {
-  page: { text: 'xl', weight: '600' },
-  section: { text: 'lg', weight: '600' },
-  card: { text: 'base', weight: '500' },
+  page: { text: 'title-page', weight: '600' },
+  section: { text: 'title-section', weight: '600' },
+  card: { text: 'title-card', weight: '500' },
 } as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600' | '700' }>;
 
 /**

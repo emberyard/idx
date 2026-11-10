@@ -19,7 +19,8 @@ describe('colour maths', () => {
     expect(over({ r: 1, g: 1, b: 1, a: 0.5 }, { r: 0, g: 0, b: 0, a: 1 }).r).toBeCloseTo(0.5);
   });
   it('resolves color-mix tints through the token they reference', () => {
-    expect(resolveToken('dark', 'warning-surface').a).toBeCloseTo(0.09);
+    expect(resolveToken('dark', 'attn-surface').a).toBeCloseTo(0.1);
+    expect(resolveToken('dark', 'warning-surface').a).toBeCloseTo(0.1); // the old name is an alias
     expect(() => paint('dark', ['hover'])).toThrow(/not opaque/);
   });
   it('quantises paint to 8-bit sRGB like the screen', () => {
