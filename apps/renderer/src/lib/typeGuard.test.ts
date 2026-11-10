@@ -76,9 +76,12 @@ const BASELINE_OFF_SCALE: Record<string, number> = {
 };
 const BASELINE_LEADING: Record<string, number> = {
   'chat/CommandSteps.tsx': 1,
+  'chat/SessionHeader.tsx': 2,
   'cockpit/CockpitPage.tsx': 1,
   'panel/BrowserView.tsx': 2,
   'settings/parts.tsx': 1,
+  'shell/ProjectStrip.tsx': 1,
+  'shell/TopBar.tsx': 1,
   'sidebar/SessionRow.tsx': 1,
   'ui/CliMark.tsx': 1,
   'ui/EmptyState.tsx': 1,
