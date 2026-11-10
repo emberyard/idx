@@ -71,7 +71,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
   // ticket 638: at most `recentShown` rows on screen; the stored list keeps more (nothing is dropped by showing fewer). "Clear recent" empties it.
   const web = recent.filter((u) => !/^file:/i.test(u)).flatMap((u) => { const kept = recentUrl(u, template); return kept ? [kept] : []; }).slice(0, BROWSER.recentShown);
   const recentLabel = (u: string): string => { const q = searchQueryOf(u, template); return q !== null ? copy.recentSearch(q) : u.replace(/^https?:\/\//, ''); };
-  const rowCls = 'flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick hover:bg-hover focus-visible:bg-hover';
+  const rowCls = 'flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick state-fill focus-visible:bg-hover';
   const mine = [
     ...(index ? [{ key: 'index', icon: FileText, name: copy.projectPage, help: copy.projectPageHelp, target: index }] : []),
     ...(lastFile && pathOfFileUrl(lastFile) !== index ? [{ key: 'last', icon: Clock, name: pathOfFileUrl(lastFile)?.split('/').filter(Boolean).at(-1) ?? lastFile, help: copy.lastFile, target: lastFile }] : []),
@@ -105,7 +105,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
               <h2 className="group-label text-muted-foreground">{copy.recent}</h2>
               {onClearRecent ? (
                 <button type="button" data-action="clear-recent" onClick={onClearRecent}
-                  className="inline-flex h-control-xs items-center rounded-sm px-1 text-xs text-muted-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{copy.clearRecent}</button>
+                  className="inline-flex h-control-xs items-center rounded-sm px-1 text-xs text-muted-foreground transition-quick hover:text-foreground focus-ring">{copy.clearRecent}</button>
               ) : null}
             </div>
             {web.map((u) => (

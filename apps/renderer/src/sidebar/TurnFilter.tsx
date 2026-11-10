@@ -36,7 +36,7 @@ export function TurnFilter() {
           <button key={c.id} type="button" aria-pressed={on} data-turn-choice={c.id} disabled={n === 0 && !on}
             onClick={() => set(on ? 'all' : c.id)}
             className={cn('inline-flex h-control-xs items-center gap-1 rounded-md px-1.5 text-2xs font-medium transition-quick disabled:opacity-40',
-              on ? 'bg-sidebar-row-active text-sidebar-foreground shadow-none' : 'text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground')}>
+              on ? 'bg-sidebar-row-active text-sidebar-foreground shadow-none' : 'text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground')}>
             {c.id === 'flagged' ? <Flag aria-hidden className="size-icon-status" /> : null}
             {c.label}
             <span className="tabular-nums text-sidebar-muted-foreground">{TURN.filter.count(n)}</span>

@@ -72,6 +72,7 @@ const bridge: IdxBridge = {
   onHost: (cb) => hostUpdates.subscribe(cb),
   display: {
     setZoom: (factor) => invoke<number>(IPC.displaySetZoom, factor),
+    setTheme: (pref) => invoke<void>(IPC.displaySetTheme, pref),
     current: () => invoke<{ id: string; width: number; height: number }>(IPC.displayCurrent),
     onChanged: (cb) => subscribe<{ id: string; width: number; height: number }>(IPC.displayChanged, cb),
   },

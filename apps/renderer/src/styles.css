@@ -23,11 +23,17 @@
   --animate-tooltip-in: idx-fade-in var(--idx-motion-fast) var(--ease-out) backwards;
   --animate-tooltip-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
   --animate-fade-in: idx-fade-in var(--idx-motion-slow) var(--ease-out) backwards;
+  --animate-reveal: idx-fade-in var(--idx-motion-base) var(--ease-out) backwards;
+  --animate-fade-fast: idx-fade-in var(--idx-motion-fast) var(--ease-standard) backwards;
+  /* ticket 1181 (1b-8): the header's New chat button arrives after the sidebar has started to leave. */
+  --animate-header-in: idx-fade-in var(--idx-motion-fast) var(--ease-out) var(--idx-motion-enter-delay) backwards;
   --animate-toast-in: idx-toast-in var(--idx-motion-base) var(--ease-out) backwards;
   --animate-toast-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
-  --animate-panel-in: idx-panel-in var(--idx-motion-panel) var(--ease-drawer) backwards;
-  --animate-panel-out: idx-panel-out var(--idx-motion-exit) var(--ease-in) forwards; /* ticket 1178 RP4 */
-  --animate-sidebar-in: idx-sidebar-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  /* ticket 1181 (1b-5/6/7): a docked surface slides by transform inside a clip: in = slow 240 drawer, out = base 180 standard (never faster than the column moves). */
+  --animate-panel-in: idx-panel-in var(--idx-motion-slow) var(--ease-drawer) backwards;
+  --animate-panel-out: idx-panel-out var(--idx-motion-base) var(--ease-standard) forwards;
+  --animate-sidebar-in: idx-sidebar-in var(--idx-motion-slow) var(--ease-drawer) backwards;
+  --animate-sidebar-out: idx-sidebar-out var(--idx-motion-base) var(--ease-standard) forwards;
   --animate-drawer-in: idx-drawer-in var(--idx-motion-panel) var(--ease-drawer) backwards;
   --animate-message-in: idx-message-in var(--idx-motion-slow) var(--ease-out) backwards;
   @keyframes idx-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
@@ -39,9 +45,10 @@
   @keyframes idx-fade-in { from { opacity: 0; } }
   @keyframes idx-fade-out { to { opacity: 0; } }
   @keyframes idx-toast-in { from { opacity: 0; transform: translateY(calc(var(--idx-motion-rise) * -1)); } }
-  @keyframes idx-panel-in { from { opacity: 0; transform: translateX(var(--idx-motion-shift)); } }
-  @keyframes idx-panel-out { to { opacity: 0; transform: translateX(var(--idx-motion-shift)); } }
-  @keyframes idx-sidebar-in { from { opacity: 0; transform: translateX(calc(var(--idx-motion-shift) * -1)); } }
+  @keyframes idx-panel-in { from { opacity: var(--idx-slide-fade); transform: translateX(var(--idx-slide-travel)); } }
+  @keyframes idx-panel-out { to { opacity: var(--idx-slide-fade); transform: translateX(var(--idx-slide-travel)); } }
+  @keyframes idx-sidebar-in { from { opacity: var(--idx-slide-fade); transform: translateX(calc(var(--idx-slide-travel) * -1)); } }
+  @keyframes idx-sidebar-out { to { opacity: var(--idx-slide-fade); transform: translateX(calc(var(--idx-slide-travel) * -1)); } }
   @keyframes idx-drawer-in { from { opacity: 0; transform: translateY(var(--idx-motion-shift)); } }
   @keyframes idx-message-in { from { opacity: 0; transform: translateY(var(--idx-motion-rise)); } }
 }
@@ -70,6 +77,8 @@
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
+  /* ticket 1181: how far a docked surface slides: its own width. Reduced motion: it appears in place (and only its edge fades). */
+  :root { --idx-slide-travel: 100%; --idx-slide-fade: 1; }
   :root[data-theme-swapping] *, :root[data-theme-swapping] *::before, :root[data-theme-swapping] *::after {
     transition: none !important;
   }
@@ -91,13 +100,15 @@
   .cv-row { content-visibility: auto; contain-intrinsic-size: auto 4.5rem; }
   /* ticket 670: code in the new look is JetBrains Mono with its ligatures off (=> stays two characters, as typed). */
   :root[data-look="v2"] :is(code, pre, kbd, samp, .font-mono) { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+  /* ticket 1181 (1b-1): reduced motion = nothing travels or scales, opacity fades stay as short as the token says, decorative loops run once. */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
-      animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+    [data-switch] > span { transition-property: color, background-color, border-color, opacity !important; }
+    [data-attn-flash='waiting'] { animation-name: idx-attn-static !important; }
+    [data-setting-reveal='row'] { animation-name: idx-setting-static !important; }
     /* ticket 651: a loader never freezes into a still arc (that reads as stuck). With reduced motion it does not turn; it breathes, slowly. */
     [data-loader-mark]:not([data-loader-mark="quiet"]) {
       animation-name: idx-breathe !important;
@@ -158,6 +169,14 @@
   }
 }
 
+/* ticket 1181: reduced motion zeroes every distance and scale (unlayered: tokens.css is, and an unlayered rule beats @layer base). */
+@media (prefers-reduced-motion: reduce) {
+  :root:root {
+    --idx-motion-rise: calc(var(--idx-size-hairline) * 0); --idx-motion-shift: calc(var(--idx-size-hairline) * 0); --idx-motion-popup-scale: 1; --idx-slide-travel: 0%; --idx-slide-fade: 0;
+    /* a fade is all that is left, and it is as short as a hover */
+    --idx-motion-base: var(--idx-motion-fast); --idx-motion-slow: var(--idx-motion-fast); --idx-motion-panel: var(--idx-motion-fast); --idx-motion-stream-fade: var(--idx-motion-fast);
+  }
+}
 /* ticket 1175 (polish R12): the ONE keyboard focus ring: 2 px `focus`, 2 px outside the control. `focus-ring-inset` draws it 2 px inside, for rows in
    clipping lists, menus and the sidebar. Only on keyboard focus (focus-visible), never on a pointer click. */
 @utility focus-ring {
@@ -172,6 +191,14 @@
   &:hover { background-image: linear-gradient(var(--idx-overlay-hover), var(--idx-overlay-hover)); }
   &:active { background-image: linear-gradient(var(--idx-overlay-pressed), var(--idx-overlay-pressed)); }
 }
+/* ticket 1181 (1b-18): hover and pressed for a custom row or control with no fill of its own. One utility, so a pressed row never equals a hovered one. */
+@utility state-fill {
+  &:hover { background-color: var(--idx-overlay-hover); }
+  &:active { background-color: var(--idx-overlay-pressed); }
+}
+/* ticket 1181 (1b-4): a theme change cross-fades the whole window (document.startViewTransition in theme.ts); nothing else animates during it. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--idx-motion-base); animation-timing-function: var(--ease-standard); }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
 /* ticket 1175 (polish R7): loading = a 12 px Loader in place of the leading icon (or centred, with the label kept invisible so the width does not change). */
 button[data-loading] { position: relative; pointer-events: none; }
 button[data-loading] > [data-button-label] { display: contents; }
@@ -373,19 +400,21 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 }
 /* ticket 416 / ticket 636: the terminal in front pulses its edge once when its chat starts needing him (--attn); a finished reply never flashes. */
 @utility attn-flash {
-  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn); animation: idx-attn-flash var(--attn-flash-ms, 1.4s) var(--ease-out); }
+  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn); animation: idx-attn-flash var(--idx-motion-attention) var(--ease-out); }
 }
 @keyframes idx-attn-flash {
   0% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) color-mix(in oklab, var(--attn-flash) 70%, transparent); }
   100% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) transparent; }
 }
+@keyframes idx-attn-static { 0%, 99% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) color-mix(in oklab, var(--attn-flash) 70%, transparent); } 100% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) transparent; } }
+@keyframes idx-setting-static { 0%, 99% { background-color: color-mix(in oklab, var(--idx-primary) 12%, transparent); } 100% { background-color: transparent; } }
 @keyframes idx-rail-in { from { opacity: 0; transform: translateY(calc(var(--idx-motion-rise) * -1)); } }
 /* ticket 935: a setting found by search: a row is ringed inside and tinted, then the tint fades; a titled block (Display size) gets a ring
    just outside it, clear of its heading. The ring holds until the attribute goes. Reduced motion: no fade. */
 [data-setting-reveal='row'] {
   border-radius: var(--radius-lg);
   box-shadow: inset 0 0 0 var(--idx-size-focus-ring) var(--idx-ring);
-  animation: idx-setting-reveal var(--setting-reveal-ms) var(--ease-out) forwards;
+  animation: idx-setting-reveal var(--idx-motion-attention) var(--ease-out) 2 forwards;
 }
 [data-setting-reveal='block'] {
   border-radius: var(--radius-xl);

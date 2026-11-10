@@ -50,7 +50,7 @@ function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, childr
   if (bare) {
     return (
       <button type="button" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active} aria-label={label} title={isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`}
-        className={cn('rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
+        className={cn('rounded-lg focus-ring', className)}
         onClick={press} onKeyDown={onKeyDown}>
         {children}
       </button>

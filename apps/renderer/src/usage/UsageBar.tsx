@@ -144,18 +144,18 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setUsagePanelOpen(!open)}
-        className="flex h-control-xs min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="flex h-control-xs min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
         {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
         {shown.map((a) => <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
-      {checksFailed ? <button type="button" className="shrink-0 rounded-sm underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={openAccounts}>{C.openAccounts}</button> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {checksFailed ? <button type="button" className="shrink-0 rounded-sm underline focus-ring" onClick={openAccounts}>{C.openAccounts}</button> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">
             <span>{C.panelTitle}</span>
-            <button type="button" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-hover disabled:text-muted-foreground disabled:opacity-100">
+            <button type="button" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal state-fill disabled:text-muted-foreground disabled:opacity-100">
               {busy === 'all' ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}{busy === 'all' ? C.rechecking : C.recheckAll}
             </button>
           </p>
@@ -180,7 +180,7 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
           {a.cli}
           {readable && onRecheck ? (
             <button type="button" aria-label={C.recheckOne(a.label)} title={C.recheckOne(a.label)} disabled={disabled} onClick={onRecheck}
-              className="inline-flex size-control-xs items-center justify-center rounded-md hover:bg-hover hover:text-foreground disabled:text-muted-foreground disabled:opacity-100">
+              className="inline-flex size-control-xs items-center justify-center rounded-md state-fill hover:text-foreground disabled:text-muted-foreground disabled:opacity-100">
               {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
             </button>
           ) : null}

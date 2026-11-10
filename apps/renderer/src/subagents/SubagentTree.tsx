@@ -34,7 +34,7 @@ export function SubagentTree({ session, nested }: { session: Session; nested: bo
   return (
     <div data-sub-tree={session.id} data-updated-at={at} className="flex min-w-0 flex-col overflow-hidden">
       <button type="button" aria-expanded={open} aria-label={open ? SUBAGENT_BOARD.copy.treeToggleHide : SUBAGENT_BOARD.copy.treeToggle} onClick={() => setOpen(!open)}
-        className={cn('flex min-h-control-xs items-center gap-2 rounded-md pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:text-sidebar-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
+        className={cn('flex min-h-control-xs items-center gap-2 rounded-md pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:text-sidebar-muted-foreground focus-ring-inset', pad)}>
         <span className="flex size-6 shrink-0 items-center justify-center"><ChevronRight aria-hidden className={cn('size-icon-status transition-quick', open && 'rotate-90')} /></span>
         {/* ticket 926: one line, cut with its full text on hover (at 13 px "3 background jobs · 3 running" wrapped under its chevron). */}
         <span data-sub-count title={summary} className="min-w-0 truncate">{summary}</span>

@@ -79,7 +79,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
     );
   }
   return (
-    <li className={cn('group relative flex items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')} data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} {...target}>
+    <li className={cn('group relative flex items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active' : 'state-fill')} data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} {...target}>
       <button type="button" aria-current={active || undefined} onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }} onDoubleClick={() => setRenaming(true)}
         {...pressToDrag}
         onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); }}

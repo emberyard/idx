@@ -61,7 +61,8 @@ import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { useBrowserPrefsSync } from '../settings/BrowserSettings';
-import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
+import { Button, EmptyState, ToastViewport } from '../ui';
+import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { StartedElsewhere } from '../shell/StartedElsewhere';
@@ -197,13 +198,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
-      <div role="status" aria-label={`Starting ${productName()}`} className="flex h-full flex-col">
-        <div className="h-topbar border-b border-border" />
-        <div className="flex flex-1">
-          <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
-          <div className="flex-1" />
-        </div>
-      </div>
+      <BootSkeleton label={`Starting ${productName()}`} />
     );
   }
   if (boot.status === 'error') {
@@ -216,6 +211,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   }
   return (
     <>
+      <BootVeil />
       <UsageTimelineRecorder />
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
@@ -297,16 +293,10 @@ function Starting({ queue }: { queue: Queued[] }) {
     return () => { window.removeEventListener('keydown', onKey, true); offMenu(); };
   }, [queue]);
   return (
-    <div role="status" aria-label={`Starting ${productName()}`} className="flex h-full flex-col bg-background">
-      <div className="app-drag h-topbar border-b border-border" />
-      <div className="flex flex-1">
-        <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
-        <div className="flex flex-1 items-center justify-center">
-          {/* ticket 942: the sidebar placeholder is the one moving thing here; the words stay still. */}
-          <p className="text-sm text-muted-foreground">Starting {productName()}…</p>
-        </div>
-      </div>
-    </div>
+    <BootSkeleton label={`Starting ${productName()}`} drag>
+      {/* ticket 942: the placeholder is still; only the words say it is working. */}
+      <p className="text-sm text-muted-foreground">Starting {productName()}…</p>
+    </BootSkeleton>
   );
 }
 

@@ -70,7 +70,7 @@ export function LinkHoverButtons({ url, openInPanel }: { url: string; openInPane
   const hasPanel = openInPanel !== undefined || canOpenInPanel();
   const label = other === 'browser' ? OPEN_LINKS.copy.otherWayBrowser : OPEN_LINKS.copy.otherWayPanel;
   const Icon = other === 'browser' ? ExternalLink : PanelRight;
-  const btn = 'rounded-sm bg-background p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground';
+  const btn = 'rounded-sm bg-background p-0.5 text-muted-foreground state-fill hover:text-foreground';
   return (
     <span className="absolute left-full top-1/2 flex -translate-y-1/2 items-center opacity-0 transition-quick focus-within:opacity-100 group-hover/link:opacity-100">
       {other === 'panel' && !hasPanel ? null : (

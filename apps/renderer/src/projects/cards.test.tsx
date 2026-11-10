@@ -112,9 +112,9 @@ describe('Sidebar project hover (IDX-706)', () => {
     const client = createFakeHost({ 'project.cards': () => ({ cards: [card(), card({ projectId: 'p2', computedAt: null })], refreshing: 0 }) });
     renderWithIdx(<Sidebar />, { client, state: { ...ready, projects: { p1: projects.p1, p2: projects.p2 }, sessions: {}, activeProjectId: null, windowProjectIds: ['p1', 'p2'] } });
     const p1 = () => document.querySelector('[data-project-row="p1"] [data-project-open]') as HTMLElement;
-    await waitFor(() => expect(p1().getAttribute('title')).toContain('Idx: a cockpit for coding CLIs'));
-    expect(p1().getAttribute('title')).toContain('Active: last activity 2d ago');
-    expect(p1().getAttribute('title')?.startsWith('idx: click to open, drag to reorder')).toBe(true);
-    expect((document.querySelector('[data-project-row="p2"] [data-project-open]') as HTMLElement).getAttribute('title')).toBe('old-site: click to open, drag to reorder');
+    await waitFor(() => expect(p1().getAttribute('aria-description')).toContain('Idx: a cockpit for coding CLIs'));
+    expect(p1().getAttribute('aria-description')).toContain('Active: last activity 2d ago');
+    expect(p1().getAttribute('aria-description')?.startsWith('idx: click to open, drag to reorder')).toBe(true);
+    expect((document.querySelector('[data-project-row="p2"] [data-project-open]') as HTMLElement).getAttribute('aria-description')).toBe('old-site: click to open, drag to reorder');
   });
 });

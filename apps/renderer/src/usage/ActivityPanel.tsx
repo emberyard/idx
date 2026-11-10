@@ -17,7 +17,7 @@ const A = USAGE_ACTIVITY;
 const C = A.copy;
 const NONE = '__none';
 
-const SELECT = 'h-control-sm min-w-0 max-w-full rounded-control border border-border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const SELECT = 'h-control-sm min-w-0 max-w-full rounded-control border border-border bg-background px-2 text-sm text-foreground focus-ring';
 const nf = (n: number): string => n.toLocaleString('en-US');
 
 function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
@@ -50,7 +50,7 @@ function Tile({ id, label, value, sub, onClick, lead = false, title }: { id: str
   );
   const cls = cn('flex min-w-0 flex-col gap-0.5 text-left', lead ? 'px-0 py-1' : 'rounded-lg border border-border bg-card p-3');
   return onClick
-    ? <button type="button" data-activity-tile={id} title={title} onClick={onClick} className={cn(cls, 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
+    ? <button type="button" data-activity-tile={id} title={title} onClick={onClick} className={cn(cls, 'state-fill focus-ring')}>{body}</button>
     : <div data-activity-tile={id} className={cls}>{body}</div>;
 }
 
@@ -134,7 +134,7 @@ function SortHead({ col, sort, onSort }: { col: Col; sort: SortState | null; onS
   const on = sort?.key === col.key;
   return (
     <th scope="col" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('whitespace-nowrap px-3 py-2 font-normal', col.right && 'text-right', col.key === 'name' && 'sticky left-0 bg-background')}>
-      <button type="button" onClick={() => onSort(col.key)} title={C.sortBy(col.label)} className={cn('inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', on && 'text-foreground')}>
+      <button type="button" onClick={() => onSort(col.key)} title={C.sortBy(col.label)} className={cn('inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-ring', on && 'text-foreground')}>
         {col.label}{on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm" /> : <ArrowDown aria-hidden className="size-icon-sm" />) : null}
       </button>
     </th>
@@ -156,7 +156,7 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
             const gone = r.label === null && r.status === null;
             const where = [r.projectName ?? C.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
             return (
-              <tr key={r.key} data-activity-chat={r.key} className="group hover:bg-hover">
+              <tr key={r.key} data-activity-chat={r.key} className="group state-fill">
                 <td className="sticky left-0 max-w-52 bg-background px-3 py-2 group-hover:bg-hover">
                   <div className="truncate" title={name}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
@@ -265,7 +265,7 @@ export function ActivityPanel() {
       </div>}
 
       {nothingEver ? null : <details className="group flex flex-col gap-2" data-activity-filters>
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">{<ChevronRight aria-hidden className="size-icon-sm text-muted-foreground transition-quick group-open:rotate-90" />}{C.filters}{hasFilters(filters) ? <span className="text-xs text-muted-foreground">On</span> : null}</summary>
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md text-sm text-foreground focus-ring [&::-webkit-details-marker]:hidden">{<ChevronRight aria-hidden className="size-icon-sm text-muted-foreground transition-quick group-open:rotate-90" />}{C.filters}{hasFilters(filters) ? <span className="text-xs text-muted-foreground">On</span> : null}</summary>
         <div className="mt-2 flex flex-col gap-2">
         {clis.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={C.cli}>
@@ -273,7 +273,7 @@ export function ActivityPanel() {
             {clis.map((c) => {
               const on = filters.cli.includes(c);
               return <button key={c} type="button" aria-pressed={on} data-activity-cli={c} onClick={() => toggleCli(c)}
-                className={cn('h-control-xs rounded-full border px-2.5 text-xs transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-hover')}>{cliLabel(c)}</button>;
+                className={cn('h-control-xs rounded-full border px-2.5 text-xs transition-quick focus-ring', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background state-fill')}>{cliLabel(c)}</button>;
             })}
           </div>
         ) : null}
@@ -349,10 +349,10 @@ export function ActivityPanel() {
                         const name = rowName(group, r);
                         const on = drill?.row.key === r.key;
                         return (
-                          <tr key={r.key} data-activity-row={r.key} className={cn('group hover:bg-hover', on && 'bg-hover')}>
+                          <tr key={r.key} data-activity-row={r.key} className={cn('group state-fill', on && 'bg-hover')}>
                             <td className={cn('sticky left-0 max-w-80 bg-background px-3 py-2 align-top group-hover:bg-hover', on && 'bg-hover')}>
                               <button type="button" aria-expanded={on} title={name} onClick={() => openBehind(r)}
-                                className="whitespace-normal break-words rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
+                                className="whitespace-normal break-words rounded-sm text-left underline-offset-2 hover:underline focus-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
                             </td>
                             <td className={num('x')}>{nf(r.turns)}</td>
                             <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>

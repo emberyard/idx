@@ -88,7 +88,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
     <div data-testid="usage-strip" data-place={place} className={cn(topbar ? 'app-no-drag flex min-w-0 shrink items-center' : 'px-2 pb-1')}>
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.stripAria(C.title, summary)} title={C.stripAria(C.title, summary)}
         onClick={() => setOpen(!open)}
-        className={cn('flex min-w-0 rounded-md text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        className={cn('flex min-w-0 rounded-md text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring',
           topbar ? 'h-control-sm items-center gap-2 px-2' : 'w-full flex-col gap-1 px-2.5 py-1.5 text-left')}>
         {shown.length === 0 ? (
           <span className="flex items-center gap-1.5"><Gauge aria-hidden className="size-icon-sm shrink-0" />{C.nothingYet}</span>
