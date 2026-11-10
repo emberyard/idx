@@ -80,11 +80,11 @@ describe('resizable shell', () => {
 
   it('restored sizes apply, and a window too small for the stored panel width clamps it at render only', () => {
     mockMatchMedia(() => true);
-    setWindow(1300, 800);
-    const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' }, sizes: { sidebar: 300, panel: 900, composer: 200 } } });
+    setWindow(1700, 800);
+    const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' }, sizes: { sidebar: 300, panel: 1200, composer: 200 } } });
     expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: '300px' });
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${1300 - 300 - LAYOUT.mainMin}px` });
-    expect(store.getState().sizes.panel).toBe(900);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${Math.min(Math.floor(1700 * LAYOUT.rightPanel.maxFraction), 1700 - 300 - LAYOUT.mainMin)}px` });
+    expect(store.getState().sizes.panel).toBe(1200);
   });
 
   it('composer: dragging the top edge up raises the max height (≤ half the viewport) and persists it', () => {

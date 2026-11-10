@@ -42,7 +42,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   return (
     <>
       {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
-      <div ref={header} data-icon-tabs={iconOnly === true || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-2">
+      <div ref={header} data-icon-tabs={iconOnly === true || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         {/* ticket 565: Pop out lives in this menu, never as a header button (a stray click opened a window). The menu sits right after the
             tabs, far from Maximize / Close; the spot Pop out had beside them stays empty, so nothing new moves under the pointer. */}

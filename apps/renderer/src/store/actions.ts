@@ -28,11 +28,11 @@ import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
-import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
@@ -350,6 +350,12 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
   return out;
 }
 
+/** ticket 1178: the tab a closed panel opens on (see `togglePanel`). */
+function openingTab(s: IdxState): PanelTab {
+  if (selectChatHasChanges(s)) return 'diff';
+  return s.rightPanel.tab === 'diff' ? 'files' : s.rightPanel.tab;
+}
+
 export function createActions(client: HostClient, store: IdxStore): Actions {
   const { getState: get, setState: set } = store;
   // ticket 663: bubbles that did not go come back after a reload; every change to them is kept.
@@ -359,6 +365,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     let last = get().outgoing;
     store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
   }
+  // ticket 1163: the Board's view id is gone; anything that still sets it (an old link, a script) lands on the Inbox, which is the `home` view.
+  store.subscribe((s) => { if (s.view === 'cockpit') set({ view: 'home' }); });
   const fail = (title: string) => (e: unknown) => {
     toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' });
   };
@@ -1803,11 +1811,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     })),
     openProjects: () => openProjects(),
     openHome,
-    openCockpit: () => set((s) => ({
-      activeProjectId: null,
-      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
-      view: 'cockpit', paletteOpen: false,
-    })),
+    // ticket 1163: the Board is gone; its old entry points (palette, links, scripts) land on the Inbox, which is the `home` view.
+    openCockpit: () => openHome(),
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
       if (get().startingChat) return { sent: false, cliMissing: false };
@@ -2133,11 +2138,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openFileInPanel: (projectId, path, line) => set((st) => ({
       rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
     })),
-    togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
+    // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
+    // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).
+    togglePanel: () => set((s) => (s.rightPanel.open
+      ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }
+      : { rightPanel: { open: true, tab: openingTab(s) } })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
     toggleMaximizePanel: () => set((s) => (s.rightPanel.open
       ? { panelMaximized: !s.panelMaximized }
-      : { rightPanel: { ...s.rightPanel, open: true }, panelMaximized: true })),
+      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),

@@ -176,7 +176,8 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   const options = screen.getAllByRole('option');
   expect(options.length).toBeLessThan(120);
   expect(screen.getByRole('group', { name: 'Commands' })).toBeInTheDocument();
-  expect(screen.getByTestId('palette-more')).toHaveTextContent(/Type to search \d+ more/);
+  expect(screen.queryByTestId('palette-more')).toBeNull(); // IDX-1178 P5: the footer counts results once, with no "type to search" line
+  expect(screen.getByTestId('palette-count')).toHaveTextContent(/\d+ results/);
   expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('60vh');
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-nowrap/);
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);

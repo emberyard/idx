@@ -64,7 +64,7 @@ export function OutputView({ call, live }: { call: ToolCall; live: boolean; chat
         status={<><StatusGlyph kind={running ? 'working' : failed ? 'error' : 'done'} label={running ? 'Running' : failed ? 'Failed' : 'Done'} />{running ? 'Running' : failed ? 'Failed' : 'Done'}</>}>
         <p data-testid="output-summary" className="text-sm text-muted-foreground wrap-anywhere">{command ? <span className="font-mono text-code-inline">{command}</span> : toolSummary(call.name, call.input, (p) => projectRelative(root, p))}</p>
       </Header>
-      {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2.5 py-1.5 font-mono text-code-inline text-danger-text wrap-anywhere">{facts.failing}</p> : null}
+      {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2 py-1.5 font-mono text-code-inline text-danger-text wrap-anywhere">{facts.failing}</p> : null}
       {markdown ? <Button size="xs" variant="outline" className="self-start" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? DETAILS.copy.formatted : DETAILS.copy.rawText}</Button> : null}
       {markdown && !plain ? <div data-output-markdown className="min-w-0"><Markdown text={text} /></div> : <LinesViewer text={text} failed={failed} saveAs={saveName(call)} running={running} />}
     </div>

@@ -227,7 +227,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { ro.restore(); }
   });
 
-  it('⌘K: every chat carries one mark, including the default CLI', () => {
+  it('⌘K: only a chat on a non-default CLI carries a mark (IDX-1178 P3: no 13 identical marks)', () => {
     renderWithIdx(<CommandPalette />, {
       state: {
         profiles, paletteOpen: true, activeProjectId: 'p1',
@@ -241,9 +241,8 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     const grok = options.find((o) => o.textContent?.includes('Grok work'))!;
     const claude = options.find((o) => o.textContent?.includes('Claude work'))!;
     expect(within(grok).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
-    expect(within(claude).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
+    expect(within(claude).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(0);
     expect(within(grok).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'grok');
-    expect(within(claude).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'claude');
   });
 
   it('Settings ▸ Appearance ▸ CLI marks: preview of all six, Colour / Monochrome sets the pref', async () => {

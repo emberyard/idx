@@ -30,7 +30,8 @@ describe('App', () => {
     expect(screen.getByRole('status', { name: `Starting ${PRODUCT_NAME}` })).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: /idx/ })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeInTheDocument();
-    expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
+    // IDX-1163: a main window opens on the Inbox, not on the chat; the project's chat is one click on its tab.
+    expect(screen.getByTestId('inbox-page')).toBeInTheDocument();
   });
   it('boot error offers retry', async () => {
     let fail = true;

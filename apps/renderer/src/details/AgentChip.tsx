@@ -72,7 +72,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
             <span aria-hidden className="flex items-center gap-0.5 pl-1 text-muted-foreground">{DETAILS.copy.open}<ChevronRight className="size-icon-sm" /></span>
           </span>
         </span>
-        {showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} title={stripInlineMarkdown(result)} className={cn('truncate pl-7 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span> : null}
+        {showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} title={stripInlineMarkdown(result)} className={cn('truncate pl-8 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span> : null}
       </button>
       {running && task && canStop ? (
         <div className="ml-2 shrink-0 self-center pr-1">
@@ -80,9 +80,9 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
         </div>
       ) : null}
       </div>
-      {stop.asking && running && task ? <StopConfirm className="px-2 pb-1.5 pl-9" question={STOP_CONFIRM.agent} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
+      {stop.asking && running && task ? <StopConfirm className="px-2 pb-1.5 pl-8" question={STOP_CONFIRM.agent} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
       {/* ticket 314: work that died on a plan limit is Stopped with a manual Resume (a button, so it sits outside the chip's own button). */}
-      {limitStop ? <p data-testid="subagent-limit" className="flex flex-wrap items-center gap-2 px-2 pb-1.5 pl-9 text-xs text-muted-foreground">{LIMIT_REACHED.copy.stopped(limitStop)} <LimitResume sessionId={sessionId} /></p> : null}
+      {limitStop ? <p data-testid="subagent-limit" className="flex flex-wrap items-center gap-2 px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{LIMIT_REACHED.copy.stopped(limitStop)} <LimitResume sessionId={sessionId} /></p> : null}
     </div>
   );
 }

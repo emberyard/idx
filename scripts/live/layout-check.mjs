@@ -236,8 +236,8 @@ try {
   // ticket 218: an empty chat of the 200-character project (the hero title is an unbroken string)
   await openChat('chat-long-0');
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true, bubbles: true }))`);
-  await until('long project hero', () => M.eval(`/Start a chat in Avery/.test(document.body.innerText)`), 4000);
-  check('seed: the new-chat hero shows the long project name', await M.eval(`/Start a chat in Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
+  await until('long project hero', () => M.eval(`/work on in Avery/.test(document.body.innerText)`), 4000);
+  check('seed: the new-chat hero shows the long project name', await M.eval(`/work on in Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
   await sweep('new chat (200-char project)');
   await openChat('chat-fuzz');
   // right panels

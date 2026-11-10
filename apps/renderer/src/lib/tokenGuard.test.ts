@@ -89,12 +89,10 @@ export function deprecatedFamilies(src: string): string[] {
 
 /** Renderer sources (relative to apps/renderer/src) that still paint a deprecated family. Shrink only. */
 const DEPRECATED_BASELINE: Record<string, string> = {
-  // Ticket 1172 (lane S) moved every file it owns; lanes M and A and wave 2 moved theirs. What is left: wave 2 cockpit (the Board is deleted) and the `tab-active` rows
-  // (an alias of the selected overlay, polish lane).
-  'cockpit/CockpitPage.tsx': 'attn-needs status-working',
+  // Ticket 1172 (lane S) moved every file it owns; lanes M and A, wave 2 and the polish lanes moved theirs. What is left is `tab-active`, an alias of the
+  // selected overlay (polish lane P3).
   'panel/BrowserSideTabs.tsx': 'tab-active',
   'panel/BrowserTabPicker.tsx': 'tab-active',
-  'panel/FileTree.tsx': 'tab-active',
   'projects/ProjectsPage.tsx': 'tab-active',
 };
 /** Phone web (apps/phone/src, CSS var names). */
