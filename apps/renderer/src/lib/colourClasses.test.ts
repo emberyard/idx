@@ -42,7 +42,7 @@ describe('colour classes map to a token', () => {
     expect(Object.keys(files).length).toBeGreaterThan(100);
   });
   it('catches a class that names no token, with any variant, opacity or prefix', () => {
-    for (const cls of ['text-destructive', 'hover:bg-danger/20', 'dark:border-nope', 'focus-visible:ring-primary-strong', '[&_svg]:text-brand', 'bg-error-bg']) {
+    for (const cls of ['text-destructive', 'hover:bg-danger-bg/20', 'dark:border-nope', 'focus-visible:ring-primary-strong', '[&_svg]:text-brand', 'bg-error-bg']) {
       expect(unmappedColourClasses(`<p className="p-2 ${cls}">`), cls).toEqual([cls]);
     }
   });
