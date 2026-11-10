@@ -580,13 +580,19 @@ export class SessionService {
   }
 
   list(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined } = {}): Session[] {
-    return this.store.listSessions(opts);
+    return this.store.listSessions(opts).map((s) => this.withTurnStart(s));
   }
 
   get(id: string): Session {
     const s = this.store.getSession(id);
     if (!s) throw notFound('session', id);
-    return s;
+    return this.withTurnStart(s);
+  }
+
+  /** IDX-1163: the running turn's start (kept in memory like `workingSince`, so a restart never shows a stale one) on a working chat. */
+  private withTurnStart(s: Session): Session {
+    const at = this.workingSince.get(s.id);
+    return s.status === 'working' && at !== undefined ? { ...s, turnStartedAt: at } : s;
   }
 
   /**
@@ -4172,7 +4178,7 @@ export class SessionService {
   }
 
   private update(id: string, patch: SessionPatch): Session {
-    const session = this.store.updateSession(id, { ...patch, updatedAt: this.deps.now() });
+    const session = this.withTurnStart(this.store.updateSession(id, { ...patch, updatedAt: this.deps.now() }));
     this.emit(id, { type: 'session', session });
     return session;
   }
@@ -4198,7 +4204,7 @@ export class SessionService {
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
     if (before.status !== status) this.deps.workChanged?.();
-    return this.store.getSession(id) ?? session;
+    return this.withTurnStart(this.store.getSession(id) ?? session);
   }
 
   /**
