@@ -242,7 +242,6 @@ describe('rpc contract', () => {
     expect(AWAY_ANSWER.copy.autonomousLabel).toBe('Bypass');
     expect(AWAY_ANSWER.copy.offerTitle).toBe('Start new chats in Bypass?');
     expect(AWAY_ANSWER.copy.offerBody.startsWith('Bypass ')).toBe(true);
-    expect(TAB_MODE_MARK.composerOnly).toEqual(['bypass']);
     expect(PERMISSION_MODES.filter((m) => m.dangerous).map((m) => m.id)).toEqual(['bypass']);
     expect([...PERMISSION_MODES.map((m) => m.id)].sort()).toEqual([...PERMISSION_MODE_IDS].sort());
   });

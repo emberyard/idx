@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react';
 import { create } from 'zustand';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
-import { Button, Dialog, toast } from '../ui';
+import { Button, Dialog, DialogFooter, toast } from '../ui';
 
 /** ticket 232: the chat whose "Stop this chat now?" confirm is open, and why it is busy (the host's own reason words). */
 export const useStopChatConfirm = create<{ pending: { sessionId: string; reason: string } | null; ask(sessionId: string, reason: string): void; close(): void }>((set) => ({
@@ -65,10 +65,10 @@ export function StopChatDialogs() {
   return (
     <>
       <Dialog open={pending !== null} onOpenChange={(o) => { if (!o) close(); }} title={c.confirmTitle} description={pending ? `${title}. ${c.confirmWhy(pending.reason)}` : ''} initialFocusRef={stopBtn}>
-        <div data-testid="stop-chat-confirm" className="flex items-center justify-end gap-2 p-4">
+        <DialogFooter data-testid="stop-chat-confirm">
           <Button variant="outline" onClick={close}>{c.confirmKeep}</Button>
           <Button ref={stopBtn} onClick={() => void stop()}>{c.confirmStop}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
       <Dialog open={help.open} onOpenChange={(o) => { if (!o) help.hide(); }} title={k.title} description={k.intro}>
         <div data-testid="closing-help" className="flex flex-col gap-3 p-4 text-sm">

@@ -37,7 +37,7 @@ const failMsg = (sid: string, n: number) => makeMessage({ sessionId: sid, role: 
 
 beforeEach(() => {
   localStorage.clear();
-  usePrefs.setState({ ...DEFAULT_PREFS, sidebarItems: { watch: true } }); // ticket 617: the separate Watch list is opt-in; this file tests it
+  usePrefs.setState({ ...DEFAULT_PREFS }); // IDX-1163: the separate Watch list is gone (Stuck and Failing are a mark on the row)
   useTurnFilter.setState({ filter: 'all' });
   useObserverStore.setState({ byChat: {}, list: [] });
   vi.mocked(pm().setReminder).mockClear();

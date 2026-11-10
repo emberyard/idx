@@ -71,7 +71,9 @@ const S = (name: string, layer: readonly Layer[], base: readonly Layer[], extra:
 
 /** Menus and ⌘K are glass: popover at the theme's glass opacity, here over the window. */
 const pop: readonly Layer[] = ['background', ['popover', 'glass']];
-const menuRow: readonly Layer[] = [...pop, 'hover'];
+/** A highlighted menu row paints `bg-tab-active` (= `overlay-selected`): IDX-1170 measures the class the code paints (the old pair measured `hover`, 1.23 dark / 1.13 light, while the row painted an opaque grey that was 1.000 in light). */
+const menuRow: readonly Layer[] = [...pop, 'overlay-selected'];
+const menuHover: readonly Layer[] = [...pop, 'overlay-hover'];
 
 /** The declared surface map: every text/surface and surface/surface pair the UI paints. */
 export const PAIRS: readonly Pair[] = [
@@ -83,19 +85,27 @@ export const PAIRS: readonly Pair[] = [
   T('muted text on card', 'muted-foreground', ['card']),
   T('composer chip text (CLI, model, mode; a fixed CLI is not faded)', 'muted-foreground', ['card']),
   T('body text on card', 'foreground', ['card']),
-  T('inline code text', 'foreground', ['background', 'hover']),
+  T('inline code text', 'foreground', ['background', 'overlay-hover']),
   T('work-row text (foreground/80)', ['foreground', 80], ['background']),
-  T('placeholder (muted/70)', ['muted-foreground', 70], ['card'], 'secondary'),
+  // A placeholder is body-size text (4.5:1). The renderer paints it as `placeholder:text-muted-foreground` or `placeholder:text-subtle-foreground`
+  // at full strength (the old pair measured muted/70 at 3:1, a class nothing paints), so those two on the surfaces below are the placeholder pairs.
+  T('placeholder (muted) on window', 'muted-foreground', ['background']),
+  T('placeholder (subtle) on card', 'subtle-foreground', ['card']),
+  T('placeholder (muted) on sidebar', 'sidebar-muted-foreground', ['sidebar', 'grain']),
   T('subtle text (labels, placeholders) on window', 'subtle-foreground', ['background']),
   T('subtle text on card', 'subtle-foreground', ['card']),
-  T('file tree: ignored entry on hovered row', 'subtle-foreground', ['background', 'hover']),
+  T('file tree: ignored entry on hovered row', 'subtle-foreground', ['background', 'overlay-hover']),
   S('user bubble vs window (IDX-1155: a bubble must stand off the page)', ['background', 'message'], ['background'], { min: 1.15 }),
   S('card vs window', ['card'], ['background']),
   S('popover vs window', pop, ['background']),
-  S('hover fill vs window', ['background', 'hover'], ['background']),
-  S('hover fill vs card', ['card', 'hover'], ['card']),
+  S('hover fill vs window', ['background', 'overlay-hover'], ['background'], { min: 1.1 }),
+  S('hover fill vs card', ['card', 'overlay-hover'], ['card'], { min: 1.1 }),
+  S('selected fill vs hover fill on window', ['background', 'overlay-selected'], ['background', 'overlay-hover'], { min: 1.06 }),
+  S('selected fill vs hover fill on card', ['card', 'overlay-selected'], ['card', 'overlay-hover'], { min: 1.06 }),
+  S('pressed fill vs hover fill on window', ['background', 'overlay-pressed'], ['background', 'overlay-hover'], { min: 1.04 }),
   S('border vs window', ['background', 'border'], ['background'], { min: 1.2 }),
   S('border vs card', ['card', 'border'], ['card'], { min: 1.2 }),
+  S('border vs popover (a light popover is told from a card by its border and the menu shadow)', [...pop, 'border'], pop, { min: 1.2 }),
   S('input border vs window', ['background', 'input'], ['background'], { min: 1.35 }),
   // IDX-588 (WCAG 1.4.11): the edge of a text field is its only visible cue, so it carries 3:1 wherever a field sits.
   T('text field border on window', 'field-border', ['background'], 'ui'),
@@ -131,40 +141,52 @@ export const PAIRS: readonly Pair[] = [
   T('project name on selected row', 'foreground-strong', ['sidebar', 'grain', 'sidebar-row-active']),
   T('project name on sidebar', 'foreground-strong', ['sidebar', 'grain']),
   // Status dots (non-text: 3:1 against the sidebar and the selected row)
-  ...(['status-working', 'status-approval', 'status-input', 'status-done', 'status-error'] as const).flatMap((s) => [
-    T(`${s} dot on sidebar`, s, ['sidebar', 'grain'], 'ui'),
-    T(`${s} dot on selected row`, s, ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
+  // IDX-1170: the meaning tokens (the old names are aliases with the same values, kept equal by a test) and the deprecated hues still painted.
+  ...(['status-working', 'status-input', 'status-plan'] as const).flatMap((s) => [
+    T(`${s} (deprecated) dot on sidebar`, s, ['sidebar', 'grain'], 'ui'),
+    T(`${s} (deprecated) dot on selected row`, s, ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
   ]),
-  T('status-idle dot on sidebar', 'status-idle', ['sidebar', 'grain'], 'ui', { min: 2.4 }),
-  // IDX-636: the attention tokens: the rail and glyph colours (3:1) and their words (4.5:1) on the sidebar and the selected row.
-  ...(['attn-needs', 'attn-error'] as const).flatMap((s) => [
-    T(`${s} rail on sidebar`, s, ['sidebar', 'grain'], 'ui'),
-    T(`${s} rail on selected row`, s, ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
-    T(`${s}-foreground words on sidebar`, `${s}-foreground`, ['sidebar', 'grain']),
-    T(`${s}-foreground words on selected row`, `${s}-foreground`, ['sidebar', 'grain', 'sidebar-row-active']),
+  // Idle was .66 in light (2.63:1 on the sidebar, under 3:1): .58 clears 3:1 with the full UI minimum.
+  T('status-idle dot on sidebar', 'status-idle', ['sidebar', 'grain'], 'ui'),
+  T('status-idle dot on selected row', 'status-idle', ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
+  T('status-idle dot on window', 'status-idle', ['background'], 'ui'),
+  // IDX-636 / IDX-1170: the glyph and rail colours (3:1) and their words (4.5:1) on the sidebar, the selected row and the window.
+  ...(['danger', 'attn', 'ok'] as const).flatMap((s) => [
+    T(`${s} glyph on sidebar`, s, ['sidebar', 'grain'], 'ui'),
+    T(`${s} glyph on selected row`, s, ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
+    T(`${s} glyph on window`, s, ['background'], 'ui'),
+    T(`${s} glyph on card`, s, ['card'], 'ui'),
+    T(`${s}-text words on sidebar`, `${s}-text`, ['sidebar', 'grain']),
+    T(`${s}-text words on selected row`, `${s}-text`, ['sidebar', 'grain', 'sidebar-row-active']),
+    T(`${s}-text words on window`, `${s}-text`, ['background']),
+    T(`${s}-text words on card`, `${s}-text`, ['card']),
+    T(`${s}-text words on popover`, `${s}-text`, pop),
+    T(`${s}-text words on its own surface`, `${s}-text`, ['background', `${s}-surface`]),
+    T(`${s}-text words on its own surface over the sidebar`, `${s}-text`, ['sidebar', 'grain', `${s}-surface`]),
+    T(`${s}-text words on its own surface over a card`, `${s}-text`, ['card', `${s}-surface`]),
   ]),
   T('attn-new dot on sidebar', 'attn-new', ['sidebar', 'grain'], 'ui'),
   // Accent, focus, destructive
   T('text on primary button', 'primary-foreground', ['primary']),
   T('text on hovered primary', 'primary-foreground', ['primary-hover']),
-  T('text on destructive button', 'error-contrast', ['error']),
+  T('text on pressed primary', 'primary-foreground', ['primary-pressed']),
+  T('text on destructive button (solid red)', 'on-danger', ['danger-solid']),
   T('send button vs window', 'primary', ['background'], 'ui'),
   T('send button vs composer', 'primary', ['background', ['card', 'glass']], 'ui'),
-  T('focus ring on window', 'ring', ['background'], 'ui'),
-  T('focus ring on card', 'ring', ['card'], 'ui'),
-  T('focus ring on sidebar', 'ring', ['sidebar', 'grain'], 'ui'),
-  T('focus ring on popover', 'ring', pop, 'ui'),
+  T('focus ring on window', 'focus', ['background'], 'ui'),
+  T('focus ring on card', 'focus', ['card'], 'ui'),
+  T('focus ring on sidebar', 'focus', ['sidebar', 'grain'], 'ui'),
+  T('focus ring on popover', 'focus', pop, 'ui'),
+  T('focus ring on the highlighted menu row', 'focus', menuRow, 'ui'),
   // IDX-588: Button's ring was `ring-ring/70` (2.6:1 light, under 3:1 on the sidebar). It is the full ring now, on every surface a button sits on.
   T('button focus ring (full strength) on the tab in front', 'ring', ['background', 'tab-active'], 'ui'),
-  T('button focus ring (full strength) on error surface', 'ring', ['background', 'error-surface'], 'ui'),
-  T('button focus ring (full strength) on warning surface', 'ring', ['background', 'warning-surface'], 'ui'),
+  T('button focus ring (full strength) on danger surface', 'focus', ['background', 'danger-surface'], 'ui'),
+  T('button focus ring (full strength) on attn surface', 'focus', ['background', 'attn-surface'], 'ui'),
   T('button focus ring (full strength) on selected sidebar row', 'ring', ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
   // A primary button's ring sits one gap outside its fill (ring-offset), so the fill never has to carry it.
   T('primary button focus ring on window (offset clear of the fill)', 'ring', ['background'], 'ui'),
-  T('error text (Bypass) on window', 'error-foreground', ['background']),
-  T('error text (Bypass) on sidebar', 'error-foreground', ['sidebar', 'grain']),
-  T('success text on card', 'success-foreground', ['card']),
-  T('info text on window', 'info-foreground', ['background']),
+  T('phone web `success` text on a card (styles.css, ResultDetail.tsx)', 'success', ['card']),
+  T('info text on window (deprecated)', 'info-foreground', ['background']),
   T('tooltip text', 'background', ['foreground']),
   // Menus, palette, kbd
   T('menu item', 'foreground', pop),
@@ -173,10 +195,15 @@ export const PAIRS: readonly Pair[] = [
   T('menu description highlighted', 'muted-foreground', menuRow),
   T('menu label / palette placeholder', 'subtle-foreground', pop),
   T('menu label on highlighted row', 'subtle-foreground', menuRow),
-  T('destructive menu item highlighted', 'error-foreground', menuRow),
+  T('menu item hovered', 'foreground', menuHover),
+  T('menu description hovered', 'muted-foreground', menuHover),
+  T('destructive menu item highlighted (Bypass row, Archive, Stop)', 'danger-text', menuRow),
+  T('destructive menu item', 'danger-text', pop),
   T('kbd hint', 'muted-foreground', [...pop, 'muted']),
   T('kbd hint on window', 'muted-foreground', ['background', 'muted']),
-  S('menu highlight vs popover', menuRow, pop),
+  S('menu highlight vs popover (the class the row paints: bg-tab-active)', menuRow, pop, { min: 1.1 }),
+  S('menu hover vs popover', menuHover, pop, { min: 1.1 }),
+  S('segmented / sort pressed (aria-pressed:bg-tab-active) vs popover', menuRow, pop, { min: 1.1 }),
   S('segmented tab selected vs track', ['card', ['input', 40], 'primary'], ['card', ['input', 40]], { min: 1.4 }),
   S('palette vs dimmed window', ['background', 'backdrop', ['popover', 'glass']], ['background', 'backdrop'], { min: 1.15 }),
   { name: 'glass seam: popover over a code well vs over the window', kind: 'step', fg: ['well', ['popover', 'glass']], bg: ['background', ['popover', 'glass']], max: 1.05 },
@@ -184,14 +211,14 @@ export const PAIRS: readonly Pair[] = [
   T('muted text on palette over a code well', 'muted-foreground', ['well', ['popover', 'glass']]),
   S('kbd chip vs popover', [...pop, 'muted'], pop, { min: 1.06 }),
   // Permission card (amber tint, not gold)
-  T('permission title', 'warning-foreground', ['background', 'warning-surface']),
-  T('permission description', 'muted-foreground', ['background', 'warning-surface']),
-  T('permission body', 'foreground', ['background', 'warning-surface']),
-  S('permission card vs window', ['background', 'warning-surface'], ['background'], { min: 1.06 }),
-  S('permission border vs window', ['background', 'warning-border'], ['background'], { min: 1.5 }),
-  T('badge warning', 'warning-foreground', ['sidebar', 'grain', 'warning-surface']),
-  T('badge error', 'error-foreground', ['background', 'error-surface']),
-  T('badge success', 'success-foreground', ['background', 'success-surface']),
+  T('permission title', 'attn-text', ['background', 'attn-surface']),
+  T('permission description', 'muted-foreground', ['background', 'attn-surface']),
+  T('permission body', 'foreground', ['background', 'attn-surface']),
+  S('permission card vs window', ['background', 'attn-surface'], ['background'], { min: 1.06 }),
+  S('permission border vs window', ['background', 'attn-border'], ['background'], { min: 1.5 }),
+  T('badge attn', 'attn-text', ['sidebar', 'grain', 'attn-surface']),
+  T('badge danger', 'danger-text', ['background', 'danger-surface']),
+  T('badge ok', 'ok-text', ['background', 'ok-surface']),
   T('badge info', 'info-foreground', ['background', 'info-surface']),
   // Code wells, syntax, diff
   // Dark: the well is a darker fill. Light (claude.ai): a near-white fill whose hairline carries the edge.
@@ -199,7 +226,7 @@ export const PAIRS: readonly Pair[] = [
   S('code well vs card', ['well'], ['card'], { themes: ['dark'] }),
   S('code well hairline vs window', ['background', 'well-border'], ['background'], { themes: ['light'], min: 1.15 }),
   S('code well hairline vs card', ['card', 'well-border'], ['card'], { themes: ['light'], min: 1.15 }),
-  S('code well vs permission card', ['well'], ['background', 'warning-surface'], { themes: ['light'], min: 1.08 }),
+  S('code well vs permission card', ['well'], ['background', 'attn-surface'], { themes: ['light'], min: 1.08 }),
   T('code text', 'well-foreground', ['well']),
   T('code muted (line numbers, lang)', 'well-muted', ['well']),
   T('code block header (lang, copy glyph) on its strip', 'well-muted', ['well', 'well-raised']),
@@ -224,6 +251,19 @@ export const PAIRS: readonly Pair[] = [
     T(`ANSI ${a} on terminal`, `ansi-${a}` as TokenRef, ['well'], a === 'brightBlack' ? 'secondary' : 'text')),
   // Scrollbars
   S('scrollbar thumb vs window', ['background', 'scrollbar-thumb'], ['background'], { min: 1.3 }),
+];
+
+/**
+ * Pairs the interface paints TODAY that fail their minimum (found by the IDX-1170 audit, measured on the live new look). They are not in
+ * `PAIRS` (that list is blocking and must be all green), they are listed here with the lane that removes them, and a test requires each to
+ * STILL fail: when a lane fixes one it deletes the entry (and may move it into `PAIRS`). A new failing pair must never be added here.
+ */
+export interface DebtPair extends Pair { owner: 'S' | 'M' | 'Y'; fix: string }
+export const DEBT_PAIRS: readonly DebtPair[] = [
+  { ...T('header pill "Working": status-working on a hovered chip', 'status-working', ['background', 'hover']), owner: 'S', fix: 'Working has no hue: ink + loader (ChatStatusPill.tsx)' },
+  { ...T('"Working" word on the sidebar', 'status-working', ['sidebar', 'grain']), owner: 'S', fix: 'Working has no hue: ink + loader (StatusGlyph.tsx)' },
+  { ...T('base `text-success` on the window (settings/OtherFiles.tsx)', 'success', ['background']), owner: 'S', fix: 'use `text-ok-text`, never the base fill as text' },
+  { ...T('native `c.error` text on a card (chat/ToolCard.tsx)', 'error', ['card']), owner: 'S', fix: 'use `danger-text` for text; `danger-solid` is a fill' },
 ];
 
 export interface Measured { pair: Pair; theme: ThemeName; ratio: number; min: number; ok: boolean; fg: Rgba; bg: Rgba }

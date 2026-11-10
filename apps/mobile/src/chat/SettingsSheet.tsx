@@ -53,7 +53,7 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
           <T style={[TYPE.footnote, st.heading, { color: c['muted-foreground'] }]}>{C.modeHeading}</T>
           <View style={st.chips}>
             {PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id)).map((m) => (
-              <Chip key={m.id} label={m.label} on={m.id === current} onPress={() => choose(m.id)} testID={`mode-${m.id}`} />
+              <Chip key={m.id} mode={m.id} label={m.label} on={m.id === current} onPress={() => choose(m.id)} testID={`mode-${m.id}`} />
             ))}
           </View>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.bypassNote}</T>

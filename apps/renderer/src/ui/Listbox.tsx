@@ -41,6 +41,8 @@ export interface ListboxProps {
 }
 
 /**
+ * ticket 1175 (polish X12): the active option is the `overlay-selected` fill, with no outline box; its radius is the container's minus the list padding
+ * (a 4 px list in a 12 px menu gives 8; the palette's 8 px list in a 16 px dialog gives 8). Disabled is the shared disabled opacity.
  * Focus stays in the owning input (aria-activedescendant); this only renders + handles pointer. Icons are muted and icon-sized unless
  * they bring their own colour or size (ticket 935: a status mark keeps its colour, so Needs you reads as Needs you).
  */
@@ -73,7 +75,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { if (!o.disabled) onSelect(o.id); }}
-              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-hover aria-selected:shadow-[inset_0_0_0_1px_var(--idx-foreground)] aria-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
+              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
             >
               {o.icon}
               <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>

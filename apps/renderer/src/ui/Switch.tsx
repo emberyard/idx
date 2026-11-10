@@ -9,14 +9,14 @@ import { cn } from '../lib/cn';
  */
 export function Switch({ className, disabled, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role'>) {
   return (
-    <label data-switch className={cn('relative inline-flex h-control-xs w-switch-w shrink-0 items-center', disabled ? 'cursor-default' : 'cursor-pointer', className)}>
+    <label data-switch className={cn('relative inline-flex h-control-xs w-switch-w shrink-0 items-center rounded-full group/sw', disabled ? 'cursor-default' : 'cursor-pointer', className)}>
       <input type="checkbox" role="switch" disabled={disabled} className="peer absolute inset-0 m-0 size-full cursor-[inherit] appearance-none opacity-0" {...props} />
       <span aria-hidden className={cn('pointer-events-none block h-switch-h w-switch-w rounded-full border border-field-border bg-input transition-quick',
-        'peer-checked:border-primary peer-checked:bg-primary peer-disabled:border-border peer-disabled:bg-muted',
-        'peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-background')} />
+        'group-hover/sw:border-foreground/40 peer-checked:border-primary peer-checked:bg-primary peer-checked:group-hover/sw:border-primary',
+        'peer-focus-visible:outline-(length:--idx-size-focus-ring) peer-focus-visible:outline-focus peer-focus-visible:outline-offset-(length:--idx-size-focus-offset) peer-disabled:opacity-(--idx-effect-disabled-opacity)')} />
       {/* The thumb: 2 px in from the track's edge, off at the left, on at the right. */}
       <span aria-hidden className={cn('pointer-events-none absolute top-1/2 left-0.5 size-switch-thumb -translate-y-1/2 rounded-full bg-muted-foreground shadow-none transition-quick',
-        'peer-checked:translate-x-[calc(var(--idx-size-switch-w)-var(--idx-size-switch-thumb)-var(--spacing))] peer-checked:bg-primary-foreground')} />
+        'peer-checked:translate-x-[calc(var(--idx-size-switch-w)-var(--idx-size-switch-thumb)-var(--spacing))] peer-checked:bg-primary-foreground peer-disabled:opacity-(--idx-effect-disabled-opacity)')} />
     </label>
   );
 }

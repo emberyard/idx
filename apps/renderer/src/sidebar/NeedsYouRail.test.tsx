@@ -4,8 +4,7 @@ import { makeAttention, makePermission, makeProject, makeSession } from '../test
 import { renderWithIdx } from '../test/render';
 import { NeedsYouRail } from './NeedsYouRail';
 import { markMotionSettled } from '../ui';
-import { NEEDS_YOU } from '#config';
-import { mockMatchMedia } from '../test/media';
+import { LIST_CAPS, NEEDS_YOU } from '#config';
 
 it('renders nothing at all when nothing waits on you: no header, no empty line', () => {
   const { container } = renderWithIdx(<NeedsYouRail />);
@@ -42,8 +41,9 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
   });
   const rows = screen.getAllByRole('button').filter((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'));
   expect(rows).toHaveLength(1);
-  expect(rows[0]).toHaveTextContent('Run pnpm deploy?');
-  expect(rows[0]).toHaveTextContent('site');
+  // IDX-1163: a row is the chat's title and its age; what it asks and where are the hover text.
+  expect(rows[0]).toHaveTextContent('Deploy preview');
+  expect(rows[0]).toHaveAttribute('title', 'Run pnpm deploy? \u00b7 site');
   expect(rows[0]).toHaveTextContent('5m');
   expect(screen.getByRole('img', { name: 'Permission request' })).toBeInTheDocument();
   await user.click(rows[0]!);
@@ -82,6 +82,7 @@ it('IDX-295: lists every chat that waits, in every project including the one in 
   expect(screen.getByRole('button', { name: 'Dismiss Here' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Dismiss Elsewhere' })).toBeInTheDocument();
   expect(screen.getByLabelText('2 need you')).toBeInTheDocument();
+  expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '2');
 });
 
 it('each item has a hover × that dismisses it (attention.dismiss) without opening the session', async () => {
@@ -123,19 +124,17 @@ it('IDX-295: a quick chat waiting on you is listed too, named "Quick chat" rathe
   expect(rail).toHaveTextContent('Name a theme');
 });
 
-it('ticket 76: 400 waiting chats render a bounded rail, "Show all" windows them, the filter narrows them, a click opens via openChat', async () => {
+it('IDX-1163: 400 waiting chats are 400 rows (never capped, no "Show all"), the group scrolls inside itself, a click opens via openChat', async () => {
   const now = Date.now();
   const projects = { p2: makeProject({ id: 'p2', name: 'site', kind: 'repo' }) };
   const sessions = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`s${i}`, makeSession({ id: `s${i}`, projectId: 'p2', title: `Chat ${i}` })]));
   const attention = Array.from({ length: 400 }, (_, i) => makeAttention({ sessionId: `s${i}`, projectId: 'p2', kind: 'question', since: now - i }));
   const { user, store } = renderWithIdx(<NeedsYouRail />, { state: { activeProjectId: null, projects, sessions, attention } });
-  const rail = screen.getByRole('region', { name: 'Needs you' });
-  expect(rail.querySelectorAll('button[type="button"]').length).toBeLessThan(20);
-  await user.click(screen.getByRole('button', { name: 'Show all 400 waiting' }));
-  const list = screen.getByRole('list', { name: 'Chats that need you' });
-  expect(Number(list.getAttribute('data-rendered'))).toBeLessThan(60);
-  await user.type(screen.getByRole('searchbox', { name: 'Filter chats that need you' }), 'Chat 399');
-  expect(screen.getByRole('list', { name: 'Chats that need you' })).toHaveAttribute('data-total', '1');
+  const rail = screen.getByTestId('needs-you-group');
+  expect(rail).toHaveAttribute('data-count', '400');
+  expect(rail.querySelectorAll('[data-needs-row]')).toHaveLength(400);
+  expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+  expect(rail.querySelector('[data-needs-row]')!.parentElement).toHaveStyle({ maxHeight: `${LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one}px` });
   await user.click(screen.getByText('Chat 399'));
   expect(store.getState().activeSessionByProject.p2).toBe('s399');
 });
@@ -151,26 +150,13 @@ const stoppedState = (title: string) => {
   };
 };
 
-it('IDX-426 narrow: the question is alone on its line; Stopped and the project are the hover text and the accessible name', () => {
-  mockMatchMedia(() => false);
+it('IDX-1163: a stopped chat says so in the hover text and the accessible name; the row stays one line', () => {
   renderWithIdx(<NeedsYouRail />, { state: stoppedState('Run npm publish?') });
   const row = screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
+  expect(row).toHaveAttribute('title', 'Run npm publish? \u00b7 Stopped \u00b7 question waiting \u00b7 site');
+  expect(row).toHaveAccessibleName(expect.stringContaining('Stopped'));
+  expect(row.querySelector('[data-stopped]')).toHaveTextContent('x');
   expect(row.querySelector('[data-preview]')).toBeNull();
-  expect(row).toHaveAttribute('title', 'Run npm publish? · Stopped · question waiting · site');
-  expect(row).toHaveTextContent('Run npm publish?');
-  expect(row).toHaveTextContent('Stopped · question waiting · site');
-  expect(row.parentElement).toHaveStyle({ height: `${NEEDS_YOU.rowPx.one}px` });
-});
-
-it('IDX-426 wide: the question is line 1 on its own; Stopped · project is line 2; the row is two lines tall', () => {
-  mockMatchMedia(() => true);
-  renderWithIdx(<NeedsYouRail />, { state: stoppedState('Run npm publish?') });
-  const row = screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
-  const line2 = row.querySelector('[data-preview]')!;
-  expect(line2).toHaveTextContent('Stopped · question waiting · site');
-  expect(row.querySelector('[data-stopped]')).toHaveTextContent(/^Run npm publish\?$/);
-  expect(row).not.toHaveAttribute('title');
-  expect(row.parentElement).toHaveStyle({ height: `${NEEDS_YOU.rowPx.two}px` });
   expect(screen.getByRole('button', { name: 'Dismiss x' })).toBeInTheDocument();
 });
 

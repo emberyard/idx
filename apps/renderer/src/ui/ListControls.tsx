@@ -61,7 +61,7 @@ export function ShowAllButton({ list, noun, className }: { list: Pick<CappedList
   if (list.expanded && list.matching <= 0) return null;
   return (
     <button type="button" onClick={() => list.setExpanded(!list.expanded)}
-      className={cn('flex h-control-sm items-center px-2.5 text-left text-xs text-muted-foreground transition-quick hover:text-foreground', className)}>
+      className={cn('flex h-control-sm items-center px-2 text-left text-xs text-muted-foreground transition-quick hover:text-foreground', className)}>
       {list.expanded ? 'Show fewer' : `Show all ${list.matching} ${noun}`}
     </button>
   );

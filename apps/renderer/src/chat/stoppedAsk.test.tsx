@@ -57,7 +57,7 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
   });
   it('Deny and tell why: the reason box says Resume and send, and the reason goes along', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
-    await user.click(screen.getByRole('button', { name: /Deny and tell Claude why/ }));
+    await user.click(screen.getByRole('button', { name: /Deny with a note/ }));
     await user.type(screen.getByRole('textbox', { name: /Tell Claude why/ }), 'archive it');
     await user.click(screen.getByRole('button', { name: /Resume and send/ }));
     expect(sends(client.calls)[0]!.text).toContain('My reason:');
@@ -85,9 +85,11 @@ describe('ticket 371: the Needs you rail does not call a dead request live', () 
       live: live ? { s1: true as const } : {}, liveKnown: true,
     });
     const a = renderWithIdx(<NeedsYouRail />, { state: st(false) });
-    expect(screen.getByRole('region', { name: 'Needs you' })).toHaveTextContent('Stopped · question waiting');
+    // IDX-1163: the row is one line; the stopped words are its hover text and accessible name.
+    const row = () => screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
+    expect(row()).toHaveAttribute('title', expect.stringContaining('Stopped · question waiting'));
     a.unmount();
     renderWithIdx(<NeedsYouRail />, { state: st(true) });
-    expect(screen.getByRole('region', { name: 'Needs you' })).not.toHaveTextContent('Stopped');
+    expect(row().getAttribute('title')).not.toContain('Stopped');
   });
 });

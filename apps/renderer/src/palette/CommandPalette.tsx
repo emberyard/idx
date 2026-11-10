@@ -1,6 +1,5 @@
-import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
-import { HOME_PAGE } from '@idx/protocol/config-home';
-import { COCKPIT } from '@idx/protocol/config-cockpit';
+import { ACTION_COPY, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
@@ -26,6 +25,8 @@ import { Age } from '../sidebar/marks';
 import { iconOf } from '../settings/settingsIndex';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
 import { StatusGlyph } from '../ui';
+import { useNeedsYouList } from '../store/attention';
+import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { glyphFor } from '../sidebar/status';
 import { useElementWidth } from '../lib/useElementWidth';
 import { preload } from '../host/preload';
@@ -55,6 +56,8 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
+/** ticket 1163: what Home and Board were called: typing them still finds the Inbox. */
+const INBOX_ALIASES = 'board home cockpit';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
 export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
 /** ticket 108: a sandbox project's hint (its folder path is the app's, so it says what it is instead). */
@@ -69,6 +72,7 @@ export function CommandPalette() {
   const myWindow = useIdx((s) => s.windowId);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
+  const needsYou = useNeedsYouList();
   const store = useIdxStore();
 
   const actions = useActions();
@@ -147,6 +151,24 @@ export function CommandPalette() {
       runBringHere: () => void actions.openChat(x.projectId, x.id, 'bringHere'),
       ...(x.projectId === st.activeProjectId && st.columnFit >= 2 ? { runInColumn: () => actions.openInColumn(x.id) } : {}),
     }));
+    // ticket 1163: every chat that needs you, from the one Needs you list (the sidebar group, the header count and the Inbox read the same list).
+    const needsYouItems = needsYou.map((e): PaletteItem => {
+      const x = e.session;
+      const worst = e.waiting.cause === 'permission' ? worstRisk(e.waiting.requests) : null;
+      const word = e.waiting.cause === 'permission' ? (worst ? APPROVAL_RISK[worst].label : PHONE_V2.copy.risk.medium) : e.waiting.cause === 'question' ? PHONE_V2.copy.risk.question : ATTENTION_STATE.reasons.error.word;
+      return {
+        id: `needs-you:${e.sessionId}`, group: 'Needs you', label: sessionLabel(x), recency: Number.MAX_SAFE_INTEGER - e.since, sessionId: x.id, running: true,
+        glyph: { kind: worst ? glyphOfRisk(worst) : e.waiting.cause === 'error' ? 'error' : e.waiting.cause === 'question' ? 'input' : 'approval', label: NEEDS_YOU.label },
+        hint: e.waiting.attention?.summary ?? placeOf(projects[e.projectId]),
+        match: `${NEEDS_YOU.label} ${placeOf(projects[e.projectId])} ${word}`,
+        meta: <span data-testid="palette-needs-you" data-session={x.id} className="inline-flex items-center gap-2"><span data-risk-word>{word}</span><Age at={e.since} now={now} what="Waiting since" /></span>,
+        run: () => {
+          const popped = poppedSession(store.getState(), x.projectId, x.id);
+          if (popped) { void preload().views.focus(popped.id); return; }
+          void actions.openChat(x.projectId, x.id);
+        },
+      };
+    });
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
     /** A command that is also a shortcut: its key hint comes from the shared table (config.ts). */
@@ -171,9 +193,8 @@ export function CommandPalette() {
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('projects.go', 'Projects', () => actions.openProjects()),
-      // ticket 727: Home, where a main window lands.
-      cmd('home', HOME_PAGE.copy.paletteCommand, () => actions.openHome()),
-      cmd('board', COCKPIT.palette, () => actions.openCockpit()),
+      // ticket 1163: the Inbox is where a window lands; it replaces Home and Board, whose old words still find it ("board", "home", "cockpit").
+      { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
       sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),
@@ -284,9 +305,11 @@ export function CommandPalette() {
         ...sessionItems.map((i) => { const s = sessions[i.id.slice('session:'.length)]; const tag = s ? where(s.projectId) : undefined; return { ...i, ...(tag ? { tag } : {}) }; }),
       ];
     }
-    return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
+    // ticket 1163: a waiting chat is listed once, in Needs you, not again under its project's Chats.
+    const waitingIds = new Set(needsYou.map((e) => e.sessionId));
+    return recentOnly ? [...projectItems, ...sessionItems] : [...needsYouItems, ...projectItems, ...sessionItems.filter((i) => !(i.sessionId && waitingIds.has(i.sessionId))), ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre]);
+  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, needsYou, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre]);
   const prompt = scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
@@ -415,7 +438,7 @@ export function CommandPalette() {
   // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
   const results = useMemo(() => {
-    const top = rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), LIST_CAPS.palette);
+    const top = rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), { ...LIST_CAPS.palette, 'Needs you': Number.POSITIVE_INFINITY });
     // ticket 935: a message in a chat already listed above is left out (the chat row opens it); the same chat twice was most of the noise.
     const listedChats = new Set(top.flatMap((r) => (r.group === 'Chats' && r.sessionId ? [r.sessionId] : [])));
     const messages = messageItems.filter((m) => !(m.sessionId && listedChats.has(m.sessionId)));
@@ -473,7 +496,7 @@ export function CommandPalette() {
             const mark = glyph && glyph.kind !== 'idle' && glyph.kind !== 'done' ? glyph : null;
             // Every chat row keeps the mark's place, so titles line up whether or not a row has a mark.
             const SettingIcon = r.settingIcon;
-            const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
+            const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.glyph ? { icon: <StatusGlyph kind={r.glyph.kind} label={r.glyph.label} /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
             return { id: r.id, label: r.label, group: headingOf(r), ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...slot, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} always surface="panel" /> } : {}) };
           })} />
         )}

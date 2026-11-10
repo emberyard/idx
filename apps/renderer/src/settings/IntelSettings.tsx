@@ -3,7 +3,7 @@ import type { HostSettings, IntelFilePlan, IntelPreview, Project } from '@idx/pr
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Badge, Button, Dialog, Switch, toast } from '../ui';
+import { Badge, Button, Dialog, DialogFooter, Switch, toast } from '../ui';
 import { Card, Row } from './parts';
 import { isImport, useOtherFileAsks } from './OtherFiles';
 
@@ -70,17 +70,17 @@ export function IntelSettings() {
       </Dialog>
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={removing ? U.removeTitle(removing.name) : ''} description={U.removeIntro}>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => setRemoving(null)}>{U.cancel}</Button>
           <Button onClick={() => { const id = removing?.id; setRemoving(null); if (id) void run(() => removeAndReport(id), U.removedDone); }}>{U.removeButton}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
 
       <Dialog open={resetting} onOpenChange={setResetting} title={U.resetTitle} description={U.resetIntro(writtenCount)}>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => setResetting(false)}>{U.cancel}</Button>
           <Button onClick={() => { setResetting(false); void run(async () => { await removeAndReport(undefined); await client.call('settings.set', { intelFilesEnabled: false }); }, U.removedDone); }}>{U.resetButton}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </div>
   );

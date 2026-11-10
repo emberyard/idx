@@ -48,4 +48,13 @@ describe('IDX-410: one definition of waiting for you', () => {
   it('every allow-listed file still exists (the list cannot rot into a loophole)', () => {
     for (const rel of Object.keys(NOT_A_COUNT)) expect(() => statSync(join(ROOT, rel))).not.toThrow();
   });
+  // IDX-1163: the surfaces that SHOW the number or the list read the one hook, never a count of their own.
+  it('the sidebar group, Inbox row, header pill and palette section read useNeedsYouList / useNeedsYouCount only', () => {
+    const SHOWS = ['sidebar/Sidebar.tsx', 'sidebar/NeedsYouRail.tsx', 'shell/TopBar.tsx', 'palette/CommandPalette.tsx'];
+    for (const rel of SHOWS) {
+      const text = readFileSync(join(ROOT, rel), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+      expect(text, `${rel} must read the one Needs you list`).toMatch(/useNeedsYou(List|Count)/);
+      expect(text, `${rel} must not count waiting chats itself`).not.toMatch(/useWaitingChats|waitingChats\(|waitingCount\(|\.attention\.(filter|length)|URGENT_ATTENTION_KINDS/);
+    }
+  });
 });

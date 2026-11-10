@@ -12,8 +12,8 @@ import { localImageUrl, MarkdownBaseContext } from './markdownBase';
 import { ANSWER_MARKUP } from '#config';
 import { MermaidBlock } from './MermaidBlock';
 import { isShellBlock } from './shellRun';
+import { INLINE_CODE } from '../ui/InlineCode';
 
-const INLINE_CODE = 'rounded-sm border border-border bg-hover px-1 py-px font-mono text-code-inline text-foreground wrap-anywhere';
 
 /** ticket 917: in a markdown page a relative picture is looked up beside the file; anything not local shows its alt text. In a chat (no folder) it stays as is. */
 function Img({ src, alt, title }: { src?: string | undefined; alt?: string | undefined; title?: string | undefined }) {

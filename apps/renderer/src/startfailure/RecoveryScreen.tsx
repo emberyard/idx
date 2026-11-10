@@ -51,7 +51,7 @@ function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
   const chosen = report.backups.find((b) => b.name === picked) ?? report.backups[0]!;
   const can = chosen.usable && (chosen.schema === null || chosen.schema <= report.appSchema);
   return (
-    <div data-testid="recovery-choose" className="grid w-full max-w-3xl grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card text-left">
+    <div data-testid="recovery-choose" className="grid w-full max-w-3xl grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-lg border border-border bg-card text-left">
       <ul className="w-sidebar overflow-auto border-r border-border">
         {report.backups.map((b, i) => {
           const openable = b.usable && (b.schema === null || b.schema <= report.appSchema);
@@ -161,7 +161,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
           )}
           {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
           {step === 'confirmFresh' ? (
-            <div data-testid="recovery-confirm" className="flex w-full flex-col items-start gap-2 rounded-xl border border-border bg-card p-3 text-xs">
+            <div data-testid="recovery-confirm" className="flex w-full flex-col items-start gap-2 rounded-lg border border-border bg-card p-3 text-xs">
               <p>{C.screen.startFreshConfirm}</p>
               <div className="flex gap-2">
                 <Button size="sm" variant="primary" onClick={() => setStep('main')}>{C.screen.pickerCancel}</Button>

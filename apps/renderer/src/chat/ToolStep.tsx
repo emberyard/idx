@@ -85,8 +85,9 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
         </div>
       ) : (
         <pre className={cn(
-          'whitespace-pre-wrap wrap-anywhere font-mono text-code-inline',
-          error ? 'rounded-md border border-well-border bg-well px-2.5 py-2 text-error-foreground' : 'text-muted-foreground',
+          // ticket 1175 (polish X1): the output is a well by class (the global dark rule that painted every pre black is gone): 12 px of text inset, radius md.
+          'rounded-md bg-well px-3 py-2 whitespace-pre-wrap wrap-anywhere font-mono text-code-inline',
+          error ? 'border border-well-border text-error-foreground' : 'text-muted-foreground',
         )}>
           <Linkified text={shown} />
           {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}

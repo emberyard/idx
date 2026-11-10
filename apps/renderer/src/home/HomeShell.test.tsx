@@ -15,19 +15,19 @@ const sessions = {
 const attention = [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', summary: 'Allow Bash?' })];
 
 describe('the shell on Home (IDX-25)', () => {
-  it('the sidebar does not keep a second inbox; Board is the triage list', () => {
+  it('the sidebar pins Needs you (one list, IDX-1163) and has one Inbox row, no Board', () => {
     renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1', 'p2'], projects, sessions, attention } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-new-chat');
-    expect(within(nav).queryByRole('region', { name: 'Needs you' })).toBeNull();
-    expect(within(nav).getByRole('button', { name: 'Board' })).toBeInTheDocument();
-    expect(within(nav).queryByText('Allow Bash?')).toBeNull();
+    expect(within(nav).getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: /^Inbox/ })).toBeInTheDocument();
+    expect(within(nav).queryByRole('button', { name: 'Board' })).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
-  it('the old Board row opens the Inbox', async () => {
+  it('the Inbox is one click from the sidebar', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1'], projects, sessions, attention } });
-    await user.click(screen.getByRole('button', { name: 'Board' }));
-    expect(store.getState().view).toBe('home'); // IDX-1163: the Board is the Inbox now
+    await user.click(screen.getByRole('button', { name: /^Inbox/ }));
+    expect(store.getState().view).toBe('home');
   });
   it('the strip keeps every tab and shows none active', () => {
     const { store } = renderWithIdx(<ProjectStrip />, { state: { activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], projects } });

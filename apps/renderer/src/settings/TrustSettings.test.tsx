@@ -54,7 +54,7 @@ describe('Project Trust dialog', () => {
 });
 
 describe('Trust level tabs (ticket 586)', () => {
-  it('Bypass shows only a shield before it is picked; picked it is amber with a check', async () => {
+  it('Bypass shows only a shield before it is picked; picked it is red with a check (ticket 1171)', async () => {
     usePrefs.getState().update({ alwaysBypass: true, alwaysBypassIntroduced: true });
     usePrefs.getState().update({ alwaysBypass: false, rememberModeChoice: false });
     const { user } = renderWithIdx(<TrustLevelRow />);
@@ -70,9 +70,9 @@ describe('Trust level tabs (ticket 586)', () => {
     await user.click(tab);
     const picked = screen.getByRole('tab', { name: 'Bypass' });
     expect(picked).toHaveAttribute('aria-selected', 'true');
-    expect(picked).toHaveClass('bg-warning-surface');
-    expect(picked).toHaveClass('text-warning-foreground');
-    expect(picked.className).not.toMatch(/error/);
+    expect(picked).toHaveClass('bg-danger-surface');
+    expect(picked).toHaveClass('text-danger-text');
+    expect(picked.className).not.toMatch(/warning|attn/);
     expect(picked.querySelector('[data-tab-check]')).not.toBeNull();
   });
 
