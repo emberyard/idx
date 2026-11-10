@@ -166,7 +166,7 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
           <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-muted-foreground">
             <span role="columnheader" className={COL_.folder}>{C.column}</span>
             <span role="columnheader" className={COL_.about}>{PROJECT_CARDS.copy.column}</span>
-            <span role="columnheader" className={COL_.clis}>{C.cliColumn}</span>
+            <span role="columnheader" className={cn(COL_.clis, 'whitespace-nowrap')}>{C.cliColumn}</span>
             <span role="columnheader" className={COL_.activity}>{C.activityColumn}</span>
             <span role="columnheader" aria-hidden className={COL_.actions} />
           </div>

@@ -59,8 +59,8 @@ export function ProjectsPage() {
   useEffect(() => { if (legacy) store.setState({ projectsLegacyTab: null }); }, [legacy, store]);
   const shown: ShownTab = archiveView ? 'archived' : tab === 'past' || tab === 'archived' ? tab : 'projects';
   useEffect(() => { if (shown !== 'projects') setDrill(undefined); }, [shown]);
-  // Chats of projects that are not open in this window are not in the store yet.
-  useEffect(() => { void loadAllSessions(client, store); }, [client, store]);
+  // Chats of projects that are not open in this window are not in the store yet: loaded once, and only for the tabs that count or list them (Past chats and Archived read the host themselves).
+  useEffect(() => { if (shown === 'projects' && store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store, shown]);
   useProjectCardsSync();
   const drillProject = typeof drill === 'string' ? projects[drill] : undefined;
   return (
