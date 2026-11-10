@@ -1,43 +1,56 @@
 import { ease, motion } from '@idx/tokens';
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Component, type RefObject, useEffect, useRef, useState } from 'react';
 
 const canAnimate = (): boolean => typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Polish A + ticket 1177 (1b-25): the composer docking (Home or an empty chat → its transcript) and undocking. The layout changes at once and the
  * composer is moved back to where it was with a transform and slides into place (FLIP): slow 240, drawer ease, opacity untouched. Transforms
- * are never layout shifts, and nothing else moves with it.
+ * are never layout shifts, and nothing else moves with it. Reduced motion = no slide.
  *
- * The distance is measured, not guessed: `gap` is the composer's distance from the column's bottom edge, kept current by a ResizeObserver
- * (callbacks run after layout, so reading rects there costs nothing). The first/last positions are then `gap` before the change and now.
- * (The old distance was only the free space under the box, which missed the offer / suggestions that sat below it on the New chat page.)
- * Reduced motion = no slide.
+ * ticket 1182: "First" is read in the very commit that moves the box, before React changes the DOM (getSnapshotBeforeUpdate), and "last" right
+ * after (componentDidUpdate, before paint). The old hook kept the first position from a ResizeObserver on the column, the box and the space
+ * under it; on the New chat page the box can move with none of those changing size (the space under it already 0 behind the suggestions),
+ * and a reading taken mid-slide included the slide's transform, so the dock started up to 260 px from where the box really was and jumped
+ * there in one frame. Positions are layout positions (offsetTop ignores transforms) plus where a running slide has the box, so a slide
+ * that is still running when the place changes again continues from where it is.
  */
-export function useDockFlip(target: RefObject<HTMLElement | null>, below: RefObject<HTMLElement | null>, centred: boolean): void {
-  const gap = useRef(0);
-  useEffect(() => {
-    const el = target.current;
+export class DockFlip extends Component<{ target: RefObject<HTMLElement | null>; centred: boolean }> {
+  private slide: Animation | null = null;
+
+  override getSnapshotBeforeUpdate(prev: Readonly<{ centred: boolean }>): number | null {
+    const el = this.props.target.current;
     const column = el?.parentElement;
-    if (!el || !column || typeof ResizeObserver === 'undefined') return;
-    const read = () => { gap.current = column.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom; };
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(column); ro.observe(el);
-    if (below.current) ro.observe(below.current);
-    return () => ro.disconnect();
-  }, [target, below]);
-  const was = useRef(centred);
-  useLayoutEffect(() => {
-    if (was.current === centred) return;
-    was.current = centred;
-    const el = target.current;
+    if (prev.centred === this.props.centred || !el || !column || !canAnimate()) return null;
+    return layoutGap(el, column) - slidOffset(el);
+  }
+
+  override componentDidUpdate(_prev: unknown, _state: unknown, before: number | null): void {
+    const el = this.props.target.current;
     const column = el?.parentElement;
-    if (!el || !column || !canAnimate()) return;
-    // Where the composer was (`gap` from the bottom) minus where it is now: the transform that puts it back.
-    const dy = column.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom - gap.current;
+    if (before === null || before === undefined || !el || !column) return;
+    // Where the composer was (its distance from the column's bottom, as seen) minus where it is now: the transform that puts it back.
+    const dy = layoutGap(el, column) - before;
+    this.slide?.cancel();
+    this.slide = null;
     if (Math.abs(dy) < 1) return;
-    el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: Number.parseFloat(motion.slow), easing: ease.drawer });
-  }, [centred, target]);
+    this.slide = el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: Number.parseFloat(motion.slow), easing: ease.drawer });
+  }
+
+  override render(): null { return null; }
+}
+
+/** The box's distance from the column's bottom edge in the layout (no transform). */
+function layoutGap(el: HTMLElement, column: HTMLElement): number {
+  if (el.offsetParent === column) return column.clientHeight - el.offsetTop - el.offsetHeight;
+  return column.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom + slidOffset(el);
+}
+
+/** How far a running slide has the box from its layout place right now (0 when none runs). */
+function slidOffset(el: HTMLElement): number {
+  const t = getComputedStyle(el).transform;
+  if (!t || t === 'none' || typeof DOMMatrixReadOnly === 'undefined') return 0;
+  return new DOMMatrixReadOnly(t).m42;
 }
 
 /**
