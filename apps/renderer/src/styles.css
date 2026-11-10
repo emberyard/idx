@@ -539,3 +539,6 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-tool-step] [data-tool-summary] { font-weight: 400; }
 /* ticket 1175 (polish X1): there is NO global rule that paints `pre` / `code` black. The code well is a class (`bg-well`) that CodeBlock, the streaming
    block and a tool step's output box put on themselves; inline code is a faint tint (chat/Markdown.tsx INLINE_CODE). */
+
+/* ticket 1176 (W4): the sidebar edge is one separator: in dark the fill step alone, in light the hairline too (the step is only .946 vs .972). */
+[data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }

@@ -46,8 +46,8 @@ function NavItem({ icon, label, keys, current, onClick, count, testId }: { icon:
       <span className="flex-1">{label}</span>
       {/* ticket 1176 (SB7): the count and the key hint share the age column, right aligned; the key hint takes the count's place on hover (no shift). */}
       <span className="grid text-right text-xs tabular-nums">
-        {count !== undefined ? <span data-nav-count={count} className="col-start-1 row-start-1 font-normal text-attn-needs-foreground transition-quick group-hover:opacity-0 group-focus-visible:opacity-0">{count}</span> : null}
-        {keys ? <span className="col-start-1 row-start-1 text-sidebar-muted-foreground opacity-0 transition-quick group-hover:opacity-100 group-focus-visible:opacity-100">{formatShortcut(keys)}</span> : null}
+        {count !== undefined ? <span className="col-start-1 row-start-1 transition-quick group-hover:opacity-0 group-focus-visible:opacity-0"><span data-nav-count={count} className="font-normal text-attn-text">{count}</span></span> : null}
+        {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover:opacity-100 group-focus-visible:opacity-100"><span className="text-sidebar-muted-foreground">{formatShortcut(keys)}</span></span> : null}
       </span>
     </button>
   );
@@ -115,8 +115,8 @@ export function Sidebar() {
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
-      <nav ref={ref} aria-label="Sidebar" {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
-        className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground dark:border-r-0')}>
+      <nav ref={ref} aria-label="Sidebar" data-sidebar-edge {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
+        className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col px-2 pt-2">
             {/* ticket 886: New chat starts where you are: in the project in front, and with no project only when none is in front

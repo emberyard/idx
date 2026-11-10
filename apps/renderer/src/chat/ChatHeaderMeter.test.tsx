@@ -45,8 +45,9 @@ describe('ticket 798: meter beside the chat title', () => {
     expect(meter.getAttribute('title')).toContain('5-hour');
     expect(meter.getAttribute('title')).toContain('18%');
     expect(meter).toHaveTextContent('22%');
-    expect(meter.textContent?.indexOf('Weekly')).toBeLessThan(meter.textContent!.indexOf('5-hour'));
-    expect(meter.textContent?.indexOf('5-hour')).toBeLessThan(meter.textContent!.indexOf(CHAT_HEADER_METER.context));
+    const tip = meter.getAttribute('title')!;
+    expect(tip.indexOf('Weekly')).toBeLessThan(tip.indexOf('5-hour'));
+    expect(tip.indexOf('5-hour')).toBeLessThan(tip.indexOf(CHAT_HEADER_METER.context));
     expect(meter).not.toHaveTextContent(/credit/i);
     expect(meter.className).not.toMatch(/animate|transition/);
   });

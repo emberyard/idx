@@ -54,7 +54,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
       <div className={cn('flex h-control-sm items-center gap-2', ROW_PAD)}>
         <span aria-hidden className={ICON_SLOT} />
         <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
-        <span data-section-count aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)} className="pr-2 text-xs tabular-nums text-attn-needs-foreground">{items.length}</span>
+        <span data-section-count aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)} className="pr-2 text-xs tabular-nums text-attn-text">{items.length}</span>
       </div>
       <div className="flex min-h-0 flex-col gap-px overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>
         {items.map((a) => {

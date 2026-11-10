@@ -160,7 +160,7 @@ describe('SessionRow (IDX-15)', () => {
     const b = row({ model: 'fam-b' });
     expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
     act(() => rememberModel('p1', 'fam-b'));
-    expect(b.getAttribute('title') ?? '').toContain('Fam B 4.6');
+    expect(b.querySelector('button')!.getAttribute('title') ?? '').toContain('Fam B 4.6');
     act(() => rememberModel('p1', 'fam-a'));
     expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
   });

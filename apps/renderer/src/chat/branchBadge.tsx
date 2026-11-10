@@ -77,7 +77,7 @@ export function useBranchBadge(sessionId: string): Badge | null {
 export function shortBranch(branch: string): string {
   const m = /^(.*?)([0-9a-f]{9,})$/i.exec(branch);
   if (m) return `${m[1]}${m[2]!.slice(0, 4)}\u2026${m[2]!.slice(-4)}`;
-  return branch.length > 28 ? `${branch.slice(0, 16)}\u2026${branch.slice(-8)}` : branch;
+  return branch;
 }
 
 /** The small branch badge: name, clean or unsaved, ahead and behind. */

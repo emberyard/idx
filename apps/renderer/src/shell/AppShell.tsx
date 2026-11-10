@@ -55,7 +55,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
         {sidebarDocked ? (
           <div data-testid="sidebar-column" className="relative flex shrink-0 flex-col" style={{ width: sidebarWidth }}>
             {/* ticket 1176 (W2, W4): the sidebar's top band is the header's height and holds the window buttons' inset, the sidebar toggle and Back / Forward. The edge is the fill step alone in dark; light keeps the hairline. */}
-            <div data-testid="sidebar-top-strip" className="surface-grain shrink-0 border-r border-sidebar-border bg-sidebar dark:border-r-0"><SidebarBand /></div>
+            <div data-testid="sidebar-top-strip" data-sidebar-edge className="surface-grain shrink-0 border-r border-sidebar-border bg-sidebar"><SidebarBand /></div>
             <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}
