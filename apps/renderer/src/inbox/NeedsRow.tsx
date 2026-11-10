@@ -1,0 +1,175 @@
+// Red (danger) is only for Failed and High risk rows, each with a word and a shape.
+import { HOME_PAGE } from '@idx/protocol/config-home';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { Ellipsis } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { cn } from '../lib/cn';
+import { formatAge } from '../lib/format';
+import { isEditableTarget } from '../lib/dom';
+import { focusIsIdle, guardKeyboard, useArmed } from '../chat/cardFocus';
+import { parseQuestions } from '../chat/toolSteps';
+import type { Permission } from '../host/rpc';
+import type { NeedsYouEntry } from '../store/attention';
+import { useActions, useIdx } from '../store/context';
+import { placeOf, sessionLabel } from '../store/selectors';
+import { Button, DropdownMenu, IconButton, Kbd, type MenuEntry, Skeleton, StatusGlyph } from '../ui';
+import { CliMark } from '../ui/CliMark';
+import { decisionOfTarget, useAnswered } from './answered';
+import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
+import { handoffText } from './handoff';
+import { ApprovalCard } from '../approval/ApprovalCard';
+
+const C = HOME_PAGE.copy;
+
+/** Where the row asks the person: the rail colour, the chip word and its shape, and the line under it. */
+function Chip({ word, tone, glyph }: { word: string; tone: 'calm' | 'medium' | 'high'; glyph: 'approval-safe' | 'approval' | 'approval-serious' | 'answer' | 'plan' | 'error' }) {
+  return (
+    <span data-testid="risk-chip" className={cn('inline-flex shrink-0 items-center gap-1.5 text-xs font-medium', tone === 'high' ? 'text-danger-text' : tone === 'medium' ? 'text-attn-text' : 'text-muted-foreground')}>
+      <StatusGlyph kind={glyph} label={word} />{word}
+    </span>
+  );
+}
+
+function Options({ permission, active, onOpen }: { permission: Permission; active: boolean; onOpen(): void }) {
+  const actions = useActions();
+  const q = singleQuestion(permission);
+  const armed = useArmed(permission.id);
+  const options = (q?.options ?? []).slice(0, 4);
+  const send = (label: string): void => { if (q) void actions.answerPermission(permission.sessionId, permission.id, 'allow', { answers: { [q.question]: label } }); };
+  const live = useRef(send);
+  live.current = send;
+  useEffect(() => {
+    if (!active) return;
+    const h = (e: KeyboardEvent): void => {
+      if (!armed() || e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
+      if (!focusIsIdle() && !(e.target instanceof Element && e.target.closest('[data-home-page]'))) return;
+      const i = Number(e.key) - 1;
+      const o = Number.isInteger(i) ? options[i] : undefined;
+      if (o) { e.preventDefault(); live.current(o.label); }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, permission.id, options.length]);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <ul className="flex flex-col gap-1">
+        {options.map((o, i) => (
+          <li key={o.label}>
+            <button type="button" data-testid="inbox-option" title={`${o.label}  ${i + 1}`} onClick={guardKeyboard(armed, () => send(o.label))}
+              className="flex w-full min-w-0 items-baseline gap-2 rounded-control border border-input bg-popover shadow-none px-2.5 py-1.5 text-left text-sm text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Kbd keys={String(i + 1)} className="shrink-0" />
+              <span className="shrink-0 font-medium">{o.label}</span>
+              {o.description ? <span className="min-w-0 truncate text-xs text-muted-foreground">{o.description}</span> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center justify-end gap-2">
+        <Button size="sm" variant="secondary" data-testid="inbox-open" onClick={onOpen}>{C.openChat}</Button>
+      </div>
+    </div>
+  );
+}
+
+export interface NeedsRowProps { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; /** The list just changed shape: answer buttons and keys are off for the arming window. */ disarmed?: boolean; onCopied(ok: boolean): void }
+
+export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disarmed = false, onCopied }: NeedsRowProps) {
+  const actions = useActions();
+  const { session, sessionId, projectId, waiting } = entry;
+  const project = useIdx((s) => s.projects[projectId]);
+  const request = waiting.requests[0];
+  const more = waiting.requests.length - 1;
+  const tier = request && (kind === 'tool' || kind === 'edit') ? riskTier(request) : null;
+  const danger = kind === 'error' || tier === 'high';
+  const open = (): void => void actions.openChat(projectId, sessionId);
+  const [menu, setMenu] = useState(false);
+  const anchor = useRef<HTMLElement | null>(null);
+  const root = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!active) return;
+    root.current?.scrollIntoView({ block: 'nearest' });
+    // Focus goes to the row's container, never to an answer button, and only when nothing else has it.
+    if (focusIsIdle()) (root.current?.querySelector<HTMLElement>('[data-permission-card]') ?? root.current)?.focus({ preventScroll: true, focusVisible: false });
+  }, [active]);
+  const note = useAnswered((s) => s.note);
+  const clear = useAnswered((s) => s.clear);
+  const copy = (text: string): void => {
+    if (!navigator.clipboard?.writeText) { onCopied(false); return; }
+    void navigator.clipboard.writeText(text).then(() => onCopied(true), () => onCopied(false));
+  };
+  const entries = (): MenuEntry[] => [
+    { kind: 'item', id: 'open-chat', label: C.openChat, onSelect: open },
+    ...(request && (kind === 'tool' || kind === 'edit') ? [{ kind: 'item', id: 'copy-command', label: C.copyCommand, onSelect: () => copy(askText(request)) } satisfies MenuEntry] : []),
+    { kind: 'item', id: 'copy-handoff', label: C.copyHandoff, keys: 'h', onSelect: () => copy(handoffText(session, project)) },
+  ];
+  const q = request && kind === 'question' ? singleQuestion(request) : null;
+  const first = request && (kind === 'questions' || kind === 'plan' || kind === 'form')
+    ? (kind === 'plan' ? (typeof (request.input as { plan?: unknown } | null)?.plan === 'string' ? ((request.input as { plan: string }).plan.split('\n').find((l) => l.trim() !== '') ?? '') : '')
+      : kind === 'form' ? (request.title ?? request.elicitation?.message ?? '') : (parseQuestions(request.input)[0]?.question ?? ''))
+    : '';
+  const stated = waiting.attention?.summary ?? session.lastError ?? '';
+  const capture = (e: { target: EventTarget | null; stopPropagation(): void; preventDefault(): void }): void => {
+    // The list just changed shape: a press aimed at the old row must not reach whatever moved under it.
+    if (disarmed && (e.target as Element).closest?.('button')) { e.stopPropagation(); e.preventDefault(); return; }
+    const d = decisionOfTarget(e.target);
+    if (d) note(sessionId, d);
+    else if ((e.target as Element).closest?.('[data-testid="approval-undo"]')) clear(sessionId);
+  };
+  const menuNode = <DropdownMenu label={C.menu} entries={menu ? entries() : []} anchorRef={anchor} open={menu} onOpenChange={setMenu} />;
+  if ((kind === 'tool' || kind === 'edit') && request) {
+    // Lane A's row form is the whole card (head, risk chip and consequence, command, answer slots, undo / confirm / review states).
+    return (
+      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
+        className={cn('group/row relative flex flex-col gap-1 rounded-lg outline-none', active && 'ring-2 ring-ring', disarmed && '[&_button]:pointer-events-none [&_button]:opacity-(--idx-effect-disabled-opacity)')}>
+        <ApprovalCard permission={request} variant="row" active={active && !disarmed} />
+        {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start px-4 text-xs text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
+        <IconButton size="xs" label={C.menu} aria-haspopup="menu" aria-expanded={menu} className="absolute bottom-2.5 left-3.5 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
+          onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
+        {menuNode}
+      </li>
+    );
+  }
+  return (
+    <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
+      onClickCapture={capture}
+      className={cn('group/row relative flex flex-col gap-1.5 rounded-lg border bg-card py-2.5 pl-4 pr-3 outline-none transition-quick', active ? 'border-ring' : 'border-border', disarmed && '[&_button]:pointer-events-none [&_button]:opacity-(--idx-effect-disabled-opacity)')}>
+      <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 w-1 rounded-l-lg', danger ? 'bg-danger' : 'bg-attn')} />
+      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
+        <CliMark session={session} surface="panel" />
+        <button type="button" data-testid="row-title" onClick={open} title={sessionLabel(session)}
+          className="card-title min-w-0 flex-1 truncate text-left focus-visible:outline-none focus-visible:underline">{sessionLabel(session)}</button>
+        <span className="flex shrink-0 items-center gap-1">
+          <time data-testid="row-age" className="tabular-nums" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
+          <IconButton size="xs" label={C.menu} aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
+            onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
+        </span>
+      </div>
+      {kind === 'question' && request && q ? (
+        <>
+          <div className="flex items-center gap-2"><Chip word={PHONE_V2.copy.risk.question} tone="medium" glyph="answer" /></div>
+          <p data-testid="row-ask" className="text-sm text-foreground">{q.question}</p>
+          <Options permission={request} active={active && !disarmed} onOpen={open} />
+        </>
+      ) : kind === 'loading' ? (
+        <div data-testid="row-loading" role="status" aria-label={C.loadingRequest} className="flex flex-col gap-1.5"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-7 w-24 self-end" /></div>
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <Chip word={kind === 'error' ? C.failedChip : kind === 'plan' ? PHONE_V2.copy.risk.plan : kind === 'terminal' ? C.needsChip : PHONE_V2.copy.risk.question}
+              tone={kind === 'error' ? 'high' : 'medium'} glyph={kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : kind === 'terminal' ? 'approval' : 'answer'} />
+          </div>
+          {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className={cn('line-clamp-2 text-sm', kind === 'error' ? 'text-danger-text' : 'text-foreground')}>{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
+          <div className="flex items-center justify-end gap-2">
+            <Button size="sm" variant={kind === 'error' ? 'outline' : 'primary'} data-testid="inbox-open" onClick={open}>
+              {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}
+            </Button>
+          </div>
+        </>
+      )}
+      {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start text-xs text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
+      {menuNode}
+    </li>
+  );
+});

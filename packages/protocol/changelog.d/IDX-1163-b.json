@@ -1,0 +1,12 @@
+{
+  "headline": "One Inbox shows what needs you, what is working and what finished today",
+  "new": [
+    "The Inbox is the page a window opens on. Needs you comes first and you can answer there: each row shows how risky the request is, what it will do and the whole command, with Deny and Allow in the same place every time.",
+    "Working shows one live line per chat with how long it has run and how long it has been quiet. Done today says what happened and how many files changed, and Review opens those changes.",
+    "On a wide screen the three groups sit side by side; on a narrower one they stack with Needs you on top.",
+    "Copy handoff moved into the row menu and the H key."
+  ],
+  "improved": [
+    "The Board page is gone: its name now opens the Inbox. Home's Recent chats list is gone too; the sidebar already lists your chats."
+  ]
+}

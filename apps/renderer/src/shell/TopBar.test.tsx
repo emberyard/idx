@@ -59,7 +59,7 @@ it('IDX-1160: Settings and Home have no chat: the bar names the page and keeps i
   expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
   unmount();
   renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'home' } });
-  expect(screen.getByTestId('topbar-title')).toHaveTextContent('Home');
+  expect(screen.getByTestId('topbar-title')).toHaveTextContent('Inbox');
 });
 
 it('ticket 1163: a search icon in the header opens the palette (the same as the key)', async () => {
