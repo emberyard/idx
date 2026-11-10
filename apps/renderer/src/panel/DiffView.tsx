@@ -226,9 +226,10 @@ function ProjectDiff({ projectId }: { projectId: string }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto" onKeyDown={headerKeys}>
         <FoldScopeContext.Provider value={foldScope}>
-        <AsyncBoundary status={diff.status} error={diff.error && /^Unknown diff\b/.test(diff.error) ? CHANGED_FILES.diffGone : diff.error} isEmpty={!diff.data || diff.data.length === 0} onRetry={diff.retry} errorTitle="Diff didn't load"
+        <AsyncBoundary status={diff.status} error={diff.error} isEmpty={!diff.data || diff.data.length === 0} onRetry={diff.retry} errorTitle="Diff didn't load"
           skeleton={<div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>}
-          empty={<EmptyState variant="page" icon={FileDiff} title="This turn changed no files" />}>
+          errorState={<EmptyState variant="page" tone="error" icon={FileDiff} title="Diff didn't load" description={/^Unknown diff\b/.test(diff.error ?? '') ? CHANGED_FILES.diffGone : diff.error} action={<Button size="xs" variant="outline" onClick={diff.retry}>Retry</Button>} />}
+          empty={<EmptyState variant="page" icon={FileDiff} title="Nothing changed in this turn" description="The agent read files or ran commands, but did not edit any." />}>
           {(diff.data ?? []).map((f) => {
             const rel = projectRelative(root, f.path);
             const abs = f.path.startsWith('/') ? f.path : joinPath(root, f.path);

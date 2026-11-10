@@ -80,6 +80,8 @@ export const PHONE_WEB = {
       checking: PHONE_NATIVE.needs.checking,
       seriousHint: PHONE_NATIVE.needs.seriousHint,
       allowOffline: PHONE_NATIVE.needs.allowOffline,
+      /** IDX-1180: a question card lists its first options; the rest are counted. */
+      moreOptions: (n: number): string => `+${n} more`,
     },
     loading: 'Loading your chats',
     newChat: 'New chat',
@@ -117,6 +119,8 @@ export const PHONE_WEB = {
     /** One quiet line under Inbox: what is moving, said only when there is something to say. */
     /** Folded tool steps in a chat. The answer stays outside the fold. */
     work: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
+    /** IDX-1180: the live line says "quiet 40s" only after 30 s without output (the desktop's rule, POLISH T10). */
+    quiet: 'quiet',
     /** The rest of the queue after the one request in your thumb. */
     showMoreWaiting: (n: number): string => (n === 1 ? '1 more waiting' : `${n} more waiting`),
     jumpLatest: 'Latest',

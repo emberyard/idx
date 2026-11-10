@@ -16,7 +16,7 @@ import type { TimelineItem } from './timeline';
 /**
  * ticket 347: the one live status line at the bottom of the thread. Present exactly while the chat's own state says something is going
  * on (see `liveStatus`), gone the moment it is not. ticket 1161: while a reply runs it is always there, directly under the turn, at body size:
- * the current step, how long that step has run, and how long ago the agent last wrote ("last output 3 s ago"), ticking once a second. The words a screen reader hears change only when the step does. Detail level Summary drops the step's arguments; the dot
+ * the current step, how long that step has run, and how long the agent has been quiet ("quiet 40s", shown only after 30 s), ticking once a second. The words a screen reader hears change only when the step does. Detail level Summary drops the step's arguments; the dot
  * pulses only while the agent has said something lately (steady when it has been quiet, and always steady with reduced motion).
  */
 /**
@@ -64,6 +64,8 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const quiet = quietLevel(s);
   // ticket 1161: the step's own clock is on the line (the header clock is the whole chat's).
   const text = liveStatusText(s, level, now, true);
+  const age = quiet === 'age' && s.quietMs !== null ? LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs)) : null;
+  const fullText = age ? `${text} · ${age}` : text;
   const spoken = liveStatusText(s, level, now, false);
   if (quiet === 'quiet' && s.quietMs !== null) {
     // ticket 839: the calm stalled state. How long, what the CLI last said about it (or the plain why), and the three ways on.
@@ -73,7 +75,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
     // Only a named step is worth saying beside the silence ("Bash npm test"); a bare "Working" would contradict "No activity".
     const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
     return (
-      <div data-testid="live-status" data-kind={s.kind} data-quiet="quiet" data-stalled className="flex min-w-0 flex-col gap-1 type-ui text-muted-foreground">
+      <div data-testid="live-status" data-kind={s.kind} data-quiet="quiet" data-stalled className="-mt-4 flex min-w-0 flex-col gap-1 type-ui text-muted-foreground">
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
           <span aria-hidden data-live-stalled className="shrink-0 tabular-nums text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
@@ -94,10 +96,10 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
     );
   }
   return (
-    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
+    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
-      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={text}>{text}</span>
-      {s.stoppable && s.quietMs !== null ? <span aria-hidden data-live-age className="shrink-0 tabular-nums">{`· ${LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs))}`}</span> : null}
+      {/* ticket 1177 T9/T10: one string, parts joined with " · " in liveStatus.ts; the quiet part appears only after 30 s without output. */}
+      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</span>
       {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>

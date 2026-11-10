@@ -4,18 +4,18 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Session } from '@idx/protocol/schemas';
 import { go, hrefOf } from '../app';
 import { chatsOf, splitSnoozed, unreadIds, usePhone } from '../store';
-import { CliMark, Header, ModeBadge, SnoozedList, when } from '../parts/ui';
+import { CliMark, Header, Loader, ModeBadge, SnoozedList, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton, useListsKnown } from './Home';
 
 const A = PHONE_REMOTE.app;
 
-/** IDX-922: a chat's state as the Inbox shows it: a dot and a word (amber waits on you, red stopped, a pulse runs, ink is a new reply). */
-function stateOf(c: Session, unread: boolean): { dot: string; word: string | null; tone: string } {
-  if (c.status === 'needs_you') return { dot: 'dot-needs', word: A.waiting, tone: 'word-needs' };
-  if (c.status === 'error') return { dot: 'dot-danger', word: A.failed, tone: 'word-danger' };
-  if (c.status === 'working') return { dot: 'dot-working', word: PHONE_V2.copy.running, tone: '' };
-  return { dot: unread ? 'dot-unread' : 'dot-none', word: unread ? PHONE_WEB.copy.newReply : null, tone: 'word-new' };
+/** IDX-922 / IDX-1180: a chat's state as the Inbox shows it: amber dot waits on you, red dot stopped, the loader runs; a new reply is an ink dot at the row's right edge (PH6). */
+function stateOf(c: Session, unread: boolean): { dot: string; word: string | null; tone: string; flag: boolean } {
+  if (c.status === 'needs_you') return { dot: 'dot-needs', word: A.waiting, tone: 'word-needs', flag: false };
+  if (c.status === 'error') return { dot: 'dot-danger', word: A.failed, tone: 'word-danger', flag: false };
+  if (c.status === 'working') return { dot: 'loader', word: PHONE_V2.copy.running, tone: '', flag: false };
+  return { dot: 'dot-none', word: unread ? PHONE_WEB.copy.newReply : null, tone: 'word-new', flag: unread };
 }
 
 /** A project's chats, newest activity first, two lines each (title, then state · CLI · time · first message), with New chat on top. */
@@ -41,7 +41,7 @@ export function ProjectScreen({ id }: { id: string }) {
               return (
                 <li key={c.id}>
                   <a className="row row-two" href={hrefOf({ name: 'chat', id: c.id })}>
-                    <span className={`row-dot ${st.dot}`} aria-hidden />
+                    {st.dot === 'loader' ? <span className="row-lead" aria-hidden><Loader /></span> : <span className={`row-dot ${st.dot}`} aria-hidden />}
                     <span className="row-main">
                       <span dir="auto" className="row-title">{c.title || GLOSSARY.newChat}</span>
                       <span className="row-meta">
@@ -52,6 +52,7 @@ export function ProjectScreen({ id }: { id: string }) {
                       </span>
                       {c.preview ? <span className="row-detail">{c.preview}</span> : null}
                     </span>
+                    {st.flag ? <span className="row-flag flag-unread" aria-hidden /> : null}
                     <Icon name="chevron" className="chev" />
                   </a>
                 </li>

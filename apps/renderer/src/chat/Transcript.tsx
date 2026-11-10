@@ -36,6 +36,12 @@ import { foldFinishedAgents, itemOwnsMessage, leaveMemory } from './longChat';
 import { tailForIndex, tailStart } from './transcriptWindow';
 import { scrollParent } from './useHistoryPaging';
 
+/**
+ * ticket 1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
+ * A user message, a divider or a shell run starts a new turn.
+ */
+const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'summary', 'notice']);
+
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
 
@@ -233,12 +239,12 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
           </button>
         </div>
       ) : null}
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
           {windowed.map((item, i) => (
-            <div key={item.id} data-row-id={item.id}>
+            <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
               {item.kind === 'finished-agents'
                 ? <FinishedAgentsRow group={item} sessionId={sessionId} />

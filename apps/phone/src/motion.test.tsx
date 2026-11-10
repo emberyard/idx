@@ -47,10 +47,10 @@ describe('one motion language (docs/design/motion-language.md)', () => {
   });
   it('reduced motion: working marks breathe slowly instead of freezing, and the hold-to-allow fill keeps its real time', () => {
     const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-    expect(block).toMatch(/\.dot-working, \.pulse, \.mac-dot-wait, \.skeleton-row i \{ animation: pulse var\(--idx-motion-loader-breathe\)/);
+    expect(block).toMatch(/\.dot-working, \.pulse, \.loader, \.mac-dot-wait, \.skeleton-row i \{ animation: pulse var\(--idx-motion-loader-breathe\)/);
     expect(block).toMatch(/\.btn-hold\.is-holding \.hold-fill \{ transition: transform var\(--hold-ms\) linear !important; \}/);
   });
   it('while the Mac is not connected a working dot is still (the last known status is not shown as live)', () => {
-    expect(css).toMatch(/:root:not\(\[data-conn="online"\]\) :is\(\.dot-working, \.pulse\) \{ animation: none !important;/);
+    expect(css).toMatch(/:root:not\(\[data-conn="online"\]\) :is\(\.dot-working, \.pulse, \.loader\) \{ animation: none !important;/);
   });
 });

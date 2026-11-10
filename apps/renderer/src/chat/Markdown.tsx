@@ -33,7 +33,7 @@ const components: Components = {
   // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
   // into broken text, never widening the page).
   table: ({ children }) => (
-    <div data-block data-table data-wide-block tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <div data-block data-table data-wide-block tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-border focus-ring">
       <table>{children}</table>
     </div>
   ),
@@ -71,7 +71,7 @@ const components: Components = {
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
     if (t.kind === 'mail') {
       return (
-        <a href={t.url} className="text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground"
+        <a href={t.url} className="rounded-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick [box-decoration-break:clone] hover:text-foreground-strong hover:decoration-foreground active:bg-overlay-pressed focus-ring"
           onClick={(e) => { e.preventDefault(); void preload().openExternal(t.url); }}>
           {children}
         </a>
@@ -90,6 +90,34 @@ export const urlTransform = (url: string): string => (/^file:\/\//i.test(url) ? 
 
 const PLAIN = [remarkGfm];
 const WITH_PATHS = [remarkGfm, remarkFilePaths];
+
+/** ticket 1177: table numbers: a number, with an optional sign, currency, thousands separators, decimals and a unit or percent ("1,204", "−13%", "$0.76", "42 ms"). */
+const NUMERIC_CELL = /^[+\-\u2212]?[$\u20ac\u00a3]?\d[\d,.\s]*(?:%|ms|s|k|m|b|x|kb|mb|gb)?$/i;
+interface HastNode { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[]; value?: string }
+const hastText = (n: HastNode): string => (n.type === 'text' ? n.value ?? '' : (n.children ?? []).map(hastText).join(''));
+const cellsOf = (row: HastNode): HastNode[] => (row.children ?? []).filter((c) => c.tagName === 'td' || c.tagName === 'th');
+const rowsOf = (n: HastNode): HastNode[] => (n.children ?? []).flatMap((c) => (c.tagName === 'tr' ? [c] : c.tagName === 'thead' || c.tagName === 'tbody' ? rowsOf(c) : []));
+/** The `num` class (right-aligned, tabular figures) on every column whose body cells all read as numbers. A column the markdown aligns itself is left alone. */
+function markNumericColumns(node: HastNode): void {
+  if (node.tagName === 'table') {
+    const rows = rowsOf(node);
+    const body = rows.filter((r) => cellsOf(r).some((c) => c.tagName === 'td'));
+    const width = Math.max(0, ...rows.map((r) => cellsOf(r).length));
+    for (let col = 0; col < width; col++) {
+      const cells = body.map((r) => cellsOf(r)[col]).filter((c): c is HastNode => c !== undefined);
+      if (cells.length === 0 || !cells.every((c) => NUMERIC_CELL.test(hastText(c).trim()))) continue;
+      for (const r of rows) {
+        const c = cellsOf(r)[col];
+        if (!c || c.properties?.align) continue;
+        const cls = c.properties?.className;
+        c.properties = { ...(c.properties ?? {}), className: [...(Array.isArray(cls) ? cls : []), 'num'] };
+      }
+    }
+  }
+  for (const c of node.children ?? []) markNumericColumns(c);
+}
+const rehypeNumericColumns = () => (tree: HastNode): void => markNumericColumns(tree);
+const REHYPE = [rehypeNumericColumns];
 
 /** ticket 634: inline code that is a single link as a whole, else null. */
 export function inlineCodeLink(text: string): LinkHit | null {
@@ -138,7 +166,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="prose-idx text-foreground">
       <KnownPathsContext.Provider value={known}>
-        <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} components={components} urlTransform={urlTransform}>{fixImagePaths(text)}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} rehypePlugins={REHYPE} components={components} urlTransform={urlTransform}>{fixImagePaths(text)}</ReactMarkdown>
       </KnownPathsContext.Provider>
     </div>
   );

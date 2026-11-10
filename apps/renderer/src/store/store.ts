@@ -191,6 +191,8 @@ export interface IdxState {
   outgoing: OutgoingMap;
   /** A New chat (session.quickStart) is in flight: Send waits, so a prompt never lands in the session still in front. */
   startingChat: boolean;
+  /** ticket 1182: the draft key whose first send just became this chat (the composer keeps its text across that key change). */
+  draftBecame: { from: string; to: string } | null;
   /** Home's cross-project session list (session.list without a project). */
   recentLoad: Load;
   /** ⌘K over everything, or only projects and chats ("Open recent…" on Home). */
@@ -299,6 +301,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     sending: {},
     outgoing: {},
     startingChat: false,
+    draftBecame: null,
     recentLoad: IDLE,
     paletteScope: 'all',
     nav: DEFAULT_NAV,

@@ -56,7 +56,8 @@ describe('Transcript', () => {
     await user.click(fold);
     expect(screen.getByText('greet.js', { selector: '[data-tool-summary]' })).toBeInTheDocument();
     const open = screen.getByRole('button', { name: 'Open in Details' });
-    expect(open.parentElement?.className ?? '').not.toContain('opacity-0');
+    // IDX-1177 T4: the row actions sit beside the label and show on hover or focus (opacity, no reflow).
+    expect(open.closest('[data-step-actions]')?.className ?? '').toContain('group-hover/step:opacity-100');
     expect(screen.getByText('Added it.')).toBeInTheDocument();
     // IDX-1150: "Open diff" on the work row is a 24px target. The words stay text-xs; the hit area is the control height.
     const workDiff = screen.getAllByRole('button', { name: 'Open diff' }).find((b) => b.closest('[data-work-row]'));

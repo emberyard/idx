@@ -12,11 +12,14 @@ export interface AsyncBoundaryProps {
   empty: ReactNode;
   onRetry?: (() => void) | undefined;
   errorTitle?: string;
+  /** Replaces the default error look (a pane that wants its own EmptyState). */
+  errorState?: ReactNode;
   compact?: boolean;
   children: ReactNode;
 }
-export function AsyncBoundary({ status, error, isEmpty, skeleton, empty, onRetry, errorTitle = "Couldn't load this", compact = true, children }: AsyncBoundaryProps) {
+export function AsyncBoundary({ status, error, isEmpty, skeleton, empty, onRetry, errorTitle = "Couldn't load this", errorState, compact = true, children }: AsyncBoundaryProps) {
   if (status === 'error') {
+    if (errorState) return <>{errorState}</>;
     return (
       <EmptyState
         compact={compact}

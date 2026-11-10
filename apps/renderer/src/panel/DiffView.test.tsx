@@ -26,7 +26,16 @@ describe('DiffView', () => {
   it('error with retry', async () => {
     const client = createFakeHost({ 'session.diff': () => Promise.reject(new Error('not a git repo')) });
     renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
-    expect(await screen.findByRole('alert')).toHaveTextContent('not a git repo');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Diff didn't load");
+    expect(alert).toHaveTextContent('not a git repo');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+  it('an empty turn says why in one line', async () => {
+    const client = createFakeHost({ 'session.diff': () => [] });
+    renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    expect(await screen.findByText('Nothing changed in this turn')).toBeInTheDocument();
+    expect(screen.getByText(/did not edit any/)).toBeInTheDocument();
   });
   it('ticket 926: a missing snapshot says so in plain words, never the internal id', async () => {
     const client = createFakeHost({ 'session.diff': () => Promise.reject(new Error('Unknown diff: chat-claude:f5')) });

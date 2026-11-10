@@ -11,10 +11,10 @@ import { MessageView, resultsOf } from '../parts/Message';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
 import { ToolActions } from '../parts/Approve';
-import { NeedsCard } from '../parts/NeedsCard';
+import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { useV2 } from '../v2';
-import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
+import { CliMark, Loader, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -142,11 +142,11 @@ export function Home() {
   const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);
-  const [allNeeds, setAllNeeds] = useState(false);
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
   const running = allRunning ? inbox.running : inbox.running.slice(0, PHONE_WEB.runningMax);
-  const needs = allNeeds ? inbox.needsYou : inbox.needsYou.slice(0, 1);
-  const needsRest = inbox.needsYou.length - needs.length;
+  // IDX-1180: every waiting request, most urgent first (serious, medium, question, low), each with its own buttons.
+  const waiting = usePhone((s) => s.waiting);
+  const needs = useMemo(() => byUrgency(inbox.needsYou, waiting), [inbox.needsYou, waiting]);
   const nothingYet = loadedAt === null;
   const listsFailed = usePhone((s) => s.loadFailed);
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
@@ -166,8 +166,8 @@ export function Home() {
           <h1>{W.title}</h1>
           {inbox.needsYou.length > 1 || inbox.running.length > 1 ? <p className="glance" data-testid="inbox-glance">{W.glance(inbox.needsYou.length, inbox.running.length)}</p> : null}
         </div>
-        <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
-        {v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
+        <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
+        {v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       {state === 'online' ? null : <MacCard />}
       {nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
@@ -180,12 +180,11 @@ export function Home() {
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
           {inbox.needsYou.length > 0 ? (
-            needs.length === 1 && needsRest === 0 ? (
+            needs.length === 1 ? (
               <div className="cards cards-solo" data-testid="needs-you" aria-label={A.needsYou}>{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
             ) : (
-            <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
-              <div className="cards" data-testid="needs-you">{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}
-                {needsRest > 0 ? <button type="button" className="btn btn-quiet btn-wide" data-testid="needs-more" onClick={() => setAllNeeds(true)}>{W.showMoreWaiting(needsRest)}</button> : null}</div>
+            <Section title={A.needsYou} count={needs.length} tone="needs">
+              <div className="cards" data-testid="needs-you">{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
             </Section>
             )
           ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
@@ -201,7 +200,7 @@ export function Home() {
               {running.map(({ session, project }, i) => (
                 <li key={session.id}>
                   <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
-                    <span className="row-dot dot-working" aria-hidden />
+                    <span className="row-lead" aria-hidden><Loader /></span>
                     <span className="row-main">
                       <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                       {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
@@ -209,7 +208,7 @@ export function Home() {
                         <CliMark session={session} />
                         {shortModel(session.model) ? <span>{shortModel(session.model)}</span> : null}
                         {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
-                        <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
+                        <span>{when(session.lastEventAt, now)}</span>
                       </span>
                     </span>
                     <Icon name="chevron" className="chev" />
@@ -223,14 +222,14 @@ export function Home() {
                 {running.map(({ session, project }, i) => (
                   <li key={session.id}>
                     <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
-                      <span className="row-dot dot-working" aria-hidden />
+                      <span className="row-lead" aria-hidden><Loader /></span>
                       <span className="row-main">
                         <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                         {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
                         <span className="row-meta">
                           <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
-                          <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
+                          <span>{when(session.lastEventAt, now)}</span>
                         </span>
                       </span>
                       <Icon name="chevron" className="chev" />
@@ -253,7 +252,6 @@ export function Home() {
                     return (
                       <li key={session.id}>
                         <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
-                          <span className={`row-dot ${failed ? 'dot-danger' : unread ? 'dot-unread' : 'dot-none'}`} aria-hidden />
                           <span className="row-main">
                             <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                             <span dir="auto" className={`row-summary${failed ? ' word-danger' : ''}`}>{doneLine(session, r, failed)}</span>
@@ -264,6 +262,7 @@ export function Home() {
                               <span>{when(session.lastEventAt, now)}</span>
                             </span>
                           </span>
+                          {failed || unread ? <span className={`row-flag ${failed ? 'flag-danger' : 'flag-unread'}`} aria-hidden /> : null}
                           <Icon name="chevron" className="chev" />
                         </a>
                       </li>

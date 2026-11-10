@@ -1,0 +1,7 @@
+{
+  "headline": "The first message of a new chat: the message box moves down once",
+  "fixed": [
+    "Sending the first message of a new chat slid the message box down, pulled it back up and docked it a second time. It now slides to the bottom once, from where it was.",
+    "Text typed while the first message was starting the chat disappeared from the box. It now stays in the box and sends."
+  ]
+}

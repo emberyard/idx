@@ -23,7 +23,7 @@ describe('Loader (ticket 651: one calm loader that reads as alive)', () => {
     const { container } = render(<Loader />);
     const svg = container.querySelector('svg[data-loader-mark]')!;
     expect(svg.getAttribute('data-loader-mark')).toBe('moving');
-    expect(svg.querySelector('circle')!.getAttribute('stroke-opacity')).toBe('0.25');
+    expect(svg.querySelector('circle')!.getAttribute('stroke-opacity')).toBe('0.3');
     expect(svg.querySelector('path')).not.toBeNull();
     expect(svg.getAttribute('class')).toContain('animate-loader');
     expect(svg.getAttribute('class')).not.toMatch(/attn|warning|approval/);

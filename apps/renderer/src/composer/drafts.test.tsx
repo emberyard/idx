@@ -29,6 +29,18 @@ describe('per-chat drafts', () => {
     expect(box()).toHaveValue('other chat');
   });
 
+  it('IDX-1182: text typed while the first send creates the chat stays in the box when the draft becomes that chat', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: { p1: null } } });
+    const box = () => screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box(), 'and again');
+    act(() => store.setState({ activeSessionByProject: { p1: 's2' }, draftBecame: { from: 'p1', to: 's2' } }));
+    expect(box()).toHaveValue('and again');
+    expect(draftMemory.get('p1')).toBeNull();
+    // An ordinary switch still parks the text with its chat.
+    act(() => store.setState({ activeSessionByProject: { p1: 's1' } }));
+    expect(box()).toHaveValue('');
+  });
+
   it('a draft (with attachments) is written to local storage per chat and restored on the next mount', async () => {
     draftMemory.set('s1', { text: 'from last launch', attachments: [{ kind: 'text', name: 'Pasted text', text: 'a\nb\nc' }, { kind: 'image', path: '/tmp/x.png', name: 'x.png' }] }, true);
     expect(localStorage.getItem(`${LIFECYCLE.draftKeyPrefix}s1`)).toContain('from last launch');
