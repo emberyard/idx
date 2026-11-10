@@ -10,7 +10,7 @@ import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
 import { FolderInput } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
-import { Fold, StatusGlyph, Truncate } from '../ui';
+import { Fold, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { chatSecondary } from '../browse/chatLabel';
 import { preload } from '../host/preload';
@@ -36,7 +36,7 @@ import { keepIds } from './listKeep';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { Age, SECTION_HEADER, SectionLabel } from './marks';
+import { Age, ChatMark, SECTION_HEADER, SectionLabel, StateWord } from './marks';
 import { distinctPreview } from './rowDetail';
 
 /**
@@ -88,11 +88,12 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn('flex min-h-control-sm w-full items-center gap-2 rounded-md py-1 pl-2.5 pr-8 text-left transition-quick',
           active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
-        <StatusGlyph kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} · ${limitTip}` } : {})} />
+        <ChatMark kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} · ${limitTip}` } : {})} />
         {/* ticket 230: the title may shrink (a long one used to push the time past the sidebar's edge: "2h" read "2l"); the time keeps its width. */}
         <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm text-sidebar-foreground" />
         {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
         <span className="ml-auto flex shrink-0 items-center justify-end gap-1 text-xs text-sidebar-subtle-foreground">
+          <StateWord kind={g.kind} />
           <Age at={row.activity ?? row.lastAt} now={now} />
         </span>
       </button>

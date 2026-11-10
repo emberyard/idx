@@ -45,7 +45,9 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     const row = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!;
     expect(within(row(/Fix login/)).queryByRole('img', { name: new RegExp(`^${SIMPLER.copy.turnLabel.you}`) })).toBeNull();
     expect(row(/Fix login/).parentElement!.querySelector('[data-turn-rail]')).toBeNull();
-    expect(within(row(/Write docs/)).queryByText(SIMPLER.copy.turnLabel.ai)).toBeNull();
+    // ticket 1159: a working chat's row now carries its state word (the status mark's word), not the turn tag.
+    expect(row(/Write docs/).querySelector('[data-turn-tag]')).toBeNull();
+    expect(row(/Write docs/).querySelector('[data-state-word]')).toHaveTextContent('Working');
     // IDX-755: the blocked row's one mark is its dot (the question square); the Needs you list says what it needs.
     expect(row(/Old idea/).querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'answer');
     expect(row(/Old idea/).parentElement!.querySelector('[data-turn-tag]')).toBeNull();

@@ -119,6 +119,15 @@ describe('HomePage', () => {
     await waitFor(() => expect(store.getState().view).toBe('chat'));
   });
 
+  it('ticket 1159 (bug): a chat waiting for a go-ahead is not drawn idle on Home, even when no attention item or request is held', () => {
+    const waiting = { wait: makeSession({ id: 'wait', projectId: 'p1', title: 'Needs a go-ahead', status: 'needs_you', ...at(5), labels: { ticket: 'IDX-55' } }) };
+    renderWithIdx(<HomePage />, { state: { ...ready, projects: P, sessions: waiting, attention: [], view: 'home' as const } });
+    const row = document.querySelector('[data-home-ticket=IDX-55]')!;
+    expect(row).toHaveAttribute('data-home-ticket-state', 'needs_you');
+    expect(row.querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'answer');
+    expect(row.querySelector('[data-mark-slot]')).toBeNull();
+  });
+
   it('IDX-790 D20: an empty Home is one next step, not six zero cards', () => {
     renderWithIdx(<HomePage />, { state: { ...ready, projects: {}, sessions: {}, view: 'home' as const, windowProjectIds: [] } });
     expect(screen.getByTestId('home-next')).toBeInTheDocument();

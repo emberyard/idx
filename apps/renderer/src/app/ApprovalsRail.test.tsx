@@ -24,7 +24,8 @@ it('never says "Nothing needs you" while a chat waits on an error or a question 
 });
 
 it('a dismissed error is gone from the rail', () => {
-  renderWithIdx(<ApprovalsRail projectId="p1" />, { state: { ...ready, attention: [] } });
+  // ticket 1159: the question chat 'q' (status needs_you) still waits with no item; only the dismissed error 'e' is gone, so settle 'q' too.
+  renderWithIdx(<ApprovalsRail projectId="p1" />, { state: { ...ready, sessions: { ...sessions, q: { ...sessions.q, status: 'idle' } }, attention: [] } });
   expect(screen.getByTestId('approvals-rail')).toHaveTextContent('Nothing needs you');
 });
 

@@ -53,30 +53,30 @@ describe('chat identity row (ticket 599)', () => {
     expect(rowOf(/fix the sidebar overflow/)).toBeInTheDocument();
     expect(within(rowOf(/rename columns in export\.py/)).queryByText(/^ok$/)).toBeNull();
   });
-  it('a name you gave stays on line 1 and the about line sits beneath it', () => {
+  it('a name you gave stays on the one line; the about line is its hover text (ticket 1159: rows are one line)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const b = rowOf(/Billing rewrite/);
-    expect(b.querySelector('[data-preview]')).toHaveTextContent(`split the invoice export${CHAT_IDENTITY.joiner}now handle refunds`);
+    expect(b.querySelector('[data-preview]')).toBeNull();
+    expect(b).toHaveAttribute('title', expect.stringContaining(`split the invoice export${CHAT_IDENTITY.joiner}now handle refunds`));
   });
   it('ticket 885: the row line says what the chat is for first, the diff facts after it and never alone', () => {
     const st = state();
     st.sessions.b = { ...st.sessions.b, labels: { did: { files: 1, add: 290, del: 0 } } as never };
     renderWithIdx(<Sidebar />, { state: st });
-    const line = rowOf(/Billing rewrite/).querySelector('[data-preview]')!;
-    expect(line).toHaveTextContent(/split the invoice export.*now handle refunds.*1 file/);
-    expect(line.textContent!.indexOf('split the invoice')).toBeLessThan(line.textContent!.indexOf('1 file'));
-    expect(line.querySelector('[data-row-facts]')).not.toBeNull();
+    const hover = rowOf(/Billing rewrite/).getAttribute('title')!;
+    expect(hover).toMatch(/split the invoice export.*now handle refunds.*1 file/);
+    expect(hover.indexOf('split the invoice')).toBeLessThan(hover.indexOf('1 file'));
   });
   it('a pinned chat keeps its title on line 1', () => {
     const st = state();
     st.sessions.a = { ...st.sessions.a, pinned: true, title: 'Keep me', titleSource: 'auto-local' };
     renderWithIdx(<Sidebar />, { state: st });
-    expect(rowOf(/Keep me/).querySelector('[data-preview]')).toHaveTextContent('fix the sidebar overflow');
+    expect(rowOf(/Keep me/)).toHaveAttribute('title', expect.stringContaining('fix the sidebar overflow'));
   });
-  it('every chat names its CLI with a two-letter mark, the default CLI too', () => {
+  it('ticket 1159: the CLI mark shows only when the chat\'s CLI differs from the default CLI', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     expect(within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
-    expect(within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Claude/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'claude');
+    expect(rowOf(/summarise the release notes/).querySelector('[data-cli-mark]')).toBeNull();
   });
   it('IDX-755: a blocked row carries one mark, its dot: no cause word, no rail (the Needs you list says what it needs)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
@@ -142,7 +142,7 @@ describe('chat identity row (ticket 599)', () => {
     await user.click(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel }));
     expect(usePrefs.getState().rowLine).toBe(false);
     expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
-    expect(document.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
+    expect(document.querySelector('[data-cli-mark="grok"]')).not.toBeNull(); // ticket 1159: the default CLI (Claude) has no mark
   });
   it('Recent keeps recency; a stored Your turn first order reads as Latest activity', () => {
     const view = renderWithIdx(<Sidebar />, { state: state() });

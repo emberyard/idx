@@ -13,7 +13,7 @@ import { isBlocker, turnFor } from './turn';
 const NOW = 1_760_000_000_000;
 const sessions = {
   waits: makeSession({ id: 'waits', status: 'needs_you', providerSessionId: 'p' }),
-  stale: makeSession({ id: 'stale', status: 'needs_you', providerSessionId: 'p' }),
+  stale: makeSession({ id: 'stale', status: 'idle', providerSessionId: 'p' }),
   err: makeSession({ id: 'err', status: 'error', providerSessionId: 'p' }),
   seenErr: makeSession({ id: 'seenErr', status: 'error', providerSessionId: 'p' }),
   workingItem: makeSession({ id: 'workingItem', status: 'working', providerSessionId: 'p' }),
@@ -33,7 +33,7 @@ const st = {
   profiles: [makeProfile({ id: 'personal' })],
 };
 
-describe('IDX-755: one answer to "does this chat need me"', () => {
+describe('IDX-755 / IDX-1159: one answer to "does this chat need me"', () => {
   const listed = new Set(waitingChats(st).map((w) => w.sessionId));
   it('the Needs you list has exactly the chats with something to act on', () => {
     expect([...listed].sort()).toEqual(['err', 'waits', 'workingAsk']);

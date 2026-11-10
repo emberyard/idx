@@ -54,7 +54,8 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
       <div className="relative flex h-dvh max-h-dvh overflow-hidden bg-background text-foreground">
         {sidebarDocked ? (
           <div data-testid="sidebar-column" className="relative flex shrink-0 flex-col" style={{ width: sidebarWidth }}>
-            <div aria-hidden className="app-drag surface-grain h-topbar shrink-0 border-r border-sidebar-border bg-sidebar" />
+            {/* ticket 1159: only as tall as the macOS traffic lights need (they end about 31 points down), no longer the full top-bar height. */}
+            <div aria-hidden data-testid="sidebar-top-strip" className="app-drag surface-grain h-9 shrink-0 border-r border-sidebar-border bg-sidebar" />
             <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}

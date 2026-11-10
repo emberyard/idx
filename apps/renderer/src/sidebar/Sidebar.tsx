@@ -1,10 +1,9 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
-import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
+import { GLOSSARY, keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
 
-import { Archive, ChevronDown, Clock, House, Keyboard, LayoutGrid, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { Archive, ChevronDown, Clock, House, LayoutGrid, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { COCKPIT } from '@idx/protocol/config-cockpit';
 import type React from 'react';
@@ -23,7 +22,6 @@ import { ChatsList } from './ChatsList';
 import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
 import { ThisProject } from './ThisProject';
-import { WindowsTip } from './WindowsTip';
 import { TurnFilter, TurnReminders } from './TurnFilter';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
@@ -87,8 +85,6 @@ export function Sidebar() {
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
   // own place. (Other projects stays: its menu and its Running in closed projects list work with no other project open.)
   const quickCount = useIdx((s) => sidebarChats(s).length);
-  // ticket 925: the windows tip waits until there are two projects to spread over windows; on a first run it was the one card in an empty sidebar.
-  const manyProjects = useIdx((s) => Object.values(s.projects).filter(isListedProject).length >= 2);
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -108,7 +104,7 @@ export function Sidebar() {
       <nav ref={ref} aria-label="Sidebar" {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
-          <div className="flex flex-col gap-0.5 px-2 pt-2">
+          <div className="flex flex-col gap-0.5 px-2 pt-0.5">
             {/* ticket 886: New chat starts where you are: in the project in front, and with no project only when none is in front
                 (Home, Projects, a chat with no project). ⌘N stays the key for a chat with no project, so the key is shown only when the button does that
                 (⌘T follows focus and is not always a chat: ticket 469). */}
@@ -143,7 +139,6 @@ export function Sidebar() {
             </div>
           </div>
         </div>
-        {manyProjects ? <WindowsTip /> : null}
         {/* ticket 626: the usage strip (Settings ▸ General ▸ Usage strip: sidebar footer, top bar or off). */}
         <UsageStrip place="sidebar" />
         {showArchive ? <ArchivedEntry /> : null}
@@ -160,12 +155,7 @@ export function Sidebar() {
               <IconButton label={TIME_LEDGER.copy.sidebarButton} size="sm" variant="ghost-muted" data-testid="time-button" onClick={() => actions.openSettings('time')}><Clock /></IconButton>
             </Tooltip>
           )}
-          {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
-          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>
-            <IconButton label={SHORTCUT_LEARNING.copy.shortcutsButton} size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>
-              <Keyboard />
-            </IconButton>
-          </Tooltip>
+          {/* ticket 1159: the keyboard icon is gone from the footer: the shortcuts overlay opens with its key (keys.guide) and from the palette (Keyboard shortcuts). */}
         </footer>
       </nav>
     </SidebarHold.Provider>
