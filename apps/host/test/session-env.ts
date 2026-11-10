@@ -61,6 +61,8 @@ export function makeSessionEnv(opts: {
   memory?: SessionServiceDeps['memory'];
   /** IDX-827: remember what each CLI was last used with (a real store over the test db), and the account's model list. */
   lastUsed?: boolean; accountModels?: SessionServiceDeps['accountModels'];
+  /** IDX-1166 lane C: the ship state the review reads (fix count, ship hold). */
+  ship?: SessionServiceDeps['ship'];
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -106,6 +108,7 @@ export function makeSessionEnv(opts: {
     ...(opts.memory ? { memory: opts.memory } : {}),
     ...(opts.lastUsed ? { lastUsed: new LastUsedStore(env.deps.db) } : {}),
     ...(opts.accountModels ? { accountModels: opts.accountModels } : {}),
+    ...(opts.ship ? { ship: opts.ship } : {}),
   });
   const project = projects.create({ path: env.root });
   return {

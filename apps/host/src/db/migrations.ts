@@ -1030,4 +1030,25 @@ export const migrations: readonly string[] = [
     at INTEGER NOT NULL
   );
   `,
+  // v55 (IDX-1166, wave 5 lane C): what shipping a chat has done and the guard on its agent. One row per chat, made on the first commit, push, pull request or hold.
+  // commits_json = the shas this chat committed (newest last): "Undo commit" is only for the newest of them while it is not pushed. pushed_at = the last push IDX made.
+  // fix_sends = failures sent to the agent for pr_number (back to 0 for a new PR or when its checks pass), ship_hold = the agent's own push and PR writes are held (also in Bypass)
+  // until the owner pushes from IDX or turns it off, fix_sent_at = when the last fix was sent. last_checks_json = the PR and checks as last polled. Goes with the chat.
+  `
+  CREATE TABLE ship_state (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    branch TEXT,
+    last_sha TEXT,
+    commits_json TEXT NOT NULL DEFAULT '[]',
+    pushed_at INTEGER,
+    pr_number INTEGER,
+    pr_url TEXT,
+    base TEXT,
+    fix_sends INTEGER NOT NULL DEFAULT 0,
+    fix_sent_at INTEGER,
+    ship_hold INTEGER NOT NULL DEFAULT 0,
+    last_checks_json TEXT,
+    notified_sha TEXT
+  );
+  `,
 ];

@@ -1,1 +1,9 @@
-{"headline":"No visible change: review limits moved into the shared config","new":[]}
+{
+  "headline": "Commit, push and open a pull request from a chat is safer: nothing leaves your Mac without a plan you confirmed, and a failed check never lets the agent push on its own",
+  "new": [
+    "The host can now commit only the files you ticked, on a new branch if you are on a protected one, after a check for secrets in exactly what would be committed. It never amends, never skips your hooks, and Undo commit works only on this chat's last commit while it is not pushed.",
+    "Pushing and opening a pull request use your own signed-in gh, behind a plan the host issues and checks again at the moment you press: a plan whose files or branch changed is refused. Force-push, pushing to main, master, dev or the default branch, rewriting history and signing in are impossible.",
+    "Checks of the pull request are read from the host about every 30 seconds while they run, and stop when they finish, when the pull request is merged or closed, when the chat is archived, after three failed reads, or six hours after the last push.",
+    "Failed checks can be sent to the agent in one press. While that fix is being made, the agent's own git push and gh pull request commands wait for you, even in Bypass."
+  ]
+}

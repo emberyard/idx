@@ -57,6 +57,8 @@ import type { BgAgentsService } from './bgagents/bg-agents-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { WorktreeService } from './worktree/worktree-service.js';
 import type { LinksService } from './links/links-service.js';
+import type { GitService } from './git/git-service.js';
+import type { PrService } from './links/pr-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
@@ -138,6 +140,9 @@ export interface HostServices {
   compare?: CompareService | undefined;
   /** IDX-726 / IDX-627: Jira and the chat's PR (Labs). */
   links?: LinksService | undefined;
+  /** IDX-1166 lane C: commit, push and pull request from the chat (optional so older test wiring keeps compiling; startHost always passes them). */
+  git?: GitService | undefined;
+  pr?: PrService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
   /** Ticket 521: Log health and a chat's timeline (read-only). */
@@ -435,6 +440,21 @@ export function registerCoreHandlers(
   server.handle('jira.tag', (p) => links().tag(p.sessionId, p.key));
   server.handle('jira.chat', (p) => s.links?.chat(p.sessionId) ?? null);
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
+  // IDX-1166 (wave 5 lane C): commit, push, open a pull request and send failed checks back. Every git and gh command is checked by the allow-list first.
+  const gitSvc = (): GitService => { if (!s.git) throw new RpcError(RpcErrorCode.Conflict, 'Git is not available'); return s.git; };
+  const prSvc = (): PrService => { if (!s.pr) throw new RpcError(RpcErrorCode.Conflict, 'Pull requests are not available'); return s.pr; };
+  server.handle('git.status', (p) => gitSvc().status(p.sessionId));
+  server.handle('git.commitPlan', (p) => gitSvc().commitPlan(p.sessionId));
+  server.handle('git.commit', (p) => gitSvc().commit(p));
+  server.handle('git.undoCommit', async (p) => { await gitSvc().undoCommit(p.sessionId, p.sha); return {}; });
+  server.handle('git.renameBranch', (p) => gitSvc().renameBranch(p.sessionId, p.name));
+  server.handle('pr.plan', (p) => prSvc().plan(p.sessionId));
+  server.handle('pr.create', (p) => prSvc().create(p));
+  server.handle('pr.checks', (p) => prSvc().checks(p.sessionId));
+  server.handle('pr.failureReport', (p) => prSvc().failureReport(p.sessionId));
+  server.handle('pr.sendFailure', (p) => prSvc().sendFailure(p.sessionId, p.confirmThird === true));
+  server.handle('pr.rerunFailed', async (p) => { await prSvc().rerunFailed(p.sessionId); return {}; });
+  server.handle('pr.shipHold', (p) => { prSvc().shipHold(p.sessionId, p.on); return {}; });
   // IDX-236: Background agents (Labs). Off answers an empty list and runs nothing.
   const noBg = { enabled: false, state: 'off' as const, agents: [], dropped: 0, claudePath: null, readAt: null };
   server.handle('bgAgents.list', () => s.bgAgents?.list() ?? noBg);
