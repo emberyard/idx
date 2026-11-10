@@ -90,6 +90,7 @@ describe('Home (IDX-25)', () => {
     } });
     expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
     // ticket 456: ⌘N is the New chat page: no project in front, tabs kept, the last-used draft, the composer focused.
+    act(() => { store.setState({ activeProjectId: null, view: 'home' }); }); // IDX-1162: with a project in front ⌘N is that project's chat
     act(() => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', windowProjectIds: ['p1'] });
     expect(store.getState().draft).toEqual({ model: 'sonnet', mode: 'plan', profileId: 'work' });
