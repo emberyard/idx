@@ -1,4 +1,4 @@
-import { QUIET_FILES } from '#config';
+import { QUIET_FILES, SETTING_HOMES } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { OtherFileAsk, OtherFileChange } from '../host/rpc';
@@ -111,19 +111,22 @@ describe('Settings > Files changed (ticket 623)', () => {
 });
 
 describe('IDX-851: Ask before each change', () => {
-  it('is off by default; turning it on saves quietFilesAskFirst; Reset goes back to the default', async () => {
+  it('is off by default; turning it on saves quietFilesAskFirst; the switch itself goes back (no reset icon: a reset would make the app ask less)', async () => {
     const settings: Record<string, unknown> = {};
     const { user, client } = renderWithIdx(<FilesChanged />, { state, client: createFakeHost({
       'otherFiles.list': () => ({ entries: [] }),
       'settings.get': () => ({ sandboxCleanupDays: 14, ...settings }),
       'settings.set': (p: unknown) => { Object.assign(settings, p); return { sandboxCleanupDays: 14, ...settings }; },
     }) });
-    const sw = await screen.findByRole('switch', { name: C.askFirstLabel });
+    const label = (SETTING_HOMES.quietFilesAskFirst as { label: string }).label;
+    const sw = await screen.findByRole('switch', { name: label });
     expect(sw).not.toBeChecked();
     expect(QUIET_FILES.askFirstDefault).toBe(false);
     await user.click(sw);
     await waitFor(() => expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ quietFilesAskFirst: true }));
-    await user.click(await screen.findByRole('button', { name: C.askFirstReset }));
+    expect(document.querySelector('[data-setting-key=quietFilesAskFirst] [data-changed-dot]')).not.toBeNull();
+    expect(document.querySelector('[data-setting-key=quietFilesAskFirst] [data-testid=setting-reset]')).toBeNull();
+    await user.click(await screen.findByRole('switch', { name: label }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ quietFilesAskFirst: false }));
   });
 });

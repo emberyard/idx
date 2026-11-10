@@ -68,8 +68,8 @@ describe('IDX-277 folder on the account row', () => {
 
   it('Remove says nothing is deleted and calls only account.delete', async () => {
     const { user, client } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Edit Work' }));
-    await user.click(screen.getByRole('button', { name: 'Remove…' }));
+    await user.click(await screen.findByRole('button', { name: 'Work: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove…' }));
     const dlg = await screen.findByRole('dialog');
     expect(dlg).toHaveTextContent('nothing is deleted');
     await user.click(within(dlg).getByRole('button', { name: /Remove from/ }));

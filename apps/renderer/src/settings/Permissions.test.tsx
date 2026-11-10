@@ -5,7 +5,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, usePermissions } from './Permissions';
+import { AutomationGuardRow, DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, usePermissions } from './Permissions';
 
 type Status = 'granted' | 'denied' | 'not-asked' | 'unknown';
 /** A fake macOS: statuses in a map, `grant` flips one, nothing real is touched. */
@@ -51,6 +51,20 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
     expect(box).not.toBeChecked();
     await user.click(box);
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ agentsControlMacApps: true });
+  });
+
+  it('IDX-1165: AutomationGuardRow is one SwitchRow (agentsControlMacApps), off by default, writes {agentsControlMacApps: true} once, and shows no other permission UI', async () => {
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }), 'settings.set': (p) => ({ sandboxCleanupDays: 0, ...p }) });
+    const { user } = renderWithIdx(<AutomationGuardRow />, { client });
+    expect(document.querySelectorAll('[data-setting-key="agentsControlMacApps"]')).toHaveLength(1);
+    const box = await screen.findByRole('switch', { name: PERMISSIONS.automationGuard.label });
+    await waitFor(() => expect(box).not.toBeDisabled());
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(box).toBeChecked());
+    expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ agentsControlMacApps: true }]);
+    expect(document.querySelector('[data-perm-center]')).toBeNull();
+    expect(document.querySelector('[data-perm-row]')).toBeNull();
   });
 
   it('Automation guard: a second click right after the first still turns it off (IDX-434)', async () => {

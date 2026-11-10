@@ -1,33 +1,45 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { EMAIL, EMAIL_COLORS } from '@idx/protocol/config-email';
 import { colors, parseColor, rgbaToHex } from '@idx/tokens';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { BypassKinds } from './BypassKinds';
-import { EmailRows } from './EmailRows';
-const BypassHeldList = () => <><BypassKinds /><EmailRows /></>;
+import { EmailRows, EmailSendingRows } from './EmailRows';
+import { HostSettingsProvider } from './row';
+const NotificationsEmail = () => <HostSettingsProvider><EmailRows /><EmailSendingRows /></HostSettingsProvider>;
 
 const S = EMAIL.copy.settings;
 
-describe('IDX-933 email senders in Settings ▸ Bypass', () => {
-  it('each sender shows its default for the domain; an own sender saves on Save and Reset brings the default back', async () => {
+describe('IDX-933 email senders in Settings ▸ Notifications ▸ Email sending', () => {
+  it('each sender shows its default for the domain; an own sender saves when you leave the box and the row reset brings the default back', async () => {
     let stored: Record<string, unknown> = { emailDomain: 'example.com' };
     const sets: Array<Record<string, unknown>> = [];
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { sets.push(p); stored = { ...stored, ...p }; return stored; } } as never);
-    const { user } = renderWithIdx(<BypassHeldList />, { client });
+    const { user } = renderWithIdx(<NotificationsEmail />, { client });
     await screen.findByTestId('bypass-email');
-    await user.click(document.querySelector('[data-advanced-toggle="bypass-email-advanced"]') as HTMLElement);
     const alerts = await screen.findByTestId('email-sender-alerts');
-    expect(alerts).toHaveAttribute('placeholder', 'IDX Alerts <alerts@example.com>');
+    await waitFor(() => expect(alerts).toHaveAttribute('placeholder', 'IDX Alerts <alerts@example.com>'));
     expect(screen.getByTestId('email-sender-activity')).toHaveAttribute('placeholder', 'IDX Activity <activity@example.com>');
     await user.type(alerts, 'Ops <ops@example.com>');
     expect(sets).toEqual([]);
-    await user.click(within(alerts.closest('form') as HTMLElement).getByRole('button', { name: BYPASS_HELD.copy.emailSave }));
+    await user.tab();
     await waitFor(() => expect(sets.at(-1)).toEqual({ emailSenders: { alerts: 'Ops <ops@example.com>' } }));
-    await user.click(await screen.findByRole('button', { name: S.reset }));
+    await user.click(await screen.findByRole('button', { name: /Reset to default: Sender for alerts/ }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ emailSenders: { alerts: undefined } }));
+  });
+  it('an address is saved when you leave the box; one that is not an address is refused', async () => {
+    let stored: Record<string, unknown> = {};
+    const sets: Array<Record<string, unknown>> = [];
+    const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { sets.push(p); stored = { ...stored, ...p }; return stored; } } as never);
+    const { user } = renderWithIdx(<NotificationsEmail />, { client });
+    const box = await screen.findByTestId('bypass-email');
+    await user.type(box, 'nobody');
+    await user.tab();
+    expect(screen.getByText(S.invalidAddress)).toBeInTheDocument();
+    expect(sets).toEqual([]);
+    await user.clear(box);
+    await user.type(box, 'me@example.com{Enter}');
+    await waitFor(() => expect(sets.at(-1)).toEqual({ bypassNoticeEmail: 'me@example.com' }));
   });
 });
 

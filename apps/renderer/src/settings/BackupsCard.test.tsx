@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DB_RECOVERY } from '@idx/protocol/config-db-safety';
+import { DATA_PAGE } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
@@ -19,13 +20,17 @@ describe('Settings > Data > Backups (ticket 549)', () => {
     const client = createFakeHost({ 'db.status': () => status() });
     const { user } = renderWithIdx(ui, { ...data, client });
     expect(await screen.findByText(/Last backup 1h ago/)).toBeInTheDocument();
-    expect(screen.getByText(C.onThisMac)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: C.openFolder })).toHaveAttribute('title', '/Users/r/Library/Application Support/IDX/backups');
-    expect(screen.getByText(C.chatsStay)).toBeInTheDocument();
-    expect(screen.getByText(C.maintenanceLine('2d', 3, 1))).toBeInTheDocument();
-    expect(screen.queryByRole('spinbutton', { name: C.shortenLabel })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: C.keepLabel }));
-    expect(screen.getByRole('spinbutton', { name: C.keepLabel })).toHaveValue(7);
+    // The folder is in the section's ⋯ menu; the words about messages and the quiet pass sit under the heading.
+    await user.click(screen.getByRole('button', { name: `${DATA_PAGE.copy.sections.backups}: more` }));
+    expect(await screen.findByRole('menuitem', { name: C.openFolder })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.getByText(new RegExp(DATA_PAGE.copy.chatsStay.slice(0, 30)))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(C.maintenanceLine('2d', 3, 1).slice(0, 30)))).toBeInTheDocument();
+    // Backup retention is in the closed Advanced fold.
+    expect(screen.queryByRole('textbox', { name: C.shortenLabel })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Advanced · 2 settings/ }));
+    expect(screen.getByRole('textbox', { name: C.keepLabel })).toHaveValue('7');
+    expect(screen.getByRole('textbox', { name: C.shortenLabel })).toHaveValue('90');
   });
 
   it('Back up now asks the host and reports it', async () => {
@@ -36,11 +41,13 @@ describe('Settings > Data > Backups (ticket 549)', () => {
     expect(await screen.findByText(C.done)).toBeInTheDocument();
   });
 
-  it('Reset puts the keep number back to the default (only enabled when it differs)', async () => {
+  it('the reset slot puts the keep number back to the default (only there when it differs)', async () => {
     const client = createFakeHost({ 'db.status': () => status({ keep: 3 }), 'db.setBackupKeep': () => ({ keep: 7, shortenDays: 14 }) });
     const { user } = renderWithIdx(ui, { ...data, client });
-    await user.click(await screen.findByRole('button', { name: C.keepLabel }));
-    await user.click(screen.getByRole('button', { name: C.reset }));
+    await user.click(await screen.findByRole('button', { name: /Advanced · 2 settings/ }));
+    const row = (await screen.findByRole('textbox', { name: C.keepLabel })).closest('[data-settings-row]') as HTMLElement;
+    expect(within(row).getByRole('img', { name: /Changed/ })).toBeInTheDocument();
+    await user.click(within(row).getByTestId('setting-reset'));
     expect(client.calls.find((c) => c.method === 'db.setBackupKeep')?.params).toEqual({ keep: null });
   });
 

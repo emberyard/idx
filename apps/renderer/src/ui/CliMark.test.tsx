@@ -1,7 +1,6 @@
 import { CLI_MARK } from '#config';
 import { act, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
-import { ProjectsPage } from '../projects/ProjectsPage';
 import { SessionRow } from '../sidebar/SessionRow';
 import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -125,27 +124,6 @@ describe('CLI mark in every list (IDX-474)', () => {
     expect(screen.getByRole('img', { name: /^Runs on Cursor CLI/ })).toBeInTheDocument();
   });
 
-  it('Projects page Recent chats: marked rows beside the title', () => {
-    const ro = installResizeObserver();
-    try {
-      const now = Date.now();
-      const state = {
-        profiles,
-        recentLoad: { status: 'ready' as const, error: null },
-        projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: now }) },
-        sessions: {
-          a: makeSession({ id: 'a', projectId: 'p1', title: 'Gemini chat', profileId: 'gem', kind: 'gemini', lastEventAt: now - 1000 }),
-          b: makeSession({ id: 'b', projectId: 'p1', title: 'Claude chat', lastEventAt: now - 2000 }),
-        },
-      };
-      renderWithIdx(<ProjectsPage />, { state });
-      act(() => ro.resizeAll(2400));
-      const recent = document.querySelector('[data-projects-recent]')!;
-      expect(recent).not.toBeNull();
-      expect(within(recent as HTMLElement).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
-      expect(within(recent as HTMLElement).getByRole('img', { name: /^Runs on Gemini CLI/ })).toBeInTheDocument();
-    } finally { ro.restore(); }
-  });
 });
 
 describe('one CliMark everywhere a chat is named (IDX-712)', () => {

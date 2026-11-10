@@ -1,13 +1,31 @@
-import { DataPrivacy } from '../DataPrivacy';
-import { Section, Sections } from '../row';
-import { SandboxCleanup, TidyEmptyChats } from './legacyRows';
+import { PastChatsIndexRow } from '../RecallIndexRow';
+import { ArchiveRules, ImportRows, RemovalSection, Storage, useDataPlan } from '../DataPrivacy';
+import { BackupRetention, BackupsSection, useBackupStatus } from '../BackupsCard';
+import { RecordedActivity } from '../RecordedActivity';
+import { SearchIndexRow } from '../SearchIndexCard';
+import { AdvancedFold, Section, Sections } from '../row';
+import { DATA_PAGE } from '#config';
 
-/** Data (ticket 1165, L0): today's page, plus Archive rules (the two clean-up rows that were on General). Lane L1 converts the rows and adds Recorded activity. */
+/**
+ * Data (ticket 1165, L1): Backups · Archive rules · Search · Recorded activity · Import · Storage · Remove all data, then one closed Advanced fold
+ * (Backup retention). Rebuilding the two indexes is Diagnostics ▸ Rebuild indexes.
+ */
 export function Data() {
+  const plan = useDataPlan();
+  const backups = useBackupStatus();
   return (
     <Sections>
-      <DataPrivacy />
-      <Section name="Archive rules"><SandboxCleanup /><TidyEmptyChats /></Section>
+      <BackupsSection status={backups} />
+      <ArchiveRules />
+      <Section name={DATA_PAGE.copy.sections.search}>
+        <SearchIndexRow />
+        <PastChatsIndexRow />
+      </Section>
+      <RecordedActivity />
+      <ImportRows />
+      <Storage plan={plan} />
+      <RemovalSection plan={plan.data} />
+      <AdvancedFold count={2}><BackupRetention status={backups} /></AdvancedFold>
     </Sections>
   );
 }

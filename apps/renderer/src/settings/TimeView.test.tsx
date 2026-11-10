@@ -81,23 +81,7 @@ describe('Where did my time go (ticket 732)', () => {
     expect(document.querySelector('[data-time-tile=notMeasured]')!.textContent).toContain('Before recording began');
   });
 
-  it('the Diagnostics card: size, Export JSON / CSV, Reset asks once, and opens the view', async () => {
-    let rowsLeft = 7;
-    const h = host();
-    h.handlers['time.status'] = () => ({ enabled: true, rows: rowsLeft, since: '2026-10-31', idleLimitMs: TIME_LEDGER.idleLimitMs, open: 1 });
-    h.handlers['time.export'] = (p) => ({ path: `/Users/x/Downloads/IDX-time-1.${p.format}`, rows: 7 });
-    h.handlers['time.reset'] = () => { rowsLeft = 0; return { deleted: 7 }; };
-    const { user } = renderWithIdx(<><Page /><ToastViewport /></>, { state: { view: 'settings' as const, settingsSection: 'diagnostics' as const }, client: h });
-    expect(await screen.findByText('7 spans saved · since 2026-10-31')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: TIME_LEDGER.copy.exportCsv }));
-    expect(await screen.findByText('Saved to /Users/x/Downloads/IDX-time-1.csv')).toBeInTheDocument();
-    await user.click(within(screen.getByTestId('time-ledger-card')).getByRole('button', { name: TIME_LEDGER.copy.resetAria }));
-    expect(screen.getByText(TIME_LEDGER.copy.resetConfirm)).toBeInTheDocument();
-    await user.click(within(screen.getByTestId('time-ledger-card')).getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText(TIME_LEDGER.copy.none)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: TIME_LEDGER.copy.open }));
-    expect(await screen.findByRole('heading', { name: TIME_LEDGER.copy.viewTitle })).toBeInTheDocument();
-  });
+  // IDX-1165 (wave 4): the Diagnostics time card is gone (Export moves to Activity, Delete to Data ▸ Recorded activity), so its test went with it.
 
   it('the chat header line', () => {
     expect(timeLine(null)).toBeNull();

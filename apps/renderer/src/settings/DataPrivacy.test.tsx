@@ -24,7 +24,7 @@ describe('Settings ▸ Data & privacy (IDX-51)', () => {
     expect(screen.getByText('Keychain item "IDX Safe Storage"')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show Preferences in Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/Library/Preferences/dev.emberyard.idx.plist');
-    expect(screen.getByText(/never touches them/)).toBeInTheDocument();
+    expect(screen.getByText(/Not part of IDX data/)).toBeInTheDocument();
     expect(screen.getByText(/drag IDX from Applications to the Bin/)).toBeInTheDocument();
   });
 

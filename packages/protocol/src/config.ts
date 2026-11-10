@@ -246,6 +246,38 @@ export const CHAT_TITLE = {
  * up unless the person chooses it, because "people would assume it exists, then suddenly see it's gone". Before IDX-191
  * the default was 14 days; database migration v16 (migrations.ts) clears a stored value of exactly 14.
  */
+/** ticket 1165 (wave 4, L1): the Data page. One line of help per row (80 characters at most); longer words are `more`. */
+export const DATA_PAGE = {
+  copy: {
+    sections: { backups: 'Backups', archive: 'Archive rules', search: 'Search', recorded: 'Recorded activity', imports: 'Import', storage: 'Storage', removal: 'Remove all data', retention: 'Backup retention' },
+    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects > Archived, where you can restore them.',
+    sandboxHelp: 'Archived at startup, never deleted. Pinned sandboxes stay.',
+    tidyHelp: 'Blank chats idle for 10 minutes are archived. You can restore them.',
+    tidyMore: 'They show in Projects > Archived as "auto-archived: empty chat". Off by default.',
+    backupsFolder: 'Open backups folder',
+    chatsStay: 'Messages are never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
+    usageDeleteLabel: 'Delete usage ledger',
+    usageDeleteHelp: (n: number | null) => (n === null ? 'Every saved usage row.' : n === 0 ? 'No rows saved.' : `${n.toLocaleString('en-US')} rows saved.`),
+    usageDeleteTitle: 'Delete the usage ledger?',
+    usageDeleteBody: 'Deletes every saved usage row: model, account, token counts and cost per turn. This cannot be undone. Chats are not touched.',
+    usageDeleteConfirm: 'Delete usage ledger',
+    timeDeleteLabel: 'Delete time ledger',
+    timeDeleteHelp: (n: number | null) => (n === null ? 'Every saved time span.' : n === 0 ? 'No time saved.' : `${n.toLocaleString('en-US')} spans saved.`),
+    timeDeleteTitle: 'Delete the time ledger?',
+    timeDeleteBody: 'Deletes every saved time span, and the saved job and update history. This cannot be undone. Chats are not touched.',
+    timeDeleteConfirm: 'Delete time ledger',
+    deleteAction: 'Delete…',
+    importHelp: 'Add folders you used in Yantra. Yantra is only read.',
+    storageCopies: 'Chat copies',
+    copiesHelp: 'Reclaim removes installs and build output only.',
+    removeHelp: 'Deletes everything IDX stores. Asks you to type a name.',
+    shortenHelp: 'Only large tool results older than this, after a backup.',
+    keepHelp: 'Older daily copies beyond this number are removed.',
+    keepMore: 'The newest copy of each database version, and every copy taken before an upgrade, stay.',
+    keepUnit: 'copies',
+  },
+} as const;
+
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 0;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
 /** Settings > General > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
@@ -1239,7 +1271,12 @@ export const PHONE_REMOTE = {
       help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
       enabled: 'Alerts on this phone',
       kindLabel: { approval: 'Needs you', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck, failing, looping or over its budget', limit: 'A chat hit a usage limit', bypass: 'Ran something risky (publish, spend, a secret, force-push, a delete outside the project)' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
+      /** Settings rows: short words; the long ones above stay behind More. */
+      kindRow: { approval: 'Needs you', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck or failing', limit: 'A chat hit a usage limit', bypass: 'Something risky ran in Bypass' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
       reset: 'Reset alerts to default',
+      resetTitle: (name: string): string => `Reset alerts for ${name}?`,
+      resetBody: 'Alerts go back to on, with every kind of alert on. This phone may show more alerts than it does now.',
+      none: 'No paired phone yet. Pair one on the Phone page, then its alerts are set here.',
       subscribed: 'Alerts are set up on this phone.',
       notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
       gone: 'The phone stopped accepting alerts. On the phone, open Alerts and turn them on again.',
@@ -3177,7 +3214,35 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: GLOSSARY.projects, noProject: 'Chats with no project' },
+  tabs: { projects: GLOSSARY.projects, past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
+  /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
+  sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
+  tablist: 'Projects page',
+  newSandboxLabel: 'New sandbox',
+  addProject: 'Add project',
+  addProjectHint: 'Pick a folder, or choose one found on this Mac',
+  noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
+  noProjectAbout: 'Quick chats that belong to no folder',
+  allChats: 'All chats\u2026',
+  backToProjects: 'Back to Projects',
+  statesColumn: 'State',
+  needs: 'Needs you',
+  working: 'Working',
+  needsCount: (n: number) => `${n} ${n === 1 ? 'chat needs' : 'chats need'} you`,
+  workingCount: (n: number) => `${n} working`,
+  rowActions: 'Actions',
+  removeFromList: 'Remove from list\u2026',
+  deleteSandbox: 'Delete sandbox\u2026',
+  reveal: 'Reveal in Finder',
+  afterRestart: 'After a restart',
+  afterRestartChoices: [{ id: 'follow', label: 'Follow the setting' }, { id: 'on', label: 'Continue where it stopped' }, { id: 'off', label: "Don't continue" }] as const,
+  renameTitle: 'Rename',
+  renameLabel: 'Project name',
+  renameSave: 'Rename',
+  addDialog: { title: 'Add project', choose: 'Choose a folder\u2026', drop: 'Or drop a folder anywhere in the window.', found: 'Found on this Mac', foundEmpty: 'No other project folders found.', close: 'Close' },
+  archivedRule: (days: number) => `Archived after ${days} idle days`,
+  archivedRuleOff: 'Idle projects are not archived on their own',
+  archivedRuleChange: 'Change',
   searchLabel: 'projects',
   columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', window: 'Window', actions: 'Actions' },
   window: { here: GLOSSARY.window.here, elsewhere: GLOSSARY.window.elsewhere, closed: '' },
@@ -5328,6 +5393,21 @@ export const ABOUT = {
   devBuildLabel: 'development build',
   /** IDX-792: the process behind the window. "Host" is an internal name. */
   serviceLabel: 'Background service',
+  /** ticket 1165 (wave 4, L1): the About page's sections and one-line words. */
+  page: {
+    sections: { version: 'Version and updates', previous: 'Install previous version', links: 'Links', licence: 'Licence', notices: 'Third-party notices' },
+    updatesLabel: 'Updates',
+    chatsLabel: 'Chats',
+    chatsHelp: 'Not the stable app, and not the dev app.',
+    licenceLabel: 'Licence',
+    licenceHelp: 'Proprietary software. Private beta use only.',
+    licenceText: 'Licence text',
+    noticesLabel: 'Third-party notices',
+    noticesHelp: 'Packages bundled in the app, with their licences.',
+    runtimeLabel: 'Chromium and Node.js',
+    runtimeHelp: 'Licences of the Electron runtime.',
+    website: 'Website', terms: 'Terms of use', privacy: 'Privacy', feedback: 'Feedback and bugs',
+  },
 } as const;
 
 /**
@@ -8074,6 +8154,7 @@ export const SEARCH = {
   },
   copy: {
     settingLabel: 'Index chat text for search',
+    settingShort: 'Lets ⌘K find words from any chat in milliseconds.',
     settingHint: 'Lets ⌘K find anything said in any chat, in any CLI, in milliseconds. Your words and the replies are indexed (not tool output); the index stays in IDX\u2019s database on this Mac.',
     rebuild: 'Rebuild index',
     rebuilding: 'Rebuilding\u2026',
@@ -13040,7 +13121,7 @@ export const LABS = {
       // IDX-786: the switch moved to Settings ▸ Trust (Answer for me). Retired so an old On does not keep a second control.
       // IDX-785: Spend alerts, Try it N ways, Background agents and Found folders are finished (FINISHED_LABS), not rows here.
       id: 'approvals.away-answer', name: 'Answer for me when away',
-      what: 'Moved to Settings > Trust > Answer for me. This switch does nothing. An old answer stays noted in Settings > About > Diagnostics.',
+      what: 'Moved to Settings > Trust > Answer for me. This switch does nothing. An old answer stays noted in Settings > Diagnostics.',
       writes: 'Nothing.',
       since: '0.1.58', ships: 'off', retired: true, limited: { kind: 'projects' },
     },
@@ -13099,7 +13180,7 @@ export const LABS = {
     },
     {
       id: 'settings.cli-bridge', name: `Let CLIs talk to ${PRODUCT_NAME}`,
-      what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Accounts & CLIs > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
+      what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
       writes: 'Only what the switches in Connections allow: with Read alone it changes nothing. Changes settings, chats or answers approvals only when that switch is on; every change is logged. Never deletes a chat; never shows keys or tokens.',
       since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
     },
@@ -13117,18 +13198,30 @@ export const LABS = {
   idMaxChars: 64,
   maxProjects: 200,
   copy: {
-    intro: 'New features that write outside IDX, start processes, act on their own or talk to a new service arrive here first, Off or Limited. Off takes effect at once, without a restart, and keeps everything the feature made.',
+    intro: 'New features that write outside IDX, start processes or act on their own arrive here first. Off takes effect at once and keeps what the feature made.',
+    /** Said once at the top of the page, not on every row. */
+    limitedNote: 'Limited means only the projects you pick.',
+    /** The longest help line under a row's name. */
+    lineMax: 80,
+    /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
+    lines: {
+      'chats.auto-park': 'Parks a chat on its own after 7 idle days.',
+      'chats.gemini-terminal': 'Lets IDX run the shell commands Gemini asks for.',
+      'chats.started-elsewhere': 'Lists chats each CLI saved outside the app.',
+      'chats.context-changes': 'Remembers what filled the context after each turn.',
+      'chats.context-review': 'Asks you to approve a new compaction summary first.',
+      'chats.memory-record': 'Records what each chat is about, with its sources.',
+      'files.turn-snapshots': 'Saves the project folder before and after each turn.',
+      'help.guide': 'Opens a short guide from Help and the command palette.',
+      'chats.worktree-per-task': 'A new chat in a git project works in its own copy.',
+      'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
+      'desktop.browser': 'Opens a chat page in a browser on the phone address.',
+    } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
     stateLabels: { off: 'Off', limited: 'Limited', on: 'On' } as Record<LabState, string>,
     writes: 'Writes',
-    since: (v: string) => `Since ${v}`,
-    shipsAs: (s: string) => `Ships ${s}`,
     limitedProjects: 'Limited to these projects',
     limitedProjectsNone: 'No project chosen yet: Limited does nothing until you pick one.',
-    /** Shown on the row before Limited is chosen, so the middle position is a real choice. */
-    limitedHintProjects: 'Limited means only the projects you pick.',
-    limitedHintCap: 'Limited means up to the number you set.',
-    limitedCap: (n: number, unit: string) => `Limited to ${n} ${unit}`,
     choose: 'Projects',
     saveFailed: 'Could not change that switch. Nothing changed.',
     unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
@@ -13139,9 +13232,9 @@ export const LABS = {
    * (Trust is the section; Diagnostics is a tab under About). The window turns each phrase into a link.
    */
   links: [
-    { phrase: 'Settings > About > Diagnostics', section: 'diagnostics' },
+    { phrase: 'Settings > Diagnostics', section: 'diagnostics' },
     { phrase: 'Settings > Trust', section: 'permissions' },
-    { phrase: 'Settings > Accounts & CLIs > Connections', section: 'connections' },
+    { phrase: 'Settings > Connections', section: 'connections' },
   ] as const,
 } as const;
 
@@ -13301,6 +13394,8 @@ export const ROLLBACK = {
     lostUnknown: 'Could not count the chats since then; everything after that backup is lost.',
     lostSettings: 'Settings changed since then go back to how they were.',
     keptAside: (name: string) => `The current file is kept beside it (idx.db.replaced-…), never deleted. Backup used: ${name}.`,
+    noBackupShort: (v: string) => `No backup ${v} can open, so it is not offered.`,
+    unknownSchemaShort: (v: string) => `${v}'s data format is unknown, so it is not offered.`,
     noBackup: (v: string) => `There is no backup ${v} can open (backups are kept for a limited number of days). Going back would leave ${v} unable to start, so it is not offered.`,
     unknownSchema: (v: string) => `${PRODUCT_NAME} does not know which data format ${v} uses, so it cannot tell whether a restore is needed. Download it by hand only if you know it matches.`,
     confirm: (v: string) => `Install ${v}`,
@@ -13465,7 +13560,7 @@ export const LESSONS = {
     searchPlaceholder: 'Search lessons',
     empty: 'No lessons yet. Use "Save as lesson" under an answer to keep one.',
     noMatch: 'No lesson matches.',
-    off: 'Lessons is off. Turn it on in Settings ▸ Labs ▸ Lessons.',
+    off: 'Lessons is not available right now.',
     fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts', tags: 'Tags (separate with commas)' },
     tagsLabel: 'Tags',
     contradiction: {

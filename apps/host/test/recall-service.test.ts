@@ -182,3 +182,14 @@ describe('IDX-920 past-chat tools never ask (any mode)', () => {
     expect((startB?.args[0] as { pastChats?: unknown }).pastChats).toBeUndefined();
   });
 });
+
+describe('IDX-1165 past chats list', () => {
+  it('recent names the IDX chat that holds a conversation, and is empty while the index is off', async () => {
+    const { svc } = await setup();
+    const rows = svc.recent({ limit: RECALL.recent.maxLimit });
+    expect(rows.find((r) => r.nativeId === 'c-goa')?.held).toEqual({ sessionId: 's-goa', projectId: 'p1' });
+    expect(rows.filter((r) => r.held)).toHaveLength(1);
+    const off = await setup({ recallIndex: false });
+    expect(off.svc.recent({})).toEqual([]);
+  });
+});

@@ -90,7 +90,7 @@ export function Appearance() {
           <SwitchRow k="openBackgroundReplies" />
           <SwitchRow k="showLongAnswersInFull" />
         </Section>
-        <Section name="Sidebar sections" menu={sidebarMenu}>
+        <Section name="Sidebar sections" menu={sidebarMenu} menuKey="action:resetSidebar">
           <SwitchRow k="sidebarItems.chats" />
           <SwitchRow k="sidebarItems.openProjects" />
         </Section>

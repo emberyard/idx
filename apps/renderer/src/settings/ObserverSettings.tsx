@@ -1,43 +1,37 @@
-import { OBSERVER, observerRuleOn, resolveObserverLimit, type ObserverRuleId } from '#config';
-import { Switch } from '../ui';
-import { parseObserverLimits } from '../store/observerPrefs';
+import { OBSERVER, observerRuleOn, type ObserverRuleId, STUCK_JOBS } from '#config';
 import { usePrefs } from '../theme/prefs';
-import { PrefRow } from './BrowserSettings';
-import { Row } from './parts';
+import { ownModel, nullableNumber } from './pages/models';
+import { NumberRow, SwitchRow } from './row';
 
-const whole = (id: ObserverRuleId, v: string): boolean => /^\d+$/.test(v.trim()) && resolveObserverLimit(id, Number(v)) === Number(v);
+const STUCK_MINUTES = nullableNumber(STUCK_JOBS.capMinutes);
 
-/** ticket 514, Settings ▸ General ▸ Watch alerts: each rule has an On/Off switch and, where it has one, a threshold with its default and Reset. */
-export function ObserverSettings({ only }: { /** Simpler Chats: Stuck and Failing only, switches without minute knobs. */ only?: readonly ObserverRuleId[] } = {}) {
-  const C = OBSERVER.copy;
+/**
+ * One Watch rule as a switch. ticket 617: a rule that is off by default is remembered in `observerOn`, every other rule in `observerOff`.
+ * The keys are `observer.stuck` and `observer.failing` (rule ids `stuck` and `loop`); Over and Waiting have no control and their stored values are honoured.
+ */
+function WatchRule({ id, k }: { id: ObserverRuleId; k: string }) {
+  const r = OBSERVER.rules[id];
   const off = usePrefs((p) => p.observerOff);
   const onList = usePrefs((p) => p.observerOn);
-  const limits = usePrefs((p) => p.observerLimits);
   const update = usePrefs((p) => p.update);
+  const isOn = observerRuleOn(id, off, onList);
+  const set = (want: boolean) => {
+    const s = usePrefs.getState();
+    if (r.defaultOn === false) update({ observerOn: want ? [...s.observerOn.filter((x) => x !== id), id] : s.observerOn.filter((x) => x !== id) });
+    else update({ observerOff: want ? s.observerOff.filter((x) => x !== id) : [...s.observerOff, id] });
+  };
+  const model = ownModel<boolean>({ value: isOn, default: r.defaultOn !== false, set, label: `${r.word}: ${r.label}` });
+  return <SwitchRow k={k} label={`${r.word}: ${r.label}`} model={model} more={r.help} />;
+}
+
+/** ticket 514, Settings ▸ Notifications ▸ Watch alerts: silent background jobs, and the two chat rules that also alert (Stuck, Failing). */
+export function ObserverSettings() {
+  const C = STUCK_JOBS.copy;
   return (
     <>
-      {only ? null : <Row label={C.settingsTitle} description={C.settingsNote}><span /></Row>}
-      {OBSERVER.ids.filter((id) => !only || only.includes(id)).map((id) => {
-        const r = OBSERVER.rules[id];
-        const isOn = observerRuleOn(id, off, onList);
-        // ticket 617: a rule that is off by default is remembered in `observerOn`; every other rule in `observerOff`.
-        const set = (want: boolean) => (r.defaultOn === false
-          ? update({ observerOn: want ? [...onList.filter((x) => x !== id), id] : onList.filter((x) => x !== id) })
-          : update({ observerOff: want ? off.filter((x) => x !== id) : [...off, id] }));
-        return (
-          <div key={id} data-observer-setting={id}>
-            <Row label={`${r.word}: ${r.label}`} description={r.help}>
-              <Switch aria-label={`${r.word}: ${r.label}`} checked={isOn} onChange={(e) => set(e.target.checked)} />
-            </Row>
-            {!only && r.limits.max > 0 && isOn ? (
-              <PrefRow label={`${r.word}: ${r.unit}`} help="" value={limits[id] === undefined ? null : String(limits[id])} placeholder={String(r.defaultValue)} invalid={C.invalid(r.limits.min, r.limits.max)} resetLabel={C.reset}
-                check={(v) => whole(id, v)}
-                onCommit={(v) => update({ observerLimits: parseObserverLimits({ ...limits, [id]: v === '' ? undefined : Number(v) }) })}
-                onReset={() => update({ observerLimits: parseObserverLimits({ ...limits, [id]: undefined }) })} />
-            ) : null}
-          </div>
-        );
-      })}
+      <NumberRow k="stuckJobMinutes" enc={STUCK_MINUTES} unit="minutes" min={STUCK_JOBS.limits.min} max={STUCK_JOBS.limits.max} placeholder={String(STUCK_JOBS.capMinutes)} more={C.settingHelp} />
+      <WatchRule id="stuck" k="observer.stuck" />
+      <WatchRule id="loop" k="observer.failing" />
     </>
   );
 }

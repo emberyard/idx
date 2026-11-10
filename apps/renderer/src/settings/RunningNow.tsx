@@ -3,13 +3,12 @@ import { CHAT_PROCESSES, CLI_MARK, UNITS } from '#config';
 import type { RunningProcess, RunningProcesses } from '../host/rpc';
 import { formatBytes, formatDuration } from '../lib/format';
 import { useClient } from '../store/context';
-import { Button, Segmented, toast } from '../ui';
+import { Button, toast } from '../ui';
 import { Card, Row } from './parts';
 
 // ticket 712: the CLI names come from the one CLI_MARK table.
 const P = CLI_MARK.products;
 const AGENT: Record<RunningProcess['kind'], string> = { claude: P.claude, gemini: P.gemini, grok: P.grok, cursor: P.cursor, kimi: P.kimi, opencode: P.opencode, dsh: P.dsh, agy: P.antigravity, probe: 'Model list check', pty: 'Terminal', other: 'Process' };
-const AUTO = String(CHAT_PROCESSES.idleStopAutomatic);
 const gbWords = (n: number): string => (n >= UNITS.kb ** 3 ? `${Math.round(n / UNITS.kb ** 3)} GB` : formatBytes(n));
 const minutesLabel = (m: number): string => (m === 0 ? 'Never' : m < UNITS.minutesPerHour ? `${m} min` : `${m / UNITS.minutesPerHour} h`);
 
@@ -27,7 +26,7 @@ export function budgetSentence(d: RunningProcesses): string {
 /**
  * ticket 157 Settings ▸ Diagnostics ▸ Running now: each CLI process the app runs, with its chat, agent, memory (the CLI and its
  * children) and idle time, and a Stop that frees it (the conversation stays; the next message resumes it). The idle
- * stop setting sits under the list. Refreshes while open.
+ * stop setting moved to General. Refreshes while open.
  */
 export function RunningNow() {
   const client = useClient();
@@ -54,19 +53,7 @@ export function RunningNow() {
       setTick((n) => n + 1);
     }
   };
-  const setIdle = async (minutes: number) => {
-    try {
-      await client.call('settings.set', { chatIdleStopMinutes: minutes });
-      setTick((n) => n + 1);
-    } catch (e) {
-      toast({ title: "Couldn't save the setting", description: e instanceof Error ? e.message : String(e), tone: 'error' });
-    }
-  };
-
   if (!data) return <p className="text-xs text-muted-foreground">{failed ? 'The background service did not answer.' : 'Reading…'}</p>;
-  const idle = data.idleStopMinutes;
-  const auto = data.budget.automatic;
-  const choices = auto || CHAT_PROCESSES.idleStopMinutesChoices.includes(idle) ? CHAT_PROCESSES.idleStopMinutesChoices : [...CHAT_PROCESSES.idleStopMinutesChoices, idle];
   return (
     <div className="flex flex-col gap-2" data-testid="running-now">
       <Card>
@@ -92,10 +79,6 @@ export function RunningNow() {
         ) : null}
         <Row label="Total" description={budgetSentence(data)} compact>
           <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span>
-        </Row>
-        <Row label="Stop idle chats after" description="Never mid-turn, while it waits for you or runs a background task. The next message resumes it. Your choice always wins over Automatic." compact>
-          <Segmented label="Stop idle chats after" value={auto ? AUTO : String(idle)} onValueChange={(v) => void setIdle(Number(v))}
-            options={[{ value: AUTO, label: 'Automatic (recommended)' }, ...choices.map((m) => ({ value: String(m), label: minutesLabel(m) }))]} />
         </Row>
       </Card>
     </div>

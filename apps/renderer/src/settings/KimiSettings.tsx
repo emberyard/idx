@@ -1,10 +1,7 @@
 import { CLI_PATH, KIMI_CLI } from '#config';
-import { useState } from 'react';
 import type { CursorCheck } from '../host/rpc';
-import { errorMessage, useAsync } from '../lib/useAsync';
-import { useClient } from '../store/context';
-import { toast } from '../ui';
-import { CliPathField } from './CliPathField';
+import type { CliSpec } from './CliPathField';
+import { SwitchRow } from './row';
 
 const SOURCE: Record<NonNullable<CursorCheck['source']>, string> = {
   setting: 'this setting', env: KIMI_CLI.envPath, 'login-shell': 'your shell PATH', common: 'a standard install location',
@@ -18,46 +15,16 @@ export function kimiStatusLine(c: CursorCheck): string {
 }
 
 /**
- * Settings > CLIs > Kimi. The path is always shown, the same as Claude. The check runs `kimi --version` and looks for a saved sign-in
- * (presence only); it never logs in.
+ * Settings > More CLIs > Kimi, ticket 1165. The path is the same as Claude's: the check runs `kimi --version` and looks for a saved sign-in (presence only); it
+ * never logs in. Kimi is offered in the CLI picker only when its switch is on (off until then, as it always was).
  */
+export const KIMI_SPEC: CliSpec<CursorCheck> = {
+  id: 'kimi', pathKey: 'kimiPath', maxLength: KIMI_CLI.pathMaxLength, statusTestId: 'kimi-path-status',
+  check: (client, p) => client.call('kimi.check', p ?? {}), statusLine: kimiStatusLine,
+  notFound: KIMI_CLI.notFoundMessage, detectFailed: "Couldn't detect Kimi",
+};
+
+/** The "Offer in the CLI picker" switch. It writes `kimiEnabled` and nothing else. */
 export function KimiSettingsRows() {
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), []);
-  const [nonce, setNonce] = useState(0);
-  const check = useAsync(() => client.call('kimi.check', {}), [nonce]);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [detecting, setDetecting] = useState(false);
-  const saved = settings.data?.kimiPath ?? '';
-  const value = draft ?? saved;
-  const set = (patch: { kimiPath?: string }) => client.call('settings.set', patch).then(settings.retry, (e: unknown) => {
-    toast({ title: "Setting wasn't saved", description: errorMessage(e), tone: 'error' });
-  });
-  const save = async (path: string) => {
-    const next = path.trim();
-    if (next !== saved) await set({ kimiPath: next });
-    setDraft(null);
-    setNonce((n) => n + 1);
-  };
-  const detect = async () => {
-    setDetecting(true);
-    try {
-      const found = await client.call('kimi.check', { ignoreSetting: true });
-      if (found.found && found.path) await save(found.path);
-      else toast({ title: KIMI_CLI.notFoundMessage, description: `Looked in ${found.tried.length} places.`, tone: 'warning' });
-    } catch (e) {
-      toast({ title: "Couldn't detect Kimi", description: errorMessage(e), tone: 'error' });
-    } finally {
-      setDetecting(false);
-    }
-  };
-  const c = check.data;
-  return (
-    <CliPathField label={KIMI_CLI.settings.pathLabel} description={KIMI_CLI.settings.pathHint(KIMI_CLI.binaryNames[0]!)}
-      inputLabel={KIMI_CLI.settings.pathLabel} placeholder="Automatic" maxLength={KIMI_CLI.pathMaxLength} value={value}
-      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
-      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
-      statusTestId="kimi-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
-      status={check.status === 'loading' && !c ? 'Checking…' : c ? kimiStatusLine(c) : check.error ?? ''} />
-  );
+  return <SwitchRow k="kimiEnabled" />;
 }

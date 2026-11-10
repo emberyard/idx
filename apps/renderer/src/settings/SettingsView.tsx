@@ -9,6 +9,7 @@ import { cn } from '../lib/cn';
 import { PAGES } from './pages';
 import { HostSettingsProvider, PageContext } from './row';
 import { StackContext } from './row/context';
+import { HeadSlotContext } from './pages/headSlot';
 import { useRevealOnPage } from './reveal';
 import { pageLabel, PAGE_LIST } from './settingsIndex';
 import { SettingsSearch } from './SettingsSearch';
@@ -64,6 +65,7 @@ export function SettingsView() {
   const title = sub === 'notices' && section === 'about' ? 'Third-party notices' : pageLabel(section);
   const page = useRef<HTMLDivElement>(null);
   const outer = useRef<HTMLDivElement>(null);
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   const stack = useNarrowerThan(page, LAYOUT.settingsSplitMinWidth);
   const { width } = useWindowSize();
   const topNav = width < LAYOUT.settingsTopNavBelow;
@@ -86,11 +88,16 @@ export function SettingsView() {
         {topNav ? <TopNav section={section} /> : null}
         <div className="flex items-center justify-between gap-2">
           <h1 className="page-title">{title}</h1>
-          <PageMenu section={section} title={title} />
+          <div className="flex items-center gap-2">
+            <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
+            <PageMenu section={section} title={title} />
+          </div>
         </div>
         <PageContext.Provider value={section}>
           <StackContext.Provider value={stack}>
-            <HostSettingsProvider><Body /></HostSettingsProvider>
+            <HeadSlotContext.Provider value={headSlot}>
+              <HostSettingsProvider><Body /></HostSettingsProvider>
+            </HeadSlotContext.Provider>
           </StackContext.Provider>
         </PageContext.Provider>
       </div>

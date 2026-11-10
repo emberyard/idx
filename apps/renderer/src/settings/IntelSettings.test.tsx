@@ -32,7 +32,8 @@ describe('Settings > Shared context (ticket 487)', () => {
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
     expect(screen.queryByRole('button', { name: `${U.previewButton}: site` })).toBeNull();
-    expect(screen.queryByRole('button', { name: U.resetButton })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Context pointers: more' })).toBeNull();
+    expect(document.querySelectorAll('[data-setting-key="intelFilesEnabled"]')).toHaveLength(1);
     expect(calls(h.client, 'intel.apply')).toEqual([]);
   });
 
@@ -60,7 +61,7 @@ describe('Settings > Shared context (ticket 487)', () => {
     expect(calls(h.client, 'intel.apply')).toEqual([]);
     await user.click(within(dlg).getByRole('button', { name: U.writeButton }));
     await waitFor(() => expect(calls(h.client, 'intel.apply')).toEqual([{ projectId: 'p1' }]));
-    expect(await screen.findByRole('button', { name: `${U.removeButton}: site` })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'site: more' })).toBeInTheDocument();
   });
 
   it('Cancel in the preview writes nothing; a blocked project cannot be written', async () => {
@@ -80,7 +81,8 @@ describe('Settings > Shared context (ticket 487)', () => {
     const h = host({ intelFilesEnabled: true, intelFiles: { p1: { file: 'AGENTS.md', created: false, at: 1 } } });
     const { user } = renderWithIdx(<IntelSettings />, { client: h.client, state });
     expect(await screen.findByText(U.writtenAppended)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: `${U.removeButton}: site` }));
+    await user.click(screen.getByRole('button', { name: 'site: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: U.removeButton }));
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: U.removeButton }));
     await waitFor(() => expect(calls(h.client, 'intel.remove')).toEqual([{ projectId: 'p1' }]));
@@ -90,8 +92,10 @@ describe('Settings > Shared context (ticket 487)', () => {
     const h = host({ intelFilesEnabled: true, intelFiles: { p1: { file: 'AGENTS.md', created: true, at: 1 } } });
     const { user } = renderWithIdx(<IntelSettings />, { client: h.client, state });
     await screen.findByText(U.writtenCreated);
-    await user.click(screen.getByRole('button', { name: U.resetButton }));
+    await user.click(screen.getByRole('button', { name: 'Context pointers: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: U.resetButton }));
     const dlg = await screen.findByRole('dialog');
+    expect(calls(h.client, 'intel.remove')).toEqual([]);
     expect(within(dlg).getByText(U.resetIntro(1))).toBeInTheDocument();
     await user.click(within(dlg).getByRole('button', { name: U.resetButton }));
     await waitFor(() => expect(h.get().intelFilesEnabled).toBe(false));

@@ -1,0 +1,118 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { SETTING_HOMES, settingsOf, type SettingsEntryId } from '#config';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import type { SettingsSection } from '../store/store';
+import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import { useToasts } from '../ui';
+import { SettingsView } from './SettingsView';
+
+/**
+ * IDX-1165 (wave 4, L1): General, Notifications, Keyboard (and Appearance, the reference page). Every home of those entries is on its page once, General at rest
+ * fits in 15 rows (14 with no saved site), a changed row shows its dot and its reset, a reset offers Undo and Undo puts the value back, and no help line runs over 80.
+ */
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+const host = () => {
+  let settings: Record<string, unknown> = {};
+  return createFakeHost({
+    'settings.get': () => settings as never,
+    'settings.set': ((p: Record<string, unknown>) => { settings = { ...settings, ...p }; return settings; }) as never,
+    'settings.reset': ((p: { keys: string[] }) => { settings = { ...settings }; for (const k of p.keys) delete settings[k]; return settings; }) as never,
+    'phone.status': () => ({ enabled: true, lan: false, tailscale: { installed: true, running: true, serving: true, dnsName: 'a.ts.net', serveCommand: '' }, devices: [] }) as never,
+  });
+};
+const page = async (section: SettingsSection, open = true) => {
+  const client = host();
+  const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: section } });
+  await settle();
+  if (open) for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
+  await settle();
+  return { ...r, client };
+};
+const row = (key: string) => document.querySelector(`[data-setting-key="${key}"]`) as HTMLElement;
+
+afterEach(() => { usePrefs.setState({ ...DEFAULT_PREFS }); useToasts.setState({ items: [] }); });
+
+describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
+  for (const [entry, section] of [['general', 'general'], ['notifications', 'notifications'], ['shortcuts', 'shortcuts'], ['appearance', 'appearance']] as const satisfies readonly (readonly [SettingsEntryId, SettingsSection])[]) {
+    it(`${entry}: every home of the entry that has a control is on the page exactly once, with a help line of at most 80 characters`, async () => {
+      if (entry === 'general') usePrefs.getState().update({ linkSites: { 'example.com': 'browser' } });
+      await page(section);
+      for (const { key, home } of settingsOf(entry)) {
+        if (key === 'displaySizeByWindow') continue; // only while this window has its own size
+        const hits = document.querySelectorAll(`[data-setting-key="${key}"]`);
+        expect(hits.length, `${entry}: ${key}`).toBe(1);
+        const help = hits[0]!.querySelector('[data-setting-help] > span:first-child')?.textContent ?? '';
+        expect(help.length, `${key}: ${help}`).toBeLessThanOrEqual(80);
+        expect(home.help.length, `${key} home`).toBeLessThanOrEqual(80);
+      }
+    });
+  }
+
+  it('General at rest shows at most 15 rows (14 with no saved site) and the Advanced fold says how many it holds', async () => {
+    await page('general', false);
+    const rows = document.querySelectorAll('[data-settings-row]');
+    expect(rows.length).toBeLessThanOrEqual(14);
+    expect(screen.getByRole('button', { name: /Advanced · \d+ settings/ })).toBeInTheDocument();
+    usePrefs.getState().update({ linkSites: { 'example.com': 'browser' } });
+    await settle();
+    expect(document.querySelectorAll('[data-settings-row]').length).toBeLessThanOrEqual(15);
+  });
+
+  it('a changed prefs row shows a dot and its reset; reset offers Undo and Undo puts the value back (newChatCli)', async () => {
+    usePrefs.getState().update({ newChatCli: 'gemini' });
+    const { user } = await page('general', false);
+    expect(row('newChatCli').querySelector('[data-changed-dot]')).not.toBeNull();
+    await user.click(within(row('newChatCli')).getByRole('button', { name: /Reset to default: New chats open in/ }));
+    expect(usePrefs.getState().newChatCli).toBe('last');
+    const toast = useToasts.getState().items.at(-1)!;
+    expect(toast.title).toMatch(/Reset .*New chats open in/);
+    act(() => { toast.action!.onClick(); });
+    expect(usePrefs.getState().newChatCli).toBe('gemini');
+  });
+
+  it('a changed host row shows a dot and resets through settings.reset (keepAwake)', async () => {
+    const { user, client } = await page('general', false);
+    expect(row('keepAwake').querySelector('[data-changed-dot]')).toBeNull();
+    await user.click(within(row('keepAwake')).getByRole('button', { name: /Keep the Mac awake/ }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Never' }));
+    await waitFor(() => expect(row('keepAwake').querySelector('[data-changed-dot]')).not.toBeNull());
+    await user.click(within(row('keepAwake')).getByRole('button', { name: /Reset to default/ }));
+    expect(client.calls).toContainEqual({ method: 'settings.reset', params: { keys: ['keepAwake'] } });
+    await waitFor(() => expect(row('keepAwake').querySelector('[data-changed-dot]')).toBeNull());
+  });
+
+  it('a fine-tuning number shows its default as the placeholder; a typed value shows the dot; reset and Undo restore it (tuning.toastMs)', async () => {
+    const { user } = await page('general');
+    const input = within(row('tuning.toastMs')).getByRole('textbox');
+    expect(input).toHaveAttribute('placeholder', '5000');
+    await user.type(input, '9000{Enter}');
+    expect(usePrefs.getState().tuning).toEqual({ toastMs: 9000 });
+    expect(row('tuning.toastMs').querySelector('[data-changed-dot]')).not.toBeNull();
+    await user.click(within(row('tuning.toastMs')).getByRole('button', { name: /Reset to default/ }));
+    expect(usePrefs.getState().tuning).toEqual({});
+    act(() => { useToasts.getState().items.at(-1)!.action!.onClick(); });
+    expect(usePrefs.getState().tuning).toEqual({ toastMs: 9000 });
+  });
+
+  it('Notifications: Finished and Sound wait for the needs-me switch; Spend alerts, Email and Phone alerts are there; Trust holds no email row', async () => {
+    const { user } = await page('notifications');
+    await waitFor(() => expect(within(row('notifyAttention')).getByRole('switch')).toBeEnabled());
+    expect(within(row('notifyFinished')).getByRole('switch')).toBeEnabled();
+    await user.click(within(row('notifyAttention')).getByRole('switch'));
+    await waitFor(() => expect(within(row('notifyFinished')).getByRole('switch')).toBeDisabled());
+    for (const name of ['On this Mac', 'Watch alerts', 'Spend alerts', 'Email', 'Phone alerts']) expect(document.querySelector(`[data-settings-section="${name}"]`), name).not.toBeNull();
+    expect(row('spendAlerts.dayUsd')).not.toBeNull();
+    expect(SETTING_HOMES.bypassNoticeEmail).toMatchObject({ kind: 'setting', entry: 'notifications' });
+  });
+
+  it('Keyboard: the shortcut list has a filter', async () => {
+    const { user } = await page('shortcuts');
+    const all = document.querySelectorAll('[role="group"][aria-label]').length;
+    await user.type(screen.getByRole('searchbox', { name: 'Filter shortcuts' }), 'palette');
+    const some = document.querySelectorAll('[role="group"][aria-label]').length;
+    expect(some).toBeGreaterThan(0);
+    expect(some).toBeLessThan(all);
+  });
+});
