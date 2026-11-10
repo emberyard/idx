@@ -130,8 +130,8 @@ export function ChatView() {
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   // Only a chat with nothing in it centres the box. A thread, even one turn, keeps the box on the floor
   // so the header stays a header and the reply is not floating in the middle of the window.
-  // ticket 1177: the message on its way keeps the box docked after the chat exists too (its row is still outgoing), so the box docks once, not twice.
-  const sendingHere = useIdx((s) => (s.outgoing[sessionId ?? projectId ?? '']?.length ?? 0) > 0);
+  // ticket 1177: the message on its way keeps the box docked after the chat exists too (its row is still outgoing, under the draft's key or the chat's), so the box docks once, not twice.
+  const sendingHere = useIdx((s) => (s.outgoing[sessionId ?? '']?.length ?? 0) > 0 || (s.outgoing[projectId ?? '']?.length ?? 0) > 0);
   const centred = (home || empty) && !draftSending && !sendingHere;
   // A short exchange sits on the composer. A long one keeps the reading column at the top.
   const hug = useIdx((st) => {
