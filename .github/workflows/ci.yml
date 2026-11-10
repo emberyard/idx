@@ -155,12 +155,15 @@ jobs:
           # @idx/adapter-gemini needs @idx/salvage-pty built first; without this a tokens-only change failed here.
           with_deps=()
           for a in "${build_args[@]}"; do if [ "$a" = --filter ]; then with_deps+=("$a"); else with_deps+=("$a..."); fi; done
-          pnpm -r --if-present "${with_deps[@]}" build
           # IDX-1169: the renderer suite (about 450 files) is 14 of the 17 minutes on one runner, so it runs in the
           # sharded `renderer-test-light` job below, in parallel with this one. Everything else is tested here.
           test_args=()
           for name in "${names[@]}"; do [ "$name" = '@idx/renderer' ] || test_args+=(--filter "$name"); done
           if [ "${#test_args[@]}" -gt 0 ]; then pnpm -r --if-present "${test_args[@]}" test; else echo "no package left to test here: the renderer suite runs in renderer-test-light"; fi
+          # IDX-1174: build LAST, like the full lane. `@idx/desktop build` rewrites the tracked third-party-notices.json from the
+          # packages installed on THIS machine; on Linux that drops the macOS-only SDK package, so a desktop test that ran after the
+          # build failed "ships the macOS arm64 native packages". Tests never need the build output (the full lane tests before building).
+          pnpm -r --if-present "${with_deps[@]}" build
 
   # IDX-1169: the renderer tests of the light lane, in the same 4 shards as the full lane's `renderer-test`. Runs only when the
   # classifier put @idx/renderer in the light test list (renderer=true). `gate` needs it, so a red shard blocks the merge.
