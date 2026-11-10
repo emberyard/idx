@@ -75,25 +75,27 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     };
     return (
       <section className="card card-question" data-testid="permission">
-        <div className="card-head"><h3>{A.answerRequest}</h3><span className="pill pill-quiet">{C.labelQuestion}</span></div>
-        {qs.map((q, i) => (
-          <fieldset key={q.question} className="question">
-            <legend>{q.question}</legend>
-            <div className="choices">
-              {q.options.map((o) => (
-                <button key={o.label} type="button" aria-pressed={(picks[i] ?? []).includes(o.label)} className="choice" onClick={() => toggle(i, o.label, q.multiSelect)}>
-                  <span>{o.label}</span>{o.description ? <small>{o.description}</small> : null}
-                </button>
-              ))}
-            </div>
-            <input className="field" aria-label={A.otherAnswer} placeholder={A.otherAnswer} value={other[i] ?? ''}
-              onChange={(e) => { const v = e.target.value; setOther((cur) => cur.map((x, j) => (j === i ? v : x))); }} />
-          </fieldset>
-        ))}
+        <div className="card-scroll">
+          <div className="card-head"><h3>{A.answerRequest}</h3><span className="pill pill-quiet">{C.labelQuestion}</span></div>
+          {qs.map((q, i) => (
+            <fieldset key={q.question} className="question">
+              <legend>{q.question}</legend>
+              <div className="choices">
+                {q.options.map((o) => (
+                  <button key={o.label} type="button" aria-pressed={(picks[i] ?? []).includes(o.label)} className="choice" onClick={() => toggle(i, o.label, q.multiSelect)}>
+                    <span>{o.label}</span>{o.description ? <small>{o.description}</small> : null}
+                  </button>
+                ))}
+              </div>
+              <input className="field" aria-label={A.otherAnswer} placeholder={A.otherAnswer} value={other[i] ?? ''}
+                onChange={(e) => { const v = e.target.value; setOther((cur) => cur.map((x, j) => (j === i ? v : x))); }} />
+            </fieldset>
+          ))}
+        </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
-          <button type="button" className="btn btn-primary" disabled={!complete || busy} onClick={submit}>{A.sendAnswer}</button>
           <button type="button" className="btn" disabled={busy} onClick={() => void answer({ decision: 'deny' })}>{A.deny}</button>
+          <button type="button" className="btn btn-primary" disabled={!complete || busy} onClick={submit}>{A.sendAnswer}</button>
         </div>
       </section>
     );
@@ -103,12 +105,14 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
     return (
       <section className="card" data-testid="permission">
-        <div className="card-head"><h3>{title}</h3><span className="pill pill-quiet">{PHONE_V2.copy.risk.plan}</span></div>
-        {plan ? <div className="plan"><RichText text={plan} /></div> : null}
+        <div className="card-scroll">
+          <div className="card-head"><h3>{title}</h3><span className="pill pill-quiet">{PHONE_V2.copy.risk.plan}</span></div>
+          {plan ? <div className="plan"><RichText text={plan} /></div> : null}
+        </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void answer({ decision: 'allow' })}>{A.approvePlan}</button>
           <button type="button" className="btn" disabled={busy} onClick={() => void answer({ decision: 'deny', message: PERMISSION_ANSWER.keepPlanning })}>{A.keepPlanning}</button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void answer({ decision: 'allow' })}>{A.approvePlan}</button>
         </div>
       </section>
     );
@@ -119,12 +123,14 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   const risk = riskFor(p);
   return (
     <section className={`card card-risk card-${risk}`} data-risk={risk} data-testid="permission">
-      <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></div>
-      <h3>{title}</h3>
-      <RiskReason p={p} risk={risk} />
-      {detail ? <CommandWell text={detail} /> : null}
+      <div className="card-scroll">
+        <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></div>
+        <h3>{title}</h3>
+        <RiskReason p={p} risk={risk} />
+        {detail ? <CommandWell text={detail} /> : null}
+        {risk === 'high' ? <p className="notice">{C.highNote}</p> : null}
+      </div>
       <ToolActions p={p} sessionId={sessionId} variant="chat" />
-      {risk === 'high' ? <p className="notice">{C.highNote}</p> : null}
     </section>
   );
 }

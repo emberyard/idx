@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useConn } from '../app';
 import { usePhone } from '../store';
-import { Section, ago } from '../parts/ui';
+import { Header, Section, ago } from '../parts/ui';
 import { loadUsage, untilText, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
@@ -42,8 +42,9 @@ export function UsageScreen() {
   const fullest = plan.flatMap((r) => r.meters).reduce<(typeof plan)[number]['meters'][number] | null>((best, m) => (!best || m.percent > best.percent ? m : best), null);
   return (
     <main className="screen screen-edge" data-testid="usage-screen">
-      <header className="large-bar"><div className="large-titles"><h1>{U.title}</h1>{fullest ? <p className="glance" data-testid="usage-glance">{fullest.percent}% · {fullest.label}</p> : null}</div></header>
-      <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
+      {/* IDX-1180: the standard pushed header, with Back (this screen was a dead end: no way back but the browser). */}
+      <Header back title={U.title} subtitle={fullest ? `${fullest.percent}% · ${fullest.label}` : undefined} />
+      <p className="lede lede-top">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
       {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <p className="empty empty-pad">{U.empty}</p> : null}

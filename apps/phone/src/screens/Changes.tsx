@@ -18,7 +18,31 @@ export function phoneLines(patch: string, max = MAX): { lines: string[]; more: n
   return { lines: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
-const lineClass = (l: string): string => (l.startsWith('@@') ? 'diff-hunk' : l.startsWith('+') ? 'diff-add' : l.startsWith('-') ? 'diff-del' : '');
+/** One drawn line of a diff: the sign and code, and the line number it has in the file (the new number; a deleted line shows its old number). */
+export interface DiffRow { kind: 'hunk' | 'add' | 'del' | 'ctx'; text: string; no: number | null }
+
+/**
+ * IDX-1180: numbers the lines of a patch from its hunk headers ("@@ -12,6 +14,9 @@"). A line you cannot place (no header before it, as in a
+ * patch cut for a phone) carries no number rather than a wrong one.
+ */
+export function numberLines(lines: readonly string[]): DiffRow[] {
+  let oldNo: number | null = null;
+  let newNo: number | null = null;
+  return lines.map((text): DiffRow => {
+    if (text.startsWith('@@')) {
+      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+      oldNo = m ? Number(m[1]) : null;
+      newNo = m ? Number(m[2]) : null;
+      return { kind: 'hunk', text, no: null };
+    }
+    if (text.startsWith('+')) { const no = newNo; if (newNo !== null) newNo++; return { kind: 'add', text, no }; }
+    if (text.startsWith('-')) { const no = oldNo; if (oldNo !== null) oldNo++; return { kind: 'del', text, no }; }
+    const no = newNo;
+    if (newNo !== null) newNo++;
+    if (oldNo !== null) oldNo++;
+    return { kind: 'ctx', text, no };
+  });
+}
 
 /** IDX-922: only well-formed file entries (an older or odd Mac answer is dropped, never thrown). */
 export function filesFrom(got: unknown): FileDiff[] | null {
@@ -47,7 +71,11 @@ function FileView({ f, open }: { f: FileDiff; open: boolean }) {
       {f.kind === 'binary' ? <p className="muted">{A.binaryFile}</p>
         : f.kind === 'too_large' ? <p className="muted">{A.tooLargeFile}</p>
           : (
-            <pre className="diff" data-testid="diff-lines"><code>{lines.map((l, i) => <span key={i} className={`line ${lineClass(l)}`}>{l || ' '}{'\n'}</span>)}</code></pre>
+            <div className="diff-scroll" data-testid="diff-scroll" tabIndex={0} role="region" aria-label={f.path}>
+              <pre className="diff" data-testid="diff-lines"><code>{numberLines(lines).map((l, i) => (
+                <span key={i} className={`line diff-${l.kind}`}><span className="ln" aria-hidden>{l.no ?? ''}</span><span className="lt">{l.text || ' '}</span>{'\n'}</span>
+              ))}</code></pre>
+            </div>
           )}
       {more > 0 ? <p className="muted" data-testid="diff-more">{A.moreOnMac(more)}</p> : null}
     </details>
@@ -85,7 +113,7 @@ export function ChangesScreen({ id, summaryId }: { id: string; summaryId: string
           )
             : files === null ? (online ? <Skeleton label={W.loading} /> : <p className="empty" data-testid="changes-offline">{W.offline}</p>)
               : files.length === 0 ? <p className="empty">{A.noChanges}</p>
-                : <div className="list" data-testid="changes">{files.map((f, i) => <FileView key={f.path} f={f} open={i < 3} />)}</div>}
+                : <div className="list list-clip" data-testid="changes">{files.map((f, i) => <FileView key={f.path} f={f} open={i < 3} />)}</div>}
         <p className="notice changes-note">{A.changesReadOnly}</p>
       </section>
     </main>
