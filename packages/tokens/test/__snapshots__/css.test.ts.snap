@@ -17,7 +17,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted-foreground: oklch(0.5 0.012 85);
   --idx-subtle-foreground: oklch(0.52 0.012 85);
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
-  --idx-message: oklch(0.935 0.011 85);
+  --idx-message: oklch(0.92 0.011 85);
   --idx-border: oklch(0.87 0.012 85);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
@@ -644,7 +644,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted-foreground: oklch(0.5 0.012 85);
   --idx-subtle-foreground: oklch(0.52 0.012 85);
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
-  --idx-message: oklch(0.935 0.011 85);
+  --idx-message: oklch(0.92 0.011 85);
   --idx-border: oklch(0.27 0.02 85 / 0.1);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
