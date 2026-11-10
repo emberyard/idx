@@ -134,14 +134,16 @@ export class SnapshotService {
   }
 
   /** The turn ended (done, idle, error). */
-  endTurn(sessionId: string): void {
+  endTurn(sessionId: string): Promise<{ messageId: string } | null> | undefined {
     const t = this.open.get(sessionId);
-    if (!t) return;
+    if (!t) return undefined;
     this.open.delete(sessionId);
-    void this.take(t.projectId, t.workTree, { reason: 'turn-end', sessionId, messageId: t.messageId }).then((e) => {
-      if (e) return this.store.record(t.projectId, { kind: 'end', sessionId, messageId: t.messageId, end: e.id, at: e.doneAt });
-      return undefined;
-    }).catch((err: unknown) => this.deps.log(`turn snapshot record for ${sessionId} failed`, err));
+    // IDX-1166: resolves once the end snapshot is stored (callers that do not care ignore it); null when none was taken.
+    return this.take(t.projectId, t.workTree, { reason: 'turn-end', sessionId, messageId: t.messageId }).then(async (e) => {
+      if (!e) return null;
+      await this.store.record(t.projectId, { kind: 'end', sessionId, messageId: t.messageId, end: e.id, at: e.doneAt });
+      return { messageId: t.messageId };
+    }).catch((err: unknown) => { this.deps.log(`turn snapshot record for ${sessionId} failed`, err); return null; });
   }
 
   /** The chat's CLI started (a resume or a first send): a snapshot of the folder as it is, so the first turn has a "before". */
@@ -151,7 +153,7 @@ export class SnapshotService {
   }
 
   /** The chat stopped or was archived mid-turn: its turn is closed like an end. */
-  forget(sessionId: string): void { this.endTurn(sessionId); }
+  forget(sessionId: string): void { void this.endTurn(sessionId); }
 
   /** Open-turn state (tests). */
   openTurn(sessionId: string): Readonly<OpenTurn> | undefined { return this.open.get(sessionId); }
@@ -169,6 +171,41 @@ export class SnapshotService {
       clearTimeout(timer);
     }
   }
+
+  // ---- IDX-1166: reading a turn or a whole chat for the Changes view (read-only) ----
+
+  /** A turn's before and end snapshots (end is null while it runs or when it was not stored); null when there is no "before". */
+  range(owner: TurnOwner, messageId: string): { base: SnapEntry; end: SnapEntry | null } | null {
+    if (!this.active(owner.projectId)) return null;
+    const base = this.baseFor(owner.projectId, owner.workTree, owner.sessionId, messageId);
+    if (!base) return null;
+    return { base, end: this.endOf(owner.projectId, owner.sessionId, messageId) };
+  }
+
+  /** The turns this chat ran in this folder, oldest first (the shadow store's own records). */
+  turnsOf(owner: TurnOwner): Array<{ messageId: string; startedAt: number }> {
+    return this.store.turnLines(owner.projectId)
+      .filter((l): l is Extract<typeof l, { kind: 'turn' }> => l.kind === 'turn' && l.sessionId === owner.sessionId)
+      .map((l) => ({ messageId: l.messageId, startedAt: l.startedAt }));
+  }
+
+  /** The folder as it is now, as a `check` snapshot (null: snapshots off, failed). Cached for `maxAgeMs` so a refreshing view does not store one per refresh. */
+  private readonly checks = new Map<string, { at: number; entry: SnapEntry }>();
+  async checkpoint(owner: TurnOwner, maxAgeMs = 0): Promise<SnapEntry | null> {
+    if (!this.active(owner.projectId)) return null;
+    const key = `${owner.sessionId}`;
+    const cached = this.checks.get(key);
+    if (cached && maxAgeMs > 0 && this.deps.now() - cached.at < maxAgeMs && cached.entry.workTree === canonical(owner.workTree)) return cached.entry;
+    const entry = await this.take(owner.projectId, canonical(owner.workTree), { reason: 'check', sessionId: owner.sessionId });
+    if (entry) this.checks.set(key, { at: this.deps.now(), entry });
+    return entry;
+  }
+
+  /** What changed between two snapshots of the project, per file (read-only). */
+  changesBetween(projectId: string, from: string, to: string): ReturnType<ShadowStore['changes']> { return this.store.changes(projectId, from, to); }
+
+  /** One file's patch between two snapshots (read-only; `ignoreWhitespace` = `git diff -w`). */
+  patchBetween(projectId: string, from: string, to: string, path: string, ignoreWhitespace = false): ReturnType<ShadowStore['fileDiff']> { return this.store.fileDiff(projectId, from, to, path, ignoreWhitespace); }
 
   // ---- restore ----
 
