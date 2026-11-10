@@ -191,7 +191,7 @@ export interface IdxState {
   outgoing: OutgoingMap;
   /** A New chat (session.quickStart) is in flight: Send waits, so a prompt never lands in the session still in front. */
   startingChat: boolean;
-  /** IDX-1182: the draft key whose first send just became this chat (the composer keeps its text across that key change). */
+  /** ticket 1182: the draft key whose first send just became this chat (the composer keeps its text across that key change). */
   draftBecame: { from: string; to: string } | null;
   /** Home's cross-project session list (session.list without a project). */
   recentLoad: Load;

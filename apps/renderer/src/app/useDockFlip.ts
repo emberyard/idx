@@ -8,7 +8,7 @@ const canAnimate = (): boolean => typeof Element !== 'undefined' && typeof Eleme
  * composer is moved back to where it was with a transform and slides into place (FLIP): slow 240, drawer ease, opacity untouched. Transforms
  * are never layout shifts, and nothing else moves with it. Reduced motion = no slide.
  *
- * IDX-1182: "First" is read in the very commit that moves the box, before React changes the DOM (getSnapshotBeforeUpdate), and "last" right
+ * ticket 1182: "First" is read in the very commit that moves the box, before React changes the DOM (getSnapshotBeforeUpdate), and "last" right
  * after (componentDidUpdate, before paint). The old hook kept the first position from a ResizeObserver on the column, the box and the space
  * under it; on the New chat page the box can move with none of those changing size (the space under it already 0 behind the suggestions),
  * and a reading taken mid-slide included the slide's transform, so the dock started up to 260 px from where the box really was and jumped

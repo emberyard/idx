@@ -831,7 +831,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /**
-   * IDX-1182: the draft becomes the chat its first send created in ONE store update: the chat in front, the draft's bubbles under
+   * ticket 1182: the draft becomes the chat its first send created in ONE store update: the chat in front, the draft's bubbles under
    * the chat's key and the composer's text all change together. Done in steps (project in front, then the chat selected after a
    * host call, then the bubbles moved after the create resolved) the chat view saw a draft with no bubble in between, centred the
    * box again and docked it a second time about 100 ms after Enter. `front`: a new sandbox (Home) also comes in front here; a chat in a
