@@ -58,12 +58,12 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             className={cn(
               'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
               variant === 'segmented'
-                ? cn('h-control-xs rounded-md px-2.5 text-xs',
+                ? cn('h-control-xs rounded-md px-2 text-xs',
                   // A risky option (Bypass) is red (ticket 1171: amber is Needs you) only while it is the choice; unpicked it looks like its neighbours (its icon marks it).
                   t.danger && selected
                     ? 'bg-danger-surface text-danger-text'
                     : selected ? 'bg-primary text-primary-foreground shadow-none' : 'text-muted-foreground hover:text-foreground')
-                : cn('h-control-sm rounded-control px-2.5 text-sm', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground'),
+                : cn('h-control-sm rounded-control px-2 text-sm', selected ? 'bg-overlay-selected text-foreground-strong' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground'),
             )}
           >
             {Icon ? <Icon aria-hidden /> : null}

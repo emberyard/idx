@@ -173,7 +173,7 @@ export function JsonPreview({ text }: { text: string }) {
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <div className="relative min-w-40 flex-1">
           <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label={C.jsonSearch} placeholder={DETAILS.copy.searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} className="pl-7 pr-7" />
+          <Input aria-label={C.jsonSearch} placeholder={DETAILS.copy.searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8 pr-8" />
           {query ? <IconButton label="Clear search" size="xs" variant="ghost-muted" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setQuery('')}><X /></IconButton> : null}
         </div>
         <Button size="xs" variant="ghost-muted" onClick={() => setMode({ depth: Number.MAX_SAFE_INTEGER, nonce: mode.nonce + 1 })}>{C.expandAll}</Button>
@@ -201,7 +201,7 @@ function NbOut({ o }: { o: NbOutput }) {
   const shown = cut ? lines.slice(0, DETAILS.file.notebookOutputLines).join('\n') : lines.join('\n');
   return (
     <div>
-      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline', o.kind === 'error' || o.stream === 'stderr' ? 'text-error-foreground' : 'text-well-foreground')}>{shown}</pre>
+      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 font-mono text-code-inline', o.kind === 'error' || o.stream === 'stderr' ? 'text-error-foreground' : 'text-well-foreground')}>{shown}</pre>
       {lines.length > DETAILS.file.notebookOutputLines ? <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `Show ${(lines.length - DETAILS.file.notebookOutputLines).toLocaleString('en-US')} more lines`}</Button> : null}
     </div>
   );

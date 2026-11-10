@@ -5,6 +5,7 @@ import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
+import { usePresence } from '../ui/presence';
 import { cn } from '../lib/cn';
 import { PanelRail, selectPanelFolded } from '../panel/PanelRail';
 import { SidebarBand } from './TopBar';
@@ -20,6 +21,8 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const panelFolded = useIdx(selectPanelFolded);
   const panelOpen = useIdx((s) => s.rightPanel.open) && !panelFolded;
   const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);
+  // ticket 1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
+  const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel);
   const sizes = useIdx((s) => s.sizes);
   const actions = useActions();
   const { width: windowWidth } = useWindowSize();
@@ -72,12 +75,12 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             {/* Maximized panel: the chat stays mounted (scroll position, draft) but hidden. */}
             <main hidden={maximized && panel ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
             {/* ticket 926: a floating panel (overlay) dims the chat under it too, so the cut-off lines read as "behind", and a click there closes it. */}
-            {panelOpen && panel && placement !== 'dock' && !maximized ? (
-              <div data-testid="details-scrim" aria-label={details ? DETAILS.copy.drawerScrim : PANEL_MENU.close} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 dialog-backdrop" />
+            {panelMounted && panel && placement !== 'dock' && !maximized ? (
+              <div data-testid="details-scrim" data-closing={panelClosing || undefined} aria-label={details ? DETAILS.copy.drawerScrim : PANEL_MENU.close} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 dialog-backdrop data-[closing]:pointer-events-none data-[closing]:animate-toast-out" />
             ) : null}
             {panelFolded && panel ? <PanelRail /> : null}
-            {panelOpen && panel ? (
-              <PanelAside placement={placement} maximized={maximized} width={panelWidth}>
+            {panelMounted && panel ? (
+              <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
                 {placement === 'dock' && !maximized ? (
                   <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
                     value={panelWidth} min={pb.min} max={pb.max} defaultValue={panelDefault}
@@ -119,11 +122,11 @@ function OverlaySidebar({ children }: { children: ReactNode }) {
   return <div className={cn('absolute inset-y-0 left-0 z-40 flex w-sidebar shadow-dialog', useEnterMotion('animate-sidebar-in'))}>{children}</div>;
 }
 /** The right panel: its width snaps once (one layout), its content eases in from the right edge (transform + opacity). */
-function PanelAside({ placement, maximized, width, children }: { placement: 'dock' | 'overlay' | 'drawer'; maximized: boolean; width: number; children: ReactNode }) {
+function PanelAside({ placement, maximized, width, closing, children }: { placement: 'dock' | 'overlay' | 'drawer'; maximized: boolean; width: number; closing: boolean; children: ReactNode }) {
   const enter = useEnterMotion('animate-panel-in');
   return (
-    <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} style={maximized ? undefined : { width }}
-      className={cn('flex flex-col border-border bg-background', enter, maximized ? 'relative flex-1' : 'shrink-0 border-l',
+    <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} data-closing={closing || undefined} style={maximized ? undefined : { width }}
+      className={cn('flex flex-col border-border bg-background data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, maximized ? 'relative flex-1' : 'shrink-0 border-l',
         !maximized && (placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-dialog'))}>
       {children}
     </aside>

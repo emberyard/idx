@@ -130,7 +130,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   if (tabs.length === 0 || !current) {
     return (
       <>
-        <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder. A Claude terminal is the quieter button."
+        <EmptyState variant="page" icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder. A Claude terminal is the quieter button."
           action={<div className="flex flex-col items-center gap-2">
             <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
             <Button size="sm" variant="ghost" onClick={() => void actions.startClaudeTerminal()}>New Claude terminal</Button>
