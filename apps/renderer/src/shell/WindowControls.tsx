@@ -1,29 +1,26 @@
 import { WINDOW_PLACE, keysFor } from '#config';
-import { AppWindow, ArrowRightToLine, ExternalLink, Lock, LockOpen, SquareArrowOutUpRight } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { AppWindow, ArrowRightToLine, ExternalLink, Lock, LockOpen } from 'lucide-react';
 import { preload } from '../host/preload';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
+import type { MenuEntry } from '../ui';
 import { placeTargets } from './placeMenu';
 
 /**
- * ticket 182: where this project can go (another window, a new one) and the lock, in one visible header menu. ticket 230: the
- * project's name is its tab (the old second "name ▾" switcher beside the tabs repeated it), and the open-padlock button is gone:
- * the lock is this menu's, and the padlock shows only while the window IS locked (WindowLock).
+ * ticket 182: where this project can go (another window, a new one) and the lock. ticket 230: the lock is this menu's, and the padlock
+ * shows only while the window IS locked (WindowLock). ticket 1160: no button of its own any more; these rows sit in the header's one more
+ * menu. Returns null where there is nothing to move (a pop-out window, no project in front).
  */
-export function WindowMenuButton() {
+export function useWindowMenuEntries(): (() => MenuEntry[]) | null {
   const actions = useActions();
   const store = useIdxStore();
-  const anchor = useRef<HTMLElement | null>(null);
-  const [open, setOpen] = useState(false);
   const projectId = useIdx((s) => s.activeProjectId);
   const kind = useIdx((s) => s.windowKind);
   const tabs = useIdx((s) => s.windowProjectIds.length);
   const locked = useIdx((s) => s.dedicatedProjectId !== null);
   const detached = useIdx((s) => s.windowRole === 'detached');
   if (kind === 'view' || !projectId) return null;
-  const build = (): MenuEntry[] => {
+  return () => {
     const s = store.getState();
     const p = s.projects[projectId];
     if (!p) return [];
@@ -41,15 +38,4 @@ export function WindowMenuButton() {
         : { kind: 'item', id: 'lock', label: 'Lock window to this project', description: tabs === 1 ? 'It takes no other project' : 'Needs exactly one project in the window', icon: Lock, disabled: tabs !== 1, onSelect: () => void actions.setWindowLocked(true) },
     ];
   };
-  return (
-    <>
-      <Tooltip label="Window: move this project, lock">
-        <IconButton label="Window: move this project, lock" size="sm" variant="ghost-muted" aria-haspopup="menu" aria-expanded={open} className="app-no-drag"
-          onClick={(e) => { anchor.current = e.currentTarget; void actions.refreshWindowLocks().catch(() => {}); setOpen(true); }}>
-          <SquareArrowOutUpRight />
-        </IconButton>
-      </Tooltip>
-      <DropdownMenu label="Window" entries={open ? build() : []} anchorRef={anchor} open={open} onOpenChange={setOpen} />
-    </>
-  );
 }

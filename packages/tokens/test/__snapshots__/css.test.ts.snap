@@ -474,7 +474,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-hairline: 1px;
   --idx-size-focus-ring: 2px;
   --idx-size-focus-offset: 1px;
-  --idx-size-topbar: 52px;
+  --idx-size-topbar: 44px;
   --idx-size-traffic-inset: 80px;
   --idx-size-sidebar: 256px;
   --idx-size-sidebar-min: 200px;

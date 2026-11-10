@@ -1831,6 +1831,20 @@ export const STOPPED_ASK = {
  * (isQuickChat, 'quick', project.kind 'sandbox', the `archived` flag) keep their names. `banned` is what the glossary test
  * (apps/renderer/src/glossary.test.ts) searches renderer and desktop copy for: an old term reappearing fails the build.
  */
+/** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
+export const TOP_BAR = {
+  viewTitle: { settings: 'Settings', home: 'Home', projects: 'Projects', cockpit: 'Cockpit', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  copy: {
+    moreMenu: 'More: search, project tabs, window',
+    search: 'Search\u2026',
+    openProject: 'Open a project as a tab',
+    /** The one project of a window, shown as the first part of the breadcrumb; a click opens the project switcher. */
+    projectCrumb: (name: string): string => `${name}: switch project`,
+    toCli: (cli: string): string => `Show as ${cli}`,
+    toChat: 'Back to chat',
+  },
+} as const;
+
 export const GLOSSARY = {
   chat: 'Chat',
   chats: 'Chats',

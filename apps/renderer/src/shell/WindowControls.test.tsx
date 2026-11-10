@@ -3,9 +3,15 @@ import { expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { WindowMenuButton } from './WindowControls';
+import { DropdownMenu, Button } from '../ui';
+import { useWindowMenuEntries } from './WindowControls';
 
 const mkp = (o: Parameters<typeof makeProject>[0]) => makeProject({ quick: false, kind: 'repo', ...o });
+/** The rows now sit in the header's more menu (IDX-1160); this stands in for it. */
+function WindowMenuButton() {
+  const build = useWindowMenuEntries();
+  return <DropdownMenu label="Window" entries={build ? build() : []} trigger={(p) => <Button {...p} aria-label="Window: move this project, lock">Window</Button>} />;
+}
 const state = {
   windowId: 'w1',
   activeProjectId: 'a',

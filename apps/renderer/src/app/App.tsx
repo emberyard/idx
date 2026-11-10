@@ -190,7 +190,10 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const lockActions = useActions();
   useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
   // ticket 383: Settings ▸ General ▸ Project tabs (on by default, ticket 964; off: the sidebar alone lists the projects).
-  const showTabs = usePrefs((p) => p.showProjectTabs);
+  // ticket 1160: the tab strip needs two or more open projects, and Settings never shows it.
+  const tabsPref = usePrefs((p) => p.showProjectTabs);
+  const enoughForTabs = useIdx((s) => s.windowProjectIds.length >= 2 && s.view !== 'settings');
+  const showTabs = tabsPref && enoughForTabs;
   useBrowserPrefsSync(); // ticket 527
 
   if (boot.status === 'idle' || boot.status === 'loading') {

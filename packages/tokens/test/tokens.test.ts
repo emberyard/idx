@@ -115,7 +115,7 @@ describe('scales', () => {
     expect(text.xs).toEqual(['13px', '18px']);
     expect(size.control).toBe('32px');
     expect(radius.control).toBe('8px');
-    expect(size.topbar).toBe('52px');
+    expect(size.topbar).toBe('44px');
     expect(size.sidebar).toBe('256px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
