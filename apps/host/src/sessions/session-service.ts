@@ -3466,7 +3466,7 @@ export class SessionService {
     if (!files) return;
     if (this.store.getMessage(`turn:snap:${promptId}`)) return;
     const part: Part = { type: 'files_changed', files, source: 'snapshot' };
-    const summary = this.store.listMessages(sessionId, { limit: 40 }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
+    const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
     const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }

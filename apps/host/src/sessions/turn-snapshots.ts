@@ -7,6 +7,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { DIFFS } from '@idx/protocol/config';
+import { REVIEW } from '@idx/protocol/config-review';
 import type { FileDiff } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import { applyOps, type FileOp } from '../review/file-ops.js';
@@ -93,7 +94,7 @@ export type RevertOutcome =
 export interface RevertOptions { hunkHash?: string | undefined; undo?: boolean | undefined }
 
 /** Bytes of a stored side, or null. */
-const modeOf = (file: string): number => statSync(file).mode & 0o7777;
+const modeOf = (file: string): number => statSync(file).mode & REVIEW.host.fileModeMask;
 /** Text that survives a decode and encode unchanged (a hunk revert works on text; anything else is reverted as a whole file only). */
 const roundTrips = (b: Buffer): boolean => Buffer.from(b.toString('utf8'), 'utf8').equals(b);
 
