@@ -246,7 +246,7 @@ describe('ci.yml wiring (IDX-844)', () => {
 
   it('heavy jobs still run whenever changes did not succeed or said heavy', () => {
     const cond = "if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')";
-    expect(workflow.split(cond).length - 1).toBe(2);
+    expect(workflow.split(cond).length - 1).toBe(3); // check, renderer-test, and the non-blocking appearance job (IDX-1154)
   });
 
   it('the changes job calls the classifier and exports heavy and fast', () => {
