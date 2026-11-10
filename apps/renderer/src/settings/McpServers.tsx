@@ -1,5 +1,5 @@
 import { MCP } from '#config';
-import { Plug, Power, RefreshCw } from 'lucide-react';
+import { CircleAlert, Plug, Power, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
@@ -14,7 +14,7 @@ import { BrandIcon } from '../ui/BrandIcon';
  * Settings ▸ Connections and by the chat menu's "Tool servers (MCP)" dialog. A server that needs sign-in cannot be signed in
  * from here (the SDK has no method for it): the line says where.
  */
-export const MCP_TONE: Readonly<Record<string, BadgeTone>> = { connected: 'success', failed: 'error', 'needs-auth': 'warning' };
+export const MCP_TONE: Readonly<Record<string, BadgeTone>> = { connected: 'ok', failed: 'danger', 'needs-auth': 'attn' };
 export const needsAttention = (s: McpServer): boolean => s.status === 'failed' || s.status === 'needs-auth';
 
 function detail(s: McpServer): string {
@@ -71,7 +71,7 @@ export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: stri
               <BrandIcon id="mcp" size="icon" className="text-muted-foreground" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={s.name}>{s.name}</p>
-                <p className={s.error ? 'truncate text-xs text-error-foreground' : 'truncate text-xs text-muted-foreground'} title={detail(s)}>{detail(s)}</p>
+                <p className={s.error ? 'truncate text-xs text-danger-text' : 'truncate text-xs text-muted-foreground'} title={detail(s)}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
               </div>
               <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
               <div className="flex shrink-0 items-center gap-1">

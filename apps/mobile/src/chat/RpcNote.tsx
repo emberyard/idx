@@ -14,7 +14,7 @@ export function RpcNote({ raw, testID = 'chat-error' }: { raw: string; testID?: 
   const mapped = friendlyRpc(raw);
   return (
     <View testID={testID} accessibilityRole="alert">
-      <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{mapped.text}</T>
+      <T style={[TYPE.footnote, { color: c['danger-text'] }]}>{mapped.text}</T>
       <Pressable accessibilityRole="button" onPress={() => setOpen((o) => !o)} testID={`${testID}-details`} hitSlop={SPACE.xs}>
         <T style={[TYPE.footnote, { color: c.link }]}>{open ? C.hideDetails : C.details}</T>
       </Pressable>

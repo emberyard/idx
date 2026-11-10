@@ -153,7 +153,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
       <ForkLinksRow sessionId={sessionId} projectId={projectId} nonce={nonce} />
       <Segmented<Scope> label={CHAT_MEMORY.copy.title} value={scope} onValueChange={setScope}
         options={[{ value: 'chat', label: CHAT_MEMORY.copy.scopeChat }, { value: 'project', label: CHAT_MEMORY.copy.scopeProject }]} />
-      {error ? <p role="alert" className="text-xs text-warning-foreground">{error}</p> : null}
+      {error ? <p role="alert" className="text-xs text-danger-text">{error}</p> : null}
       {!error && !shown ? <p role="status" className="text-xs text-muted-foreground">{CHAT_MEMORY.copy.loading}</p> : null}
       {shown && shown.entries.length === 0 ? <p data-testid="memory-empty" className="text-xs text-muted-foreground">{scope === 'chat' ? CHAT_MEMORY.copy.empty : CHAT_MEMORY.copy.emptyProject}</p> : null}
       {shown ? CHAT_MEMORY.kinds.map((k) => {

@@ -1,7 +1,7 @@
 import { CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Pencil, Plus } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -272,7 +272,7 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="xs" variant="outline" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
         {check.text ? (
-          <span role="status" data-testid="endpoint-check" data-ok={check.ok || undefined} className={cn('text-xs', check.ok ? 'text-success-foreground' : 'text-warning-foreground')}>{check.text}</span>
+          <span role="status" data-testid="endpoint-check" data-ok={check.ok || undefined} className={cn('text-xs', check.ok ? 'text-ok-text' : 'text-muted-foreground')}>{check.text}</span>
         ) : null}
       </div>
       {listed.length > 0 ? (
@@ -358,7 +358,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             <span className="text-foreground">Name</span>
             <Input ref={first} aria-label="Account name" placeholder={info.label} value={label} maxLength={ACCOUNTS.labelMax} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setTypedLabel(e.target.value)} />
-            {clash ? <span role="alert" data-testid="add-account-clash" className="text-warning-foreground">{ACCOUNTS.copy.duplicateName(clash.label)}</span> : null}
+            {clash ? <span role="alert" data-testid="add-account-clash" className="text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{ACCOUNTS.copy.duplicateName(clash.label)}</span> : null}
           </label>
           {canExist ? (
             <Segmented<'new' | 'existing'> label="Where its sign-in lives" value={source}
@@ -439,8 +439,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
     }
   };
   const problem = !checking && status?.problem ? (
-    <span className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground" data-testid="account-problem">
-      <span>{problemReason(status)}</span>
+    <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-problem">
+      <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status)}</span>
       <Button size="xs" variant="outline" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
       {info.signIn ? null : <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
     </span>
@@ -461,7 +461,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
               </Tooltip>
             )}
             {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
-            {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="warning">{route.label}</Badge></span></Tooltip> : null}
+            {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="neutral">{route.label}</Badge></span></Tooltip> : null}
           </p>
           {/* ticket 78: what the CLI reports (plan, email, project); the user's name above always wins. */}
           <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground" title={info.label}>
@@ -479,8 +479,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
           {/* ticket 290: accounts from before the name guard can share a name; say so once, with the way out. */}
           {sameNameAs && !renaming ? (
-            <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground">
-              <span>{ACCOUNTS.copy.duplicateNameExisting(sameNameAs)}</span>
+            <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{ACCOUNTS.copy.duplicateNameExisting(sameNameAs)}</span>
               <Button size="xs" variant="outline" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
             </span>
           ) : null}
@@ -737,7 +737,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
       description={(d?.findings ?? []).some((f) => f.repair) ? `${C.intro(PRODUCT_NAME)} ${C.repairNote}` : C.intro(PRODUCT_NAME)}>
       <div className="flex flex-col gap-3 p-4">
         {report.busy ? <p role="status" className="text-xs text-muted-foreground">Checking…</p> : null}
-        {report.error ? <p role="alert" className="text-xs text-error-foreground">{report.error}</p> : null}
+        {report.error ? <p role="alert" className="text-xs text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{report.error}</p> : null}
         {report.note ? <p role="status" className="text-xs text-muted-foreground">{report.note}</p> : null}
         {d ? (
           <>

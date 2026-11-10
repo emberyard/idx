@@ -1,4 +1,5 @@
 import { CONTEXT_INTEL } from '#config';
+import { CircleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ContextLayers } from '../host/rpc';
 import { relativeAge } from '../lib/format';
@@ -26,7 +27,7 @@ export function LayersView({ projectId, sessionId }: { projectId: string; sessio
   return (
     <div data-testid="context-layers" className="flex flex-col gap-3 p-3">
       <p className="text-xs text-muted-foreground">{C.tip}</p>
-      {error ? <p role="alert" className="text-xs text-warning-foreground">{error}</p> : null}
+      {error ? <p role="alert" className="flex items-start gap-1 text-xs text-danger-text"><CircleAlert aria-hidden className="mt-px size-icon-sm shrink-0" />{error}</p> : null}
       {!error && !data ? <p role="status" className="text-xs text-muted-foreground">{C.loading}</p> : null}
       {data && data.rows.length === 0 ? <p className="text-xs text-muted-foreground">{C.empty}</p> : null}
       {data && data.rows.length > 0 ? (

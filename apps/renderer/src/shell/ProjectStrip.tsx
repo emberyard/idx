@@ -239,7 +239,7 @@ export function ProjectStrip() {
             <TabModeMark projectId={id} />
             {/* ticket 1160: a dot, not a count badge; the number is in its name and hover text. */}
             {(needsYou.get(id) ?? 0) > 0 ? (
-              <span role="img" aria-label={NEEDS_YOU.count(needsYou.get(id) ?? 0)} title={NEEDS_YOU.count(needsYou.get(id) ?? 0)} data-glyph="needs-you-count" data-needs-you-count={needsYou.get(id)} className="size-2 shrink-0 rounded-full bg-attn-needs-foreground" />
+              <span role="img" aria-label={NEEDS_YOU.count(needsYou.get(id) ?? 0)} title={NEEDS_YOU.count(needsYou.get(id) ?? 0)} data-glyph="needs-you-count" data-needs-you-count={needsYou.get(id)} className="size-2 shrink-0 rounded-full bg-attn" />
             ) : null}
             {(needsYou.get(id) ?? 0) > 0 ? null : <RollupDot rollup={rollupFor(byProject, [id])} />}
           </button>
@@ -263,7 +263,7 @@ export function ProjectStrip() {
             <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }}
               onMouseEnter={() => warm.current?.hover(orderedRef.current, i)}
               onMouseLeave={() => warm.current?.leave()}
-              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-none ring-1 ring-border' : 'hover:bg-hover')}>
+              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-overlay-selected shadow-none ring-1 ring-border' : 'hover:bg-hover')}>
             {tabEl}
             {id === activeId ? (
               // The tab in front carries a menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works). ticket 1160: shown on hover, focus or while open.

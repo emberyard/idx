@@ -1550,6 +1550,7 @@ export const PHONE_REMOTE = {
       resetsOn: (t: string): string => `resets ${t}`,
       dueNow: 'now',
       reached: 'Limit reached',
+      nearLimit: 'Near limit',
       glance: (label: string, pct: number): string => `${label} ${pct}%`,
     },
     settings: {
@@ -9673,6 +9674,8 @@ export const ACCOUNTS = {
   },
   copy: {
     meteredBadge: 'Metered',
+    meterNear: 'Near limit',
+    meterFull: 'Limit reached',
     localBadge: 'Local',
     switchAccount: 'Switch account',
     signOut: 'Sign out',

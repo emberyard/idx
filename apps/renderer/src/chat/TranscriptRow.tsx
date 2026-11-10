@@ -1,5 +1,5 @@
 import { CHAT_SYNC, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
-import { ArrowDown, ArrowUp, GripVertical, Rewind } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleAlert, GripVertical, Rewind } from 'lucide-react';
 import { memo, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
@@ -74,8 +74,8 @@ const QUEUE_MIME = 'application/x-idx-queued';
 function PromptNote({ note, tone, held }: { note?: string | undefined; tone?: 'info' | 'warning' | 'error' | undefined; held?: boolean | undefined }) {
   // The chip already says "Not sent". A second sentence under the bubble is a banner.
   if (!note || held) return null;
-  const color = tone === 'error' ? 'text-error-foreground' : tone === 'warning' && !held ? 'text-warning-foreground' : 'text-muted-foreground';
-  return <p data-prompt-note className={`text-xs ${color}`}>{note}</p>;
+  const color = tone === 'error' ? 'text-danger-text' : tone === 'warning' && !held ? 'text-muted-foreground' : 'text-muted-foreground';
+  return <p data-prompt-note className={`flex items-start gap-1 text-xs ${color}`}>{tone === 'error' ? <CircleAlert aria-hidden className="mt-px size-icon-sm shrink-0" /> : null}{note}</p>;
 }
 
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {

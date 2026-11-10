@@ -134,7 +134,7 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
         </div>
         {description ? <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p> : null}
         {stats.length > 0 ? <p className="text-xs text-muted-foreground tabular-nums">{stats.join(' · ')}</p> : null}
-        {!denial && task?.status === 'failed' && task.error ? <p className="text-xs text-error-foreground wrap-anywhere">{task.error}</p> : null}
+        {!denial && task?.status === 'failed' && task.error ? <p className="text-xs text-danger-text wrap-anywhere">{task.error}</p> : null}
       </div>
       {prompt ? (
         <Section title={DETAILS.copy.prompt}>
@@ -309,7 +309,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
       </div>
       {details.follow ? (
         <div data-testid="follow-status" data-paused={details.paused || undefined} className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
-          <Radio aria-hidden className={cn('size-icon-sm shrink-0', !details.paused && runningId && 'text-status-working')} />
+          <Radio aria-hidden className={cn('size-icon-sm shrink-0', !details.paused && runningId && 'text-foreground')} />
           <span className="min-w-0 flex-1">{details.paused ? DETAILS.copy.followPaused : runningId ? DETAILS.copy.followOn : DETAILS.copy.followIdle}</span>
           {details.paused ? <Button size="xs" variant="ghost-muted" onClick={() => detailsMemory.resumeFollow(chat)}>{DETAILS.copy.resumeFollow}</Button> : null}
         </div>

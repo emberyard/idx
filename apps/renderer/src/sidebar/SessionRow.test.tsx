@@ -93,12 +93,12 @@ describe('SessionRow (IDX-15)', () => {
     row({ status: 'error' });
     expect(screen.getByRole('img', { name: 'Error' })).toHaveAttribute('data-glyph', 'error');
   });
-  it('IDX-789: a working row uses the working colour at full contrast', () => {
+  it('IDX-789: a working row loader is ink (no hue), at full contrast', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
     renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
     });
-    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-status-working');
+    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-foreground/70');
   });
   it('IDX-942: a working row whose CLI is running keeps its breathing mark; one whose CLI is not running stands still (no mark moving for hours)', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });

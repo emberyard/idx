@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
 import { OpenChip } from '../details/OpenChip';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { chatCli } from './cliFeatures';
@@ -216,7 +216,7 @@ export function ChecklistItemRow({ text, activeText, status, blocked }: { text: 
   const label = CHECKLIST.statusLabels[status] ?? status;
   return (
     <li data-checklist-item={status} className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1 text-sm">
-      <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', status === 'in_progress' ? 'text-status-working' : 'text-muted-foreground')} />
+      <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', status === 'in_progress' ? 'text-foreground' : 'text-muted-foreground')} />
       <span className="min-w-0 flex-1">
         <span className={cn('wrap-anywhere', status === 'completed' || status === 'cancelled' ? 'text-muted-foreground line-through' : 'text-foreground')}>{status === 'in_progress' && activeText ? activeText : text}</span>
         <span className="sr-only"> ({label})</span>
@@ -299,8 +299,9 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
         <div className="flex flex-col gap-2 p-2">
           <p className="text-sm text-foreground">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
           <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
-            <div className={cn('h-full rounded-full bg-status-working', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-status-approval', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-status-error')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
+            <div className={cn('h-full rounded-full bg-foreground/70', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-attn', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-danger')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
           </div>
+          {pct >= AGENT_ACTIVITY.contextWarnPercent ? <p data-testid="context-level" className={cn('text-xs', pct >= AGENT_ACTIVITY.contextAlertPercent ? 'text-danger-text' : 'text-attn-text')}>{pct >= AGENT_ACTIVITY.contextAlertPercent ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}</p> : null}
           {/* ticket 537: what fills it, read from the CLI when asked (never after a turn). */}
           <Button size="sm" variant="ghost" aria-expanded={mapOpen} data-testid="context-map-toggle" onClick={() => setMapOpen(!mapOpen)} className="self-start">
             {mapOpen ? CONTEXT_MAP.close : CONTEXT_MAP.open}

@@ -8,7 +8,7 @@ import { Button, Input } from '../ui';
 
 const V = ACCOUNTS.validate.copy;
 const MARK = { ok: '✓', warn: '!', block: '✕' } as const;
-const TONE = { ok: 'text-muted-foreground', warn: 'text-warning-foreground', block: 'text-error-foreground' } as const;
+const TONE = { ok: 'text-muted-foreground', warn: 'text-foreground', block: 'text-danger-text' } as const;
 
 /**
  * Ticket 281 "Use an existing folder": pick (or paste) a folder you already keep a sign-in in, and see the checks as a table

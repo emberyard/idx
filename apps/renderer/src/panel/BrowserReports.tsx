@@ -72,7 +72,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
         <Tooltip label={changedCount > 0 ? `${COPY.showList} · ${COPY.changedCount(changedCount)}` : COPY.showList}>
           <IconButton label={COPY.showList} size="sm" variant="ghost-muted" className="relative" onClick={() => setOpen(true)}>
             <PanelLeftOpen />
-            {changedCount > 0 ? <span data-testid="reports-changed-any" aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-info" /> : null}
+            {changedCount > 0 ? <span data-testid="reports-changed-any" className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground"><span className="sr-only">{changedCount}</span></span> : null}
           </IconButton>
         </Tooltip>
       </div>
@@ -119,7 +119,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
                     <Tooltip label={COPY.changedHelp}>
                       <button type="button" aria-label={`${COPY.reload}: ${reportName(r)} (${COPY.changed})`} data-testid="report-changed" onClick={() => onOpen(r, true)}
                         className="flex size-control-xs shrink-0 items-center justify-center rounded-md hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        <span aria-hidden className="size-2 rounded-full bg-info" />
+                        <span aria-hidden className="size-2 rounded-full bg-foreground" />
                       </button>
                     </Tooltip>
                   ) : null}

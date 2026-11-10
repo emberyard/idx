@@ -33,12 +33,6 @@ const NH = 85;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
 /**
- * DEPRECATED (IDX-1170): the new look painted Working blue at hue 230, which sits 0.038 OKLab from the focus ring in light. The meaning map
- * says Working has no hue (ink + the turning loader). `status-working` keeps this value only until lane S moves its last component; that lane
- * deletes this constant, the `status-working` override below and the role.
- */
-export const WORKING_HUE = 230;
-/**
  * Hairline ink, percent alpha (border, sidebar border): 12% on the dark themes (IDX-1170: 8% measured 1.21:1 on the window and vanished on
  * cards; 12% is 1.38 on the window and 1.41 on a card). Light needs 10% (the lab's light value): at 8% even near-black ink on the ivory page
  * measures 1.19:1, under the 1.2 the contrast engine asks of a border.
@@ -51,13 +45,11 @@ const hairLight = n(0.27, 0.02, HAIRLINE_PCT.light / 100);
 const lightV2: Record<ColorRole, string> = applyAliases({
   ...colors.light,
   border: hairLight, 'sidebar-border': hairLight,
-  'status-working': oklch(0.55, 0.11, WORKING_HUE),
 });
 
 const darkV2: Record<ColorRole, string> = applyAliases({
   ...colors.dark,
   border: hairDark, 'sidebar-border': hairDark,
-  'status-working': oklch(0.78, 0.11, WORKING_HUE),
 });
 
 /**

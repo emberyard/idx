@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { useFirstRunPending } from '../setup/FirstRunSetup';
 import { create } from 'zustand';
 import { PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
@@ -10,7 +11,7 @@ import { Badge, type BadgeTone, Button, Dialog, Switch, toast } from '../ui';
 import { Row } from './parts';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
-const TONE: Record<PermissionStatus, BadgeTone> = { granted: 'success', denied: 'warning', 'not-asked': 'neutral', unknown: 'neutral' };
+const TONE: Record<PermissionStatus, BadgeTone> = { granted: 'ok', denied: 'neutral', 'not-asked': 'neutral', unknown: 'neutral' };
 
 interface PermissionStore {
   states: States;
@@ -251,8 +252,8 @@ export function DriftBanner() {
   if (drift.length === 0) return null;
   const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
   return (
-    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-xl border border-border bg-warning-surface p-3 text-xs text-warning-foreground shadow-lg">
-      <p className="text-sm font-medium">{D.title(drift.length)}</p>
+    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-xl border border-border bg-overlay-hover p-3 text-xs text-foreground shadow-lg">
+      <p className="text-sm font-medium"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{D.title(drift.length)}</p>
       <p>{D.body}</p>
       <ul className="flex flex-col gap-1">
         {drift.map((d) => (

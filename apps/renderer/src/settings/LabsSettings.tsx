@@ -1,4 +1,4 @@
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical, TriangleAlert } from 'lucide-react';
 import { LAB_STATES, LABS, type LabState } from '#config';
 import { labCap } from '@idx/protocol/labs';
 import type { LabRow } from '@idx/protocol/schemas';
@@ -22,7 +22,7 @@ export function LabsSettings() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">{LABS.copy.intro}</p>
-      {load === 'unreachable' ? <p role="status" className="text-sm text-warning-foreground">{LABS.copy.unreachable}</p> : null}
+      {load === 'unreachable' ? <p role="status" className="text-sm text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{LABS.copy.unreachable}</p> : null}
       {rows.length === 0 ? (
         <Card><EmptyState compact icon={FlaskConical} title={LABS.section} description={LABS.copy.empty} /></Card>
       ) : (

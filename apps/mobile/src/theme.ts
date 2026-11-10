@@ -15,9 +15,11 @@ import { ios, radius, resolveToken, size, withAlpha, type ColorRole, type Rgba, 
 export const ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover', 'muted', 'muted-foreground', 'subtle-foreground', 'border', 'input', 'field-border',
   'primary', 'primary-foreground', 'secondary', 'hover', 'message', 'ring',
-  'attn-needs', 'attn-needs-foreground', 'warning-surface', 'warning-border', 'warning-foreground',
-  'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'attn-new', 'attn-running', 'well', 'well-foreground', 'well-muted', 'well-border',
-  'info', 'info-foreground', 'info-surface',
+  'attn', 'attn-text', 'attn-surface', 'attn-border',
+  'danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger', 'ok', 'ok-text', 'well', 'well-foreground', 'well-muted', 'well-border',
+  // Old names (aliases of the roles above, same value) that files of other lanes still read: chat/Approval.tsx, chat/NextWaiting.tsx, chat/SettingsSheet.tsx,
+  // screens/ChatV2.tsx, screens/InboxV2.tsx (waves 2 E / B, lane M). Each lane deletes its names here when its file is clean (class guard baseline).
+  'attn-needs', 'attn-needs-foreground', 'warning-surface', 'warning-border', 'warning-foreground', 'error', 'error-foreground', 'error-surface', 'error-contrast',
 ] as const satisfies readonly ColorRole[];
 export type Role = (typeof ROLES)[number];
 /** Token roles plus the phone's derived ones: `accent` (buttons, links, selection), `on-accent` (text on it), `accent-tint` (tinted fills), `separator` (list lines). */
@@ -32,8 +34,8 @@ export const toRgbaString = (c: Rgba): string => {
 
 /** The accent per theme: the Mac's ink button (`primary`) and its text. Links keep a quiet steel blue so they read as links. */
 export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole; link: ColorRole }>> = {
-  light: { fill: 'primary', text: 'primary-foreground', link: 'info-foreground' },
-  dark: { fill: 'primary', text: 'primary-foreground', link: 'info-foreground' },
+  light: { fill: 'primary', text: 'primary-foreground', link: 'focus' },
+  dark: { fill: 'primary', text: 'primary-foreground', link: 'focus' },
 };
 
 const build = (name: ThemeName): Palette => {
@@ -46,13 +48,13 @@ const build = (name: ThemeName): Palette => {
     separator: toRgbaString(withAlpha(resolveToken(name, 'border'), ios.separatorAlpha)),
     // Black at alpha. Dark mode must dim, so this is not the text colour (near-white in dark).
     scrim: toRgbaString({ r: 0, g: 0, b: 0, a: name === 'dark' ? PHONE_CHAT_V2.scrimDark : PHONE_CHAT_V2.scrimLight }),
-    'diff-add': toRgbaString(withAlpha(resolveToken(name, 'success'), ios.tintAlpha)),
-    'diff-del': toRgbaString(withAlpha(resolveToken(name, 'error'), ios.tintAlpha)),
+    'diff-add': toRgbaString(withAlpha(resolveToken(name, 'ok'), ios.tintAlpha)),
+    'diff-del': toRgbaString(withAlpha(resolveToken(name, 'danger'), ios.tintAlpha)),
     link: toRgbaString(resolveToken(name, ACCENT[name].link)),
     // Dark ink on the amber count badge in both themes (white on amber was 1.9:1).
     'on-attn': toRgbaString(resolveToken('dark', 'primary-foreground')),
     // The amber a badge is filled with: the light amber in both themes (the light theme's deeper amber gave dark ink only 4.4:1).
-    'attn-fill': toRgbaString(resolveToken('dark', 'attn-needs')),
+    'attn-fill': toRgbaString(resolveToken('dark', 'attn')),
     // A card one step above `card` (the needs-you card, the Mac card): popover in both themes.
     raised: toRgbaString(resolveToken(name, 'popover')),
   };

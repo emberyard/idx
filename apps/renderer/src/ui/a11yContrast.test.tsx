@@ -97,7 +97,7 @@ describe('forced-colors and prefers-contrast', () => {
       shapes[kind] = container.querySelector('[data-glyph-shape]')?.getAttribute('data-glyph-shape') ?? (container.querySelector('svg') ? 'icon' : null);
       unmount();
     }
-    expect(shapes).toEqual({ idle: 'dot', working: 'loader', approval: 'icon', input: 'square', plan: 'diamond', done: 'icon', error: 'icon' });
+    expect(shapes).toEqual({ idle: 'dot', working: 'loader', approval: 'icon', input: 'icon', plan: 'icon', done: 'icon', error: 'icon' });
     const { container } = render(<StatusGlyph kind="idle" label="stopped" hollow />);
     expect(container.querySelector('[data-glyph-shape]')!.getAttribute('data-glyph-shape')).toBe('hollow');
   });

@@ -1,0 +1,12 @@
+{
+  "headline": "One colour per state: amber only when something waits on you, red only for a stop, no more blue or teal",
+  "improved": [
+    "A chat that needs you wears the same amber mark in the sidebar, the pinned Needs you group, the header, the palette and the project row, whether it waits for an approval, a question or a plan.",
+    "A failed chat is red with its cross and the word; Working has no colour (a turning loader); Done is green.",
+    "Warnings that need nothing from you are plain grey with a triangle and a word, errors are red with an icon, usage and context meters turn amber with \"Near limit\" and red with \"Limit reached\".",
+    "CLI logos are single-colour by default so they no longer look like a status; Settings > Appearance still offers their company colours."
+  ],
+  "behind": [
+    "Removed the blue question square, the teal plan diamond, the info blue and the Working hue (tokens and components); new tests render every state in every place and check the token and the icon."
+  ]
+}

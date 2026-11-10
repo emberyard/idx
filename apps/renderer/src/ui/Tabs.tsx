@@ -59,9 +59,10 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
               variant === 'segmented'
                 ? cn('h-control-xs rounded-md px-2.5 text-xs',
-                  // A risky option is amber only while it is the choice; unpicked it looks like its neighbours (its icon marks it).
+                  // A risky option (it never asks) is red only while it is the choice, with a check mark; unpicked it looks like its neighbours (its icon
+                  // marks it). ticket 1172: amber is Needs you only, so a risky choice is `danger`.
                   t.danger && selected
-                    ? 'bg-warning-surface text-warning-foreground'
+                    ? 'bg-danger-surface text-danger-text'
                     : selected ? 'bg-primary text-primary-foreground shadow-none' : 'text-muted-foreground hover:text-foreground')
                 : cn('h-control-sm rounded-control px-2.5 text-sm', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground'),
             )}

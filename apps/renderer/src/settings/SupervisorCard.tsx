@@ -1,4 +1,5 @@
 import { SUPERVISOR, resolveSupervisorLimit, supervisorRuleOn, type SupervisorRuleId } from '@idx/protocol/config-supervisor';
+import { TriangleAlert } from 'lucide-react';
 import type { SupervisorChat } from '@idx/protocol/supervisor';
 import { useCallback, useEffect, useState } from 'react';
 import { formatDuration, formatUsd } from '../lib/format';
@@ -98,7 +99,7 @@ function FlagRow({ chat }: { chat: SupervisorChat }) {
       </div>
       <ul className="flex flex-col gap-0.5">
         {chat.flags.map((f) => (
-          <li key={f.rule} data-supervisor-flag={f.rule} className="text-xs"><span className="font-medium text-warning-foreground">{SUPERVISOR.rules[f.rule].word}</span> <span className="text-muted-foreground">{f.text}</span></li>
+          <li key={f.rule} data-supervisor-flag={f.rule} className="text-xs"><span className="font-medium text-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{SUPERVISOR.rules[f.rule].word}</span> <span className="text-muted-foreground">{f.text}</span></li>
         ))}
       </ul>
       <p className="text-xs text-muted-foreground" data-supervisor-facts>{facts.join(' · ')}</p>

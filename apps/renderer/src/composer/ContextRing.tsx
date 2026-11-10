@@ -1,4 +1,5 @@
-import { AGENT_ACTIVITY, CONTEXT_MAP, CONTEXT_RING } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, CONTEXT_MAP, CONTEXT_RING } from '#config';
+import { CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Popover } from '../chat/ChatStatus';
 import { sliceLabel } from '../chat/ContextMapView';
@@ -25,10 +26,12 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
   if (!ctx || ctx.maxTokens <= 0) return null;
   const pct = Math.min(100, Math.max(0, ctx.percentage));
   const near = pct >= AGENT_ACTIVITY.contextWarnPercent;
+  const full = pct >= AGENT_ACTIVITY.contextAlertPercent;
+  const level = full ? ACCOUNTS.copy.meterFull : near ? ACCOUNTS.copy.meterNear : null;
   const used = formatTokens(ctx.usedTokens);
   const max = formatTokens(ctx.maxTokens);
-  const tip = CONTEXT_RING.tooltip(used, max);
-  const title = CONTEXT_RING.title(used, max);
+  const tip = CONTEXT_RING.tooltip(used, max) + (level ? ` · ${level}` : '');
+  const title = CONTEXT_RING.title(used, max) + (level ? ` · ${level}` : '');
   return (
     <>
       <button
@@ -43,7 +46,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
         onClick={() => setOpen(!open)}
         className={cn(
           'inline-flex size-control-sm shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          near ? 'text-status-approval' : 'text-muted-foreground',
+          full ? 'text-danger' : near ? 'text-attn' : 'text-foreground',
         )}
       >
         <svg viewBox="0 0 20 20" className="size-icon" aria-hidden>
@@ -58,7 +61,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
         <div data-testid="context-ring-panel" className="flex flex-col gap-2 p-2">
           <p className="text-sm text-foreground">{title}</p>
           <div role="meter" aria-label={CONTEXT_RING.bar} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="h-1 overflow-hidden rounded-full bg-hover">
-            <div className={cn('h-full rounded-full', near ? 'bg-status-approval' : 'bg-foreground/50')} style={{ width: `${pct}%` }} />
+            <div className={cn('h-full rounded-full', full ? 'bg-danger' : near ? 'bg-attn' : 'bg-foreground/70')} style={{ width: `${pct}%` }} />
           </div>
           {cli ? <RingBreakdown sessionId={sessionId} cli={cli} open={open} /> : <p className="text-xs text-muted-foreground">{CONTEXT_MAP.summary(used, max, Math.round(pct))}</p>}
         </div>
@@ -85,7 +88,7 @@ function RingBreakdown({ sessionId, cli, open }: { sessionId: string; cli: keyof
   }, [asks, client, sessionId, open]);
   if (!open) return null;
   if (!asks) return <p data-testid="context-ring-total" className="text-xs text-muted-foreground">{CONTEXT_MAP.cli[cli].note}</p>;
-  if (error) return <p role="alert" className="text-xs text-warning-foreground">{error}</p>;
+  if (error) return <p role="alert" className="text-xs text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>;
   if (!map) return <p role="status" className="text-xs text-muted-foreground">{CONTEXT_MAP.loading}</p>;
   const rows = contextRingRows(map);
   if (rows.length === 0) {

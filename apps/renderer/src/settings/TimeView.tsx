@@ -16,7 +16,7 @@ import { useLab } from '../store/labs';
 const C = TIME_LEDGER.copy;
 type Span = 'day' | 'week';
 
-const LANE_CLASS = { you: 'bg-primary', agents: 'bg-status-working', waits: 'bg-attn-needs' } as const;
+const LANE_CLASS = { you: 'bg-primary', agents: 'bg-foreground/60', waits: 'bg-muted-foreground/40' } as const;
 const LANES = ['you', 'agents', 'waits'] as const;
 const V = TIME_LEDGER.view;
 

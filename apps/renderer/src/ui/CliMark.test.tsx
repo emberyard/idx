@@ -8,6 +8,7 @@ import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fi
 import { installResizeObserver } from '../test/resizeObserver';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
+import { useTheme } from '../theme/theme';
 import { agentOfSession, CliMark, cliMarkLabel, defaultAgent } from './CliMark';
 import { SessionHeader } from '../chat/SessionHeader';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -162,25 +163,37 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(cliMarkLabel('grok', s, profiles, models)).toBe('Runs on Grok Build');
   });
 
-  it('vendor colours by default; Monochrome follows the text colour; an amber or red card keeps its own colour', () => {
+  it('IDX-1172: monochrome by default (a logo never competes with a status); Colour is an opt-in; an amber or red card stays mono', () => {
     const s = makeSession({ profileId: 'grk', kind: 'grok' });
     renderWithIdx(<><CliMark session={s} /><span data-card><CliMark session={s} surface="warning" /></span><CliMark agent="claude" always /></>, { state: { profiles } });
     const mark = () => document.querySelector('[data-cli-mark="grok"]')!;
     const onCard = () => document.querySelector('[data-card] [data-cli-mark]')!;
-    expect(mark()).toHaveAttribute('data-cli-tone', 'colour');
+    expect(usePrefs.getState().cliMarkColour).toBeNull();
+    expect(mark()).toHaveAttribute('data-cli-tone', 'mono');
+    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', 'currentColor');
     expect(mark().className).toContain('text-sidebar-subtle-foreground');
+    expect(onCard()).toHaveAttribute('data-cli-tone', 'mono');
+    expect(onCard().className).toContain('text-attn-text');
+    act(() => usePrefs.setState({ cliMarkColour: true }));
+    expect(mark()).toHaveAttribute('data-cli-tone', 'colour');
     expect(mark().querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon')).toBe('grok');
     expect(mark().querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-tone', 'colour');
     expect(mark().querySelector('svg')!.getAttribute('class')).toContain('text-foreground');
-    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', '#D97757');
     expect(onCard()).toHaveAttribute('data-cli-tone', 'mono');
-    expect(onCard().className).toContain('text-warning-foreground');
+    // The vendor orange reaches 3:1 on the dark window and sidebar but not on the light ones (2.87 / 2.65): there it is drawn in ink even when colour is on.
+    act(() => useTheme.setState({ resolved: 'dark' }));
+    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', '#D97757');
+    act(() => useTheme.setState({ resolved: 'light' }));
+    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', 'currentColor');
+    act(() => useTheme.setState({ resolved: 'dark' }));
     act(() => usePrefs.setState({ cliMarkColour: false }));
     expect(mark()).toHaveAttribute('data-cli-tone', 'mono');
     expect(mark().querySelector('svg')).toHaveAttribute('fill', 'currentColor');
   });
 
-  it('Gemini and Antigravity draw their own multi-colour art with ids unique per copy', () => {
+  it('Gemini and Antigravity draw their own multi-colour art with ids unique per copy (colour on)', () => {
+    act(() => usePrefs.setState({ cliMarkColour: true }));
+    act(() => useTheme.setState({ resolved: 'dark' }));
     renderWithIdx(<><CliMark agent="gemini" always /><CliMark agent="gemini" always size="md" /><CliMark agent="antigravity" always /></>, { state: { profiles } });
     const ids = [...document.querySelectorAll('[data-cli-mark] linearGradient, [data-cli-mark] filter')].map((n) => n.id);
     expect(ids.length).toBeGreaterThan(8);
@@ -236,8 +249,8 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     const section = await screen.findByRole('region', { name: CLI_MARK.copy.section });
     expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(8);
     await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.mono }));
-    expect(usePrefs.getState().cliMarkColour).toBe(false);
-    await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.colour }));
     expect(usePrefs.getState().cliMarkColour).toBeNull();
+    await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.colour }));
+    expect(usePrefs.getState().cliMarkColour).toBe(true);
   });
 });

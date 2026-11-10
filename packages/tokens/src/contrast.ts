@@ -141,11 +141,6 @@ export const PAIRS: readonly Pair[] = [
   T('project name on selected row', 'foreground-strong', ['sidebar', 'grain', 'sidebar-row-active']),
   T('project name on sidebar', 'foreground-strong', ['sidebar', 'grain']),
   // Status dots (non-text: 3:1 against the sidebar and the selected row)
-  // IDX-1170: the meaning tokens (the old names are aliases with the same values, kept equal by a test) and the deprecated hues still painted.
-  ...(['status-working', 'status-input', 'status-plan'] as const).flatMap((s) => [
-    T(`${s} (deprecated) dot on sidebar`, s, ['sidebar', 'grain'], 'ui'),
-    T(`${s} (deprecated) dot on selected row`, s, ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
-  ]),
   // Idle was .66 in light (2.63:1 on the sidebar, under 3:1): .58 clears 3:1 with the full UI minimum.
   T('status-idle dot on sidebar', 'status-idle', ['sidebar', 'grain'], 'ui'),
   T('status-idle dot on selected row', 'status-idle', ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
@@ -165,7 +160,6 @@ export const PAIRS: readonly Pair[] = [
     T(`${s}-text words on its own surface over the sidebar`, `${s}-text`, ['sidebar', 'grain', `${s}-surface`]),
     T(`${s}-text words on its own surface over a card`, `${s}-text`, ['card', `${s}-surface`]),
   ]),
-  T('attn-new dot on sidebar', 'attn-new', ['sidebar', 'grain'], 'ui'),
   // Accent, focus, destructive
   T('text on primary button', 'primary-foreground', ['primary']),
   T('text on hovered primary', 'primary-foreground', ['primary-hover']),
@@ -185,7 +179,6 @@ export const PAIRS: readonly Pair[] = [
   // A primary button's ring sits one gap outside its fill (ring-offset), so the fill never has to carry it.
   T('primary button focus ring on window (offset clear of the fill)', 'ring', ['background'], 'ui'),
   T('phone web `success` text on a card (styles.css, ResultDetail.tsx)', 'success', ['card']),
-  T('info text on window (deprecated)', 'info-foreground', ['background']),
   T('tooltip text', 'background', ['foreground']),
   // Menus, palette, kbd
   T('menu item', 'foreground', pop),
@@ -218,7 +211,6 @@ export const PAIRS: readonly Pair[] = [
   T('badge attn', 'attn-text', ['sidebar', 'grain', 'attn-surface']),
   T('badge danger', 'danger-text', ['background', 'danger-surface']),
   T('badge ok', 'ok-text', ['background', 'ok-surface']),
-  T('badge info', 'info-foreground', ['background', 'info-surface']),
   // Code wells, syntax, diff
   // Dark: the well is a darker fill. Light (claude.ai): a near-white fill whose hairline carries the edge.
   S('code well vs window', ['well'], ['background'], { themes: ['dark'] }),
@@ -258,12 +250,8 @@ export const PAIRS: readonly Pair[] = [
  * STILL fail: when a lane fixes one it deletes the entry (and may move it into `PAIRS`). A new failing pair must never be added here.
  */
 export interface DebtPair extends Pair { owner: 'S' | 'M' | 'Y'; fix: string }
-export const DEBT_PAIRS: readonly DebtPair[] = [
-  { ...T('header pill "Working": status-working on a hovered chip', 'status-working', ['background', 'hover']), owner: 'S', fix: 'Working has no hue: ink + loader (ChatStatusPill.tsx)' },
-  { ...T('"Working" word on the sidebar', 'status-working', ['sidebar', 'grain']), owner: 'S', fix: 'Working has no hue: ink + loader (StatusGlyph.tsx)' },
-  { ...T('base `text-success` on the window (settings/OtherFiles.tsx)', 'success', ['background']), owner: 'S', fix: 'use `text-ok-text`, never the base fill as text' },
-  { ...T('native `c.error` text on a card (chat/ToolCard.tsx)', 'error', ['card']), owner: 'S', fix: 'use `danger-text` for text; `danger-solid` is a fill' },
-];
+/** Ticket 1172 (lane S) fixed the last two pairs it owned (`text-success` on the window, native `c.error` text); none is open. */
+export const DEBT_PAIRS: readonly DebtPair[] = [];
 
 export interface Measured { pair: Pair; theme: ThemeName; ratio: number; min: number; ok: boolean; fg: Rgba; bg: Rgba }
 
