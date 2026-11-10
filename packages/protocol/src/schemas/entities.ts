@@ -415,6 +415,8 @@ export const Session = z.object({
   lastEventAt: Timestamp,
   /** IDX-653: the last real activity (a message sent or a reply with text). Absent = never (a host before v28 or a chat with nothing said). */
   lastActivityAt: Timestamp.optional(),
+  /** IDX-1163: when the running turn began; set only while the chat is working. Absent = not working, or a host before this field (readers fall back to lastActivityAt). */
+  turnStartedAt: Timestamp.optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */

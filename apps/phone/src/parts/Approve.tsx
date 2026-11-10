@@ -76,7 +76,7 @@ export function HoldButton({ label, onDone, disabled, testId }: { label: string;
 }
 
 /**
- * The answer buttons of a tool request, shared by the chat card and the Inbox card, by the iPhone app's rule (`allowPath`):
+ * The answer buttons of a tool request, shared by the chat card and the Inbox card, by the iPhone app's rule (`allowPath`), in fixed slots (IDX-1163): Later, then Deny, then Allow or Review rightmost:
  * low risk sends after a 5 s Undo; medium opens a sheet with the whole command; high shows a red Review instead of Allow, which opens
  * "Read this before you allow it" with a press-and-hold Allow (in the Inbox, Review opens the chat). Deny is always one tap.
  */
@@ -132,9 +132,10 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
       ) : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           {variant === 'inbox' && onLater ? <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={busy || !online} onClick={onLater}>{N.later}</button> : null}
-          {high ? <button type="button" className="btn btn-primary" data-testid="review" disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{N.review}</button> : null}
           <button type="button" className="btn" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
-          {high ? null : <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>}
+          {high
+            ? <button type="button" className="btn btn-primary" data-testid="review" disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{N.review}</button>
+            : <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>}
           {variant === 'chat' && p.allowAlways && !high ? <button type="button" className="btn btn-quiet btn-wide" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
         </div>
       )}
