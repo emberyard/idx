@@ -43,7 +43,7 @@ export function readNow(path: string): Content | null {
   let st;
   try { st = lstatSync(path); } catch { return { kind: 'absent' }; }
   if (!st.isFile()) return null;
-  return { kind: 'file', bytes: readFileSync(path), mode: st.mode & 0o7777 };
+  return { kind: 'file', bytes: readFileSync(path), mode: st.mode & REVIEW.host.fileModeMask };
 }
 
 export const sameContent = (a: Content, b: Content): boolean => (a.kind === 'absent' ? b.kind === 'absent' : b.kind === 'file' && a.bytes.equals(b.bytes));
@@ -65,7 +65,7 @@ export class UndoStore {
         if (e.before.kind === 'file') {
           const blob = `b${i}`;
           writeFileSync(join(dir, blob), e.before.bytes);
-          before = { kind: 'file', blob, mode: e.before.mode ?? 0o644 };
+          before = { kind: 'file', blob, mode: e.before.mode ?? REVIEW.host.plainFileMode };
         }
         meta.entries.push({ path: e.path, before, wrote: e.wrote.kind === 'absent' ? { kind: 'absent' } : { kind: 'file', sha: sha(e.wrote.bytes) } });
       });

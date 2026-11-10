@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { relative, join, resolve, sep } from 'node:path';
 import { DIFFS } from '@idx/protocol/config';
-import { SHIP_ALLOW } from '@idx/protocol/config-review';
+import { REVIEW, SHIP_ALLOW } from '@idx/protocol/config-review';
 import { assertShipGit } from '@idx/protocol/ship-allow';
 
 /**
@@ -73,13 +73,13 @@ export async function headBlob(top: string, rel: string): Promise<{ bytes: Buffe
   const shown = await gitRead(top, ['show', spec], DIFFS.maxFileBytes + 1);
   if (shown.code !== 0) {
     // Over the cap the process is killed (code -1 / signal); a real "not in HEAD" is exit 128 with nothing on stdout.
-    return shown.code === 128 ? 'missing' : 'too_large';
+    return shown.code === REVIEW.host.gitMissingExitCode ? 'missing' : 'too_large';
   }
   if (shown.stdout.length > DIFFS.maxFileBytes) return 'too_large';
   const ls = await gitRead(top, ['ls-files', '-s', '--', rel.split(sep).join('/')], DIFFS.gitLineMaxBytes);
   // `ls-files -s` shows the index; HEAD's mode is the same unless the index differs, which the byte compare covers. Only the exec bit matters.
   const exec = /^100755 /.test(text(ls));
-  return { bytes: shown.stdout, mode: exec ? 0o755 : 0o644 };
+  return { bytes: shown.stdout, mode: exec ? REVIEW.host.executableFileMode : REVIEW.host.plainFileMode };
 }
 
 /** Paths marked `linguist-generated` in `.gitattributes` (a repository-relative list in, the generated ones out). */
