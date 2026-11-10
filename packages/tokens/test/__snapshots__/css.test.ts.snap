@@ -606,7 +606,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-menu-max: 360px;
   --idx-size-toast: 320px;
   --idx-size-tooltip-max: 280px;
-  --idx-size-settings-column: 840px;
+  --idx-size-settings-column: 760px;
   --idx-size-tray: 380px;
   --idx-size-tray-list-max: 360px;
   --idx-size-scrollbar: 6px;

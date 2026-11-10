@@ -29,6 +29,8 @@ export const SETTINGS_SEARCH = {
   /** Rows listed under Settings in ⌘K and in the Settings search box. */
   paletteLimit: 8,
   boxLimit: 40,
+  /** ticket 1165: a place (Activity, Projects) outranks a setting that only mentions its word ("usage"): more than two score tiers. */
+  placeBoost: 500,
   /** How long a found setting stays ringed after it scrolls into view. */
   highlightMs: 2400,
   /** How long the page waits for a setting that loads late (host settings) before it gives up and leaves the page at its top. */
@@ -38,7 +40,7 @@ export const SETTINGS_SEARCH = {
     boxPlaceholder: 'Search settings',
     boxLabel: 'Search settings',
     boxEmpty: (q: string) => `No setting matches “${q}”.`,
-    boxEmptyHint: 'Try a plainer word: size, theme, sound, phone, approve.',
+    boxEmptyHint: 'Try a shorter word.',
     /** The trail of a result: the page it is on, and the fold when it is folded away. */
     where: (page: string, fold: string | null) => (fold ? `${page} › ${fold}` : page),
     clear: 'Clear search',

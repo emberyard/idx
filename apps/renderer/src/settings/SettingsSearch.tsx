@@ -3,7 +3,8 @@ import { Search, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { moveActive, optionDomId } from '../ui';
-import { iconOf } from './settingsIndex';
+import { iconNameOf } from './settingsIndex';
+import { navIcon } from './navIcons';
 import { useOpenSetting, useSettingSearch } from './useSettingSearch';
 
 const LIST_ID = 'settings-search-results';
@@ -13,7 +14,7 @@ const LIST_ID = 'settings-search-results';
  * the matching pages and settings, each with where it lives and its current value; ↑↓ move, ↵ shows the setting (its page opens, the row
  * scrolls into view, ringed), Esc clears the box. The text stays after a choice so the next result is one arrow away.
  */
-export function SettingsSearch({ query, onQuery }: { query: string; onQuery: (q: string) => void }) {
+export function SettingsSearch({ query, onQuery, autoFocus = false }: { query: string; onQuery: (q: string) => void; autoFocus?: boolean }) {
   const C = SETTINGS_SEARCH.copy;
   const input = useRef<HTMLInputElement>(null);
   const results = useSettingSearch(query, SETTINGS_SEARCH.boxLimit, true);
@@ -39,11 +40,11 @@ export function SettingsSearch({ query, onQuery }: { query: string; onQuery: (q:
     <div className="flex min-h-0 flex-col gap-1">
       <div className="flex h-control items-center gap-2 rounded-control border border-field-border bg-background/40 px-2 transition-quick hover:border-foreground/40 focus-ring-within">
         <Search aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
-        <input ref={input} type="search" aria-label={C.boxLabel} placeholder={C.boxPlaceholder} value={query}
+        <input ref={input} type="search" autoFocus={autoFocus} aria-label={C.boxLabel} placeholder={C.boxPlaceholder} value={query}
           role="combobox" aria-expanded={typing} aria-controls={LIST_ID} aria-autocomplete="list"
           aria-activedescendant={typing && activeId ? optionDomId(LIST_ID, activeId) : undefined}
           onChange={(e) => { onQuery(e.target.value); setActive(null); }} onKeyDown={onKeyDown}
-          className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-sidebar-muted-foreground [&::-webkit-search-cancel-button]:hidden" />
+          className="h-full min-w-0 flex-1 bg-transparent type-ui outline-none placeholder:text-sidebar-muted-foreground [&::-webkit-search-cancel-button]:hidden" />
         {query ? (
           <button type="button" aria-label={C.clear} onClick={() => { onQuery(''); setChosen(null); input.current?.focus(); }}
             className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground focus-ring">
@@ -60,7 +61,7 @@ export function SettingsSearch({ query, onQuery }: { query: string; onQuery: (q:
         ) : (
           <div id={LIST_ID} role="listbox" aria-label={C.boxLabel} data-testid="settings-search-results" className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
             {results.map((r) => {
-              const Icon = iconOf(r.entry);
+              const Icon = navIcon(iconNameOf(r.entry));
               return (
               <div key={r.entry.id} id={optionDomId(LIST_ID, r.entry.id)} role="option" aria-selected={r.entry.id === activeId}
                 aria-current={r.entry.id === chosen || undefined} data-setting-result={r.entry.id}

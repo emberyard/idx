@@ -39,7 +39,7 @@ describe('ticket 935: settings in ⌘K', () => {
     expect(screen.getAllByRole('option')[0]).toBe(first);
     await user.keyboard('{Enter}');
     expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'appearance', paletteOpen: false });
-    expect(useSettingReveal.getState().target).toMatchObject({ page: 'appearance', block: 'Display size' });
+    expect(useSettingReveal.getState().target).toMatchObject({ page: 'appearance', key: 'displaySize' });
     useSettingReveal.getState().done();
     usePrefs.getState().update({ displaySize: 'auto' });
   });
