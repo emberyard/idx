@@ -1,4 +1,5 @@
 import { CHANGED_FILES } from '#config';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { REVIEW } from '@idx/protocol/config-review';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -666,3 +667,16 @@ describe('a running turn', () => {
 });
 
 void smallPatch;
+
+describe('undo that the host no longer has', () => {
+  it('says "Undo no longer available" (not a failure) when the undo copy is gone', async () => {
+    const client = reviewHost({ overrides: { 'session.revertUndo': () => Promise.reject(new RpcError(RpcErrorCode.NotFound, 'Unknown undo: that revert can no longer be undone')) } });
+    const { user } = view(client);
+    await ready();
+    await user.click(screen.getByTestId('hunk-revert'));
+    const header = await waitFor(() => { const h = document.querySelector('[data-testid="hunk-header"][data-reverted]')!; expect(h).not.toBeNull(); return h as HTMLElement; });
+    await user.click(within(header).getByTestId('hunk-undo-revert'));
+    await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toContain('Undo no longer available'));
+    expect(useToasts.getState().items.some((t) => t.tone === 'error')).toBe(false);
+  });
+});

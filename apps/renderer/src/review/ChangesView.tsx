@@ -267,7 +267,11 @@ function Changes({ projectId }: { projectId: string }) {
       await client.call('session.revertUndo', { sessionId, undoToken: i.undoToken });
       setReverted((m) => { const n = new Map(m); n.delete(key); return n; });
       changes.reload();
-    } catch (e) { fail("Couldn't undo the revert", e); }
+    } catch (e) {
+      // The host keeps the newest 20 undo copies per chat: a gone one is said plainly, not as a failure.
+      if ((e as { code?: unknown } | null)?.code === RpcErrorCode.NotFound) { toast({ title: 'Undo no longer available', tone: 'warning' }); setReverted((m) => { const n = new Map(m); n.delete(key); return n; }); }
+      else fail("Couldn't undo the revert", e);
+    }
   };
 
   // ---- send ----
