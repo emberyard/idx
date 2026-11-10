@@ -36,7 +36,7 @@ function loadHighlighter() {
 
 export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce, foldLong = false, runnable = false }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined; /** ticket 253: a block in an answer folds to a preview when long (a file preview never does). */ foldLong?: boolean; /** ticket 541: a block in an answer may get Run / Paste (shell blocks only; a file preview never does). */ runnable?: boolean }) {
   const foldMin = useContext(CodeFoldMinContext);
-  const foldable = foldLong && codeFolds(code, foldMin);
+  const foldable = foldLong && codeFolds(code, foldMin, lang);
   const fold = useFold(foldable ? codeFoldId(code) : null, useFoldDefault('code'));
   const folded = foldable && !fold.open;
   const shown = folded ? codePreview(code) : code;

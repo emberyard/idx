@@ -138,7 +138,7 @@ try {
   const s5 = await watch(z, async (x) => x.line?.quiet === 'quiet', 120000);
   const age = s5.find((x) => x.line?.quiet === 'age');
   const quiet = s5.at(-1);
-  check('5 after ~15 s of silence the line says "last output Ns ago"', !!age && /last output \d+s ago/.test(age.line.all) && age.t > 12000 && age.t < 22000, age?.line);
+  check('5 after ~30 s of silence the line says "quiet Ns"', !!age && /quiet \d+s/.test(age.line.all) && age.t > 27000 && age.t < 37000, age?.line);
   check('5 after 90 s: "No activity for 1m …", with Stop beside it (IDX-839: plus Keep waiting and Diagnostics)', quiet.line?.quiet === 'quiet' && /No activity for 1m \d+s/.test(quiet.line.all) && /Keep waiting/.test(quiet.line.all) && quiet.line.stop && quiet.t > 88000 && quiet.t < 100000, quiet.line);
   check('5 the words a screen reader hears name the step, not the clock', /^long step/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
   await M.shot(join(OUT, 'no-output.png'));

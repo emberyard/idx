@@ -8,6 +8,7 @@ export {
   INTERRUPT, ACP_TURN, STOP_ERROR, describeStopError, stopExcerpt, CHAT_PILL, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
 export { CONTEXT_MAP, CONTEXT_CHANGES, CONTEXT_REVIEW, CONTEXT_RING } from '@idx/protocol/config';
+export { TRANSCRIPT_CHECK } from '@idx/protocol/config';
 export { CLI_LOADED, SUBAGENT_BOARD } from '@idx/protocol/config';
 export type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
 export type { PermissionModeId, PermissionModeInfo, ModeTone, ModeAgent, BrowserLoadErrorKind } from '@idx/protocol/config';

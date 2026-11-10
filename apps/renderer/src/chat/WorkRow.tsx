@@ -40,7 +40,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   );
 }
 
-export function WorkRow({ item, now, metered = false, sessionId }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined }) {
+export function WorkRow({ item, now, metered = false, sessionId, ended = false }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined; /** ticket 1177 1b-24: this turn just ended here: its time, diff button and footer fade in. */ ended?: boolean }) {
   const empty = item.entries.length === 0;
   const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
   // ticket 926: in a chat that stopped with an error, a run with a failed step starts open, so the failure is on screen next to the error card.
@@ -94,7 +94,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
       {item.diffMessageId && sessionId ? (
         <button type="button" className="inline-flex h-control-xs shrink-0 items-center rounded-md px-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })}>Open diff</button>
       ) : null}
-      {took ? <span data-work-time className="shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground">{took}</span> : null}
+      {took ? <span data-work-time className={cn('shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : null}
       </div>
       {fold.open ? <div {...fold.panelProps} data-steps className="pb-2 pl-6">{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
@@ -102,7 +102,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}
       {!fold.open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className="ml-6" /> : null)) : null}
       {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
-      {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className="block py-1" /> : null}
+      {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className={cn('block py-1', ended && 'animate-footer-in')} /> : null}
     </div>
   );
 }

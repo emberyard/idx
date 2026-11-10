@@ -3109,6 +3109,12 @@ export const RENDERER = {
   toolOutputPreviewLines: 12,
   /** …and never more than this many characters before "Show more" (one huge line). */
   toolOutputPreviewChars: 2000,
+  /** ticket 1177: a step or fold body up to this tall (CSS px) opens and closes by height; a taller one opens at once and fades in. */
+  disclosureMaxPx: 240,
+  /** ticket 1177: how long a closing body stays mounted (the motion exit token, 120 ms). */
+  disclosureExitMs: 120,
+  /** ticket 1177: a chat name in a sentence is cut at this many characters with one ellipsis. */
+  chatNameMaxChars: 48,
   /** "Show more" renders at most this many characters; longer output says how much was left out. */
   toolOutputMaxChars: 100_000,
   /** Inline Edit/Write diffs show this many lines before "Show more". */
@@ -4215,8 +4221,8 @@ export const STOP_CONFIRM = {
 } as const;
 
 export const LIVE_STATUS = {
-  /** From this long without any signal from the agent the line says when the last one was ("last output 24 s ago"). */
-  signalAfterMs: 15_000,
+  /** From this long without any signal from the agent the line says how long it has been quiet ("quiet 40s"). IDX-1177: 30 s, so a fresh turn never shows it beside an equal elapsed time. */
+  signalAfterMs: 30_000,
   /** From this long without output the line says so plainly and offers Stop beside it. */
   quietHintMs: 90_000,
   /**
@@ -4245,7 +4251,7 @@ export const LIVE_STATUS = {
     /** IDX-755: the same count and words as the Background work list and the header chip. */
     alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
-    lastOutput: (ago: string): string => `last output ${ago} ago`,
+    lastOutput: (ago: string): string => `quiet ${ago}`,
     quiet: (ago: string): string => `No output for ${ago}, still working`,
     stop: 'Stop',
     stopTitle: 'Stop this turn',
@@ -4832,7 +4838,7 @@ export const CHANGED_FILES = {
   more: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'}`,
   less: 'Show fewer',
   /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
-  diffGone: 'The saved copy of this change is gone, so its line-by-line diff cannot be shown. The files on disk are not affected.',
+  diffGone: 'The saved copy of this turn is gone. Your files are not affected.',
 } as const;
 
 export const FILE_OPEN = {
@@ -11371,6 +11377,8 @@ export const ANSWER_MARKUP = {
 
 export const CODE_FOLD = {
   minLines: 30,
+  /** IDX-1177 T16: a diff or patch fence is a slab of tinted rows: it folds past 20 lines to the 12-line preview, wherever it sits (including an answer shown in full). */
+  diffMinLines: 20,
   /**
    * IDX-940: inside an answer shown in full ("Show long answers in full"), a code block folds only past this many lines. Measured: the
    * longest code block in 8,267 answers on this Mac was 41 lines (p99 29), so a 45-line answer block was cut to 12 lines.

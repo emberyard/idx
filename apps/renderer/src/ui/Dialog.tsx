@@ -120,7 +120,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
               <X aria-hidden className="size-icon" />
             </button>
           ) : null}
-          {description ? <p id={descId} className="shrink-0 px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
+          {description ? <p id={descId} className="shrink-0 whitespace-pre-line px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
           {children}
         </div>
       </div>

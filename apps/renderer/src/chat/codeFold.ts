@@ -13,7 +13,7 @@ export const codeFoldId = (code: string): string => `code-${hash(code)}-${code.l
 
 export const codeLineCount = (code: string): number => code.split('\n').length;
 /** Does a block of this code fold (more than the preview, with room to spare)? ticket 940: inside an answer shown in full, `min` is `CODE_FOLD.answerMinLines`. */
-export const codeFolds = (code: string, min: number = CODE_FOLD.minLines): boolean => codeLineCount(code) > min;
+export const codeFolds = (code: string, min: number = CODE_FOLD.minLines, lang?: string): boolean => codeLineCount(code) > ((lang === 'diff' || lang === 'patch') ? Math.min(min, CODE_FOLD.diffMinLines) : min);
 /** ticket 940: the fold threshold for code blocks below (an answer shown in full raises it). */
 export const CodeFoldMinContext = createContext<number>(CODE_FOLD.minLines);
 /** The part shown while folded. */
@@ -22,10 +22,10 @@ export const codePreview = (code: string): string => code.split('\n').slice(0, C
 /** Fold ids of the long fenced blocks in a piece of Markdown (same text the renderer hands to CodeBlock: no trailing newline). */
 export function fencedCodeIds(markdown: string, min: number = CODE_FOLD.minLines): string[] {
   const ids: string[] = [];
-  const fence = /^ {0,3}(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n {0,3}\1[`~]*[ \t]*$/gm;
+  const fence = /^ {0,3}(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)\n {0,3}\1[`~]*[ \t]*$/gm;
   for (const m of markdown.matchAll(fence)) {
-    const code = m[2] ?? '';
-    if (codeFolds(code, min)) ids.push(codeFoldId(code));
+    const code = m[3] ?? '';
+    if (codeFolds(code, min, (m[2] ?? '').trim().split(/\s+/)[0]?.toLowerCase())) ids.push(codeFoldId(code));
   }
   return ids;
 }
