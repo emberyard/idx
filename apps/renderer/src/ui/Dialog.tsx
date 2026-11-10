@@ -14,6 +14,8 @@ export interface DialogProps {
   hideTitle?: boolean;
   description?: string;
   placement?: 'center' | 'top';
+  /** IDX-1178 (polish P8): false = no scrim; the layer separates by fill, border and shadow, and a click outside still closes it (the palette). */
+  dim?: boolean;
   className?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** ticket 586: `danger` = a confirm that loses something (shield, a 4 px bar, Cancel focused first). */
@@ -45,7 +47,7 @@ function subscribeFront(fn: () => void) {
   return () => { frontSubs.delete(fn); };
 }
 
-export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', className, initialFocusRef, severity = DIALOG_SEVERITY.default, closeLabel, closeRef, children }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, closeLabel, closeRef, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const level = DIALOG_SEVERITY.levels[severity];
   const danger = severity === 'danger';
@@ -91,7 +93,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         inert={!front || undefined}
         // ticket 82: the dialog never runs past the window. The backdrop pads it below the top bar (window buttons) and off
         // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside.
-        className={cn('dialog-backdrop app-no-drag fixed inset-0 z-50 flex animate-tooltip-in justify-center px-4 pb-4 data-[closing]:pointer-events-none data-[closing]:animate-toast-out',
+        className={cn('app-no-drag fixed inset-0 z-50 flex justify-center px-4 pb-4 data-[closing]:pointer-events-none', dim ? 'dialog-backdrop animate-tooltip-in data-[closing]:animate-toast-out' : 'data-[behind]:invisible',
           placement === 'top' ? 'items-start pt-palette-top' : 'items-center pt-topbar')}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onOpenChange(false);

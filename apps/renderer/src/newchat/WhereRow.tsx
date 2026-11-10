@@ -18,7 +18,7 @@ export function WhereRow() {
   return (
     <div data-testid="where-row" className={cn('mx-auto flex w-full items-center gap-1.5 px-gutter pb-2', width)}>
       <span className="text-xs text-muted-foreground">{PROJECTS_PAGE.inLabel}</span>
-      <span data-testid="where-project" className="flex h-control-xs max-w-64 items-center gap-1.5 rounded-full border border-border bg-hover px-2.5 text-xs font-medium text-foreground">
+      <span data-testid="where-project" className="flex h-control-xs max-w-64 items-center gap-1.5 rounded-full border border-border bg-hover px-2 text-xs font-medium text-foreground">
         {quick ? null : <PlaceIcon project={project} className="size-icon-sm shrink-0" />}
         <Truncate text={quick ? PROJECTS_PAGE.noProject : projectLabel(project)} />
       </span>

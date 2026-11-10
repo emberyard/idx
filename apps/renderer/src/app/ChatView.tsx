@@ -26,6 +26,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 import { InRow } from '../newchat/InRow';
 import { WhereRow } from '../newchat/WhereRow';
+import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { TicketStart } from '../newchat/TicketStart';
 import { AutonomousOffer, showAutonomousOffer } from '../settings/AutonomousOffer';
@@ -220,7 +221,7 @@ export function ChatView() {
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
-      {centred && !sessionId && !termDraft && !agyDraft ? (home ? <InRow /> : <WhereRow />) : null}
+      {centred && !sessionId && !termDraft && !agyDraft ? (home ? <><NewChatHeading project={undefined} /><InRow /></> : <WhereRow />) : null}
       <div ref={composerSlot} data-testid="composer-slot">
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>

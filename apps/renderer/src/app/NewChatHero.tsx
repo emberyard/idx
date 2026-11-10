@@ -1,6 +1,6 @@
 import { NEW_CHAT_TERMINAL_LINK, START_OVER } from '#config';
 import type { Project } from '../host/rpc';
-import { isQuickChat, projectLabel } from '../store/selectors';
+import { NewChatHeading } from '../newchat/NewChatHeading';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { SquareTerminal } from 'lucide-react';
@@ -27,15 +27,13 @@ export function EmptyCliAction() {
 }
 
 export function NewChatHero({ project }: { project: Project | undefined }) {
-  const quick = isQuickChat(project);
   const chatId = useChatSessionId();
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
+  // IDX-1178 E1: a draft says what to do and where; an existing blank chat keeps its own line.
+  if (!existing) return <NewChatHeading project={project} as="h1" />;
   return (
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">
-      <div className="flex w-full items-center justify-center gap-1">
-      <h1 className="page-title max-w-full [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
-      </div>
-
+      <h1 className="page-title max-w-full [overflow-wrap:anywhere]">{START_OVER.copy.emptyChatTitle}</h1>
     </div>
   );
 }

@@ -42,11 +42,12 @@ describe('responsive panel', () => {
     expect(defaultPanelWidth(900, 0)).toBe(LAYOUT.rightPanel.min); // 315 → the minimum
     expect(defaultPanelWidth(940, 256)).toBe(940 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin
   });
-  it('docks while the chat keeps a readable column beside a minimum panel, floats over the chat below that (ticket 926)', () => {
-    const fit = LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min;
-    expect(panelPlacement(fit, 0)).toBe('dock');
-    expect(panelPlacement(fit - 1, 0)).toBe('overlay');
-    expect(panelPlacement(1280, 256)).toBe('dock');
+  it('docks while the chat keeps a readable column beside the default panel, floats over the chat below that (ticket 926, IDX-1178)', () => {
+    expect(panelPlacement(1108, 0)).toBe('dock'); // 1108 - 388 = the 720 floor
+    expect(panelPlacement(1099, 0)).toBe('overlay');
+    expect(panelPlacement(1920, 256)).toBe('dock');
+    expect(panelPlacement(1440, 256)).toBe('overlay'); // IDX-1178: 680 of chat beside a 504 panel left no margin
+    expect(panelPlacement(1280, 256)).toBe('overlay');
     expect(panelPlacement(1024, 256)).toBe('overlay'); // was docked: the chat got about 410 px
 
     expect(panelPlacement(626, 0)).toBe('overlay'); // a 720 window at 115% zoom

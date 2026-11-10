@@ -56,7 +56,7 @@ try {
   await until('empty chat copy', async () => /This chat is empty/.test(await text(W)), 15000).catch(() => null);
   const t1 = await text(W);
   check('1. an existing empty chat says it has no messages yet', /This chat is empty/.test(t1) && !/Start a chat/.test(t1), t1.slice(0, 300));
-  check('1. ... and does not pretend to be a new draft ("Start a chat")', !/Start a chat in/.test(t1), t1.slice(0, 300));
+  check('1. ... and does not pretend to be a new draft ("Start a chat")', !/work on in/.test(t1), t1.slice(0, 300));
   await shot(W, 'startover-1-empty-chat');
 
   const termTab = async () => act(W, `(s.terminals[${JSON.stringify(project.id)}] ?? []).find((t) => t.inChat)?.id ?? null`);

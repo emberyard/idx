@@ -1,0 +1,9 @@
+{
+  "headline": "Calmer search, a smarter side panel, and a new chat that tells you what to do",
+  "improved": [
+    "The search palette (\u2318K) no longer dims the window, lines its labels up, drops the repeated CLI marks and the double counts, and fades rows at its edge.",
+    "The side panel opens on Changes when the last turn edited files, otherwise on the tab you used last, and floats over the chat with a dimmed backdrop when the window is too narrow to dock it.",
+    "Empty panels say what is missing and offer a next step, and the panel leaves with a short fade instead of a cut.",
+    "A new chat starts with one line: what should we work on, in the project or today."
+  ]
+}

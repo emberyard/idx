@@ -28,11 +28,11 @@ import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
-import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
@@ -348,6 +348,12 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
     if (sid) out[id] = sid;
   }
   return out;
+}
+
+/** IDX-1178: the tab a closed panel opens on (see `togglePanel`). */
+function openingTab(s: IdxState): PanelTab {
+  if (selectChatHasChanges(s)) return 'diff';
+  return s.rightPanel.tab === 'diff' ? 'files' : s.rightPanel.tab;
 }
 
 export function createActions(client: HostClient, store: IdxStore): Actions {
@@ -2133,11 +2139,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openFileInPanel: (projectId, path, line) => set((st) => ({
       rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
     })),
-    togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
+    // IDX-1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
+    // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).
+    togglePanel: () => set((s) => (s.rightPanel.open
+      ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }
+      : { rightPanel: { open: true, tab: openingTab(s) } })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
     toggleMaximizePanel: () => set((s) => (s.rightPanel.open
       ? { panelMaximized: !s.panelMaximized }
-      : { rightPanel: { ...s.rightPanel, open: true }, panelMaximized: true })),
+      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),

@@ -40,12 +40,20 @@ describe('shell: panel docks or floats by window width', () => {
 
   it('wide window: docked sidebar, panel docked at 35% of the window', () => {
     mockMatchMedia(() => true);
-    setWindow(1440);
+    setWindow(1920);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'dock');
-    expect(aside).toHaveStyle({ width: `${defaultPanelWidth(1440, LAYOUT.sidebar.default)}px` });
+    expect(aside).toHaveStyle({ width: `${defaultPanelWidth(1920, LAYOUT.sidebar.default)}px` });
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument();
+  });
+
+  it('IDX-1178: a 1440 window floats the panel over the chat with a scrim (680 of chat beside it left no margin)', () => {
+    mockMatchMedia(() => true);
+    setWindow(1440);
+    renderWithIdx(shell, { state: panelOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'overlay');
+    expect(screen.getByTestId('details-scrim')).toBeInTheDocument();
   });
 
   it('ticket 814: in tiles the sidebar stays docked beside the board, never floating over a tile', () => {
@@ -59,7 +67,7 @@ describe('shell: panel docks or floats by window width', () => {
 
   it('half-screen window: sidebar collapsed, panel still docks while the chat keeps a readable column beside it (ticket 926)', () => {
     mockMatchMedia(() => false);
-    setWindow(LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min);
+    setWindow(1108);
     renderWithIdx(shell, { state: panelOpen });
     expect(screen.queryByTestId('sidebar-column')).toBeNull();
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
@@ -67,7 +75,7 @@ describe('shell: panel docks or floats by window width', () => {
 
   it('narrower than a readable chat + the panel minimum: the panel floats over the chat (never squeezes it), no resize handle', () => {
     mockMatchMedia(() => false);
-    setWindow(LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min - 1);
+    setWindow(1099);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'overlay');

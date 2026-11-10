@@ -21,7 +21,7 @@ export function SlowLoadNote({ className }: { className?: string }) {
  */
 function Rows({ list, depth, render }: { list: FileList; depth: number; render: (n: FileNode) => React.ReactNode }) {
   const [shown, setShown] = useState<number>(FILES_PANEL.rowChunk);
-  const pad = { paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` };
+  const pad = { paddingInlineStart: `calc(var(--idx-size-spacing) * ${3 + depth * 3})` };
   const left = list.length - shown;
   return (
     <>
@@ -101,11 +101,11 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path, e.metaKey); }}
         onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
-        style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
+        style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${3 + depth * 3})` }}
         className={cn(
-          'flex h-control-xs w-full items-center gap-1.5 rounded-sm pr-2 text-left text-xs transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          special ? 'cursor-default' : 'hover:bg-hover',
-          node.path === selected && 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]',
+          'flex h-control-xs w-full items-center gap-1 rounded-sm pr-2 text-left text-xs transition-quick focus-ring-inset',
+          special ? 'cursor-default' : 'hover:bg-overlay-hover',
+          node.path === selected && 'bg-overlay-selected text-foreground-strong',
           dim && 'text-muted-foreground',
         )}
       >

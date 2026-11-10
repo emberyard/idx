@@ -446,3 +446,10 @@ export function browseProjects(infos: readonly ProjectInfo[], filter: string, so
     : sort === 'status' ? (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || b.lastAt - a.lastAt
     : (a, b) => b.lastAt - a.lastAt || byName(a, b));
 }
+
+/** IDX-1178: true when the chat in front has a turn the host can diff (its files-changed part is marked `diff: true`). */
+export function selectChatHasChanges(s: IdxState): boolean {
+  const id = selectActiveSessionId(s);
+  const messages = id ? s.messages[id] : undefined;
+  return !!messages && messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.diff === true));
+}

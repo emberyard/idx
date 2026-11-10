@@ -2335,8 +2335,9 @@ export const LAYOUT = {
     /**
      * IDX-926: the panel docks beside the chat only when the chat keeps at least this much next to it; below that it floats over the
      * chat (desktop critique: at 1024 wide a docked panel took 35% and squeezed the chat to about 410 px, under a readable line).
+     * IDX-1178: 720 = the 680 reading column plus its gutters, counted against the panel's DEFAULT width, so 1440 floats it and 1920 docks it.
      */
-    dockChatMin: 560,
+    dockChatMin: 720,
   },
   /** The chat column never gets narrower than this when the panel or sidebar grows. */
   mainMin: 360,
@@ -2364,8 +2365,8 @@ export const LAYOUT = {
    * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
    * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
    */
-  panelTabLabelsMinWidth: 360,
-  panelActiveLabelMinWidth: 280,
+  panelTabLabelsMinWidth: 600,
+  panelActiveLabelMinWidth: 400,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -3167,6 +3168,8 @@ export const PROJECTS_PAGE = {
   /** The New chat page: where the chat goes. */
   inLabel: 'In:',
   noProject: GLOSSARY.noProject,
+  /** IDX-1178 (polish E1): the one line over a new chat's box; it names the project when the chat has one. */
+  newChatHeading: (project: string | null): string => (project ? `What should we work on in ${project}?` : 'What should we work on today?'),
   inAria: 'Where the chat goes',
 } as const;
 
@@ -4737,6 +4740,10 @@ export const FILES_PANEL = {
     largeProject: 'Large project: folders refresh when you open them',
     emptyFolder: 'Folder is empty',
     previewEmpty: 'Choose a file to read it here.',
+    /** IDX-1178 (polish RP3): the preview pane with no file open is a page empty state with a next action. */
+    noFileTitle: 'No file open',
+    noFileHint: 'Pick a file from the list to read it here.',
+    openNamed: (name: string) => `Open ${name}`,
     slowLoad: 'Still reading this folder. Large folders can take a few seconds.',
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,
