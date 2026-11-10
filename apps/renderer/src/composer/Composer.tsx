@@ -974,7 +974,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label="Stop" shape="round" size="sm" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                <IconButton label="Stop" shape="round" size="sm" variant="secondary" className="relative" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
                   <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="size-2.5! fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
@@ -986,7 +986,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               ) : <span aria-hidden className="size-control-sm shrink-0" />
             ) : (
               <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" disabled={blocked || startingChat || !hasContent}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" className="relative" disabled={blocked || startingChat || !hasContent}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="size-2.5! fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
