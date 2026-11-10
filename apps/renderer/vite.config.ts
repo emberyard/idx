@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RENDERER_DEV_PORT } from '../../packages/protocol/src/config.ts';
+import { appearanceTestConfig } from '../../scripts/ci/appearance-checks.mjs';
 
 /** This worktree's protocol, even when node_modules/@idx/protocol is a symlink into another checkout. */
 function protocolAliases(): { find: RegExp; replacement: string }[] {
@@ -42,5 +43,6 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,
+    ...appearanceTestConfig('apps/renderer'), // IDX-1154: look-and-wording checks run in their own non-blocking job
   },
 });
