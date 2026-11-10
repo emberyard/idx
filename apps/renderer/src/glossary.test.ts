@@ -60,4 +60,49 @@ describe('glossary (IDX-457)', () => {
     expect(ACCOUNTS.folder.copy.heading).toBe(GLOSSARY.folder);
     expect(ACCOUNTS.share.copy.modes.share).toBe(GLOSSARY.shareMySetup);
   });
+  it('no user-facing string in packages/protocol/src/config*.ts uses three dots (use the ellipsis character, U+2026)', () => {
+    const dir = join(ROOT, 'packages/protocol/src');
+    const hits: string[] = [];
+    for (const n of readdirSync(dir)) {
+      if (!/^config[^/]*\.ts$/.test(n) || /\.test\.ts$/.test(n)) continue;
+      const src = readFileSync(join(dir, n), 'utf8');
+      // A small scanner: comments are skipped, spread operators sit outside quotes, `${...}` in a template is code, not copy.
+      let line = 1;
+      for (let i = 0; i < src.length; i++) {
+        const c = src[i]!;
+        if (c === '\n') { line++; continue; }
+        if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; line++; continue; }
+        if (c === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] === '\n') line++; i++; } i++; continue; }
+        if (c === '/') { // a regex literal (after an operator or bracket): its quotes are not strings
+          let j = i - 1;
+          while (j >= 0 && /[ \t]/.test(src[j]!)) j--;
+          if (j < 0 || /[(,=:[!&|?{};\n]/.test(src[j]!)) {
+            let cls = false;
+            for (i++; i < src.length && src[i] !== '\n'; i++) {
+              if (src[i] === '\\') i++;
+              else if (src[i] === '[') cls = true;
+              else if (src[i] === ']') cls = false;
+              else if (src[i] === '/' && !cls) break;
+            }
+          }
+          continue;
+        }
+        if (c !== '"' && c !== "'" && c !== '`') continue;
+        let text = '';
+        let depth = 0;
+        for (i++; i < src.length; i++) {
+          const d = src[i]!;
+          if (d === '\n') line++;
+          if (depth === 0 && d === '\\') { text += src[i + 1] ?? ''; i++; continue; }
+          if (c === '`' && depth === 0 && d === '$' && src[i + 1] === '{') { depth = 1; i++; text += ' '; continue; }
+          if (depth > 0) { if (d === '{') depth++; else if (d === '}') depth--; continue; }
+          if (d === c) break;
+          if (d === '\n' && c !== '`') break; // not a string after all (a regex or a stray quote)
+          text += d;
+        }
+        if (text.includes('...')) hits.push(`${n}:${line}  ${text.slice(0, 70)}`);
+      }
+    }
+    expect(hits, 'write the ellipsis character (U+2026), not three dots').toEqual([]);
+  });
 });

@@ -133,7 +133,7 @@ export function AllowRules() {
     });
   };
   return (
-    <div className="rounded-xl border border-border bg-card">
+    <div className="rounded-lg border border-border bg-card">
       <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">
         What you chose "Always allow" for. Kept per project in .claude/settings.local.json, so Claude never asks again. Remove one to be asked again.
       </p>

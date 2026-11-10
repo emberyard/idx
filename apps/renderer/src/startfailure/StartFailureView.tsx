@@ -61,7 +61,7 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
         <span data-testid={`${idPrefix}-title`}>{cliName ? `${cliName}: ${info.title}` : info.title}</span>
       </p>
       <p data-testid={`${idPrefix}-reason`} className="text-xs text-muted-foreground">{info.reason}</p>
-      {fixBody ? <div data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-start gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">{fixBody}</div> : null}
+      {fixBody ? <div data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-start gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">{fixBody}</div> : null}
       <div data-testid={`${idPrefix}-exits`} className="flex flex-wrap items-center justify-start gap-2">
         <Button ref={retryRef} size="sm" variant="primary" data-exit="retry" disabled={retry.busy} onClick={retry.onClick}>{retry.busy ? C.retrying : retry.label}</Button>
         {fix ? <Button size="sm" variant="outline" data-exit="fix" disabled={fix.busy} onClick={fix.onClick}>{fix.label}</Button> : null}

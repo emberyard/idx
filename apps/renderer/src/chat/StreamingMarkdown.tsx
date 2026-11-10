@@ -28,7 +28,7 @@ export function StreamingMarkdown({ text }: { text: string }) {
   const tailEl = tail.trim() === '' ? null : fence
     ? <CodeShell key={slot} lang={fence.lang} code={fence.code} />
     : tailInFence
-      ? <pre key={slot} data-block className="overflow-x-auto whitespace-pre rounded-code border border-well-border bg-well p-3 font-mono text-code text-well-foreground">{tail}</pre>
+      ? <pre key={slot} data-block className="overflow-x-auto whitespace-pre rounded-lg border border-well-border bg-well p-3 font-mono text-code text-well-foreground">{tail}</pre>
       : <Block key={slot} text={tail} />;
   // One keyed list (keys only match within the same list): the tail and the block it becomes are the same child.
   return <div className="prose-idx text-foreground">{[...done.map((block, i) => <Block key={i} text={block} />), tailEl]}</div>;
@@ -49,7 +49,7 @@ function openFence(tail: string): { lang: string | undefined; code: string } | n
  */
 function CodeShell({ lang, code }: { lang: string | undefined; code: string }) {
   return (
-    <div data-testid="code-block-streaming" data-block className="group/code relative overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
+    <div data-testid="code-block-streaming" data-block className="group/code relative overflow-hidden rounded-lg border border-well-border bg-well text-well-foreground">
       <div data-code-header className="absolute right-1.5 top-1.5 z-10 rounded-md bg-well-raised px-1 font-mono text-2xs opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
         <span className="text-well-muted">{lang ? lang : 'Code'}</span>
       </div>

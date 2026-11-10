@@ -78,7 +78,7 @@ function LearnNext({ onTry }: { onTry: (id: ShortcutId) => void }) {
     <section aria-label={C.learnNextTitle} data-testid="learn-next" className="flex flex-col gap-1">
       <h3 className="px-4 text-xs font-medium text-muted-foreground">{C.learnNextTitle} <span className="font-normal text-muted-foreground">· {C.learnNextBlurb}</span></h3>
       {rows.length === 0 ? <p className="mx-4 text-xs text-muted-foreground">{C.learnNextEmpty}</p> : (
-        <ul className="mx-4 rounded-xl border border-border bg-card">
+        <ul className="mx-4 rounded-lg border border-border bg-card">
           {rows.map(({ id, clicks }) => {
             const info = SHORTCUTS.find((x) => x.id === id);
             if (!info) return null;
@@ -132,7 +132,7 @@ export function ShortcutsGuide() {
         {sections.map(({ g, rows }) => (
           <section key={g} aria-label={SHORTCUT_GUIDE_GROUPS[g].label} data-group={g} className="flex flex-col gap-1">
             <h3 className="px-4 text-xs font-medium text-muted-foreground">{SHORTCUT_GUIDE_GROUPS[g].label} <span className="font-normal text-muted-foreground">· {SHORTCUT_GUIDE_GROUPS[g].blurb}</span></h3>
-            <ul className="mx-4 rounded-xl border border-border bg-card">{rows.map((s) => <RowView key={s.id} s={s} notes={notes} onNotes={setNotes} />)}</ul>
+            <ul className="mx-4 rounded-lg border border-border bg-card">{rows.map((s) => <RowView key={s.id} s={s} notes={notes} onNotes={setNotes} />)}</ul>
           </section>
         ))}
         {sections.length === 0 ? <p className="px-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('shortcuts', query)}</p> : null}
@@ -145,7 +145,7 @@ export function ShortcutsGuide() {
         {kind !== 'standard' && query.trim() === '' ? (
           <section aria-label={FOLDS.listKeys.title} data-testid="guide-list-keys" className="flex flex-col gap-1">
             <h3 className="px-4 text-xs font-medium text-muted-foreground">{FOLDS.listKeys.title} <span className="font-normal text-muted-foreground">· {FOLDS.listKeys.blurb}</span></h3>
-            <ul className="mx-4 rounded-xl border border-border bg-card">
+            <ul className="mx-4 rounded-lg border border-border bg-card">
               {FOLDS.listKeys.rows.map((r) => (
                 <li key={r.label} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
                   <span className="min-w-0 flex-1 text-sm">{r.label}</span>
@@ -158,7 +158,7 @@ export function ShortcutsGuide() {
         {kind !== 'idx' && query.trim() === '' ? (
           <section aria-label="Handled by macOS" className="flex flex-col gap-1">
             <h3 className="px-4 text-xs font-medium text-muted-foreground">Handled by macOS <span className="font-normal text-muted-foreground">· work in {PRODUCT_NAME} as in every Mac app</span></h3>
-            <ul className="mx-4 rounded-xl border border-border bg-card">
+            <ul className="mx-4 rounded-lg border border-border bg-card">
               {MAC_SYSTEM_SHORTCUTS.filter((m) => m.handled).map((m) => (
                 <li key={m.keys} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
                   <span className="flex-1 text-sm">{m.label}</span><Kbd keys={m.keys} />

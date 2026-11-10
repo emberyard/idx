@@ -14,6 +14,7 @@ export * from './floating';
 export * from './focus';
 export * from './overlay';
 export * from './Dialog';
+export * from './DialogFooter';
 export * from './Toast';
 export * from './Tooltip';
 export * from './DropdownMenu';

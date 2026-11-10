@@ -37,7 +37,7 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
  */
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
-  'primary', 'primary-foreground', 'primary-hover', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
+  'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
   'hover', 'message', 'border', 'input', 'field-border', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border', 'info', 'info-foreground', 'info-surface',
@@ -185,6 +185,8 @@ const light: Table = {
   /* Graphite ink, like the icon tile; hover lifts a step. */
   primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
   'primary-hover': n(0.36, 0.008),
+  /* IDX-1175: pressed goes one step past hover in the same direction (about 20% toward the window; 10% would land on hover). */
+  'primary-pressed': n(0.42, 0.008),
   secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.49, 0.012), 'subtle-foreground': n(0.5, 0.012),
   message: n(0.92, 0.011),
   border: n(0.87, 0.012), input: n(0.82, 0.013),
@@ -220,6 +222,7 @@ const dark: Table = {
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
+  'primary-pressed': n(0.78, 0.01),
   secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.79, 0.011),
   message: n(0.315, 0.0065),
   /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
@@ -365,18 +368,27 @@ export const ios = {
   motion: Record<string, number>;
 };
 
+/**
+ * IDX-1175 (polish P0, POLISH-SPEC R4): ONE radius scale. xs 4 (inline code, kbd, small labels), sm 6 (chips, tags), md 8 (controls, rows, menu items,
+ * output boxes), lg 12 (cards, code blocks, composer, menus, toasts, tables), xl 16 (dialogs, palette, bubble), full (pills, round buttons, switches).
+ * Nested: inner = outer minus padding. `2xl`, `3xl` and `code` are legacy aliases: `code` is `lg`; `2xl` / `3xl` stay at their old size ONLY for the phone
+ * web app (apps/phone/src/styles.css) until polish lane P5 moves it; the desktop renderer uses none of them (scripts/lint/spacing-radius.mjs).
+ */
 export const radius = {
-  sm: '6px', md: '8px', control: '8px', lg: '10px', xl: '14px', '2xl': '18px', '3xl': '22px', code: '12px',
+  xs: '4px', sm: '6px', md: '8px', control: '8px', lg: '12px', xl: '16px', full: '9999px',
+  '2xl': '18px', '3xl': '22px', code: '12px',
 } as const;
 
 export const size = {
   spacing: '4px',
   /** Separator / outline width, focus ring width and its offset. */
-  hairline: '1px', 'focus-ring': '2px', 'focus-offset': '1px',
+  hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
   topbar: '44px', 'traffic-inset': '80px',
   sidebar: '256px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '36px',
-  control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '30px',
-  'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px',
+  control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '32px', 'input-sm': '28px',
+  /** One indent step of a tree (sidebar chats under a project, files under a folder). */
+  'tree-indent': '24px',
+  'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px', 'kbd-sm': '16px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
   'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px', 'icon-lg': '20px',
@@ -403,7 +415,7 @@ export const size = {
   'chat-measure': '720px',
   /** Ticket 1161: the widest a table or code block grows past the prose measure (same left edge, to the right), as far as its content needs. */
   'chat-wide-block': '1100px',
-  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '0.65rem',
+  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '12px',
   /**
    * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code
    * blocks and cards inside an answer; the user bubble tops out at `bubble-max` of the reading width; attachments in
@@ -441,7 +453,7 @@ export const size = {
   'settings-column': '840px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
-  scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
+  scrollbar: '6px', 'composer-min': '24px', 'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',
@@ -556,7 +568,7 @@ export const shadow: Record<ThemeName, Record<'xs' | 'composer' | 'menu' | 'dial
   dark: {
     xs: '0 1px 2px rgb(0 0 0 / 0.25)',
     composer: '0 8px 28px -8px rgb(0 0 0 / 0.45)',
-    menu: '0 8px 24px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2)',
+    menu: '0 0 0 1px rgb(0 0 0 / 0.35), 0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3)',
     dialog: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.7)',
     'control-highlight': 'inset 0 1px 0 rgb(255 255 255 / 0.1)',
   },

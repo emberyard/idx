@@ -6,7 +6,7 @@ import type { Profile, SecretsStatus } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog, Input, toast } from '../ui';
+import { Button, Dialog, DialogFooter, Input, toast } from '../ui';
 import { GEMINI_FREE_KEY_NOTE, GEMINI_FREE_PLANS_NOTE } from '../gemini/GeminiSetupNotice';
 
 /** Where saved keys live, kept live from `secrets.changed`; null until the host answers. */
@@ -59,10 +59,10 @@ export function ResetSavedKeys({ onReset }: { onReset(): void }) {
     <div className="flex justify-end py-3">
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{SECRETS.copy.resetLabel}</Button>
       <Dialog open={open} onOpenChange={setOpen} severity="danger" title={SECRETS.copy.resetTitle} description={SECRETS.copy.resetBody} initialFocusRef={cancel}>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           <Button variant="destructive" onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </div>
   );
