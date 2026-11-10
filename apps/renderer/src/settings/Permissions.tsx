@@ -90,7 +90,7 @@ function Group({ group }: { group: PermissionGroup }) {
   const g = PERMISSIONS.groups[group];
   return (
     <section className="flex flex-col gap-2" data-perm-group={group}>
-      <h2 className="text-sm font-medium text-muted-foreground">{g.title}</h2>
+      <h2 className="section-title">{g.title}</h2>
       <p className="text-xs text-muted-foreground">{g.help}</p>
       <ul className="rounded-xl border border-border bg-card">{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul>
     </section>

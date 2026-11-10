@@ -223,6 +223,17 @@ export const text = {
 } as const satisfies Record<string, readonly [string, string]>;
 
 /**
+ * IDX-1156 title ladder (UI review 10 Nov 2026, problem 5): the step in `text` and the weight each kind of title takes, so a page,
+ * a section and a card are never set at body size. Components use the `page-title`, `section-title` and `card-title` utilities
+ * (styles.css), which read these vars; nothing sets a title size or weight by hand.
+ */
+export const titles = {
+  page: { text: 'xl', weight: '600' },
+  section: { text: 'lg', weight: '600' },
+  card: { text: 'base', weight: '500' },
+} as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600' | '700' }>;
+
+/**
  * IDX-743: the native iPhone app's type, Apple's default (Large) Dynamic Type sizes for the iOS text styles in the SF system font
  * ([size, line height], points). React Native scales them with the iPhone's text size setting up to `maxFontScale`.
  * `button` is the iOS large button height.

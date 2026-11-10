@@ -231,11 +231,23 @@
   &[data-fade=end], &[data-fade=both] { --fade-end: var(--idx-size-strip-fade); }
   mask-image: linear-gradient(to bottom, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
 }
-/* ticket 211: one section heading (Settings, Diagnostics, Archive): firmer than the muted body, clearly above a row label. */
+/* ticket 1156: the title ladder. Sizes and weights come from the `titles` tokens (page 22/600, section 18/600, card 16/500). */
+@utility page-title {
+  font-size: var(--idx-title-page-size);
+  line-height: var(--idx-title-page-leading);
+  font-weight: var(--idx-title-page-weight);
+  color: var(--idx-foreground-strong);
+}
 @utility section-title {
-  font-size: var(--idx-text-sm);
-  line-height: var(--idx-leading-sm);
-  font-weight: 500;
+  font-size: var(--idx-title-section-size);
+  line-height: var(--idx-title-section-leading);
+  font-weight: var(--idx-title-section-weight);
+  color: var(--idx-foreground-strong);
+}
+@utility card-title {
+  font-size: var(--idx-title-card-size);
+  line-height: var(--idx-title-card-leading);
+  font-weight: var(--idx-title-card-weight);
   color: var(--idx-foreground-strong);
 }
 /* ticket 211 / ticket 424: a group label in the sidebar (layer 1 of section > project > chat): small, sentence case, widely tracked and in the

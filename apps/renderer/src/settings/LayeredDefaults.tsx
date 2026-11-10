@@ -35,7 +35,7 @@ function Body({ projectId, labState }: { projectId?: string | undefined; labStat
         {state.data && !state.data.on ? <p className="text-xs text-muted-foreground">{C.labOffNote}</p> : null}
         {LAYERED_DEFAULTS.kinds.map((k) => (
           <div key={k.id} className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">{k.title}</h3>
+            <h3 className="card-title">{k.title}</h3>
             <p className="text-xs text-muted-foreground">{k.help}</p>
             {items.filter((i) => i.kind === k.id).map((i) => <ItemCard key={i.id} item={i} onSave={(t) => save(i.id, t)} />)}
           </div>

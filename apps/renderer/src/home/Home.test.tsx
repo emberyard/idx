@@ -16,6 +16,10 @@ const png = () => Object.assign(new File(['x'], 'image.png', { type: 'image/png'
 function Shortcuts() { useGlobalShortcuts(); return null; }
 
 describe('Home (IDX-25)', () => {
+  it('IDX-1156: the page exposes exactly one level-1 heading', () => {
+    renderWithIdx(<ChatView />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
   it('renders when no project is active: the line, the centred composer (focused), the start-a-chat placeholder', async () => {
     renderWithIdx(<ChatView />);
     expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
