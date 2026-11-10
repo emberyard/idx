@@ -167,8 +167,8 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
   return (
     <div data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
-        <Button data-testid="allow-all-safe" variant="secondary" size="sm" title={C.buttonHint} aria-expanded={phase === 'confirm'} onClick={open}>
-          {C.button(count)}
+        <Button data-testid="allow-all-safe" variant="secondary" size="sm" title={C.buttonHint} aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
+          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">{count}</span>
         </Button>
       ) : null}
       {phase === 'confirm' ? (

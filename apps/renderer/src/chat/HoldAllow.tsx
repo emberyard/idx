@@ -1,6 +1,7 @@
 import { SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { Tooltip } from '../ui/Tooltip';
 import { guardKeyboard } from './cardFocus';
 
 /**
@@ -21,13 +22,16 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
   };
   const keyboard = guardKeyboard(armed, onDone);
   return (
-    <button ref={ref} type="button" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled} title={SERIOUS_APPROVAL.copy.holdHint}
-      onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-      onClick={(e) => { if (e.detail === 0) keyboard(e); }}
-      className={cn('relative inline-flex h-control-sm select-none items-center justify-center overflow-hidden whitespace-nowrap rounded-control bg-error px-3 text-sm font-medium text-error-contrast transition-quick hover:bg-error/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100', className)}>
-      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-error-contrast/30"
-        style={{ width: holding ? '100%' : '0%', transition: holding ? `width ${SERIOUS_APPROVAL.holdMs}ms linear` : 'width 160ms ease-out' }} />
-      <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold}</span>
-    </button>
+    <Tooltip label={SERIOUS_APPROVAL.copy.holdHint}>
+      <button ref={ref} type="button" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
+        onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+        onClick={(e) => { if (e.detail === 0) keyboard(e); }}
+        className={cn('relative inline-flex h-control-sm select-none items-center justify-center overflow-hidden whitespace-nowrap rounded-control bg-error px-3 text-sm font-medium text-error-contrast transition-quick hover:bg-error/90 active:bg-error/90 focus-ring disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100', className)}>
+        {/* The fill is a transform (scaleX from the left), never a width: it runs the hold time linear, and lets go at the exit speed. */}
+        <span aria-hidden className="pointer-events-none absolute inset-0 origin-left bg-error-contrast/30"
+          style={{ transform: holding ? 'scaleX(1)' : 'scaleX(0)', transition: holding ? `transform ${SERIOUS_APPROVAL.holdMs}ms linear` : 'transform var(--idx-motion-fast) var(--ease-in)' }} />
+        <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold}</span>
+      </button>
+    </Tooltip>
   );
 });

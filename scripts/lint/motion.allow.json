@@ -10,33 +10,8 @@
     "reason": "owned by polish lane P2/P4 (in flight); each converts its own folder to focus-ring, then deletes this entry"
   },
   {
-    "path": "apps/renderer/src/approval/*",
-    "rule": "focus-ring-2",
-    "reason": "owned by polish lane P2/P4 (in flight); each converts its own folder to focus-ring, then deletes this entry"
-  },
-  {
-    "path": "apps/renderer/src/inbox/*",
-    "rule": "focus-ring-2",
-    "reason": "owned by polish lane P2/P4 (in flight); each converts its own folder to focus-ring, then deletes this entry"
-  },
-  {
     "path": "apps/renderer/src/newchat/*",
     "rule": "focus-ring-2",
     "reason": "owned by polish lane P2/P4 (in flight); each converts its own folder to focus-ring, then deletes this entry"
-  },
-  {
-    "path": "apps/renderer/src/chat/HoldAllow.tsx",
-    "rule": "named-ease",
-    "reason": "P4 row 1b-28 (A8) replaces the inline transition with tokens"
-  },
-  {
-    "path": "apps/renderer/src/chat/HoldAllow.tsx",
-    "rule": "literal-duration",
-    "reason": "P4 row 1b-28: the hold fill is a timer-length transition, converted in A8"
-  },
-  {
-    "path": "apps/renderer/src/chat/HoldAllow.tsx",
-    "rule": "layout-transition",
-    "reason": "P4 row 1b-28: the hold fill animates width until A8 lands"
   }
 ]

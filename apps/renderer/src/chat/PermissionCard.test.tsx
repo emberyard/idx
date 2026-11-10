@@ -198,11 +198,14 @@ describe('plan and question cards name the chat\'s CLI (IDX-916)', () => {
     expect(screen.getByText('Gemini did not include a plan.')).toBeInTheDocument();
     expect(screen.queryByText(/Claude/)).toBeNull();
   });
-  it('a Grok question says Grok, not Claude', () => {
+  it('a Grok question says Grok, not Claude', async () => {
     const q = makePermission({ id: 'qq', sessionId: 'gs', tool: 'AskUserQuestion', input: { questions: [{ question: 'Which?', header: 'h', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }] } });
-    renderWithIdx(<PermissionCard permission={q} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'grok' }) } } });
+    const { user } = renderWithIdx(<PermissionCard permission={q} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'grok' }) } } });
     expect(screen.getByText('Grok has a question')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Deny and tell Grok why…' })).toBeInTheDocument();
+    // A question has no Deny: it can be skipped, with a note, and the note box names this chat's own CLI.
+    expect(screen.queryByRole('button', { name: /Deny/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Skip, with a note…' }));
+    expect(screen.getByText('Tell Grok what to do instead')).toBeInTheDocument();
   });
 });
 
@@ -237,11 +240,11 @@ describe('AskUserQuestion', () => {
     await user.click(screen.getByRole('button', { name: 'Submit answers' }));
     expect(answers(client.calls)[0]!.answers).toEqual({ 'Which format?': 'Summary', 'Which sections?': ['Appendix'] });
   });
-  it('has no "Always allow" and can be denied with a reason', async () => {
+  it('has no "Always allow" and no Deny; it can be skipped with a note', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
     expect(screen.queryByRole('button', { name: /Always/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Deny and tell Claude why…' }));
-    await user.type(screen.getByRole('textbox', { name: /Tell Claude why/ }), 'Just pick one{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Skip, with a note…' }));
+    await user.type(screen.getByRole('textbox', { name: /Tell Claude what to do instead/ }), 'Just pick one{Enter}');
     expect(answers(client.calls)[0]).toMatchObject({ decision: 'deny' });
   });
 });
@@ -355,7 +358,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-risk', 'high');
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)?.className).toMatch(/bg-danger/);
+    expect(rail(card)).toHaveAttribute('data-accent-rail', 'danger');
     expect(within(card).getByTestId('approval-risk')).toHaveTextContent('High risk');
     expect(within(card).getByText('Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
   });
@@ -363,7 +366,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)?.className).toMatch(/bg-danger/);
+    expect(rail(card)).toHaveAttribute('data-accent-rail', 'danger');
     expect(card).toHaveTextContent('High risk');
     expect(card).toHaveTextContent('sudo: runs with admin rights');
   });
@@ -390,7 +393,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   it('a request with no verdict is the amber needs-you card, no reason line', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'nv', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } })} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(rail(card)?.className).toMatch(/bg-attn\b/);
+    expect(rail(card)).toHaveAttribute('data-accent-rail', 'needs');
     expect(card.querySelector('[data-risk-reason]')).toBeNull();
   });
   it('a serious card still answers only by the safe keys and arming (keys unchanged)', () => {

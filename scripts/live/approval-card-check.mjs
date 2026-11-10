@@ -115,8 +115,8 @@ try {
       text: c.innerText, accent: c.dataset.accent ?? null, risk: c.dataset.risk ?? null,
       rows: c.querySelectorAll('[data-step]').length, steps: Number(c.querySelector('[data-steps]')?.dataset.steps ?? 0),
       tags: [...c.querySelectorAll('[data-step-tag]')].map((e) => e.innerText),
-      always: [...c.querySelectorAll('button')].find((b) => /^Always allow/.test(b.innerText))?.innerText.replace(/\\s+\\d$/, '').trim() ?? null,
-      copy: !!c.querySelector('[data-copy-command]'), showAll: [...c.querySelectorAll('button')].find((b) => /^Show all/.test(b.innerText))?.innerText ?? null,
+      always: c.querySelector('[data-testid=approval-always]')?.innerText.replace(/\\s+\\d$/, '').trim() ?? null,
+      copy: !!c.querySelector('[data-copy-command]'), showAll: c.querySelector('[data-testid=approval-show-all]')?.innerText ?? null,
       commandTimes: [c.querySelector('header'), c.querySelector('[data-note]'), c.querySelector('[data-command] ol')].map((e) => e?.innerText ?? '').join('\\n').split('describe-key-pairs').length - 1, bypassNote: !!c.querySelector('[data-bypass-note]'), held: c.querySelector('[data-bypass-held]')?.innerText ?? null,
       live: document.querySelector('[data-testid=live-status] [data-live-text]')?.innerText ?? null,
       width: Math.round(r.width), right: Math.round(r.right), winW: innerWidth, pageScroll: document.documentElement.scrollWidth > innerWidth + 1,
@@ -154,7 +154,7 @@ try {
     check(`${cli}: amber needs-you card, no "High risk"`, c?.accent === 'needs' && !/High risk/.test(c?.text ?? ''), { accent: c?.accent, risk: c?.risk });
     check(`${cli}: the live line does not repeat the wait`, c?.live == null, c?.live);
     check(`${cli}: Always allow says what it allows`, ALWAYS[cli].test(c?.always ?? ''), c?.always);
-    await M.eval(`[...document.querySelectorAll('[data-permission-card] button')].find((b) => /^Show all/.test(b.innerText))?.click(); 0`);
+    await M.eval(`document.querySelector('[data-permission-card] [data-testid=approval-show-all]')?.click(); 0`);
     await until(`${cli} show all`, async () => (await card())?.rows === 6 ? true : null, 4000);
     check(`${cli}: Show all lists every step`, (await card())?.rows === 6);
     if (cli === 'grok') await M.shot(join(OUT, 'grok-real-1440-dark-showall.png'));

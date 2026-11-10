@@ -392,15 +392,18 @@ describe('an answer that did not go through', () => {
 });
 
 describe('the row form', () => {
-  it('shows chat title, risk chip, consequence, the command clamped to 2 lines with Show all', () => {
+  it('shows chat title, risk chip, consequence, the command on one line (cut in the middle, whole on hover) with Show all', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
     expect(screen.getByText('Because rowlong')).toBeInTheDocument();
-    expect(tid('approval-command').className).toMatch(/line-clamp-2/);
+    expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
+    expect(tid('approval-command')).toHaveAttribute('title', long);
+    // The start and the end of the line are both there; the middle gives way when the row is too narrow.
+    expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
-    expect(tid('approval-command').className).not.toMatch(/line-clamp-2/);
+    expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
   });
   it('High Review expands the row into the full form in place, with Hold in the right slot', () => {
     show(HIGH, 'row');
@@ -424,5 +427,33 @@ describe('the note under the card', () => {
   it('is absent when the box is empty', () => {
     show(LOW);
     expect(maybe('approval-composer-note')).toBeNull();
+  });
+});
+
+describe('polish (IDX-1179)', () => {
+  it('High review: the title is plain ink, red stays on the consequence and the Hold button, and one short caption replaces the helper', () => {
+    show(HIGH);
+    mouse(tid('approval-review'));
+    expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
+    expect(document.querySelector('[data-risk-reason]')!.className).toMatch(/text-error-foreground/);
+    expect(tid('approval-hold').className).toMatch(/bg-error/);
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
+    expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
+  });
+  it('the hold fill is a transform, never a width', () => {
+    show(HIGH);
+    mouse(tid('approval-review'));
+    const fill = tid('approval-hold').querySelector('span[aria-hidden]') as HTMLElement;
+    expect(fill.style.transform).toBe('scaleX(0)');
+    expect(fill.style.width).toBe('');
+    expect(fill.className).toMatch(/origin-left/);
+  });
+  it('an in-flow card: card fill, a rail that follows the corner, and quiet secondary actions', () => {
+    show(MEDIUM);
+    const card = tid('approval-card');
+    expect(card.className).toMatch(/bg-card/);
+    expect(card.className).not.toMatch(/bg-popover|shadow-/);
+    expect(card.querySelector('[data-accent-rail]')?.className).toMatch(/accent-rail/);
+    for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });

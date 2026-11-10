@@ -13,6 +13,8 @@ export const HOME_PAGE = {
   twoColumnsMinPx: 1280,
   /** Column weights when three sit side by side (800 / 520 / 510 of a 1926 main area). */
   columnFlex: { needs: 1.6, working: 1.05, done: 1 },
+  /** With nothing waiting (and other columns busy) the Needs you column is this wide (CSS px): a calm block, and Working and Done take the rest. */
+  calmColumnPx: 320,
   /** Working shows this many rows, Done today this many; "Show n more" adds the rest. */
   workingShown: 12,
   doneShown: 10,
@@ -33,6 +35,8 @@ export const HOME_PAGE = {
   quietAmberMs: 5 * 60_000,
   /** An answered Needs you row keeps its height and says what happened for this long (and while the pointer is in its column). */
   answeredLingerMs: 3_000,
+  /** An answered row fades for this long (the motion token `exit`, 120) before its place is closed up. */
+  answeredLeaveMs: 120,
   /** An answer click older than this no longer explains a row that left (an Undo, a slip). */
   answeredFreshMs: 60_000,
   /** A working chat's live step is rebuilt at most this often (ms), . */
@@ -53,6 +57,20 @@ export const HOME_PAGE = {
       needs: 'Nothing needs you.',
       working: 'No chat is working.',
       done: 'Nothing finished today.',
+    },
+    /** ticket 1179: "nothing needs you" is a calm page, not a bare line. What it means, then ONE next step. */
+    calm: {
+      title: 'Nothing needs you',
+      /** Says what lands here, once. */
+      meaning: 'When a chat needs an OK, an answer or a look, it shows up here.',
+      /** The Needs you column when other columns have content. */
+      columnMeaning: 'Chats that need you show up here.',
+      lastAnswered: (age: string) => `Last answered ${age} ago`,
+      startChat: 'Start a chat',
+      /** No project exists yet. */
+      noProjectTitle: 'Add a project to begin',
+      noProjectMeaning: 'A project is a folder on this Mac. Chats you start in it show up here when they need you.',
+      addProject: 'Add a project',
     },
     /** First launch / no chat at all: one line and one next step. */
     nextTitle: 'A project is a folder on this Mac.',
@@ -91,6 +109,8 @@ export const HOME_PAGE = {
     /** Done row. */
     review: 'Review',
     failed: 'Failed',
+    /** Done row, line 2, in place of a written answer's first sentence when the chat failed. */
+    failedLine: 'Failed',
     noWrittenAnswer: 'Finished without a written answer',
     files: (n: number, add: number, del: number) => `${n} ${n === 1 ? 'file' : 'files'} +${add} −${del}`,
     unread: 'New',
