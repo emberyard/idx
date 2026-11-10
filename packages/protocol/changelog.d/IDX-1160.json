@@ -4,7 +4,7 @@
     "The chat title, status pill and cost-and-context meter now sit in the top bar: one row, 44 px high, instead of two (52 + 36).",
     "Settings and Home show their own name in the bar."
   ],
-  "changed": [
+  "improved": [
     "Project tabs appear only when two or more projects are open; with one project its name sits before the chat title. Tab close and menu buttons show on hover, and a waiting chat shows a dot instead of a count.",
     "Search, Open a project as a tab, the tiles view, the window menu and the keep-awake note moved into the header's more menu. The shortcuts (including ⌘K) are unchanged.",
     "Chat | CLI is now a small icon toggle."
