@@ -100,7 +100,7 @@ export function cartTotal(items: Item[], coupon?: Coupon): number {
   };
   ctx.act = (code) => ctx.M.eval(`(async () => { const a = window.__idxTest.actions; ${code} ; return 0 })()`);
   ctx.setSize = async (w, h, dpr = 2) => { await ctx.run.main.eval(`__idxWindows.setBounds(${JSON.stringify(ctx.first.id)}, {x:0,y:0,width:${w},height:${h}})`); await ctx.M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false }); await sleep(700); };
-  ctx.openRow = async (id) => { await ctx.act('a.closeSettings()'); await ctx.act('a.closePanel()'); await ctx.act(`await a.openChat(${JSON.stringify(ctx.pid)}, ${JSON.stringify(id)})`); await sleep(1100); const ok = await ctx.M.eval(`!!document.querySelector('textarea[aria-label=Message]')`); if (!ok) throw new Error('chat not open'); };
+  ctx.openRow = async (id) => { await ctx.act('a.closeSettings()'); await ctx.act('a.closePanel()'); await ctx.act(`await a.openChat(${JSON.stringify(ctx.pid)}, ${JSON.stringify(id)})`); await sleep(900); const ok = await ctx.M.eval(`!!document.querySelector('textarea[aria-label=Message]')`); if (!ok) throw new Error('chat not open'); };
   ctx.close = async () => {
     try { await ctx.M?.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false }); } catch {}
     try { ctx.host?.close(); } catch {}
@@ -138,7 +138,7 @@ export function cartTotal(items: Item[], coupon?: Coupon): number {
     await until('stream working', async () => (await ctx.host.call('session.list', { projectId: ctx.pid })).find((x) => x.id === r.id)?.status === 'working', 30000);
     await until('ask waiting', async () => { const s = (await ctx.host.call('session.list', { projectId: ctx.pid })).find((x) => x.id === a.id)?.status; return s === 'needs_you' || s === 'waiting'; }, 30000).catch((e) => log('ask status not needs_you', e.message));
   }
-  await sleep(1500);
+  await sleep(900);
   await openProject(ctx.M, ctx.pid);
   await ctx.act(`a.openProject(${JSON.stringify(ctx.pid)})`); await sleep(800);
   return ctx;
