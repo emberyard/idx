@@ -61,7 +61,8 @@ describe('IDX-295 sidebar sections', () => {
     renderWithIdx(<Sidebar />, { state });
     const row = document.querySelector('[data-project-row="p2"]')!;
     expect(row).not.toHaveAttribute('data-expanded');
-    expect(within(row as HTMLElement).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
+    // ticket 1176 (SB13): the count says it; the triangle is dropped on a project row.
+    expect(within(row as HTMLElement).queryByRole('img', { name: 'Needs you' })).toBeNull();
     expect(within(row as HTMLElement).getByLabelText('1 needs you')).toBeInTheDocument();
     expect(within(row as HTMLElement).queryByText('Hero copy')).toBeNull();
   });

@@ -73,15 +73,23 @@ export function useBranchBadge(sessionId: string): Badge | null {
   return badge;
 }
 
+/** ticket 1176 (H1, R9): a long hex tail in a branch or worktree id is cut in the middle ('idx/1b05…d503'); the full text is the hover. */
+export function shortBranch(branch: string): string {
+  const m = /^(.*?)([0-9a-f]{9,})$/i.exec(branch);
+  if (m) return `${m[1]}${m[2]!.slice(0, 4)}\u2026${m[2]!.slice(-4)}`;
+  return branch.length > 28 ? `${branch.slice(0, 16)}\u2026${branch.slice(-8)}` : branch;
+}
+
 /** The small branch badge: name, clean or unsaved, ahead and behind. */
 export function BranchBadge({ sessionId, className }: { sessionId: string; className?: string }) {
   const badge = useBranchBadge(sessionId);
   if (!badge) return null;
   const text = branchBadgeText(badge);
+  const short = branchBadgeText({ ...badge, branch: shortBranch(badge.branch) });
   return (
     <span data-branch-badge={sessionId} data-branch={badge.branch} data-dirty={badge.dirty ? '1' : '0'} data-copy={badge.copy ? '1' : '0'}
-      title={text} className={cn('inline-flex max-w-40 shrink-0 items-center truncate rounded-full border border-border px-1.5 text-xs text-muted-foreground', className)}>
-      {text}
+      title={text} className={cn('inline-flex h-badge max-w-40 shrink-0 items-center truncate rounded-xs bg-overlay-hover px-1.5 text-xs text-muted-foreground', className)}>
+      {short}
     </span>
   );
 }
