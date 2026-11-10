@@ -81,6 +81,7 @@ export const PAIRS: readonly Pair[] = [
   T('muted text on window', 'muted-foreground', ['background']),
   T('user bubble text', 'foreground', ['background', 'message']),
   T('muted text on card', 'muted-foreground', ['card']),
+  T('composer chip text (CLI, model, mode; a fixed CLI is not faded)', 'muted-foreground', ['card']),
   T('body text on card', 'foreground', ['card']),
   T('inline code text', 'foreground', ['background', 'hover']),
   T('work-row text (foreground/80)', ['foreground', 80], ['background']),

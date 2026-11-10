@@ -100,3 +100,17 @@ export function terminalStartProfile(profiles: readonly Profile[], draftProfileI
   const pick = (id: string | null | undefined) => { const p = profiles.find((x) => x.id === id); return canStartInTerminal(p) ? p : undefined; };
   return pick(last) ?? pick(draftProfileId) ?? profiles.find((p) => canStartInTerminal(p) && agentChoiceOf(p) === 'claude') ?? profiles.find((p) => canStartInTerminal(p));
 }
+
+/**
+ * ticket 1157: the CLI and account a started chat's chip names. The chat's own `kind` is the truth for the CLI; its `profileId` can point
+ * at another CLI's account (a seeded or restored chat), and then the old lookup fell through to "claude". The account is used only
+ * when it belongs to the chat's CLI; otherwise the chip names the CLI alone.
+ */
+export function chatCli(profiles: readonly Profile[], session: { kind: string; profileId: string } | undefined, draftProfileId: string | null | undefined): { profile: Profile | undefined; cli: AgentChoice } {
+  const id = session?.profileId ?? draftProfileId;
+  const found = profiles.find((p) => p.id === id);
+  if (!session || session.kind === 'shell') return { profile: found, cli: found ? kindInfo(found).agent : 'claude' };
+  const kind = session.kind as AgentChoice;
+  if (found && found.provider === session.kind) return { profile: found, cli: kindInfo(found).agent };
+  return { profile: undefined, cli: kind };
+}
