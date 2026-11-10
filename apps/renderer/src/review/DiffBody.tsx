@@ -23,14 +23,14 @@ export interface DiffBodyHandle {
 function AddSlot({ path, side, line, hunkHash, pins }: { path: string; side: Side; line: number | null; hunkHash: string; pins: readonly import('../host/rpc').ReviewComment[] }) {
   const b = useBody();
   return (
-    <span style={{ width: VIEW.pinSlotPx }} className="inline-grid shrink-0 place-items-center">
+    <span style={{ width: VIEW.pinSlot }} className="inline-grid shrink-0 place-items-center">
       {pins.length > 0 ? <Pin comment={pins[0]!} /> : line === null ? null : (
         <button type="button" data-testid="comment-add" aria-label={`Comment on line ${line}`} tabIndex={-1}
           onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); b.act.startDrag({ path, side, line, hunkHash }); }}
           onPointerEnter={() => b.act.extendDrag({ path, side, line })}
           onClick={(e) => { e.stopPropagation(); if (e.detail === 0) b.act.comment({ path, side, line, hunkHash }); }}
-          className="grid size-icon place-items-center rounded-sm text-muted-foreground opacity-0 transition-quick hover:bg-overlay-hover hover:text-foreground group-hover/line:opacity-100 group-data-[cursor]/line:opacity-100 focus-visible:opacity-100 focus-ring">
-          <Plus aria-hidden className="size-icon-sm" />
+          className="group/add grid size-icon place-items-center rounded-sm text-muted-foreground hover:bg-overlay-hover hover:text-foreground focus-ring">
+          <Plus aria-hidden className="size-icon-sm opacity-0 transition-quick group-hover/line:opacity-100 group-data-[cursor]/line:opacity-100 group-focus-visible/add:opacity-100" />
         </button>
       )}
     </span>

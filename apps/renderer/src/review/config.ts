@@ -1,5 +1,5 @@
 /**
- * IDX-1166 lane D: the Changes view's sizes and storage keys. A file named `config.ts` is where the constants lint (IDX-35) allows numbers; the words
+ * ticket 1166 lane D: the Changes view's sizes and storage keys. A file named `config.ts` is where the constants lint (ticket 35) allows numbers; the words
  * are `REVIEW.copy` and the limits `REVIEW` in `@idx/protocol/config-review`, never repeated here.
  */
 export const VIEW = {
@@ -8,15 +8,15 @@ export const VIEW = {
   /** The comment box: chrome around the textarea, one textarea line, and how many lines it shows (3, grows to 10). */
   draft: { chromePx: 72, linePx: 20, minLines: 3, maxLines: 10 },
   /** File list rows (px) and the share of the height the stacked list may take (percent). */
-  listRowPx: 28,
+  listRow: 28,
   listMaxPercent: 40,
   /** The left file column when the panel is wide (px). */
-  columnPx: 280,
+  column: 280,
   /** One monospace character at the code size (px): used once per view to size horizontal scroll and to estimate wrapped lines. */
   charPx: 7.8,
   /** Line-number gutters (characters, minimum) and the pin slot (px). */
   numberCh: 4,
-  pinSlotPx: 20,
+  pinSlot: 20,
   /** Rows drawn above and below the viewport (px). */
   overscanPx: 480,
   /** Lines parsed per idle slice (spec: 2,000). */

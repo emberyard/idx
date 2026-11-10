@@ -125,7 +125,7 @@ function Changes({ projectId }: { projectId: string }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [targetPath, setTargetPath] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(true);
-  const [viewportW, setViewportW] = useState<number>(VIEW.columnPx);
+  const [viewportW, setViewportW] = useState<number>(VIEW.column);
   // What belongs to one scope of one chat resets with it: a revert shown in This turn is not "reverted" in Whole chat.
   const viewKey = `${sessionId ?? ''}|${scope}|${messageId ?? ''}`;
   const keyRef = useRef(viewKey);
@@ -179,7 +179,7 @@ function Changes({ projectId }: { projectId: string }) {
     mode, wrap, cols, collapsed, folds, showAll, showGenerated, accepted: review.isAccepted, reverted: revertedKeys,
     comments: review.comments, expandedPins, showResolved, draft: draftTarget, draftLines,
   }), [parsed.models, mode, wrap, cols, collapsed, folds, showAll, showGenerated, review.isAccepted, revertedKeys, review.comments, expandedPins, showResolved, draftTarget, draftLines]);
-  const contentW = wrap || mode === 'split' ? viewportW : Math.max(viewportW, VIEW.pinSlotPx + 2 * VIEW.numberCh * charPx + VIEW.numberCh * charPx + flat.maxChars * charPx);
+  const contentW = wrap || mode === 'split' ? viewportW : Math.max(viewportW, VIEW.pinSlot + 2 * VIEW.numberCh * charPx + VIEW.numberCh * charPx + flat.maxChars * charPx);
 
   // ---- line comments ----
   const collect = useCallback((path: string, side: 'old' | 'new', from: number, to: number): string[] => {
@@ -381,7 +381,7 @@ function Changes({ projectId }: { projectId: string }) {
   const showFiles = state === 'ready' || (state === 'loading' && false);
   const list = showFiles ? (
     <div data-testid="file-list-wrap" className={cn('flex min-h-0 shrink-0 flex-col', column ? 'w-(--changes-column) border-r border-border' : 'border-b border-border')}
-      style={column ? ({ '--changes-column': `${VIEW.columnPx}px` } as CSSProperties) : undefined}>
+      style={column ? ({ '--changes-column': `${VIEW.column}px` } as CSSProperties) : undefined}>
       <button type="button" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle"
         className="flex h-7 shrink-0 items-center gap-2 px-3 text-left type-meta text-muted-foreground hover:bg-overlay-hover focus-ring-inset">
         {listOpen ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}
@@ -389,7 +389,7 @@ function Changes({ projectId }: { projectId: string }) {
         <Counts add={add} del={del} />
       </button>
       {listOpen ? (
-        <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRowPx, maxHeight: `${VIEW.listMaxPercent}vh` }}>
+        <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRow, maxHeight: `${VIEW.listMaxPercent}vh` }}>
           <FileList models={parsed.models} current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
             isAccepted={ctx.isFileAccepted} revertedFiles={new Set([...reverted].filter(([, v]) => v.file).map(([k]) => k))} comments={ctx.fileCommentCount}
             canRevert={!readOnly} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />

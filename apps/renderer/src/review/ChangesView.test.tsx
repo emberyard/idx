@@ -338,6 +338,7 @@ describe('placeholders and folds', () => {
     ] }));
     await ready();
     expect(await screen.findByTestId('note-binary')).toHaveTextContent(C.binary('24 KB', '31 KB'));
+    await screen.findByTestId('note-generated');
     expect(screen.getByTestId('note-large')).toHaveTextContent(C.tooLarge('2.4 MB'));
     expect(screen.getByTestId('note-generated')).toHaveTextContent('Generated · +4,210 −3,900 · Show');
     await waitFor(() => expect(document.querySelector('[data-testid="file-header"][data-path-id="big.txt"]')).not.toBeNull());
