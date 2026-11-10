@@ -281,6 +281,25 @@ export const REVIEW = {
   snapshotRetentionDays: SNAPSHOTS.retentionDays,
   /** Revert undo copies kept per chat. */
   undoCopiesPerChat: 20,
+  /** IDX-1166 lane B host numbers (reading git, file modes, scan limits), named so no host file holds a bare number. */
+  host: {
+    /** `git show` exits with this code when the path is not in the commit. */
+    gitMissingExitCode: 128,
+    /** File mode written for a file git marks executable / not executable (mode 100755 / 100644). */
+    executableFileMode: 0o755,
+    plainFileMode: 0o644,
+    /** Permission bits kept when a file's mode is copied (setuid and the like included). */
+    fileModeMask: 0o7777,
+    /** Accepted marks kept per chat. */
+    maxMarksPerChat: 5000,
+    /** Output cap of a one-line `git show` (the commit time). */
+    gitOneLineMaxBytes: 1024,
+    msPerSecond: 1000,
+    /** Directory levels walked up to find the real folder of a path. */
+    maxAncestorWalk: 4096,
+    /** Recent messages looked at to find the turn's summary row. */
+    summaryScanMessages: 40,
+  },
 
   /** Line comments (section 4). */
   comments: { maxQuotedLines: LIMITS.maxQuotedLines, maxRangeLines: 200, textMaxChars: 4000, maxPerChat: 200 },

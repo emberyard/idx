@@ -1,3 +1,4 @@
+import { REVIEW } from '@idx/protocol/config-review';
 import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
@@ -30,7 +31,7 @@ const within = (root: string, abs: string): boolean => {
 /** The deepest directory above `abs` that exists, resolved, and the part of the path below it that does not exist yet. */
 function realAncestor(abs: string): { real: string; rest: string } {
   let dir = dirname(abs);
-  for (let i = 0; i < 4096; i++) {
+  for (let i = 0; i < REVIEW.host.maxAncestorWalk; i++) {
     try { return { real: realpathSync(dir), rest: relative(dir, abs) }; } catch { /* not there yet: look one level up */ }
     const up = dirname(dir);
     if (up === dir) return { real: dir, rest: relative(dir, abs) };
