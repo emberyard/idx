@@ -677,7 +677,16 @@ export const FilesChangedPart = z.object({
   files: z.array(FileChange),
   /** Set by the host when it holds before/after snapshots for the turn; "Open diff" shows only then. */
   diff: z.boolean().optional(),
+  /** IDX-1166: `cli` = the CLI reported these edits; `snapshot` = the host read them from the shadow store at turn end (a CLI that reports none). Absent = `cli`. */
+  source: z.enum(['cli', 'snapshot']).optional(),
 });
+/** IDX-1166: the review comments a user message carries (its text part is what the agent got); the transcript shows them as one bubble. */
+export const ReviewCommentsPart = z.object({
+  type: z.literal('review_comments'),
+  items: z.array(z.object({ id: z.string().min(1), path: z.string().min(1), line: z.number().int().positive(), endLine: z.number().int().positive(), text: z.string() })),
+});
+/** IDX-1166: the note IDX put in front of the owner's message after a revert or undo (the transcript shows "Told the agent: …"). */
+export const AgentNotePart = z.object({ type: z.literal('agent_note'), text: z.string() });
 /** IDX-63: "Updated from terminal" marker before turns IDX read back from the transcript (terminal edits). */
 export const SyncedPart = z.object({
   /** IDX-650: `self` = turns the chat's own running CLI ran on its own (a timer or background job woke it), not a terminal. */
@@ -806,7 +815,7 @@ export const ContextPart = z.object({
 export type ContextPart = z.infer<typeof ContextPart>;
 export const Part = z.discriminatedUnion('type', [
   TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart, UsagePart,
-  TaskPart, NoticePart, ContextPart, SyncedPart, ShellPart,
+  TaskPart, NoticePart, ContextPart, SyncedPart, ShellPart, ReviewCommentsPart, AgentNotePart,
 ]);
 export type Part = z.infer<typeof Part>;
 
@@ -1256,6 +1265,14 @@ export const FileDiff = z.object({
   kind: z.enum(['text', 'binary', 'too_large']).optional(),
   add: z.number().int().nonnegative(),
   del: z.number().int().nonnegative(),
+  /** IDX-1166: the status letter of the file (A, M, D, R); absent from an older host. */
+  status: z.enum(['added', 'modified', 'deleted', 'renamed']).optional(),
+  /** IDX-1166: the old path of a renamed file. */
+  oldPath: z.string().min(1).optional(),
+  /** IDX-1166: a generated file (lock file, build output): folded by default. */
+  generated: z.boolean().optional(),
+  /** IDX-1166: sha1 of each hunk's text, in order; a revert or accept sends one so a changed diff is refused, never misapplied. */
+  hunkHashes: z.array(z.string().min(1)).optional(),
 });
 export type FileDiff = z.infer<typeof FileDiff>;
 

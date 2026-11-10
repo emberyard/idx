@@ -14,6 +14,23 @@ export function formatDuration(ms: number): string {
   return `${d}d ${h % UNITS.hoursPerDay}h`;
 }
 
+/**
+ * ticket 1179 (polish R10 / I7): the elapsed time of a working chat. Seconds only while they still matter: "42s", "4m 07s" (under 10 minutes),
+ * "16m" (a minute figure only, so nothing ticks every second past ten minutes), "1h 05m", "2d 3h".
+ */
+export function formatElapsed(ms: number): string {
+  const { secondMs, secondsPerMinute: perMin, minutesPerHour: perHour } = UNITS;
+  const s = Math.max(0, Math.floor(ms / secondMs));
+  if (s < perMin) return `${s}s`;
+  const m = Math.floor(s / perMin);
+  if (m < UNITS.elapsedSecondsUnderMinutes) return `${m}m ${String(s % perMin).padStart(2, '0')}s`;
+  if (m < perHour) return `${m}m`;
+  const h = Math.floor(m / perHour);
+  if (h < UNITS.hoursBeforeDays) return `${h}h ${String(m % perHour).padStart(2, '0')}m`;
+  const d = Math.floor(h / UNITS.hoursPerDay);
+  return `${d}d ${h % UNITS.hoursPerDay}h`;
+}
+
 /** The same clock with a space in each unit, for a sentence: "3 h 44 m". */
 export function formatDurationWords(ms: number): string {
   return formatDuration(ms).replace(/(\d+)([hms])/g, '$1 $2');

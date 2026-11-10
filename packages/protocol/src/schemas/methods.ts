@@ -22,6 +22,7 @@ import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
+import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
@@ -746,9 +747,58 @@ export const methods = {
    * pre-turn content. Conflict when the file changed since the turn; NotFound for an unknown turn, path or hunk.
    */
   'session.revert': {
-    params: z.object({ sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional() }),
-    result: z.object({ path: z.string(), reverted: z.enum(['file', 'hunk']) }),
+    params: z.object({
+      sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional(),
+      /** IDX-1166: `turn` (default) = against the turn's copies; `commit` = against HEAD in the chat's folder (`messageId` is then ignored: pass the latest turn's). */
+      scope: z.enum(['turn', 'commit']).optional(),
+      /** IDX-1166: the hunk's `FileDiff.hunkHashes` entry; refused (Conflict) when the diff changed since the owner saw it. */
+      hunkHash: z.string().min(1).optional(),
+    }),
+    result: z.object({
+      path: z.string(), reverted: z.enum(['file', 'hunk']),
+      /** IDX-1166: pass to `session.revertUndo` to put back the bytes this revert replaced. */
+      undoToken: z.string().min(1).optional(),
+    }),
   },
+  /** IDX-1166: "Undo revert": puts back what a revert replaced, only while the file still equals what the revert wrote (else Conflict). */
+  'session.revertUndo': { params: z.object({ sessionId: Id, undoToken: z.string().min(1) }), result: z.object({ path: z.string() }) },
+  /**
+   * IDX-1166: the files of one scope of the Changes view. `turn` = the per-turn copies (else the shadow store); `commit` = git in the chat's folder
+   * against HEAD; `chat` = the shadow store from before the chat's first turn to now. A scope that cannot be shown answers `unavailable` with the reason.
+   */
+  'session.changes': { params: SessionChangesParams, result: SessionChangesResult },
+  /** IDX-1166: the owner's review of this chat: accepted marks, comment drafts, the note waiting for the next message, fix sends, the ship hold. */
+  'review.get': { params: z.object({ sessionId: Id }), result: ReviewGetResult },
+  /** IDX-1166: mark a file or one hunk reviewed (`on: false` removes the mark). Touches no git and no file. */
+  'review.accept': { params: z.object({ sessionId: Id, path: z.string().min(1), hunkHash: z.string().min(1).optional(), on: z.boolean() }), result: Empty },
+  /** IDX-1166: add, edit, delete, resolve or reopen a line comment. Nothing is sent. Answers the comment. */
+  'review.comment': { params: ReviewCommentParams, result: ReviewComment },
+  /** IDX-1166: send drafts to the agent as ONE message (text = `REVIEW.copy.commentsMessage`, plus a `review_comments` part). */
+  'review.sendComments': { params: z.object({ sessionId: Id, ids: z.array(Id).min(1).max(200), delivery: z.enum(['queue', 'now']).optional() }), result: z.object({ messageId: Id }) },
+  /** IDX-1166: branch, upstream, ahead/behind, dirty count and last commit of the chat's folder (the ship bar). `repo: false` = not a git folder. */
+  'git.status': { params: z.object({ sessionId: Id }), result: GitStatus },
+  /** IDX-1166: what the Commit sheet shows: files with ticks, the secret check, the drafted message, the branch rule. Changes nothing. */
+  'git.commitPlan': { params: z.object({ sessionId: Id }), result: CommitPlan },
+  /** IDX-1166: commit only `paths` (optionally on a new branch). Refused without `confirmProtected` on a protected branch and without `secretsReviewed` with findings. */
+  'git.commit': { params: GitCommitParams, result: z.object({ sha: z.string(), branch: z.string() }) },
+  /** IDX-1166: "Undo commit" (`reset --soft HEAD~1`), only while HEAD is `sha` and it is not pushed. */
+  'git.undoCommit': { params: z.object({ sessionId: Id, sha: z.string().min(7).max(64) }), result: Empty },
+  /** IDX-1166: rename the chat copy's branch before its first push. */
+  'git.renameBranch': { params: z.object({ sessionId: Id, name: z.string().min(1).max(200) }), result: z.object({ branch: z.string() }) },
+  /** IDX-1166: what the Ship sheet shows (remote, visibility, base, commits, drafted title and body). Changes nothing. */
+  'pr.plan': { params: z.object({ sessionId: Id }), result: PrPlan },
+  /** IDX-1166: push the branch and open the pull request (two exact commands, shown to the owner first). */
+  'pr.create': { params: PrCreateParams, result: PrInfo },
+  /** IDX-1166: the PR and its checks as last polled; null = no PR. */
+  'pr.checks': { params: z.object({ sessionId: Id }), result: PrChecksResult.nullable() },
+  /** IDX-1166: exactly what the agent will be told about the failing checks (`REVIEW.copy.failureReport`). */
+  'pr.failureReport': { params: z.object({ sessionId: Id }), result: z.object({ text: z.string(), failing: z.number().int().nonnegative() }) },
+  /** IDX-1166: send the failure report to the agent as one message; sets the ship hold and counts the send. */
+  'pr.sendFailure': { params: z.object({ sessionId: Id }), result: z.object({ messageId: Id }) },
+  /** IDX-1166: `gh run rerun <id> --failed` for the failing checks (spends GitHub Actions minutes; asked first). */
+  'pr.rerunFailed': { params: z.object({ sessionId: Id }), result: Empty },
+  /** IDX-1166: "Let the agent push": `on: true` holds the agent's own push and PR writes (also in Bypass), `false` lets them through. */
+  'pr.shipHold': { params: z.object({ sessionId: Id, on: z.boolean() }), result: Empty },
   /**
    * IDX addition (audit Later): MCP servers as a running Claude session sees them (they come from the user's Claude
    * Code config). The given session when it runs, else any running Claude session; `sessionId` null = none runs.

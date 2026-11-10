@@ -1,4 +1,5 @@
 import { PERMISSION_ANSWER, STOPPED_ASK } from '#config';
+import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { MessageCircleQuestion } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -23,9 +24,9 @@ export { commandIrreversible, isSeriousRequest, permissionDanger } from './risk'
 
 /*
  * Permission requests (parity gap 4, ticket 64). Three cards:
- * - a tool permission (Allow once / Always allow / Deny, plus "Deny and tell Claude why…"),
+ * - a tool permission (Allow / Always allow / Deny, plus "Deny with a note…"; ApprovalCard),
  * - plan approval for ExitPlanMode (the plan as Markdown and the terminal's three choices, no "Always"),
- * - AskUserQuestion (each question's options as choices, single or multi-select, plus "Other").
+ * - AskUserQuestion (each question's options as choices, single or multi-select, plus "Other"; no Deny: "Skip, with a note…").
  * Keys 1/2/3 come from the shortcut table; Esc closes an open reason box.
  * ticket 384: a card never takes the keyboard from the composer and never focuses an answer button. Keys 1/2/3 answer only
  * when nothing else has focus (or focus is inside a card), and neither they nor a Space / Enter press on a button count
@@ -47,7 +48,7 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, ch
   const st = risk ? riskStyle(risk) : null;
   return (
     <section role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
-      className={cn('transcript-card border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', st?.shell, enter && 'animate-message-in')}>
+      className={cn('transcript-card border-border bg-card p-3 outline-none focus-ring', st?.shell, enter && 'animate-message-in')}>
       <header className={cn('flex items-center gap-2 text-sm font-medium text-foreground', st?.head)}>
         {icon}
         <span className="min-w-0">{title}</span>
@@ -211,7 +212,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
               <div className="flex flex-col gap-1">
                 {q.options.map((o, oi) => (
                   <label key={o.label} data-option={o.label}
-                    className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-quick hover:bg-hover',
+                    className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
                       p.labels.includes(o.label) ? 'border-input bg-hover' : 'border-transparent')}>
                     <input type={type} name={`${groupId}-${qi}`} checked={p.labels.includes(o.label)} onChange={() => pick(qi, o.label)} className="mt-1 accent-current" />
                     <span className="min-w-0 flex-1">
@@ -221,7 +222,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
                   </label>
                 ))}
-                <label data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-quick hover:bg-hover',
+                <label data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
                   p.other ? 'border-input bg-hover' : 'border-transparent')}>
                   <input type={type} name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} className="accent-current" />
                   <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
@@ -230,7 +231,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     onFocus={() => { if (!p.other) pickOther(qi, false); }}
                     onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
-                    className="h-control-sm min-w-0 flex-1 rounded-md border border-field-border bg-background px-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                    className="h-control-sm min-w-0 flex-1 rounded-md border border-field-border bg-background px-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-ring" />
                   {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                 </label>
               </div>
@@ -242,10 +243,11 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
         <Button ref={submitRef} size="sm" disabled={!complete || resuming} onClick={guardKeyboard(armed, submit)}>
           {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
         </Button>
-        {!reason ? <Button size="sm" variant="ghost-muted" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
+        {/* A question has no Deny: you answer it, or skip it and say what to do instead (the box names this chat's own CLI). */}
+        {!reason ? <Button size="sm" variant="ghost-muted" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
       </div>
       {reason ? (
-        <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
+        <ReasonBox label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />
       ) : null}
     </CardShell>

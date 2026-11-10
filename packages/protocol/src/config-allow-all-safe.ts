@@ -13,7 +13,9 @@ export const ALLOW_ALL_SAFE = {
   tickMs: 250,
   secondMs: 1000,
   copy: {
-    button: (n: number): string => `Allow all safe (${n})`,
+    /** The button: the words, then the count in a small tabular figure (no brackets). */
+    buttonLabel: 'Allow all safe',
+    button: (n: number): string => `Allow all safe ${n}`,
     buttonHint: 'Allow every waiting request the judge rated Low risk. You see the list first.',
     confirmTitle: (n: number): string => `Allow ${n} Low risk ${n === 1 ? 'request' : 'requests'}?`,
     confirmNote: 'Only requests rated Low risk are listed. Anything that arrives now is not included.',

@@ -17,6 +17,9 @@ import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, Compa
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
+// ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
+import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
+export type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
@@ -404,7 +407,27 @@ export interface RpcMap {
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
-  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number }; result: { path: string; reverted: 'file' | 'hunk' } };
+  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
+  /** ticket 1166: put back what a revert replaced (only while the file still equals what the revert wrote). */
+  'session.revertUndo': { params: { sessionId: string; undoToken: string }; result: { path: string } };
+  /** ticket 1166: the files of one scope of the Changes view (`unavailable` says why a scope cannot be shown). */
+  'session.changes': { params: SessionChangesParams; result: SessionChangesResult };
+  'review.get': { params: { sessionId: string }; result: ReviewGetResult };
+  'review.accept': { params: { sessionId: string; path: string; hunkHash?: string; on: boolean }; result: Record<string, never> };
+  'review.comment': { params: ReviewCommentParams; result: ReviewComment };
+  'review.sendComments': { params: { sessionId: string; ids: string[]; delivery?: 'queue' | 'now' }; result: { messageId: string } };
+  'git.status': { params: { sessionId: string }; result: GitStatus };
+  'git.commitPlan': { params: { sessionId: string }; result: CommitPlan };
+  'git.commit': { params: GitCommitParams; result: { sha: string; branch: string } };
+  'git.undoCommit': { params: { sessionId: string; sha: string }; result: Record<string, never> };
+  'git.renameBranch': { params: { sessionId: string; name: string }; result: { branch: string } };
+  'pr.plan': { params: { sessionId: string }; result: PrPlan };
+  'pr.create': { params: PrCreateParams; result: PrInfo };
+  'pr.checks': { params: { sessionId: string }; result: PrChecksResult | null };
+  'pr.failureReport': { params: { sessionId: string }; result: { text: string; failing: number } };
+  'pr.sendFailure': { params: { sessionId: string }; result: { messageId: string } };
+  'pr.rerunFailed': { params: { sessionId: string }; result: Record<string, never> };
+  'pr.shipHold': { params: { sessionId: string; on: boolean }; result: Record<string, never> };
   /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */
   'mcp.status': { params: { sessionId?: string }; result: { sessionId: string | null; servers: McpServer[] } };
   /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
@@ -571,6 +594,8 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  /** ticket 1166: a chat's pull request or its checks changed; read this, never poll. */
+  pr: PrEvent;
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
   /** ticket 729 */

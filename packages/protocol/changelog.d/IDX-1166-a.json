@@ -1,0 +1,6 @@
+{
+  "headline": "Review and ship from the chat: the shared rules and words (no visible change yet)",
+  "new": [
+    "The shared definitions for reviewing a turn, commenting lines to the agent, committing, opening a pull request and sending failed checks back to the agent: what each action asks, the closed list of git and GitHub commands IDX may run, the secret check before a commit, and every word, so the desktop and both phone apps show the same text."
+  ]
+}

@@ -297,6 +297,8 @@ export const UNITS = {
   hoursPerDay: 24,
   /** formatDuration counts days once the clock passes two days. */
   hoursBeforeDays: 48,
+  /** ticket 1179 (polish R10): an elapsed time shows its seconds only under this many minutes ("4m 07s"); after it, minutes only ("16m"). */
+  elapsedSecondsUnderMinutes: 10,
   minuteMs: 60_000,
   /** Bytes in a KB as Finder shows file sizes in previews (binary). */
   kb: 1024,
@@ -1162,11 +1164,13 @@ export const PHONE_REMOTE = {
     'account.usage', 'account.models', 'phone.usage', 'labs.get',
     // IDX-746 P5: read-only. Project cards (branch, unsaved counts) for the Projects tab; message-text search and whether its index is ready for Search.
     'project.cards', 'session.search', 'search.status',
+    // IDX-1166: read-only PR and review state, and the one write the phone gets: sending the failing checks to the agent (a message; the same 3rd-send confirm and ship hold). Commit, push, revert and accept stay on the Mac.
+    'pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
   /** Host events a phone receives. */
-  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed'] as const,
+  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
   /** Modes a phone may start a chat in or switch to. IDX-679 (Rahul, 28 Oct): Bypass is allowed, with the desktop's one confirmation; Don't ask and Auto stay on the Mac. */

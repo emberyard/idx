@@ -13,7 +13,9 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject } from '../store/selectors';
-import { Button, Kbd } from '../ui';
+import { CircleCheck } from 'lucide-react';
+import { Button, EmptyState, Kbd } from '../ui';
+import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { useAnswered } from './answered';
 import { DoneRow } from './DoneRow';
@@ -24,6 +26,8 @@ import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
 import { usePendingRequests } from './usePendingRequests';
 import { WorkingRow } from './WorkingRow';
+import { useArrivals, useListFlip } from './listMotion';
+import { useWorkingMessages } from './useWorkingMessages';
 
 const C = HOME_PAGE.copy;
 
@@ -34,19 +38,27 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
   return order.flatMap((k) => (by.has(k) ? [by.get(k)!] : []));
 }
 
-function ColumnHead({ label, count }: { label: string; count: number }) {
+/** One head for all three columns: the same height, so the three titles share one baseline and the three lists share one top edge. */
+function ColumnHead({ label, count, children }: { label: string; count: number; children?: ReactNode }) {
   return (
-    <h2 className="sticky top-0 z-10 flex items-baseline gap-2 bg-background pb-2 pt-1 card-title text-foreground">
-      {label}{count > 0 ? <span className="tabular-nums text-xs font-normal text-muted-foreground">{count}</span> : null}
-    </h2>
+    <div className="sticky top-0 z-10 flex h-8 shrink-0 items-center gap-2 bg-background">
+      <h2 className="flex items-baseline gap-2 card-title text-foreground">
+        {label}{count > 0 ? <span className="tabular-nums type-caption font-normal text-muted-foreground">{count}</span> : null}
+      </h2>
+      {children}
+    </div>
   );
 }
 
-const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`inbox-empty-${id}`} className="text-sm text-muted-foreground">{text}</p>;
+const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`inbox-empty-${id}`} className="pt-2 type-meta text-muted-foreground">{text}</p>;
+
+/** Working and Done today: one quiet group, rows on a shared 4 px hairline rhythm (card fill, one separator per boundary). */
+const GROUP = 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card';
+const MORE = 'h-8 w-full px-5 text-left type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring-inset';
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
-interface Ghost { entry: NeedsYouEntry; index: number; decision: 'allow' | 'deny'; height: number; since: number }
+interface Ghost { entry: NeedsYouEntry; index: number; decision: 'allow' | 'deny'; height: number; since: number; /** Fading out: the row is going, its place closes up when the fade ends. */ leaving?: boolean }
 
 /**
  * After an answer the row keeps its height and says what happened for `answeredLingerMs` (and while the pointer is in the column),
@@ -75,10 +87,11 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
     if (ghosts.length === 0) return;
     const sweep = (): void => {
       const t = Date.now();
+      // First the row fades (it keeps its place, so nothing moves); only when the fade is over is it removed and the rows below close up (the list's FLIP).
       setGhosts((g) => {
-        const keep = g.filter((x) => t - x.since < HOME_PAGE.answeredLingerMs || pointerIn.current);
-        for (const x of g) if (!keep.includes(x)) clear(x.entry.sessionId);
-        return keep.length === g.length ? g : keep;
+        const due = g.filter((x) => !x.leaving && t - x.since >= HOME_PAGE.answeredLingerMs && !pointerIn.current);
+        if (due.length === 0) return g;
+        return g.map((x) => (due.includes(x) ? { ...x, leaving: true } : x));
       });
     };
     const id = window.setInterval(sweep, HOME_PAGE.answeredLingerMs / 3);
@@ -87,29 +100,58 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
     const leave = (): void => { pointerIn.current = false; sweep(); };
     el?.addEventListener('pointerenter', enter); el?.addEventListener('pointerleave', leave);
     return () => { window.clearInterval(id); el?.removeEventListener('pointerenter', enter); el?.removeEventListener('pointerleave', leave); };
-  }, [ghosts.length, column, clear]);
+  }, [ghosts.length, column]);
+  const leavingKey = ghosts.filter((x) => x.leaving).map((x) => x.entry.sessionId).join(',');
+  useEffect(() => {
+    if (leavingKey === '') return;
+    const id = window.setTimeout(() => {
+      setGhosts((g) => {
+        for (const x of g) if (x.leaving) clear(x.entry.sessionId);
+        return g.filter((x) => !x.leaving);
+      });
+    }, HOME_PAGE.answeredLeaveMs);
+    return () => window.clearTimeout(id);
+  }, [leavingKey, clear]);
   return ghosts;
 }
 
 function GhostRow({ g }: { g: Ghost }) {
   return (
-    <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} style={{ minHeight: g.height }}
-      className="flex items-center justify-center rounded-lg border border-border bg-card px-4 text-sm text-muted-foreground">
+    <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-leaving={g.leaving || undefined} style={{ minHeight: g.height }}
+      className="row-leave flex items-center justify-center rounded-lg border border-border bg-card px-5 text-sm text-muted-foreground">
       <span role="status">{g.decision === 'allow' ? C.allowed : C.denied}</span>
     </li>
   );
 }
 
-function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked }: {
+/** The calm Needs you block: what it means, and how long ago you last answered one (this window). */
+function CalmColumn({ lastAnswered }: { lastAnswered: number | null }) {
+  const now = useNow(RENDERER.ageTickMs);
+  return (
+    <div data-testid="inbox-empty-needs" className="min-h-0 flex-1">
+      <EmptyState variant="page" icon={CircleCheck} title={C.calm.title}
+        description={lastAnswered !== null ? C.calm.lastAnswered(formatAge(Math.max(0, now - lastAnswered))) : C.calm.columnMeaning} />
+    </div>
+  );
+}
+
+function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked, copied, otherRows }: {
   list: readonly NeedsYouEntry[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; narrow: boolean; onCopied(ok: boolean): void; stacked: boolean;
+  /** The "Copied" / "Could not copy" note of Copy handoff (true / false; null = nothing to say). */ copied: boolean | null;
+  /** Working or Done has rows: with nothing waiting this column shrinks to a calm block and they take the room. */ otherRows: boolean;
 }) {
   const entries = useHeld(list, (e) => e.sessionId);
   const column = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const ghosts = useGhosts(entries, column);
+  const arrivals = useArrivals(entries.map((e) => e.sessionId));
+  const answeredAt = useAnswered((s) => s.by);
+  const lastAnswered = Object.values(answeredAt).reduce<number | null>((m, x) => (m === null || x.at > m ? x.at : m), null);
   const windowed = entries.length > HOME_PAGE.needsVirtualiseOver;
   // Whenever the list changes shape (a row leaves, enters, reorders or a ghost comes and goes) every row ignores pointer presses and answer
   // keys for `APPROVALS.armMs`, so a second click aimed at the old row can never land on another request's Allow.
   const shape = `${entries.map((e) => e.sessionId).join(',')}|${ghosts.map((g) => g.entry.sessionId).join(',')}`;
+  useListFlip(listRef, shape);
   const seen = useRef(shape);
   const [disarmed, setDisarmed] = useState(false);
   useLayoutEffect(() => {
@@ -120,14 +162,21 @@ function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked 
     return () => window.clearTimeout(id);
   }, [shape]);
   const items: ReactNode[] = entries.map((e) => (
-    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} disarmed={disarmed} onCopied={onCopied} />
+    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} onCopied={onCopied} />
   ));
   for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} />);
+  const calm = entries.length === 0 && ghosts.length === 0 && otherRows && !stacked;
   return (
-    <section ref={column} aria-label={C.columns.needs} data-testid="inbox-col-needs" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.needs }}>
-      <ColumnHead label={C.columns.needs} count={list.length} />
-      {entries.length === 0 && ghosts.length === 0 ? <Empty id="needs" text={C.empty.needs} /> : (
-        <ul className={cn('flex flex-col gap-3 pb-4', windowed && '[&>li]:[content-visibility:auto] [&>li]:[contain-intrinsic-size:auto_11rem]')}>{items}</ul>
+    <section ref={column} aria-label={C.columns.needs} data-testid="inbox-col-needs" data-calm={calm || undefined} className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')}
+      style={stacked ? undefined : calm ? { flex: `0 0 ${HOME_PAGE.calmColumnPx}px` } : { flex: HOME_PAGE.columnFlex.needs }}>
+      <ColumnHead label={C.columns.needs} count={list.length}>
+        <span className="ml-auto flex items-center gap-3">
+          {copied !== null ? <span role="status" className="type-caption text-muted-foreground">{copied ? C.copied : C.copyFailed}</span> : null}
+          <AllowAllSafeButton />
+        </span>
+      </ColumnHead>
+      {entries.length === 0 && ghosts.length === 0 ? (calm ? <CalmColumn lastAnswered={lastAnswered} /> : <Empty id="needs" text={C.empty.needs} />) : (
+        <ul ref={listRef} className={cn('flex flex-col gap-3 pb-4', windowed && '[&>li]:[content-visibility:auto] [&>li]:[contain-intrinsic-size:auto_11rem]')}>{items}</ul>
       )}
     </section>
   );
@@ -143,13 +192,16 @@ function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<
   const [all, setAll] = useState(false);
   const shown = all ? held : held.slice(0, HOME_PAGE.workingShown);
   const hidden = held.length - shown.length;
+  const listRef = useRef<HTMLUListElement>(null);
+  useListFlip(listRef, shown.map((r) => r.session.id).join(','));
+  useWorkingMessages(shown.map((r) => r.session.id));
   return (
     <section aria-label={C.columns.working} data-testid="inbox-col-working" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.working }}>
       <ColumnHead label={C.columns.working} count={rows.length} />
       {rows.length === 0 ? <Empty id="working" text={C.empty.working} /> : (
-        <ul className="flex flex-col gap-px pb-4">
+        <ul ref={listRef} className={cn(GROUP, 'mb-4')}>
           {shown.map((r) => <WorkingRow key={r.session.id} row={r} now={now} active={activeKey === `w:${r.session.id}`} narrow={narrow} onStop={(id) => void stop(id)} />)}
-          {hidden > 0 || all ? <li><button type="button" data-testid="inbox-working-more" onClick={() => setAll((v) => !v)} className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground">{all ? C.less : C.more(hidden)}</button></li> : null}
+          {hidden > 0 || all ? <li><button type="button" data-testid="inbox-working-more" onClick={() => setAll((v) => !v)} className={MORE}>{all ? C.less : C.more(hidden)}</button></li> : null}
         </ul>
       )}
     </section>
@@ -165,13 +217,15 @@ function DoneColumn({ rows, unsaved, tickets, now, activeKey, stacked }: {
   const [all, setAll] = useState(false);
   const shown = all ? held : held.slice(0, HOME_PAGE.doneShown);
   const hidden = held.length - shown.length;
+  const listRef = useRef<HTMLUListElement>(null);
+  useListFlip(listRef, shown.map((r) => r.session.id).join(','));
   return (
     <section aria-label={C.columns.done} data-testid="inbox-col-done" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.done }}>
       <ColumnHead label={C.columns.done} count={rows.length} />
       {rows.length === 0 ? <Empty id="done" text={C.empty.done} /> : (
-        <ul className="flex flex-col gap-px">
+        <ul ref={listRef} className={GROUP}>
           {shown.map((r) => <DoneRow key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
-          {hidden > 0 || all ? <li><button type="button" data-testid="inbox-done-more" onClick={() => setAll((v) => !v)} className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground">{all ? C.less : C.more(hidden)}</button></li> : null}
+          {hidden > 0 || all ? <li><button type="button" data-testid="inbox-done-more" onClick={() => setAll((v) => !v)} className={MORE}>{all ? C.less : C.more(hidden)}</button></li> : null}
         </ul>
       )}
       <div className="mt-3 flex flex-col pb-4">
@@ -184,18 +238,23 @@ function DoneColumn({ rows, unsaved, tickets, now, activeKey, stacked }: {
 
 /* ── the page ────────────────────────────────────────────────────────────────────────────────────────────── */
 
-/** A first run: no project to look at and nothing to say. One next step. */
-function EmptyNext() {
+/**
+ * ticket 1179 (item 4): nothing waiting, nothing working, nothing done. This is the first thing a fresh install shows, so it is a page, not a bare line:
+ * what an empty Inbox means, and ONE next step: start a chat in a project, or add a project when there is none (or open Projects when none is open).
+ */
+function CalmEmpty() {
   const actions = useActions();
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
+  const front = useIdx((st) => st.windowProjectIds.find((id) => st.projects[id] && !st.projects[id]!.quick) ?? null);
+  const kind = !hasProjects ? 'first' : front === null ? 'closed' : 'calm';
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center px-6">
-      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-sm flex-col items-center gap-3 text-center">
-        <h2 className="card-title">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
-        {hasProjects
-          ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
-          : <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></Button>}
-      </div>
+    <div data-testid="home-next" data-home-next={kind} className="min-h-0 flex-1">
+      <EmptyState variant="page" icon={CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
+        action={kind === 'first'
+          ? <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.calm.addProject}<Kbd keys={keysFor('project.open')} tone="on-primary" /></Button>
+          : kind === 'closed'
+            ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
+            : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
     </div>
   );
 }
@@ -268,32 +327,30 @@ function Body({ width }: { width: number | null }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions, allowAll, markCopied, store]);
 
-  const anyOpen = useIdx((st) => st.windowProjectIds.some((id) => st.projects[id] && !st.projects[id]!.quick));
   const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
-  if (nothing && !anyOpen && done.loaded) return <EmptyNext />;
+  if (nothing && done.loaded) return <CalmEmpty />;
 
-  const needs = <NeedsColumn list={needsList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked={columns === 1} />;
+  const needs = <NeedsColumn list={needsList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked={columns === 1} copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
   const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked={columns !== 3} />;
   const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked={columns !== 3} />;
+  const counts = C.counts(needsList.length, working.length, doneList.length);
   return (
     <>
-      <header data-testid="inbox-strip" className="flex h-12 shrink-0 items-center gap-3 px-page-gutter">
-        <h1 className="sr-only">{C.title}</h1>
-        <p data-testid="inbox-counts" aria-live="polite" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {C.counts(needsList.length, working.length, doneList.length)}
-          {copied !== null ? <span className="ml-3">{copied ? C.copied : C.copyFailed}</span> : null}
-        </p>
-        <AllowAllSafeButton />
-      </header>
+      {/* The counts line is for the stacked page only: with columns showing, each column head already carries its count. */}
+      <h1 className="sr-only">{C.title}</h1>
+      <p data-testid="inbox-counts" aria-live="polite" className={columns === 1 ? 'px-page-gutter pt-3 type-meta text-muted-foreground' : 'sr-only'}>{counts}</p>
       {columns === 3 ? (
-        <div data-testid="inbox-columns" data-columns={3} className="flex min-h-0 flex-1 gap-6 px-page-gutter pt-1">{needs}{work}{finished}</div>
+        <div data-testid="inbox-columns" data-columns={3} className="flex min-h-0 flex-1 gap-6 px-page-gutter pt-3">{needs}{work}{finished}</div>
       ) : columns === 2 ? (
-        <div data-testid="inbox-columns" data-columns={2} className="flex min-h-0 flex-1 gap-6 px-page-gutter pt-1">
+        <div data-testid="inbox-columns" data-columns={2} className="flex min-h-0 flex-1 gap-6 px-page-gutter pt-3">
           {needs}
           <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto pr-1" style={{ flex: HOME_PAGE.columnFlex.working + HOME_PAGE.columnFlex.done }}>{work}{finished}</div>
         </div>
       ) : (
-        <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-page-gutter pt-1">{needs}{work}{finished}</div>
+        <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-page-gutter pt-3">
+          {/* One column: a reading width, so Allow and Deny stay beside the command they answer instead of at the far edge of a wide page. */}
+          <div className="flex w-full max-w-3xl flex-col gap-4">{needs}{work}{finished}</div>
+        </div>
       )}
     </>
   );

@@ -32,3 +32,18 @@ export const PrInfo = z.object({
   url: z.string().nullable(),
 });
 export type PrInfo = z.infer<typeof PrInfo>;
+
+/** IDX-1166: one check of a pull request (`gh pr checks --json name,state,bucket,link,workflow,startedAt,completedAt`). */
+export const PrCheck = z.object({
+  name: z.string(),
+  /** GitHub Actions workflow name; empty for a check that is not from Actions. */
+  workflow: z.string(),
+  /** gh's own state word (`SUCCESS`, `FAILURE`, `IN_PROGRESS`, …). */
+  state: z.string(),
+  bucket: z.enum(['pass', 'fail', 'pending', 'skipping', 'cancel']),
+  link: z.string(),
+  /** ISO times; null when gh gives none. */
+  startedAt: z.string().nullable(),
+  completedAt: z.string().nullable(),
+});
+export type PrCheck = z.infer<typeof PrCheck>;
