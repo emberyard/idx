@@ -355,7 +355,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-risk', 'high');
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)?.className).toMatch(/bg-attn-error/);
+    expect(rail(card)?.className).toMatch(/bg-danger/);
     expect(within(card).getByTestId('approval-risk')).toHaveTextContent('High risk');
     expect(within(card).getByText('Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
   });
@@ -363,7 +363,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)?.className).toMatch(/bg-attn-error/);
+    expect(rail(card)?.className).toMatch(/bg-danger/);
     expect(card).toHaveTextContent('High risk');
     expect(card).toHaveTextContent('sudo: runs with admin rights');
   });
@@ -390,7 +390,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   it('a request with no verdict is the amber needs-you card, no reason line', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'nv', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } })} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(rail(card)?.className).toMatch(/bg-attn-needs/);
+    expect(rail(card)?.className).toMatch(/bg-attn\b/);
     expect(card.querySelector('[data-risk-reason]')).toBeNull();
   });
   it('a serious card still answers only by the safe keys and arming (keys unchanged)', () => {

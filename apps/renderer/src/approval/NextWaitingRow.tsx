@@ -32,7 +32,7 @@ export function NextWaitingRow({ sessionId }: { sessionId: string }) {
   const more = others.length - 1;
   const keys = shortcutInfo('attention.next').keys[0] ?? '';
   return (
-    <div data-testid="next-waiting" role="status" className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-popover px-3 py-2">
+    <div data-testid="next-waiting" role="status" className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-popover px-3 py-2 shadow-none">
       <span className="min-w-0 flex-1 truncate text-sm text-foreground">{APPROVAL_FLOW.copy.nextLine(sessionLabel(next.session))}</span>
       {more > 0 ? <span data-testid="next-waiting-more" className="shrink-0 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.more(more)}</span> : null}
       <Button size="sm" variant="secondary" data-testid="next-waiting-open" onClick={() => actions.jumpToNextAttention()}>{APPROVAL_FLOW.copy.open} <Kbd keys={keys} /></Button>

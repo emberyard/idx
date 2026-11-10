@@ -119,7 +119,7 @@ export function RiskLine({ permission, plain, className }: { permission: Pick<Pe
 
 /** ticket 739: "Held in Bypass: <reason>" under the headline of a request the Bypass held list stopped. */
 export function HeldLine({ held, className }: { held: NonNullable<Permission['held']>; className?: string }) {
-  return <p data-bypass-held={held.key} title={BYPASS_HELD.copy.heldHint} className={cn('mt-2 text-sm font-medium text-attn-needs-foreground', className)}>{BYPASS_HELD.copy.heldLine(held.reason)}</p>;
+  return <p data-bypass-held={held.key} title={BYPASS_HELD.copy.heldHint} className={cn('mt-2 text-sm font-medium text-attn-text', className)}>{BYPASS_HELD.copy.heldLine(held.reason)}</p>;
 }
 
 

@@ -43,7 +43,7 @@ const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-fo
 
 const CHIP: Record<RiskTier, string> = {
   low: 'bg-muted text-muted-foreground',
-  medium: 'bg-attn-needs/15 text-attn-needs-foreground',
+  medium: 'bg-attn/15 text-attn-text',
   high: 'bg-error-surface text-error-foreground',
 };
 
@@ -142,9 +142,9 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   return (
     <section ref={sectionRef} role="group" aria-label="Permission request" data-testid="approval-card" data-variant={variant} data-risk={tier} data-state={state}
       data-permission-card={permission.sessionId} data-accent={high ? 'danger' : 'needs'} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})} tabIndex={-1}
-      className={cn('group/perm relative border-border bg-popover outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      className={cn('group/perm relative border-border bg-popover shadow-none outline-none focus-visible:ring-2 focus-visible:ring-ring',
         variant === 'full' ? 'transcript-card py-3 pr-3 pl-4' : 'rounded-lg border py-2.5 pr-3 pl-4', enter && 'animate-message-in')}>
-      <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', high ? 'bg-attn-error' : 'bg-attn-needs')} />
+      <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', high ? 'bg-danger' : 'bg-attn')} />
       {variant === 'full' ? (
         <header className="flex items-center justify-between gap-2">
           <span data-testid="approval-state" className="text-xs font-medium text-muted-foreground">{APPROVAL_FLOW.copy.stateWord}</span>
