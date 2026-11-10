@@ -1,5 +1,5 @@
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { keysFor, RENDERER } from '#config';
+import { APPROVALS, keysFor, RENDERER } from '#config';
 import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStopChat } from '../chat/stopChat';
 import { focusIsIdle } from '../chat/cardFocus';
@@ -107,8 +107,20 @@ function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked 
   const column = useRef<HTMLElement>(null);
   const ghosts = useGhosts(entries, column);
   const windowed = entries.length > HOME_PAGE.needsVirtualiseOver;
+  // Whenever the list changes shape (a row leaves, enters, reorders or a ghost comes and goes) every row ignores pointer presses and answer
+  // keys for `APPROVALS.armMs`, so a second click aimed at the old row can never land on another request's Allow.
+  const shape = `${entries.map((e) => e.sessionId).join(',')}|${ghosts.map((g) => g.entry.sessionId).join(',')}`;
+  const seen = useRef(shape);
+  const [disarmed, setDisarmed] = useState(false);
+  useLayoutEffect(() => {
+    if (seen.current === shape) return;
+    seen.current = shape;
+    setDisarmed(true);
+    const id = window.setTimeout(() => setDisarmed(false), APPROVALS.armMs);
+    return () => window.clearTimeout(id);
+  }, [shape]);
   const items: ReactNode[] = entries.map((e) => (
-    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} onCopied={onCopied} />
+    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} disarmed={disarmed} onCopied={onCopied} />
   ));
   for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} />);
   return (

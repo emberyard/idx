@@ -146,6 +146,57 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(screen.getByTestId('row-more')).toHaveTextContent('+1 more in this chat');
   });
 
+  describe('rows that move under the pointer', () => {
+    const leave = (store: ReturnType<typeof seed>['store'], id: string) => act(() => {
+      store.setState((st) => ({ permissions: { ...st.permissions, [id]: [] }, attention: st.attention.filter((x) => x.sessionId !== id), sessions: { ...st.sessions, [id]: { ...st.sessions[id]!, status: 'working' } } }));
+    });
+    const setup = async () => {
+      const answered = vi.fn(() => ({}));
+      const r = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5), ask('b', 3)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never } });
+      await arm();
+      return { ...r, answered };
+    };
+    it('(a) a click aimed at the old row, inside the arming window, answers nothing; the moved row is visibly off', async () => {
+      const { user, store } = await setup();
+      const oldAllow = within(screen.getAllByTestId('inbox-row')[0]!).getByTestId('approval-allow');
+      leave(store, 'a'); // it left without an answer from here: no ghost, row b moves up under the pointer
+      const row = screen.getByTestId('inbox-row');
+      expect(row).toHaveAttribute('data-session', 'b');
+      expect(row).toHaveAttribute('data-disarmed');
+      await user.click(within(row).getByTestId('approval-allow'));
+      expect(within(row).queryByTestId('approval-confirm')).toBeNull();
+      expect(oldAllow.isConnected).toBe(false);
+    });
+    it('(b) after the window the same click works', async () => {
+      const { user, store } = await setup();
+      leave(store, 'a');
+      await arm();
+      const row = screen.getByTestId('inbox-row');
+      expect(row).not.toHaveAttribute('data-disarmed');
+      await user.click(within(row).getByTestId('approval-allow'));
+      expect(within(row).getByTestId('approval-confirm')).toBeInTheDocument();
+    });
+    it('(c) the answer key is off inside the window and works after it', async () => {
+      const { store } = await setup();
+      const key = (k: string) => act(() => { fireEvent.keyDown(window, { key: k }); });
+      key('j');
+      leave(store, 'a'); // it now sits under Working, so the walk order changed too
+      key('k');
+      key('1');
+      expect(screen.queryByTestId('approval-confirm')).toBeNull();
+      await arm();
+      key('1');
+      expect(screen.getByTestId('approval-confirm')).toBeInTheDocument();
+    });
+    it('focus goes to the row, never to an answer button', async () => {
+      await setup();
+      act(() => { fireEvent.keyDown(window, { key: 'j' }); });
+      const row = screen.getAllByTestId('inbox-row')[0]!;
+      expect(row.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement?.tagName).not.toBe('BUTTON');
+    });
+  });
+
   it('at most four request fetches are in flight at once', async () => {
     const sessions = Array.from({ length: 9 }, (_, i) => waiting(`w${i}`, 50 - i));
     let live = 0; let peak = 0;

@@ -72,9 +72,9 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
   );
 }
 
-export interface NeedsRowProps { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; onCopied(ok: boolean): void }
+export interface NeedsRowProps { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; /** The list just changed shape: answer buttons and keys are off for the arming window. */ disarmed?: boolean; onCopied(ok: boolean): void }
 
-export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCopied }: NeedsRowProps) {
+export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disarmed = false, onCopied }: NeedsRowProps) {
   const actions = useActions();
   const { session, sessionId, projectId, waiting } = entry;
   const project = useIdx((s) => s.projects[projectId]);
@@ -86,7 +86,12 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCop
   const [menu, setMenu] = useState(false);
   const anchor = useRef<HTMLElement | null>(null);
   const root = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    root.current?.scrollIntoView({ block: 'nearest' });
+    // Focus goes to the row's container, never to an answer button, and only when nothing else has it.
+    if (focusIsIdle()) (root.current?.querySelector<HTMLElement>('[data-permission-card]') ?? root.current)?.focus({ preventScroll: true, focusVisible: false });
+  }, [active]);
   const note = useAnswered((s) => s.note);
   const clear = useAnswered((s) => s.clear);
   const copy = (text: string): void => {
@@ -104,7 +109,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCop
       : kind === 'form' ? (request.title ?? request.elicitation?.message ?? '') : (parseQuestions(request.input)[0]?.question ?? ''))
     : '';
   const stated = waiting.attention?.summary ?? session.lastError ?? '';
-  const capture = (e: { target: EventTarget | null }): void => {
+  const capture = (e: { target: EventTarget | null; stopPropagation(): void; preventDefault(): void }): void => {
+    // The list just changed shape: a press aimed at the old row must not reach whatever moved under it.
+    if (disarmed && (e.target as Element).closest?.('button')) { e.stopPropagation(); e.preventDefault(); return; }
     const d = decisionOfTarget(e.target);
     if (d) note(sessionId, d);
     else if ((e.target as Element).closest?.('[data-testid="approval-undo"]')) clear(sessionId);
@@ -113,9 +120,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCop
   if ((kind === 'tool' || kind === 'edit') && request) {
     // Lane A's row form is the whole card (head, risk chip and consequence, command, answer slots, undo / confirm / review states).
     return (
-      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} onClickCapture={capture}
-        className={cn('group/row relative flex flex-col gap-1 rounded-lg', active && 'ring-2 ring-ring')}>
-        <ApprovalCard permission={request} variant="row" active={active} />
+      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
+        className={cn('group/row relative flex flex-col gap-1 rounded-lg outline-none', active && 'ring-2 ring-ring', disarmed && '[&_button]:pointer-events-none [&_button]:opacity-(--idx-effect-disabled-opacity)')}>
+        <ApprovalCard permission={request} variant="row" active={active && !disarmed} />
         {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start px-4 text-xs text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
         <IconButton size="xs" label={C.menu} aria-haspopup="menu" aria-expanded={menu} className="absolute bottom-2.5 left-3.5 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
           onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
@@ -124,9 +131,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCop
     );
   }
   return (
-    <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined}
+    <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
       onClickCapture={capture}
-      className={cn('group/row relative flex flex-col gap-1.5 rounded-lg border bg-card py-2.5 pl-4 pr-3 transition-quick', active ? 'border-ring' : 'border-border')}>
+      className={cn('group/row relative flex flex-col gap-1.5 rounded-lg border bg-card py-2.5 pl-4 pr-3 outline-none transition-quick', active ? 'border-ring' : 'border-border', disarmed && '[&_button]:pointer-events-none [&_button]:opacity-(--idx-effect-disabled-opacity)')}>
       <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 w-1 rounded-l-lg', danger ? 'bg-danger' : 'bg-attn')} />
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
@@ -143,7 +150,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCop
         <>
           <div className="flex items-center gap-2"><Chip word={PHONE_V2.copy.risk.question} tone="medium" glyph="answer" /></div>
           <p data-testid="row-ask" className="text-sm text-foreground">{q.question}</p>
-          <Options permission={request} active={active} onOpen={open} />
+          <Options permission={request} active={active && !disarmed} onOpen={open} />
         </>
       ) : kind === 'loading' ? (
         <div data-testid="row-loading" role="status" aria-label={C.loadingRequest} className="flex flex-col gap-1.5"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-7 w-24 self-end" /></div>
