@@ -10,7 +10,8 @@ import { SheetShell } from './CommitSheet';
 import { isProtectedBranch, shipCommands, titleHasKey } from './model';
 import { ShipConfirm } from './ShipConfirm';
 import { isPlanRefusal } from './planRefusal';
-import { closeSheet, refreshShip, replan } from './shipStore';
+import { closeSheet, refreshShip, replan, useShipUi } from './shipStore';
+import { once, useReleaseOnce } from './useOnce';
 import { setPr } from './usePr';
 
 const S = REVIEW.copy.ship;
@@ -36,7 +37,10 @@ export function describeShipError(e: unknown): string {
  */
 export function ShipSheet({ sessionId }: { sessionId: string }) {
   const client = useClient();
-  const plan = useAsync(() => client.call('pr.plan', { sessionId }), [client, sessionId]);
+  const { planNonce } = useShipUi(sessionId);
+  const key = `ship:${sessionId}:${planNonce}`;
+  const plan = useAsync(() => once(key, () => client.call('pr.plan', { sessionId })), [client, sessionId, planNonce]);
+  useReleaseOnce(key);
   if (plan.status === 'error') return <SheetShell testid="ship-sheet" label={SHIP_UI.shipSheet}><p role="alert" className="text-sm text-error-foreground">{SHIP_UI.planFailed}: {plan.error}</p><Button size="sm" variant="secondary" onClick={plan.retry}>{SHIP_UI.retry}</Button></SheetShell>;
   if (!plan.data) return <SheetShell testid="ship-sheet" label={SHIP_UI.shipSheet}><div aria-busy className="flex flex-col gap-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-2/3" /><p className="type-caption text-muted-foreground">{SHIP_UI.loading}</p></div></SheetShell>;
   return <Body sessionId={sessionId} plan={plan.data} />;

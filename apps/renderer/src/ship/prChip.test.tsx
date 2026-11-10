@@ -49,7 +49,11 @@ describe('PR chip and sidebar mark (spec 5.7)', () => {
 
   it('deriveShip never says committed for a pushed branch or a dirty folder', () => {
     const base = { repo: true, branch: 'b', copy: false, protected: false, defaultBranch: 'main', upstream: null, ahead: 1, behind: 0, dirty: 2, lastCommit: { sha: 'abcdef123456', subject: 's', pushed: false } };
-    expect(deriveShip({ git: base, pr: null, checks: [], committedHere: { sha: 'abcdef123456', branch: 'b' } })?.kind).toBe('changed');
+    // other files still changed (a .env the chat never touched): the commit made here is still the commit
+    expect(deriveShip({ git: base, pr: null, checks: [], committedHere: { sha: 'abcdef123456', branch: 'b' } })?.kind).toBe('committed');
+    // a commit this window cannot account for, with the folder dirty: uncommitted
+    expect(deriveShip({ git: base, pr: null, checks: [], committedHere: null })?.kind).toBe('changed');
+    expect(deriveShip({ git: base, pr: null, checks: [], committedHere: { sha: '999999999999', branch: 'b' } })?.kind).toBe('changed');
     expect(deriveShip({ git: { ...base, dirty: 0 }, pr: null, checks: [], committedHere: null })?.kind).toBe('committed');
     expect(deriveShip({ git: { ...base, dirty: 0, lastCommit: { ...base.lastCommit, pushed: true }, upstream: null }, pr: null, checks: [], committedHere: null })).toBeNull();
   });

@@ -74,6 +74,12 @@ export function deriveShip(i: ShipInput): ShipState | null {
     return { kind: 'pr-none', text: `PR #${p.number} · ${C.chip.short.none}`, glyph: null, action: 'open-pr', pr: p, summary: s };
   }
   const last = g.lastCommit;
+  // The commit made from this window is HEAD: the card says so even while other files (a .env, notes the chat never touched) are still changed in the folder.
+  const mine = last !== null && i.committedHere !== null && last.sha.startsWith(i.committedHere.sha.slice(0, 7));
+  if (mine && last) {
+    if (last.pushed && g.upstream) return { kind: 'pushed', text: C.card.pushed(g.upstream), glyph: null, action: 'open-pr-sheet', sha: last.sha, branch: g.branch };
+    if (!last.pushed) return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), g.branch), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
+  }
   if (g.dirty === 0 && last) {
     if (last.pushed) {
       // Pushed, with no pull request: only when the branch has an upstream to say so.

@@ -7,7 +7,8 @@ import { useClient } from '../store/context';
 import { Button, Check, Input, Skeleton, toast } from '../ui';
 import { ShipConfirm } from './ShipConfirm';
 import { isPlanRefusal } from './planRefusal';
-import { closeSheet, refreshShip, replan, setCommitted } from './shipStore';
+import { closeSheet, refreshShip, replan, setCommitted, useShipUi } from './shipStore';
+import { once, useReleaseOnce } from './useOnce';
 import { branchSlug } from './model';
 
 const S = REVIEW.copy.sheet;
@@ -31,7 +32,10 @@ const letter = (f: CommitPlanFile): string => REVIEW.copy.status[f.status].lette
  */
 export function CommitSheet({ sessionId }: { sessionId: string }) {
   const client = useClient();
-  const plan = useAsync(() => client.call('git.commitPlan', { sessionId }), [client, sessionId]);
+  const { planNonce } = useShipUi(sessionId);
+  const key = `commit:${sessionId}:${planNonce}`;
+  const plan = useAsync(() => once(key, () => client.call('git.commitPlan', { sessionId })), [client, sessionId, planNonce]);
+  useReleaseOnce(key);
   if (plan.status === 'error') return <SheetShell><p role="alert" className="text-sm text-error-foreground">{SHIP_UI.planFailed}: {plan.error}</p><Button size="sm" variant="secondary" onClick={plan.retry}>{SHIP_UI.retry}</Button></SheetShell>;
   if (!plan.data) return <SheetShell><div aria-busy className="flex flex-col gap-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-2/3" /><p className="type-caption text-muted-foreground">{SHIP_UI.loading}</p></div></SheetShell>;
   return <SheetBody sessionId={sessionId} plan={plan.data} />;
