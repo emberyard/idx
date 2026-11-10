@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
  */
 export function exitMs(token: 'exit' | 'base' = 'exit'): number {
   if (typeof window === 'undefined' || typeof document === 'undefined') return 0; // a timer firing after the window is gone
-  // IDX-1181: reduced motion keeps the fade (the CSS holds travel at 0 and shortens every duration to `fast`), so a layer still never pops out.
+  // ticket 1181: reduced motion keeps the fade (the CSS holds travel at 0 and shortens every duration to `fast`), so a layer still never pops out.
   const v = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--idx-motion-${token}`));
   return Number.isFinite(v) && v > 0 ? v : 0;
 }

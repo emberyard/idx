@@ -3071,6 +3071,9 @@ export const RENDERER = {
   motionSettleMs: 1000,
   /** ticket 61: surfaces mounting within this long of a Settings swap or breakpoint flip are re-mounts, not openings: no enter motion. */
   motionQuietMs: 50,
+  /** IDX-1181: most elements a layout slide (lib/flip.ts) measures at once; and how long element transitions stay off after a theme change begins its cross-fade, past its duration. */
+  flipMaxElements: 320,
+  themeSwapHoldMs: 40,
   clockTickMs: 1000,
   /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
   ageTickMs: 30_000,

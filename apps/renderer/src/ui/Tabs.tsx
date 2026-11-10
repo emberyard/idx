@@ -56,7 +56,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             tabIndex={selected ? 0 : -1}
             onClick={() => onValueChange(t.value)}
             className={cn(
-              // IDX-1181 (1b-15): one state set for both variants (hover, pressed, selected are fills; focus is drawn INSIDE, because the row scrolls and clips an outside ring).
+              // ticket 1181 (1b-15): one state set for both variants (hover, pressed, selected are fills; focus is drawn INSIDE, because the row scrolls and clips an outside ring).
               'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-ring-inset [&_svg]:size-icon-sm',
               variant === 'segmented' ? 'h-control-xs rounded-md px-2 text-xs' : 'h-control-sm rounded-control px-2 text-sm',
               // A risky option (Bypass) is red (ticket 1171: amber is Needs you) only while it is the choice; unpicked it looks like its neighbours (its icon marks it).

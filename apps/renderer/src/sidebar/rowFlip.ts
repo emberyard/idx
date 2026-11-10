@@ -26,7 +26,7 @@ export function useRowFlip(ref: RefObject<HTMLElement | null>, orderKey: string,
       const was = before.get(idOf(r));
       const dy = was === undefined ? 0 : was - now.get(idOf(r))!;
       if (Math.abs(dy) < 1) continue;
-      slide(r, { y: dy }, { ms: 'base', curve: 'standard' }); // list re-sort: base 180, standard (IDX-1181)
+      slide(r, { y: dy }, { ms: 'base', curve: 'standard' }); // list re-sort: base 180, standard (ticket 1181)
     }
   }, [ref, orderKey, attr]);
 }

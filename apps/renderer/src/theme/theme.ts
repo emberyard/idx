@@ -22,7 +22,7 @@ function readPreference(): ThemePreference {
 type ViewTransitionDoc = Document & { startViewTransition?: (update: () => void) => unknown };
 
 /**
- * Sets the theme. `animate` (a choice made now, or the system flipping at dusk) cross-fades the whole window in `base` 180 (IDX-1181, 1b-4):
+ * Sets the theme. `animate` (a choice made now, or the system flipping at dusk) cross-fades the whole window in `base` 180 (ticket 1181, 1b-4):
  * the browser keeps a picture of the old look and fades it into the new one, so nothing is animated per element and no colour passes through
  * a half-way mix. Element transitions are off while it runs (`data-theme-swapping`). Reduced motion, a first paint, or a browser without
  * the API: the colours change in one frame, as before.
@@ -36,7 +36,7 @@ export function applyTheme(theme: ThemeName, root: HTMLElement = document.docume
   if (animate && !reduced && typeof doc.startViewTransition === 'function') doc.startViewTransition(set);
   else set();
   // Held for the cross-fade plus a frame, so no element transition (a 120 ms hover colour) ever runs against the swap.
-  window.setTimeout(() => root.removeAttribute('data-theme-swapping'), animate && !reduced ? Number.parseFloat(motion.base) + 40 : 0);
+  window.setTimeout(() => root.removeAttribute('data-theme-swapping'), animate && !reduced ? Number.parseFloat(motion.base) + RENDERER.themeSwapHoldMs : 0);
 }
 
 interface ThemeState {
@@ -57,7 +57,7 @@ export const useTheme = create<ThemeState>((set) => ({
   },
 }));
 
-/** IDX-1181 (1b-13): main paints new windows in the IDX choice, not the Mac's. A missing bridge (tests, the web build) is fine. */
+/** ticket 1181 (1b-13): main paints new windows in the app's own choice, not the Mac's. A missing bridge (tests, the web build) is fine. */
 function tellMain(pref: ThemePreference): Promise<void> {
   try { return preload().setThemePreference(pref); } catch { return Promise.resolve(); }
 }

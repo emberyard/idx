@@ -39,13 +39,13 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // Spec §9: the sidebar collapses under the `wide` breakpoint; its handle goes with it.
   // ticket 814: the sidebar stays docked in tiles too (the board starts after it and `planGrid` takes fewer columns when narrower);
   // it never floats over a tile, so the focused tile's name and controls stay visible.
-  // IDX-1181 (1b-7): the sidebar leaves with a slide (base 180, standard) instead of a cut; the column it leaves snaps to full width at once.
+  // ticket 1181 (1b-7): the sidebar leaves with a slide (base 180, standard) instead of a cut; the column it leaves snaps to full width at once.
   const sidebarWanted = wide && sidebarOpen;
   const { mounted: sidebarMounted, closing: sidebarClosing } = usePresence(sidebarWanted, 'base');
   const sidebarDocked = wide && sidebarMounted;
   const sb = sidebarBounds();
   const sidebarWidth = sidebarWidthFor(sizes.sidebar, windowWidth);
-  // IDX-1181 (1b-12): the next launch's placeholder is drawn at this width (or without a sidebar).
+  // ticket 1181 (1b-12): the next launch's placeholder is drawn at this width (or without a sidebar).
   useEffect(() => { if (wide) writeBootLayout({ sidebarOpen, sidebar: sidebarWidth }); }, [wide, sidebarOpen, sidebarWidth]);
   const docked = sidebarWanted ? sidebarWidth : 0;
   // ticket 259: Details has its own width rules (never docked under DETAILS.panelMinWidth; a drawer with a scrim when it does not fit).
@@ -58,7 +58,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const panelWidth = placement === 'dock' ? clamp(sizes.panel ?? panelDefault, pb)
     : placement === 'drawer' ? drawerWidth(sizes.panel ?? panelDefault, windowWidth)
     : overlayPanelWidth(sizes.panel ?? panelDefault, windowWidth - docked);
-  // IDX-1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
+  // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
   const shellColumn = useRef<HTMLDivElement>(null);
   const panelDocked = panelOpen && !!panel && placement === 'dock' && !maximized;
@@ -157,7 +157,7 @@ function PanelAside({ placement, maximized, width, closing, children }: { placem
   return (
     <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} data-closing={closing || undefined} style={maximized ? undefined : { width }}
       className={cn('flex flex-col border-border bg-background data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, maximized ? 'relative flex-1' : 'shrink-0 border-l',
-        // IDX-1181 (1b-6): a docked panel that is leaving is taken out of the flow at its own width, so the column beside it moves at once (and slides, see useFlipOnChange) while the panel slides out over it.
+        // ticket 1181 (1b-6): a docked panel that is leaving is taken out of the flow at its own width, so the column beside it moves at once (and slides, see useFlipOnChange) while the panel slides out over it.
         !maximized && (placement === 'dock' ? (closing ? 'absolute inset-y-0 right-0 z-30' : 'relative') : 'absolute inset-y-0 right-0 z-30 shadow-dialog'))}>
       {children}
     </aside>

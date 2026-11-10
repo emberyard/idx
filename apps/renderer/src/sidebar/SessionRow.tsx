@@ -200,7 +200,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
-        // IDX-1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
+        // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
         aria-description={slim ? undefined : hoverText}
         // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
         onDoubleClick={() => setRenaming(true)}

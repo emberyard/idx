@@ -65,7 +65,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const view = useIdx((s) => s.view);
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
-  // IDX-1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
+  // ticket 1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
   const panelShown = useIdx((s) => s.rightPanel.open && !selectPanelFolded(s));
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
@@ -164,7 +164,7 @@ function NeedsYouCount() {
       <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={`${NEEDS_YOU.count(n)}. ${inbox.label}`}
         className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-needs-foreground" onClick={() => actions.openHome()}>
         <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
-        {/* IDX-1181 (1b-9): the label changes (1 needs you, 2 need you, 3 need you) without moving the pill's left edge: it is as wide as the widest, and the words cross-fade. */}
+        {/* ticket 1181 (1b-9): the label changes (1 needs you, 2 need you, 3 need you) without moving the pill's left edge: it is as wide as the widest, and the words cross-fade. */}
         <span className="inline-grid tabular-nums">
           <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
           <span key={n} className="col-start-1 row-start-1 animate-fade-fast text-left">{NEEDS_YOU.count(n)}</span>
@@ -175,7 +175,7 @@ function NeedsYouCount() {
 }
 
 /**
- * ticket 456: the header's New chat button, shown only while the sidebar is hidden. IDX-1181 (1b-8): it fades in (fast 120, after the sidebar has started
+ * ticket 456: the header's New chat button, shown only while the sidebar is hidden. ticket 1181 (1b-8): it fades in (fast 120, after the sidebar has started
  * to leave) instead of popping in and pushing the tabs; the tabs slide with the rest of the header (useFlipOnChange in AppShell).
  */
 function HeaderNewChat({ ownName, compact }: { ownName: string | null; compact: boolean }) {

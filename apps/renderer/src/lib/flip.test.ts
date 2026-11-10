@@ -41,7 +41,7 @@ describe('flip (DOM)', () => {
     flip([col], () => move(100));
     expect(animate).toHaveBeenCalledTimes(1);
     const [frames, opts] = animate.mock.calls[0]!;
-    expect(frames).toEqual([{ transform: 'translate(300px, 0px)' }, { transform: 'translate(0px, 0px)' }]);
+    expect(frames).toEqual([{ transform: 'translate(300px, 0px)' }, { transform: 'none' }]);
     expect(opts).toEqual({ duration: Number.parseFloat(motion.slow), easing: ease.drawer });
   });
   it('leaving uses the base duration and the standard curve', () => {

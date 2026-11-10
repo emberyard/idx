@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { DEFAULT_SIZES } from './layout';
 
 /**
- * IDX-1181 (1b-12): what the window draws until the app has loaded. It is the shape of the real app (a 44 px header band with its hairline, the sidebar at the
+ * ticket 1181 (1b-12): what the window draws until the app has loaded. It is the shape of the real app (a 44 px header band with its hairline, the sidebar at the
  * width and visibility it had last time, three nav-row stubs), so when the app arrives nothing moves: the main area used to jump 51 px at the swap
  * (the placeholder sidebar was 248 wide, the real one 300). Stubs are still (no pulse): a load under half a second should not flicker.
  */

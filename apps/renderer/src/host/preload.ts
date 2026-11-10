@@ -83,7 +83,7 @@ export interface IdxPreload {
   setWindowLocked(locked: boolean): Promise<boolean>;
   /** ticket 211: page zoom of this window (Display size); resolves to the factor main applied (1 when the bridge has none). */
   setDisplayZoom(factor: number): Promise<number>;
-  /** IDX-1181: the theme choice, for the window colour main paints before the page loads. */
+  /** ticket 1181: the theme choice, for the window colour main paints before the page loads. */
   setThemePreference(pref: 'system' | 'light' | 'dark'): Promise<void>;
   /** ticket 165: project windows with their lock ("Move to Window" lists). */
   listWindows(): Promise<Array<{ id: string; projectIds: string[]; locked: boolean; detached?: boolean }>>;

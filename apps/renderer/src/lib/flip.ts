@@ -1,9 +1,10 @@
+import { RENDERER } from '#config';
 import { ease, motion } from '@idx/tokens';
 import { useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 
 /**
- * IDX-1181 (polish P6, 1b-2): the one FLIP helper. Layout that changes at once (a docked panel or the sidebar appearing, a list re-sorting)
+ * ticket 1181 (polish P6, 1b-2): the one FLIP helper. Layout that changes at once (a docked panel or the sidebar appearing, a list re-sorting)
  * is made smooth by moving every element that visually jumped BACK to where it was with a transform, then animating that transform to none.
  * Only `transform` animates (never a width), nothing runs per frame in JS, and the duration and curve are the motion tokens.
  *
@@ -26,7 +27,7 @@ export interface FlipOptions {
 export interface FlipNode { el: HTMLElement; parent: HTMLElement | null; x: number }
 export const FLIP_MIN_PX = 2;
 const DEPTH = 8;
-const CAP = 320;
+const CAP = RENDERER.flipMaxElements;
 const running = new WeakMap<HTMLElement, Animation>();
 
 /** Subtrees whose rows move rigidly with their container; never walked (a 2,000-message transcript must not be measured row by row). */
@@ -90,7 +91,7 @@ export function slide(el: HTMLElement, from: { x?: number; y?: number }, opts: F
   if (duration <= 0) return false;
   running.get(el)?.cancel();
   el.style.willChange = 'transform';
-  const a = el.animate([{ transform: `translate(${from.x ?? 0}px, ${from.y ?? 0}px)` }, { transform: 'translate(0px, 0px)' }], { duration, easing: ease[opts.curve ?? 'drawer'] });
+  const a = el.animate([{ transform: `translate(${from.x ?? 0}px, ${from.y ?? 0}px)` }, { transform: 'none' }], { duration, easing: ease[opts.curve ?? 'drawer'] });
   running.set(el, a);
   const done = (): void => { el.style.willChange = ''; if (running.get(el) === a) running.delete(el); };
   a.addEventListener('finish', done); a.addEventListener('cancel', done);
