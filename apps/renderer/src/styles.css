@@ -494,10 +494,29 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 .composer-surface [data-stop] {
   color: var(--idx-foreground);
 }
-[data-permission-card] {
-  background: var(--idx-popover);
-  border-color: var(--idx-border);
-  box-shadow: none;
+/* ticket 1179 (polish A3/A4): an approval card is an in-flow card (card fill + hairline, no shadow, set on the card itself). Its rail is an inset shadow of
+   the card's own shape in the current text colour (set on the rail element), so it follows the corner instead of ending flat against the curve. */
+/* ticket 1179 (polish item 6 / I13): a row of the Inbox that just changed place is "not ready yet" for APPROVALS.armMs: its buttons keep their look (a disabled
+   look would say "you cannot"; this says "a moment") and a thin bar fills under it over that time (transform only; the duration is set inline from the
+   arming window). Under reduced motion the bar is simply there, full, until the window ends. */
+@utility arming-bar {
+  transform-origin: left;
+  animation: idx-arming linear both;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@keyframes idx-arming { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* A row that is leaving fades at the exit speed (ease in); its place is then closed up by the list's FLIP (inbox/listMotion.ts). */
+@utility row-leave {
+  transition: opacity var(--idx-motion-exit) var(--ease-in);
+  &[data-leaving] { opacity: 0; }
+}
+/* The Inbox row the keyboard is on (J / K): the same 2 px "you are here" ring as focus, 2 px outside the card. */
+@utility row-current {
+  outline: var(--idx-size-focus-ring) solid var(--idx-focus);
+  outline-offset: var(--idx-size-focus-offset);
+}
+@utility accent-rail {
+  box-shadow: inset 0.25rem 0 0 0 currentColor;
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }

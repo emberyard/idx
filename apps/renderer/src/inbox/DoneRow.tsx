@@ -11,7 +11,11 @@ import { type DoneRow as Row, firstSentence } from './inboxModel';
 
 const C = HOME_PAGE.copy;
 
-/** Two lines: what ran and when it ended; what happened and how many files changed. Review opens the changes of that turn. */
+/**
+ * Two lines: what ran and when it ended; what happened and how many files changed. ticket 1179: the glyph column always holds a glyph (a check, or the
+ * red X of a failed chat; the word "Failed" is line 2's first word), so every title starts at one x; the age keeps one right edge; Review is a quiet
+ * text action at the end of line 2 that shows on hover and focus, and at rest only on a row you have not looked at yet.
+ */
 export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; now: number; active: boolean }) {
   const actions = useActions();
   const { result, session } = row;
@@ -25,26 +29,29 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
   const review = (): void => {
     void actions.openChat(row.projectId, session.id).then(() => { if (result.summaryId) actions.openDiff({ sessionId: session.id, messageId: result.summaryId }); });
   };
+  const canReview = f.count > 0 && !!result.summaryId;
   return (
     <li ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined}
-      className={cn('group/row flex h-13 min-w-0 items-center gap-2 rounded-md border px-2 transition-quick hover:bg-hover', active ? 'border-ring' : 'border-transparent')}>
-      <div className="flex min-w-0 flex-1 flex-col justify-center">
-        <div className="flex min-w-0 items-center gap-2">
-          {failed ? <span data-testid="row-failed" className="shrink-0 text-xs font-medium text-danger-text">{C.failed}</span> : <StatusGlyph kind="done" label="Done" />}
-          <button type="button" data-testid="row-title" onClick={open} title={`${sessionLabel(session)}\n${placeOf(project)}`}
-            className="flex min-w-0 items-center gap-2 text-left text-sm text-foreground focus-visible:outline-none focus-visible:underline">
-            <Truncate text={sessionLabel(session)} className="min-w-0" />
-            <CliMark session={session} surface="panel" />
-          </button>
-          {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-2 shrink-0 rounded-full bg-foreground-strong" /> : null}
-          <time className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
-        </div>
-        <div className="flex min-w-0 items-center gap-2 pl-6 text-xs text-muted-foreground">
-          <span data-testid="row-outcome" className="min-w-0 truncate" title={result.spokenSummary ?? undefined}>{said}</span>
-          {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
-        </div>
+      className={cn('group/row flex h-14 min-w-0 flex-col justify-center pr-4 pl-5 transition-quick hover:bg-overlay-hover', active && 'bg-overlay-selected')}>
+      <div className="flex min-w-0 items-center gap-2 leading-5">
+        <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? C.failed : 'Done'} /></span>
+        <button type="button" data-testid="row-title" onClick={open} title={`${sessionLabel(session)}\n${placeOf(project)}`}
+          className="flex min-w-0 items-center gap-2 text-left text-sm text-foreground focus-ring-inset">
+          <Truncate text={sessionLabel(session)} className="min-w-0" />
+          <CliMark session={session} surface="panel" />
+        </button>
+        {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-2 shrink-0 rounded-full bg-foreground-strong" /> : null}
+        <time className="ml-auto shrink-0 text-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
       </div>
-      {f.count > 0 && result.summaryId ? <Button size="xs" variant="outline" data-testid="row-review" className="shrink-0" onClick={review}>{C.review}</Button> : null}
+      <div className="flex min-w-0 items-center gap-2 pl-6 text-meta leading-5 text-muted-foreground">
+        {failed ? <span data-testid="row-failed" className="shrink-0 font-medium text-danger-text">{C.failed}</span> : null}
+        <span data-testid="row-outcome" className="min-w-0 truncate" title={result.spokenSummary ?? undefined}>{said}</span>
+        {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
+        {/* The slot is always there (Review shows on hover, focus, or while the row is unread), so nothing reflows. */}
+        <span className="ml-auto flex shrink-0 items-center">
+          {canReview ? <Button size="xs" variant="ghost-muted" data-testid="row-review" className={cn('-mr-2 transition-quick', !row.unread && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')} onClick={review}>{C.review}</Button> : null}
+        </span>
+      </div>
     </li>
   );
 });

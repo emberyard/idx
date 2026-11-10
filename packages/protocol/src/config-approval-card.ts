@@ -114,6 +114,8 @@ export const SERIOUS_APPROVAL = {
     hold: PHONE_NATIVE.approval.hold,
     holding: PHONE_NATIVE.approval.holding,
     holdHint: PHONE_NATIVE.approval.holdHint,
+    /** The one caption line under Hold to allow (the longer hint is the button's tooltip). */
+    holdCaption: 'Letting go early sends nothing',
     notNow: 'Not now',
   },
 } as const;
@@ -127,6 +129,8 @@ export const APPROVAL_CARD = {
   collapsedChars: 360,
   /** "Always allow a · b · c +2 more": how many patterns the button names. */
   alwaysShown: 2,
+  /** A one-line command that does not fit gives up its middle but keeps this many characters of its end (Inbox row). */
+  middleTailChars: 24,
   /** How long Copy says "Copied". */
   copiedMs: 1500,
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
@@ -194,6 +198,10 @@ export const APPROVAL_FLOW = {
     sending: 'Sending…',
     failed: PHONE_V2.copy.approveFailed,
     denyNote: 'Deny with a note…',
+    /** A question has no Deny: you answer it, or skip it and say what to do instead. The note box names the chat's own CLI. */
+    skipNote: 'Skip, with a note…',
+    skip: 'Skip',
+    skipWhy: (agent: string): string => `Tell ${agent} what to do instead`,
     highNote: 'High risk always asks. It never offers "always allow".',
     composerNote: 'Your message is sent after you answer',
     next: PHONE_NATIVE.next.title,

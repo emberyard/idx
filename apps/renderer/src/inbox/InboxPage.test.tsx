@@ -40,16 +40,16 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe('the Inbox page (IDX-1163)', () => {
   it('has its root testids, keeps data-home-page, and says what is empty in one line each', async () => {
-    seed({ sessions: [makeSession({ id: 'i', projectId: 'p1' })] });
+    // One chat is working, so the columns show; the empty ones say so.
+    seed({ sessions: [makeSession({ id: 'i', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
     expect(screen.getByTestId('inbox-page')).toHaveAttribute('data-home-page');
     expect(screen.getByRole('heading', { name: HOME_PAGE.copy.title })).toBeInTheDocument();
     expect(screen.getByTestId('inbox-col-needs')).toBeInTheDocument();
     expect(screen.getByTestId('inbox-col-working')).toBeInTheDocument();
     expect(screen.getByTestId('inbox-col-done')).toBeInTheDocument();
-    expect(screen.getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.empty.needs);
-    expect(screen.getByTestId('inbox-empty-working')).toHaveTextContent(HOME_PAGE.copy.empty.working);
+    expect(screen.getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.calm.title);
     await waitFor(() => expect(screen.getByTestId('inbox-empty-done')).toHaveTextContent(HOME_PAGE.copy.empty.done));
-    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('Nothing needs you · 0 working · 0 done today');
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('Nothing needs you · 1 working · 0 done today');
   });
 
   it('first run with no project: one next step, no empty columns', async () => {
@@ -392,6 +392,102 @@ describe('the Inbox page (IDX-1163)', () => {
     await user.click(within(screen.getByTestId('inbox-fold-tickets')).getByRole('button'));
     expect(screen.getByTestId('inbox-ticket-row')).toHaveAttribute('data-ticket', 'IDX-9');
   });
+});
+
+describe('polish: card and Inbox (IDX-1179)', () => {
+  it('nothing at all is a calm page with ONE next step: start a chat in a project, open Projects, or add a project', async () => {
+    const { unmount } = seed({ sessions: [] });
+    const next = await screen.findByTestId('home-next');
+    expect(next).toHaveAttribute('data-home-next', 'calm');
+    expect(next).toHaveTextContent(HOME_PAGE.copy.calm.title);
+    expect(next).toHaveTextContent(HOME_PAGE.copy.calm.meaning);
+    expect(screen.getByTestId('home-start-chat')).toHaveTextContent(HOME_PAGE.copy.calm.startChat);
+    expect(screen.queryByTestId('inbox-columns')).toBeNull();
+    unmount();
+    renderWithIdx(<InboxPage />, { state: { connection: 'open', projects: P, windowProjectIds: [], view: 'home' } });
+    expect(await screen.findByTestId('home-next')).toHaveAttribute('data-home-next', 'closed');
+    expect(screen.getByTestId('home-projects')).toBeInTheDocument();
+  });
+
+  it('first run with no project says what a project is and offers to add one', async () => {
+    renderWithIdx(<InboxPage />, { state: { connection: 'open', view: 'home' } });
+    const next = await screen.findByTestId('home-next');
+    expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectTitle);
+    expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectMeaning);
+    expect(screen.getByTestId('home-open-folder')).toHaveTextContent(HOME_PAGE.copy.calm.addProject);
+  });
+
+  it('with nothing waiting but other rows, Needs you shrinks to a calm block and the others take the room', () => {
+    seed({ sessions: [makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
+    const col = screen.getByTestId('inbox-col-needs');
+    expect(col).toHaveAttribute('data-calm');
+    expect(col.style.flex).toContain(`${HOME_PAGE.calmColumnPx}px`);
+    expect(within(col).getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.calm.title);
+  });
+
+  it('the counts line is read aloud but only drawn when the page is stacked; the three heads share one height', () => {
+    const ro = installResizeObserver();
+    try {
+      seed({ sessions: [ makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
+      ro.resizeAll(1926);
+      expect(screen.getByTestId('inbox-counts').className).toMatch(/sr-only/);
+      const heads = ['needs', 'working', 'done'].map((c) => screen.getByTestId(`inbox-col-${c}`).querySelector('h2')!.parentElement!);
+      for (const h of heads) expect(h.className).toMatch(/\bh-8\b/);
+      ro.resizeAll(1184);
+      expect(screen.getByTestId('inbox-counts').className).not.toMatch(/sr-only/);
+    } finally { ro.restore(); }
+  });
+
+  it('Working: elapsed reads 4m 07s under ten minutes and 16m after, and Stop sits over it rather than beside it', () => {
+    seed({ sessions: [makeSession({ id: 'a', projectId: 'p1', title: 'A', status: 'working', lastActivityAt: NOW - 247_000 }), makeSession({ id: 'b', projectId: 'p1', title: 'B', status: 'working', lastActivityAt: NOW - 16 * MIN - 17_000 })] });
+    const rows = screen.getAllByTestId('inbox-working-row');
+    const el = (id: string) => within(rows.find((r) => r.getAttribute('data-session') === id)!).getByTestId('row-elapsed');
+    expect(el('a')).toHaveTextContent(/^4m \d{2}s$/);
+    expect(el('b')).toHaveTextContent(/^16m$/);
+    expect(within(rows[0]!).getByTestId('row-stop').closest('span')!.className).toMatch(/\babsolute\b/);
+  });
+
+  it('Done: Review is a quiet action (hover or an unread row), a failed row has the X in the glyph column and Failed on line two', async () => {
+    const sessions = [makeSession({ id: 'd0', projectId: 'p1', title: 'Seen' }), makeSession({ id: 'd1', projectId: 'p1', title: 'Fresh' }), makeSession({ id: 'd2', projectId: 'p1', title: 'Broke' })];
+    seed({ sessions, results: [result('d0', { finishedAt: NOW - MIN }), result('d1', { finishedAt: NOW - 2 * MIN }), result('d2', { finishedAt: NOW - 3 * MIN, outcome: 'failed' })], attention: [item('d1', 2, 'done')] });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(3));
+    const row = (id: string) => screen.getAllByTestId('inbox-done-row').find((r) => r.getAttribute('data-session') === id)!;
+    expect(within(row('d0')).getByTestId('row-review').className).toMatch(/opacity-0/);
+    expect(within(row('d1')).getByTestId('row-review').className).not.toMatch(/opacity-0/);
+    const failed = row('d2');
+    expect(failed.querySelector('[role=img][aria-label=Failed]')).not.toBeNull();
+    expect(within(failed).getByTestId('row-failed')).toHaveTextContent('Failed');
+    expect(within(failed).getByTestId('row-title').closest('div')!.contains(within(failed).getByTestId('row-failed'))).toBe(false);
+  });
+
+  it('a row that just moved is "not ready", not disabled: its buttons keep their look and a bar fills under it; both end with the window', async () => {
+    const answered = vi.fn(() => ({}));
+    const { store } = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5), ask('b', 3)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    act(() => { store.setState((st) => ({ permissions: { ...st.permissions, a: [] }, attention: st.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...st.sessions, a: { ...st.sessions.a!, status: 'working' } } })); });
+    const row = screen.getByTestId('inbox-row');
+    expect(row).toHaveAttribute('data-disarmed');
+    expect(row).toHaveAttribute('aria-busy', 'true');
+    expect(within(row).getByTestId('row-arming')).toBeInTheDocument();
+    expect(within(row).getByTestId('approval-allow')).not.toBeDisabled();
+    expect(row.className).not.toMatch(/opacity/);
+    await arm();
+    expect(screen.getByTestId('inbox-row')).not.toHaveAttribute('data-disarmed');
+    expect(screen.queryByTestId('row-arming')).toBeNull();
+  });
+
+  it('an answered row fades first (it keeps its place), then goes and the rows below close up', async () => {
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
+    await arm();
+    const first = screen.getAllByTestId('inbox-row')[0]!;
+    await user.click(within(first).getByTestId('approval-deny'));
+    act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
+    const ghost = await screen.findByTestId('inbox-row-answered');
+    expect(ghost).not.toHaveAttribute('data-leaving');
+    await waitFor(() => expect(screen.getByTestId('inbox-row-answered')).toHaveAttribute('data-leaving'), { timeout: HOME_PAGE.answeredLingerMs * 2 });
+    await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: 1500 });
+  }, 15000);
 });
 
 describe('the Board is the Inbox (IDX-1163)', () => {

@@ -4,7 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
-import { Button } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 
 /**
  * ticket 660: the command of an approval, shown ONCE: one row per step (split at `;` `&&` `||` `|`), each with a tag saying what it
@@ -17,10 +17,21 @@ function TagChip({ step }: { step: CommandStep }) {
   const t = STEP_TAGS[step.tag];
   return (
     <span data-step-tag={step.tag} title={t.hint}
-      className={cn('inline-flex h-fit shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 font-sans text-xs leading-5',
+      className={cn('inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 font-sans text-caption leading-5',
         t.danger ? 'border-attn-error/60 text-attn-error-foreground' : 'border-border text-muted-foreground')}>
       {step.provider ? `${step.provider} · ${t.label}` : t.label}
     </span>
+  );
+}
+
+/** ticket 1179 (polish A6): Copy is one icon at the command's right end (never a word that wraps under a long command); its tooltip says what it copies. */
+function CopyButton({ copied, onCopy, className }: { copied: boolean; onCopy: () => void; className?: string }) {
+  return (
+    <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} {...(className ? { className } : {})}>
+      <IconButton size="xs" variant="ghost-muted" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={onCopy}>
+        {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+      </IconButton>
+    </Tooltip>
   );
 }
 
@@ -58,10 +69,8 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
     return (
       <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
         {row.step.trivial ? null : <TagChip step={row.step} />}
-        <span className="min-w-0 whitespace-pre-wrap wrap-anywhere bg-transparent font-mono text-code text-foreground">{row.step.text}</span>
-        <Button size="xs" variant="ghost-muted" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
-        </Button>
+        <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere bg-transparent font-mono text-code leading-5 text-foreground">{row.step.text}</span>
+        <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
       </div>
     );
   }
@@ -73,7 +82,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
           <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
             className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm bg-attn-needs/15 px-1.5 py-1')}>
             {row.step.trivial && !row.heldReason ? <span className="w-0 shrink-0" /> : <TagChip step={row.step} />}
-            <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code', long && !open && 'line-clamp-3')}>
+            <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code leading-5', long && !open && 'line-clamp-3')}>
               {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
               {row.step.text}
             </code>
@@ -82,9 +91,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
         ))}
       </ol>
       {foldable ? null : (
-        <Button size="xs" variant="ghost-muted" className="mr-1 mt-1 shrink-0" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
-        </Button>
+        <CopyButton copied={copied} onCopy={() => void copy()} className="mr-1 mt-1" />
       )}
       </div>
       {foldable ? (
@@ -94,9 +101,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
             {open ? APPROVAL_CARD.copy.showLess : many ? APPROVAL_CARD.copy.showAll(d.steps.length) : APPROVAL_CARD.copy.showAllLines}
           </Button>
         ) : null}
-        <Button size="xs" variant="ghost-muted" className="ml-auto" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
-        </Button>
+        <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
       </div>
       ) : null}
     </div>

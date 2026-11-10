@@ -297,6 +297,8 @@ export const UNITS = {
   hoursPerDay: 24,
   /** formatDuration counts days once the clock passes two days. */
   hoursBeforeDays: 48,
+  /** ticket 1179 (polish R10): an elapsed time shows its seconds only under this many minutes ("4m 07s"); after it, minutes only ("16m"). */
+  elapsedSecondsUnderMinutes: 10,
   minuteMs: 60_000,
   /** Bytes in a KB as Finder shows file sizes in previews (binary). */
   kb: 1024,

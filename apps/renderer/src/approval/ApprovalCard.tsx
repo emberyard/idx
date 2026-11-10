@@ -17,6 +17,7 @@ import { toolSummary } from '../chat/tools';
 import { sessionLabel } from '../store/selectors';
 import { useIdx } from '../store/context';
 import { Button, Kbd } from '../ui';
+import { useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
 import { agentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
 import { riskHint, riskTier, riskWord, tierLevel, type RiskTier } from './riskWord';
@@ -53,7 +54,7 @@ export function RiskChip({ permission }: { permission: Permission }) {
   const Icon = riskIcon(tierLevel(tier));
   return (
     <span data-testid="approval-risk" data-risk-chip={tier} title={riskHint(permission)}
-      className={cn('inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium', CHIP[tier])}>
+      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-xs px-1.5 text-caption font-medium tabular-nums', CHIP[tier])}>
       <Icon aria-hidden className="size-icon-sm" />{riskWord(permission)}
     </span>
   );
@@ -142,27 +143,27 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   return (
     <section ref={sectionRef} role="group" aria-label="Permission request" data-testid="approval-card" data-variant={variant} data-risk={tier} data-state={state}
       data-permission-card={permission.sessionId} data-accent={high ? 'danger' : 'needs'} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})} tabIndex={-1}
-      className={cn('group/perm relative border-border bg-popover shadow-none outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        variant === 'full' ? 'transcript-card py-3 pr-3 pl-4' : 'rounded-lg border py-2.5 pr-3 pl-4', enter && 'animate-message-in')}>
-      <span aria-hidden data-accent-rail className={cn('pointer-events-none absolute inset-y-0 left-0 w-1', high ? 'bg-danger' : 'bg-attn')} />
+      className={cn('group/perm relative border-border bg-card outline-none focus-ring', variant === 'full' ? 'transcript-card p-4 pl-5' : 'rounded-lg border p-4 pl-5', enter && 'animate-message-in')}>
+      {/* The rail follows the corner: an inset shadow of the card's own shape, never a strip clipped by it. */}
+      <span aria-hidden data-accent-rail={high ? 'danger' : 'needs'} className={cn('accent-rail pointer-events-none absolute inset-0 rounded-[inherit]', high ? 'text-danger' : 'text-attn')} />
       {variant === 'full' ? (
-        <header className="flex items-center justify-between gap-2">
+        <header className="flex min-h-5 items-center justify-between gap-2">
           <span data-testid="approval-state" className="text-xs font-medium text-muted-foreground">{APPROVAL_FLOW.copy.stateWord}</span>
           <RiskChip permission={permission} />
         </header>
       ) : rowLine}
-      {variant === 'full' ? <h3 data-headline className="mt-1 min-w-0 text-base font-medium text-foreground">{title}</h3> : null}
+      {variant === 'full' ? <h3 data-headline className="mt-1 min-w-0 text-base leading-6 font-medium text-foreground">{title}</h3> : null}
       {variant === 'full' && note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       {/* The consequence in plain words; red only for High. A Bypass-held request says why it was held instead. */}
       {permission.held ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
-        : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className={cn('text-sm', variant === 'row' ? 'mt-1 flex items-center gap-2' : 'mt-1', high ? 'font-medium text-error-foreground' : 'text-foreground')}>
+        : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className={cn('text-sm leading-5', variant === 'row' ? 'mt-1 flex items-center gap-2' : 'mt-1', high ? 'font-medium text-error-foreground' : 'text-foreground')}>
           {variant === 'row' ? <RiskChip permission={permission} /> : null}{reasonText}</p>
           : variant === 'row' ? <p className="mt-1"><RiskChip permission={permission} /></p> : null}
       {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
       {compact ? <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} />
         : steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={unfold} /> : <PermissionBody permission={permission} />}
       {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
-      {state === 'review' ? <p data-serious-title className="mt-3 text-sm font-medium text-error-foreground">{SERIOUS_APPROVAL.copy.title}</p> : null}
+      {state === 'review' ? <p data-serious-title className="mt-3 text-sm font-medium text-foreground">{SERIOUS_APPROVAL.copy.title}</p> : null}
 
       {/* The answer row. */}
       {state === 'undo' ? (
@@ -195,22 +196,22 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           )}
         </div>
       )}
-      {high && variant === 'full' && state === 'idle' ? <p data-testid="approval-high-note" className="mt-2 text-right text-xs text-muted-foreground">{APPROVAL_FLOW.copy.highNote}</p> : null}
-      {state === 'review' ? <p data-hold-hint className="mt-2 text-right text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
+      {high && variant === 'full' && state === 'idle' ? <p data-testid="approval-high-note" className="mt-2 text-right text-caption text-muted-foreground">{APPROVAL_FLOW.copy.highNote}</p> : null}
+      {state === 'review' ? <p data-hold-hint className="mt-2 text-right text-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdCaption}</p> : null}
       {flow.error && state === 'failed' ? <p data-testid="approval-error" role="alert" className="mt-2 text-right text-sm text-error-foreground">{flow.error}</p> : null}
       {flow.note ? <p data-testid="approval-note" role="status" className="mt-2 text-right text-sm text-muted-foreground">{flow.note}</p> : null}
 
-      {/* Secondary answers: never in the two slots. */}
+      {/* Secondary answers: never in the two slots, quiet (muted text, foreground on hover), after the slots in reading and tab order. Their key hints show only while the card has focus. */}
       {(canAnswer || state === 'review') && !reason ? (
-        <div className="mt-2 flex min-w-0 flex-wrap items-center justify-end gap-2">
-          {state === 'review' ? <Button size="sm" variant="ghost-muted" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
+        <div data-testid="approval-secondary" className="mt-1 flex min-w-0 flex-wrap items-center justify-end gap-1">
+          {state === 'review' ? <Button size="sm" variant="ghost-muted" className="text-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
           {allowAlways && state !== 'review' ? (
-            <Button size="sm" variant="ghost" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
-              className="max-w-full" onClick={click('always')}>
+            <Button size="sm" variant="ghost-muted" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
+              className="text-meta max-w-full" onClick={click('always')}>
               <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} className={hint} />
             </Button>
           ) : null}
-          <Button size="sm" variant="ghost-muted" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
+          <Button size="sm" variant="ghost-muted" className="text-meta" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
         </div>
       ) : null}
       {reason ? (
@@ -232,23 +233,44 @@ function RowHead({ permission, now }: { permission: Permission; now: number }) {
   const project = useIdx((s) => (session ? s.projects[session.projectId]?.name : undefined));
   const waited = Math.max(0, (now || Date.now()) - permission.ts);
   return (
-    <div data-testid="approval-row-head" className="flex min-w-0 items-baseline gap-2">
+    <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-2 leading-5">
       {project ? <span className="shrink-0 text-sm text-muted-foreground">{project}</span> : null}
       {session ? <CliMark session={session} /> : null}
       <span className="min-w-0 flex-1 truncate text-base text-foreground">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
-      <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{formatAge(waited)}</span>
+      <time data-testid="approval-row-age" className="shrink-0 text-sm tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0">{formatAge(waited)}</time>
     </div>
   );
 }
 
-/** Row form, line 3: what it asks, the whole command wrapped, clamped to two lines with Show all. */
+/**
+ * Row form, line 3: what it asks. One mono line that gives up its MIDDLE when it does not fit ("pnpm --filter web test … --reporter=verbose":
+ * the start says what it is, the end says how it ends), the whole text on hover (title) and, wrapped, in the expanded state (Show all).
+ */
 function RowCommand({ permission, command, showAll, onShowAll }: { permission: Permission; command: string | null; showAll: boolean; onShowAll: () => void }) {
   const text = command ?? toolSummary(permission.tool, permission.input);
-  const long = text.includes('\n') || text.length > APPROVAL_CARD.collapsedChars / 3;
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const head = useRef<HTMLSpanElement>(null);
+  const cut = useOverflowing([head], [flat, showAll]);
+  const long = text.includes('\n') || text.length > APPROVAL_CARD.collapsedChars / 3 || cut;
+  const [start, end] = splitMiddle(flat);
   return (
-    <div data-command className="mt-2 flex min-w-0 items-start gap-2">
-      <code data-testid="approval-command" className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code text-foreground', !showAll && 'line-clamp-2')}>{text}</code>
+    <div data-command className="mt-1 flex min-w-0 items-start gap-2">
+      {showAll ? (
+        <code data-testid="approval-command" data-clamped="false" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code text-foreground">{text}</code>
+      ) : (
+        <code data-testid="approval-command" data-clamped="true" title={text} className="flex min-w-0 flex-1 font-mono text-code text-foreground">
+          <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
+        </code>
+      )}
       {long ? <Button size="xs" variant="ghost-muted" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
     </div>
   );
+}
+
+function splitMiddle(text: string): [string, string] {
+  if (text.length <= APPROVAL_CARD.middleTailChars * 2) return [text, ''];
+  const cutAt = text.length - APPROVAL_CARD.middleTailChars;
+  const space = text.indexOf(' ', cutAt);
+  const at = space === -1 ? cutAt : space + 1;
+  return [text.slice(0, at), text.slice(at)];
 }

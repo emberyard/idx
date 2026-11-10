@@ -54,8 +54,8 @@ export function useCardKeys(active: boolean, id: string, onKey: (e: KeyboardEven
 export const denyMessage = (reason: string): string => `${PERMISSION_ANSWER.denyReasonPrefix}\n${reason.trim()}`;
 
 /**
- * A short text box under a card: Enter sends, Shift+Enter is a new line, Esc closes it. Used for "Deny and tell Claude
- * why…" and "Keep planning (tell Claude what to change)".
+ * A short text box under a card: Enter sends, Shift+Enter is a new line, Esc closes it. Used for "Deny with a note…", a question's
+ * "Skip, with a note…" and "Keep planning". Its label names the chat's own CLI (`agentName`), never a fixed one.
  */
 export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, allowEmpty = false }: {
   label: string; placeholder: string; submitLabel: string; onSubmit: (text: string) => void; onClose: () => void; allowEmpty?: boolean;
@@ -74,7 +74,7 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
       <textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
         onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-        className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-ring" />
       <div className="flex gap-2">
         <Button size="sm" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
         <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>
