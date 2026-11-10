@@ -65,6 +65,7 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 }));
 import { TurnSnapshots } from './turn-snapshots.js';
 import { ReviewService } from '../review/review-service.js';
+import type { ShipStore } from '../git/ship-store.js';
 import { REVIEW } from '@idx/protocol/config-review';
 import { SnapshotService, type TurnOwner } from '../snapshots/snapshot-service.js';
 import type { SnapReason } from '../snapshots/shadow-store.js';
@@ -104,6 +105,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
   /** IDX-597: the git worktree a Try it N ways run works in (null = this chat has none: it works in its project folder). */
   readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
+  /** IDX-1166 lane C: what shipping a chat has done (`ship_state`): lane B's review reads the fix count and the ship hold from it. Absent = no ship state (0, off). */
+  readonly ship?: Pick<ShipStore, 'get' | 'remove'> | undefined;
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
@@ -592,6 +595,7 @@ export class SessionService {
         snapshotBefore: async (id) => { const s = this.get(id); try { return (await this.turnSnaps.before(s.projectId, this.cwdFor(s), 'before-revert', id)) !== null; } catch { return false; } },
         send: (id, input) => this.send(id, input),
         refreshMessage: (id, messageId) => this.refreshMessage(id, messageId),
+        ship: (id) => { const r = this.deps.ship?.get(id); return { fixSends: r?.fixSends ?? 0, shipHold: r?.shipHold ?? false }; },
       },
     });
     queueMicrotask(() => this.review.sweep());
@@ -1924,6 +1928,7 @@ export class SessionService {
   removeChatData(id: string): void {
     this.snapshots.removeSession(id);
     this.review.removeSession(id);
+    this.deps.ship?.remove(id);
   }
 
   // ---- IDX-625 P1: turn snapshots ----

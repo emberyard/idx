@@ -89,7 +89,7 @@ export interface BuildOptionsInput {
   waitGuard?: boolean | undefined;
   onWaitHeld?: ((command: string, verdict: WaitVerdict) => void) | undefined;
   /** IDX-739: the host's Bypass settings (read at each tool call). Absent = the defaults (secrets held, nothing always-asked). */
-  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined }) | undefined;
+  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined; shipHold?: ((tool: string, input: unknown) => string | null) | undefined }) | undefined;
   /** IDX-916: a risky call ran in Bypass without a card (its kind is not set to Hold and ask): the host tells the person. */
   onBypassRan?: ((e: { tool: string; input: unknown; toolUseId?: string | undefined; notices: NonNullable<BypassVerdict['notices']> }) => void) | undefined;
   /** IDX-342: ask the SDK for a model-written progress line on running sub-agents (task_progress.summary). Read at chat start. */
@@ -168,8 +168,12 @@ export function bypassHoldHook(cwd: string, policy?: BuildOptionsInput['bypassPo
   return async (input) => {
     if (input.hook_event_name !== 'PreToolUse' || input.permission_mode !== 'bypassPermissions') return { continue: true };
     // IDX-916: the defaults (no kind held: Bypass never asks) also when the host's settings cannot be read.
-    let p: { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined } = { askSecrets: true, alwaysAsk: [], heldCategories: BYPASS_HELD.defaultHeld };
+    let p: NonNullable<ReturnType<NonNullable<BuildOptionsInput['bypassPolicy']>>> = { askSecrets: true, alwaysAsk: [], heldCategories: BYPASS_HELD.defaultHeld };
     try { if (policy) p = policy(); } catch { /* the defaults */ }
+    // IDX-1166 (wave 5, 6.5 #2): while a fix from failed checks runs, the agent's own `git push` / `gh pr create|edit|merge|ready` waits for the owner, Bypass included.
+    let shipHeld: string | null = null;
+    try { shipHeld = p.shipHold?.(input.tool_name, input.tool_input) ?? null; } catch { /* a failing lookup holds nothing */ }
+    if (shipHeld !== null) return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: BYPASS_HELD.copy.heldLine(shipHeld) } };
     const v = bypassVerdict(input.tool_name, input.tool_input, { cwd: input.cwd || cwd, home, resolvePath, askSecrets: p.askSecrets, alwaysAsk: p.alwaysAsk, heldCategories: p.heldCategories });
     if (!v.held) {
       if (v.notices && onRan) { try { onRan({ tool: input.tool_name, input: input.tool_input, toolUseId: input.tool_use_id, notices: v.notices }); } catch { /* a report never stops the call */ } }

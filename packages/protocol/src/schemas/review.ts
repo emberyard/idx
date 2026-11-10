@@ -147,6 +147,8 @@ export const CommitPlan = z.object({
   otherWriter: z.string().nullable(),
   /** The folder's git has a user name and email. */
   identity: z.boolean(),
+  /** IDX-1166 lane C: the plan's token. `git.commit` accepts only a plan the host issued that still matches the folder and branch. Absent = an older host. */
+  token: z.string().optional(),
 });
 export type CommitPlan = z.infer<typeof CommitPlan>;
 
@@ -162,6 +164,8 @@ export const GitCommitParams = z.object({
   confirmProtected: z.boolean().optional(),
   /** The owner reviewed the secret findings (High hold). */
   secretsReviewed: z.boolean().optional(),
+  /** IDX-1166 lane C: the token of the plan the owner saw (`CommitPlan.token`). Absent = the host's latest plan for this chat. */
+  planToken: z.string().optional(),
 });
 export type GitCommitParams = z.infer<typeof GitCommitParams>;
 
@@ -184,6 +188,8 @@ export const PrPlan = z.object({
   /** The ticket key found for the title, else null ("No ticket key"). */
   key: z.string().nullable(),
   draft: z.boolean(),
+  /** IDX-1166 lane C: the plan's token (`PrCreateParams.planToken`). Absent = an older host. */
+  token: z.string().optional(),
 });
 export type PrPlan = z.infer<typeof PrPlan>;
 
@@ -195,12 +201,16 @@ export const PrCreateParams = z.object({
   draft: z.boolean(),
   /** The owner ticked "Open without a key". */
   allowNoKey: z.boolean().optional(),
+  /** IDX-1166 lane C: the token of the plan the owner saw (`PrPlan.token`). Absent = the host's latest plan for this chat. */
+  planToken: z.string().optional(),
+  /** IDX-1166 lane C: the repository is public and the owner passed the High hold (Review, then hold). Refused without it. */
+  confirmPublic: z.boolean().optional(),
 });
 export type PrCreateParams = z.infer<typeof PrCreateParams>;
 
-export const PrChecksResult = z.object({ pr: PrInfo, checks: z.array(PrCheck) });
+export const PrChecksResult = z.object({ pr: PrInfo, checks: z.array(PrCheck), /** IDX-1166 lane C: why polling stopped ("Checks unavailable: <reason>"). */ unavailable: z.string().optional() });
 export type PrChecksResult = z.infer<typeof PrChecksResult>;
 
 /** The `pr` event: pushed by the host when a PR or its checks change; windows and phones never poll. */
-export const PrEvent = z.object({ type: z.literal('pr'), sessionId: Id, pr: PrInfo.nullable(), checks: z.array(PrCheck) });
+export const PrEvent = z.object({ type: z.literal('pr'), sessionId: Id, pr: PrInfo.nullable(), checks: z.array(PrCheck), /** IDX-1166 lane C: why polling stopped. */ unavailable: z.string().optional() });
 export type PrEvent = z.infer<typeof PrEvent>;

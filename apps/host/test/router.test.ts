@@ -70,12 +70,10 @@ describe('registerCoreHandlers', () => {
     await expect(call('shellEnv.refresh', {})).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
-  /** IDX-1166 (wave 5): the git and pull-request methods are lane C's; it registers them and deletes this list. */
-  const SHIP_LANE_C = ['git.status', 'git.commitPlan', 'git.commit', 'git.undoCommit', 'git.renameBranch', 'pr.plan', 'pr.create', 'pr.checks', 'pr.failureReport', 'pr.sendFailure', 'pr.rerunFailed', 'pr.shipHold'];
 
   it('registers every method except terminal.*, files.*, yantra.*, trust.*, otherFiles.*, permissions.*, draft.*, rollback.*, instructions.*, phone.*, connections.* and the CLI bridge methods mcp.call / mcp.state / mcp.undo (own modules)', () => {
     const { handlers } = wire();
-    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('otherFiles.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('db.') && !m.startsWith('rollback.') && !m.startsWith('draft.') && !m.startsWith('phone.') && !m.startsWith('instructions.') && !m.startsWith('connections.') && !['mcp.call', 'mcp.state', 'mcp.undo'].includes(m) && !SHIP_LANE_C.includes(m)).sort();
+    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('otherFiles.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('db.') && !m.startsWith('rollback.') && !m.startsWith('draft.') && !m.startsWith('phone.') && !m.startsWith('instructions.') && !m.startsWith('connections.') && !['mcp.call', 'mcp.state', 'mcp.undo'].includes(m)).sort();
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 

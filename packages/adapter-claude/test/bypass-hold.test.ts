@@ -61,6 +61,20 @@ describe('IDX-739 Claude Bypass hold callback', () => {
     expect(await h2(pre('Bash', { command: 'modal run x.py && npm publish' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/npm publish/));
   });
 
+  it('IDX-1166: while the chat\'s ship hold is on, the agent\'s own push and PR writes answer ask in Bypass, whatever the held list says', async () => {
+    let on = true;
+    const reason = 'You asked to review fixes before they are pushed';
+    const h = bypassHoldHook('/Users/me/proj', () => ({ askSecrets: true, alwaysAsk: [], heldCategories: [], shipHold: (_t, input) => (on && /git push|gh pr (create|merge)/.test(String((input as { command?: string }).command)) ? reason : null) }), '/Users/me', same);
+    expect(await h(pre('Bash', { command: 'git push origin feat/x' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/^Held in Bypass: You asked to review fixes before they are pushed/));
+    expect(await h(pre('Bash', { command: 'gh pr create --fill' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/review fixes/));
+    expect(await h(pre('Bash', { command: 'git status' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
+    expect(await h(pre('Bash', { command: 'git push' }, 'default'), 't', { signal })).toEqual({ continue: true }); // other modes: the canUseTool path (approval service) holds it
+    on = false; // "Let the agent push"
+    expect(await h(pre('Bash', { command: 'git push origin feat/x' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
+    const broken = bypassHoldHook('/Users/me/proj', () => ({ askSecrets: true, alwaysAsk: [], heldCategories: [], shipHold: () => { throw new Error('db closed'); } }), '/Users/me', same);
+    expect(await broken(pre('Bash', { command: 'git push' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true }); // the host wraps the lookup (a failing one holds a push there); here it only must not break the call
+  });
+
   it('is registered for every tool (no matcher)', () => {
     const o = buildQueryOptions({ cwd: '/p', claudeExecutable: 'claude', baseEnv: {}, profileEnv: {}, mode: 'bypass', canUseTool: async () => ({ behavior: 'deny', message: 'x' }) });
     expect(o.hooks?.PreToolUse?.some((m) => m.matcher === undefined && m.hooks.length === 1)).toBe(true);
