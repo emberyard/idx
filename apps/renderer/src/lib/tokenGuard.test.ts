@@ -114,7 +114,6 @@ const DEPRECATED_BASELINE: Record<string, string> = {
   'chat/risk.ts': 'warning-foreground',
   'claude/ClaudeSetupNotice.tsx': 'warning-border warning-foreground warning-surface',
   'cockpit/CockpitPage.tsx': 'attn-needs status-working',
-  'composer/ChatSettings.tsx': 'status-working warning-foreground warning-surface',
   'composer/ContextRing.tsx': 'warning-foreground',
   'composer/Pickers.tsx': 'warning-foreground',
   'cursor/CursorSetupNotice.tsx': 'warning-foreground',
@@ -158,9 +157,7 @@ const DEPRECATED_BASELINE: Record<string, string> = {
   'styles.css': 'attn-needs warning',
   'ui/Badge.tsx': 'info-foreground info-surface warning-foreground warning-surface',
   'ui/CliMark.tsx': 'warning-border warning-foreground',
-  'ui/DropdownMenu.tsx': 'tab-active warning-foreground',
   'ui/StatusGlyph.tsx': 'status-input status-plan status-working',
-  'ui/Tabs.tsx': 'warning-foreground warning-surface',
   'ui/Toast.tsx': 'warning-foreground',
   'ui/attentionVisual.ts': 'attn-needs attn-needs-foreground',
 };

@@ -13,7 +13,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeBadge, ago, statusWord, useCliName, when } from '../parts/ui';
+import { BypassSheet, Header, ModeMark, modeClass, ago, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -248,8 +248,8 @@ export function ChatScreen({ id }: { id: string }) {
           <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>
             <legend>{A.mode}</legend>
             {PHONE_REMOTE.modes.map((m) => (
-              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
-                <span>{permissionModeInfo(m).label}</span><small>{permissionModeInfo(m).description}</small>
+              <button key={m} type="button" className={`choice${modeClass(m)}`} data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
+                <ModeMark mode={m} /><small>{permissionModeInfo(m).description}</small>
               </button>
             ))}
           </fieldset>
@@ -281,9 +281,8 @@ export function ChatScreen({ id }: { id: string }) {
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
           {session ? (
-            <button type="button" className="mode-inline" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-              <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
-              <span className="mode-word">{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+            <button type="button" className={`mode-inline${modeClass(session.permissionMode ?? 'ask')}`} data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+              <ModeMark mode={session.permissionMode ?? 'ask'} />
             </button>
           ) : null}
           {canDictate ? <button type="button" className={`round-btn round-quiet dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></button> : null}

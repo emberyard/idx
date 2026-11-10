@@ -28,8 +28,10 @@ describe('permission mode picker (IDX-12)', () => {
     expect(items.map((i) => within(i).getByText(primary[items.indexOf(i)]!.label).textContent)).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Bypass']);
     const bypass = items[3]!;
     expect((bypass.textContent ?? '').split('publishing').length - 1).toBe(1);
-    expect(bypass).toHaveClass('text-warning-foreground');
-    expect(bypass).not.toHaveClass('text-error-foreground');
+    // ticket 1171: Bypass is the red row (same as a destructive one), never amber; its icon is the shield-alert.
+    expect(bypass).toHaveClass('text-danger-text');
+    expect(bypass.className).not.toMatch(/warning|attn/);
+    expect(bypass.querySelector('svg')).toHaveClass('lucide-shield-alert');
     expect(items.every((i) => i.querySelector('svg'))).toBe(true);
     expect(items[0]).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('menuitem', { name: new RegExp(MODE_JUDGE.label) })).toHaveTextContent(MODE_JUDGE.description);
@@ -70,7 +72,8 @@ describe('permission mode picker (IDX-12)', () => {
     // The host echoes the new mode; the chip turns to danger styling.
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'bypass' } } }));
     const chip = await screen.findByRole('button', { name: 'Mode: Bypass' });
-    expect(chip).toHaveClass('text-warning-foreground');
+    expect(chip).toHaveClass('text-danger-text', 'bg-danger-surface');
+    expect(chip.className).not.toMatch(/warning|attn/);
     expect(chip).not.toHaveClass('text-muted-foreground'); // cn() drops the grey: no CSS-order fight
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'ask' } } }));
     await user.click(await screen.findByRole('button', { name: 'Mode: Ask first' }));

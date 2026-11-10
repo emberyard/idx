@@ -1,0 +1,11 @@
+{
+  "headline": "Bypass is red everywhere, on the Mac and on both phones, and Auto says what it does",
+  "improved": [
+    "Bypass, the mode that never asks, is now red with a shield-alert icon and the word \"Bypass\" in the message box chip, the mode menu, chat options, the chat and project rows in the sidebar, Settings and the phone apps. It was amber (the \"Needs you\" colour) in some places and grey in others.",
+    "Every mode now shows how much it runs on its own as four small bars (Plan only none, Ask first one, Accept edits two, Auto three, Bypass four); Auto has its own half-shield icon and the tag \"Approves on its own\".",
+    "The line above the message box in Bypass is red with its icon. The chat options row for a nearly full context window now says \"Near limit\" or \"Limit reached\"."
+  ],
+  "behind": [
+    "One mode scale in the shared config (step per mode, `modeTone`), one set of colour classes (`ui/ModeGlyph`), a header `ModeChip` ready for the header lane to mount, and tests that render every mode in every place."
+  ]
+}

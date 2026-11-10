@@ -240,7 +240,7 @@ it('a danger row has a separator above it, a shield in the danger colour and kee
   expect(items[1]!.previousElementSibling).toHaveAttribute('role', 'separator');
   expect(items[2]!.previousElementSibling).toBe(items[1]); // grouped danger rows share one separator
   expect(screen.getAllByRole('separator')).toHaveLength(1);
-  expect(items[1]!.className).toContain('[&_svg]:text-error-foreground');
+  expect(items[1]!.className).toContain('[&_svg]:text-danger-text');
   expect(items[1]!.querySelector('svg')).toHaveClass('lucide-shield-alert');
   expect(items[0]!.querySelector('svg')).not.toHaveClass('lucide-shield-alert');
   expect(items[1]).toHaveTextContent('Cannot be undone');
