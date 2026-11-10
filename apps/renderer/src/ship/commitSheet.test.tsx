@@ -111,7 +111,7 @@ describe('Commit sheet (spec 5.1)', () => {
       expect(screen.getByTestId('approval-risk')).toHaveTextContent('Medium risk');
       await tap(answer());
       expect(commit).not.toHaveBeenCalled();
-      expect(screen.getByTestId('ship-detail')).toHaveTextContent('Commit on main');
+      expect(screen.getByTestId('ship-confirm')).toHaveTextContent('Commit on main?');
       expect(screen.getByTestId('ship-detail-files')).toHaveTextContent('src/sort.py');
       await act(async () => { await vi.advanceTimersByTimeAsync(600); });
       await tap(answer());
