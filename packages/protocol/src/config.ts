@@ -7583,14 +7583,17 @@ export const STOP_ERROR = {
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',
   restartHint: 'Start the chat again; nothing is sent',
-  copy: 'Copy error',
-  copyWhat: 'Error',
-  log: 'Diagnostics',
+  copy: 'Copy output',
+  copyWhat: 'Output',
+  log: 'Open log',
   logHint: 'Open Settings > Diagnostics: the app and CLI logs',
   showDetail: 'Show the full message',
   hideDetail: 'Hide the full message',
   /** The CLI's text is folded under its first line past this many characters. */
   detailFoldChars: 160,
+  /** IDX-1158: the card always shows the end of the CLI's own output (where it says what failed): at most this many lines and characters; the rest is behind "Show the full message". */
+  excerptLines: 6,
+  excerptChars: 400,
   /** Plain reasons for the API status codes Claude Code reports as "API Error: <code> …". */
   statuses: {
     400: 'The model service refused the request.',
@@ -7634,6 +7637,24 @@ export function describeStopError(raw: string): { reason: string; detail: string
     ? { reason: /[.!?]$/.test(first) ? first : `${first}.`, detail: null, status }
     : { reason: STOP_ERROR.fallback, detail: text, status };
 }
+
+/** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
+export function stopExcerpt(detail: string): { text: string; clipped: boolean } {
+  const lines = detail.replace(/\s+$/, '').split('\n');
+  let text = lines.slice(-STOP_ERROR.excerptLines).join('\n');
+  let clipped = lines.length > STOP_ERROR.excerptLines;
+  if (text.length > STOP_ERROR.excerptChars) { text = `\u2026${text.slice(-STOP_ERROR.excerptChars)}`; clipped = true; }
+  return { text, clipped };
+}
+
+/** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
+export const CHAT_PILL = {
+  states: ['working', 'needs_you', 'error', 'done'] as const,
+  label: { working: 'Working', needs_you: 'Needs you', error: 'Error', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'error' | 'done', string>>,
+  /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
+  hideBelow: 360,
+} as const;
+export type ChatPillState = (typeof CHAT_PILL.states)[number];
 
 export const CHAT_STOP = {
   /** localStorage: the one-time "a chat was stopped to free memory" tip was shown. */
