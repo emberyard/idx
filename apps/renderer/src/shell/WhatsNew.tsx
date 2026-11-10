@@ -57,7 +57,7 @@ export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
   const groups = whatsNewGroups(entry);
   return (
     <section aria-label={`${productName()} ${entry.version}`} data-version={entry.version} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
-      <h3 className="flex items-baseline gap-2 text-sm font-medium">
+      <h3 className="card-title flex items-baseline gap-2">
         <span className="tabular-nums">{entry.version}</span>
         <span className="text-xs font-normal tabular-nums text-muted-foreground">{entry.date}</span>
       </h3>

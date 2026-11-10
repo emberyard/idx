@@ -52,7 +52,7 @@ export function CliBridge() {
       {on && st ? (
         <>
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">{C.switchesTitle}</h3>
+            <h3 className="card-title">{C.switchesTitle}</h3>
             {groups.some((g) => !g.isDefault) ? (
               <Button size="sm" variant="ghost" title={C.resetSwitchesHelp} onClick={() => { void resetSwitches(groups); }}>{C.resetSwitches}</Button>
             ) : null}
@@ -88,7 +88,7 @@ export function CliBridge() {
       ) : null}
       {on && st ? (
         <>
-          <h3 className="text-sm font-medium">{C.changesTitle}</h3>
+          <h3 className="card-title">{C.changesTitle}</h3>
           <Card>
             {st.changes.length === 0 ? <Row label={C.noChanges} compact>{null}</Row> : st.changes.map((c) => (
               <Row key={c.id} label={changeLabel(c)} description={c.caller ? `${relativeAge(Date.now() - c.at)} · ${C.fromChat}` : relativeAge(Date.now() - c.at)} compact>
