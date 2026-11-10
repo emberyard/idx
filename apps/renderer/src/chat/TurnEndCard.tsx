@@ -1,0 +1,220 @@
+import { CHANGED_FILES, FILE_OPEN, SNAPSHOTS } from '#config';
+import { REVIEW } from '@idx/protocol/config-review';
+import { FileDiff, PanelRight } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { OpenChip } from '../details/OpenChip';
+import { fileMenu } from '../files/openFile';
+import { useFileDeps } from '../files/useFileDeps';
+import { useFileMenu } from '../files/useFileMenu';
+import { cn } from '../lib/cn';
+import { plural } from '../lib/format';
+import { CheckGlyph } from '../ship/CheckGlyph';
+import { BranchChip } from '../ship/ShipBar';
+import { headKind } from '../ship/model';
+import { failingRunIds, FixStatus, RerunLink, ShipAction, ShipSheets, UndoCommit, useShipRun, useShipState, WhatAgentGets } from '../ship/ShipParts';
+import { markUndone, useHasShipBar } from '../ship/shipStore';
+import { UndoTurn } from '../ship/UndoTurn';
+import { useActions, useClient, useIdx } from '../store/context';
+import { useLab } from '../store/labs';
+import { Button, FOLD_HEADER, FoldChevron, toast, useFold } from '../ui';
+import { fileParts, isInsideProject, projectRelative } from './paths';
+import type { ChangedFile } from './timeline';
+
+const C = REVIEW.copy;
+const STATUS_TONE = { added: 'text-success-foreground', modified: 'text-muted-foreground', deleted: 'text-diff-del', renamed: 'text-muted-foreground' } as const;
+
+/** A file as the card shows it. The host may add the status letter and a reverted mark; the card claims neither when it was not given them. */
+export type CardFile = ChangedFile & { status?: 'added' | 'modified' | 'deleted' | 'renamed'; reverted?: boolean };
+
+function Counts({ add, del }: { add: number; del: number }) {
+  return (
+    <span className="inline-flex shrink-0 items-baseline gap-1.5 tabular-nums">
+      <span className="text-success-foreground">+{add}</span>
+      <span className="text-diff-del">−{del}</span>
+    </span>
+  );
+}
+
+/** One changed file, 28 high: status letter, name (never cut), folder (dim), counts; the open-in-panel icon shows on hover and never takes room. */
+function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverted }: { file: CardFile; rel: string; sessionId: string; messageId: string; diffAvailable: boolean; reverted: boolean }) {
+  const actions = useActions();
+  const deps = useFileDeps({ chat: sessionId });
+  const menu = useFileMenu<HTMLLIElement>(() => fileMenu(deps, { abs: f.path }, diffAvailable
+    ? [{ kind: 'item', id: 'file-open-diff', label: 'Open diff', icon: FileDiff, onSelect: () => actions.openDiff({ sessionId, messageId, path: rel }) }] : []), rel);
+  const row = 'flex h-control-xs w-full items-center gap-2 type-code';
+  const { name, dir } = fileParts(rel, CHANGED_FILES.elide);
+  const letter = f.status ? C.status[f.status] : null;
+  const body = (
+    <>
+      <span data-testid="card-file-status" title={letter?.word} className={cn('w-3 shrink-0 text-center text-xs', f.status ? STATUS_TONE[f.status] : '')}>{letter?.letter ?? ''}</span>
+      <span className={cn('max-w-[70%] shrink-0 truncate text-left', reverted ? 'text-muted-foreground' : 'text-foreground')} title={f.path}>{name}</span>
+      <span data-changed-dir className="min-w-0 flex-1 truncate text-left text-muted-foreground" title={f.path}>{dir}</span>
+      {reverted ? <span data-testid="card-file-reverted" className="shrink-0 font-sans type-caption text-muted-foreground">{C.card.revertedWord}</span> : null}
+      <Counts add={f.add} del={f.del} />
+    </>
+  );
+  return (
+    <li ref={menu.ref} data-changed-file={rel} data-reverted={reverted || undefined} className="group/row flex items-center gap-1" onContextMenu={menu.onContextMenu}>
+      <div className="min-w-0 flex-1">
+        {diffAvailable ? (
+          <button type="button" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
+            className={`${row} rounded-md px-2 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+            {body}
+          </button>
+        ) : <div className={`${row} px-2`}>{body}</div>}
+      </div>
+      <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)} className="w-control-xs px-0 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><PanelRight aria-hidden /></OpenChip>
+      {menu.menu}
+    </li>
+  );
+}
+
+/** The newest turn-end card of the chat: only it shows the ship row (the ship state belongs to the chat, not to a turn). */
+function useIsLatest(sessionId: string, messageId: string, override: boolean | undefined): boolean {
+  const newest = useIdx((s) => {
+    const msgs = s.messages[sessionId];
+    if (!msgs) return null;
+    for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i]!.parts.some((p) => p.type === 'files_changed')) return msgs[i]!.id;
+    return null;
+  });
+  return override ?? (newest === null || newest === messageId);
+}
+
+export interface TurnEndCardProps {
+  sessionId: string;
+  messageId: string;
+  files: CardFile[];
+  diffAvailable: boolean;
+  /** The host read the files from the shadow store (a CLI that reports none): the card says nothing different, the data is the same. */
+  source?: 'cli' | 'snapshot' | undefined;
+  /** This CLI reported no edits and snapshots cannot say either. */
+  unknownEdits?: boolean | undefined;
+  /** Tests and the transcript can pin it; absent = the newest `files_changed` message of the chat. */
+  latest?: boolean | undefined;
+  enter?: boolean | undefined;
+}
+
+/**
+ * ticket 1166 (lane E, spec 2): the turn-end card. What this turn changed, the way to review it and take it back (Undo left of Review, Review rightmost,
+ * fixed slots) and, on the newest card only, where the work is now: uncommitted, committed, pushed, a pull request and how its checks are, with ONE
+ * action in the rightmost slot. It never claims a number it was not given: counts come from the `files_changed` part, the ship row from git and the
+ * `pr` event. `data-state` is the ship state of the newest card (committed, pr-failing, …) and otherwise the head's (changed, large, …).
+ */
+export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source, unknownEdits = false, latest: latestProp, enter = false }: TurnEndCardProps) {
+  const actions = useActions();
+  const client = useClient();
+  const latest = useIsLatest(sessionId, messageId, latestProp);
+  const projectId = useIdx((s) => s.sessions[sessionId]?.projectId ?? null);
+  const root = useIdx((s) => s.projects[s.sessions[sessionId]?.projectId ?? s.activeProjectId ?? '']?.path ?? '');
+  const working = useIdx((s) => { const st = s.sessions[sessionId]?.status; return st === 'working' || st === 'needs_you'; });
+  const snaps = useLab(SNAPSHOTS.labId).allows({ projectId });
+  const ship = useShipState(sessionId, { ask: latest });
+  const barOnScreen = useHasShipBar(sessionId);
+  const [undoOpen, setUndoOpen] = useState(false);
+  // A sheet opened from the menu, the palette or the header is not left below the fold.
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ship.ui.sheet !== null) sheetRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, [ship.ui.sheet]);
+
+  const add = files.reduce((n, f) => n + f.add, 0);
+  const del = files.reduce((n, f) => n + f.del, 0);
+  const rootSet = new Set(ship.ui.reverted[messageId] ?? []);
+  const revertedAt = (f: CardFile, rel: string): boolean => f.reverted === true || rootSet.has(rel) || rootSet.has(f.path);
+  const isOutside = (f: CardFile): boolean => root !== '' && !isInsideProject(root, f.path);
+  const inside = files.filter((f) => !isOutside(f));
+  const outside = files.filter(isOutside);
+  const undone = ship.ui.undone[messageId] ?? null;
+  const reverted = files.filter((f) => revertedAt(f, projectRelative(root, f.path))).length;
+  const unknown = unknownEdits;
+  const head = headKind({ files: files.length, lines: add + del, reverted, undone: undone !== null, unknown });
+  const shipState = latest && !unknown && undone === null ? ship.state : null;
+  const dataState = shipState?.kind ?? head;
+
+  const row = (f: CardFile) => { const rel = projectRelative(root, f.path); return <ChangedRow key={f.path} file={f} rel={rel} sessionId={sessionId} messageId={messageId} diffAvailable={diffAvailable} reverted={revertedAt(f, rel)} />; };
+  // A big turn lists the first few files and one line for the rest (remembered per chat like every fold); a Large change opens folded.
+  const all = useFold(`${messageId}:files`, false);
+  const cap = head === 'large' ? 0 : CHANGED_FILES.shown;
+  const hidden = all.open ? 0 : Math.max(0, files.length - cap);
+  const shownInside = hidden ? inside.slice(0, cap) : inside;
+  const shownOutside = hidden ? outside.slice(0, Math.max(0, cap - inside.length)) : outside;
+
+  const review = (): void => actions.openDiff({ sessionId, messageId });
+  const run = useShipRun(sessionId, shipState, ship.review?.fixSends ?? 0);
+  const undoTitle = working ? SNAPSHOTS.copy.working : undefined;
+  const key = (e: KeyboardEvent<HTMLElement>): void => {
+    // Only while the card itself has focus (Tab or a click): never moved here by the app, never while typing in a field inside it.
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'r' || k === 'enter') { e.preventDefault(); if (unknown) review(); else if (undone) undoTheUndo(); else review(); }
+    else if (k === 'u' && snaps && !working && !unknown && !undone) { e.preventDefault(); setUndoOpen(true); }
+    else if (k === 'c' && run) { e.preventDefault(); run(); }
+  };
+  const undoTheUndo = (): void => {
+    if (!undone?.undoId) { markUndone(sessionId, messageId, null); return; }
+    void client.call('session.snapshotUndo', { sessionId, messageId, undoId: undone.undoId }).then(() => markUndone(sessionId, messageId, null), (e: unknown) => toast({ title: e instanceof Error ? e.message : String(e), tone: 'error' }));
+  };
+
+  const headText = unknown ? C.card.unknownEdits : undone ? C.card.undone(undone.files) : reverted > 0 ? C.card.partlyReverted(files.length, reverted) : C.card.files(files.length);
+  const failing = shipState?.kind === 'pr-failing';
+  const runIds = failingRunIds(ship.checks);
+
+  // No files and nothing unknown: no card, the turn footer is unchanged.
+  if (files.length === 0 && !unknown) return null;
+  return (
+    <section aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
+      data-session={sessionId} className={cn('transcript-card border-border bg-card focus-ring', enter && 'animate-message-in')}>
+      <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
+        <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
+        {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
+        {!unknown && !undone ? <Counts add={add} del={del} /> : null}
+        <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-1">
+          {!unknown && !undone && snaps ? (
+            <Button size="xs" variant="ghost-muted" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
+              onClick={() => setUndoOpen((v) => !v)}>{C.undo}</Button>
+          ) : null}
+          {unknown ? (
+            <Button size="xs" variant="ghost" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
+          ) : undone ? (
+            <Button size="xs" variant="ghost" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
+          ) : (
+            <Button size="xs" variant="ghost" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+          )}
+        </span>
+      </header>
+      {files.length > 0 && !unknown ? (
+        <ul className="px-1 pb-2">
+          {shownInside.map(row)}
+          {shownOutside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
+          {shownOutside.map(row)}
+          {files.length > cap ? (
+            <li role="presentation">
+              <button {...all.buttonProps} data-files-more className={cn(FOLD_HEADER, 'h-control-xs px-2 text-xs text-muted-foreground hover:text-foreground')}>
+                <FoldChevron open={all.open} />
+                <span>{all.open ? CHANGED_FILES.less : CHANGED_FILES.more(files.length - cap)}</span>
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      {shipState ? (
+        <div data-testid="turn-end-ship" data-ship={shipState.kind} className="flex h-control min-w-0 items-center gap-2 border-t border-border px-3 text-sm text-muted-foreground">
+          {shipState.glyph ? <CheckGlyph kind={shipState.glyph} /> : null}
+          <span data-testid="turn-end-ship-text" className={cn('min-w-0 truncate', shipState.kind === 'pr-failing' && 'text-error-foreground')} title={shipState.text}>{shipState.text}</span>
+          {shipState.kind === 'committed' && shipState.sha ? <UndoCommit sessionId={sessionId} sha={shipState.sha} /> : null}
+          {ship.git ? <BranchChip branch={ship.git.branch} className="ml-auto" /> : null}
+          <span className="flex shrink-0 items-center gap-3">
+            {failing ? <RerunLink sessionId={sessionId} /> : null}
+            <ShipAction sessionId={sessionId} state={shipState} fixSends={ship.review?.fixSends ?? 0} />
+          </span>
+        </div>
+      ) : null}
+      {latest ? (
+        <div className="px-3 pb-2 empty:hidden">
+          {failing ? <div className="pb-2"><WhatAgentGets sessionId={sessionId} /></div> : null}
+          <FixStatus sessionId={sessionId} sentAt={ship.ui.fixSentAt} held={ship.review?.shipHold === true} />
+        </div>
+      ) : null}
+      {undoOpen ? <div className="px-3 pb-3"><UndoTurn sessionId={sessionId} messageId={messageId} onClose={() => setUndoOpen(false)} /></div> : null}
+      {latest && !barOnScreen ? <div ref={sheetRef} className="px-3 pb-3 empty:hidden"><ShipSheets sessionId={sessionId} fixSends={ship.review?.fixSends ?? 0} runIds={runIds} /></div> : null}
+    </section>
+  );
+}

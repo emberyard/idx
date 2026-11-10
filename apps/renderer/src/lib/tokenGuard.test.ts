@@ -50,7 +50,7 @@ describe('token guard', () => {
   });
   it('catches per-theme overrides, including stacked variants (scratch copy of a component)', () => {
     const rule = RULES.find(([n]) => n.startsWith('per-theme'))![1];
-    const src = files['../chat/FilesChangedCard.tsx'] ?? '';
+    const src = files['../chat/TurnEndCard.tsx'] ?? '';
     expect(rule.test(src)).toBe(false);
     for (const cls of ['dark:bg-card', 'dark:hover:bg-card', 'dark:placeholder:text-subtle-foreground', 'dark:shadow-menu', 'dark:group-hover:focus-visible:ring-ring']) {
       expect(rule.test(src.replace('transcript-card', `transcript-card ${cls}`)), cls).toBe(true);

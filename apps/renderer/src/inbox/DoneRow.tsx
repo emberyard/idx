@@ -7,6 +7,8 @@ import { useActions, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { Button, StatusGlyph, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
+import { chipWord } from '../ship/model';
+import { usePr } from '../ship/usePr';
 import { type DoneRow as Row, firstSentence } from './inboxModel';
 
 const C = HOME_PAGE.copy;
@@ -23,6 +25,9 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
   const failed = result.outcome === 'failed';
   const said = firstSentence(result.spokenSummary) ?? C.noWrittenAnswer;
   const f = result.files;
+  // ticket 1166: failing checks are told on this row (never counted in Needs you); read from the host's `pr` event, no call here.
+  const prState = usePr(session.id, { ask: false });
+  const prWord = prState.pr && prState.pr.state === 'OPEN' ? chipWord(prState.pr, prState.checks) : null;
   const root = useRef<HTMLLIElement>(null);
   useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   const open = (): void => void actions.openChat(row.projectId, session.id);
@@ -45,6 +50,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
       </div>
       <div className="flex min-w-0 items-center gap-2 pl-6 type-meta text-muted-foreground">
         {failed ? <span data-testid="row-failed" className="shrink-0 font-medium text-danger-text">{C.failed}</span> : null}
+        {!failed && prWord?.glyph === 'fail' ? <span data-testid="row-checks-failing" className="shrink-0 font-medium text-error-foreground">{prWord.short}</span> : null}
         <span data-testid="row-outcome" className="min-w-0 truncate" title={result.spokenSummary ?? undefined}>{said}</span>
         {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
         {/* The slot is always there (Review shows on hover, focus, or while the row is unread), so nothing reflows. */}

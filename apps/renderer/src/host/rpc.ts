@@ -427,7 +427,7 @@ export interface RpcMap {
   'pr.create': { params: PrCreateParams; result: PrInfo };
   'pr.checks': { params: { sessionId: string }; result: PrChecksResult | null };
   'pr.failureReport': { params: { sessionId: string }; result: { text: string; failing: number } };
-  'pr.sendFailure': { params: { sessionId: string }; result: { messageId: string } };
+  'pr.sendFailure': { params: { sessionId: string; confirmThird?: boolean }; result: { messageId: string } };
   'pr.rerunFailed': { params: { sessionId: string }; result: Record<string, never> };
   'pr.shipHold': { params: { sessionId: string; on: boolean }; result: Record<string, never> };
   /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */

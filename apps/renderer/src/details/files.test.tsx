@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { FileContent, Message, Part } from '../host/rpc';
 import { Transcript } from '../chat/Transcript';
-import { FilesChangedCard } from '../chat/FilesChangedCard';
+import { TurnEndCard } from '../chat/TurnEndCard';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock } from '../test/preloadMock';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -200,7 +200,7 @@ describe('ticket 263: Changes and where files open from', () => {
   });
   it('Open buttons: the changed-files card has one per file; they open the file and never move focus', async () => {
     const files = [{ path: `${ROOT}/src/a.ts`, add: 1, del: 0 }, { path: `${ROOT}/docs/README.md`, add: 2, del: 0 }];
-    const { user, store } = renderWithIdx(<FilesChangedCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state: state(base(), { rightPanel: { open: false, tab: 'files' as const } }) });
+    const { user, store } = renderWithIdx(<TurnEndCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state: state(base(), { rightPanel: { open: false, tab: 'files' as const } }) });
     const btns = screen.getAllByRole('button', { name: /^Open (?!diff)/ });
     expect(btns).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: FILE_OPEN.copy.chipTitle('docs/README.md') }));

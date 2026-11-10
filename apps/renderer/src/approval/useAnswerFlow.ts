@@ -1,6 +1,6 @@
 import { APPROVALS } from '#config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Permission, PermissionAnswerExtra } from '../host/rpc';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { useActions, useIdxStore } from '../store/context';
@@ -117,5 +117,63 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
     error: entry?.error ?? null,
     note: lateNote,
     secondsLeft: (now) => (entry?.state === 'undo' ? Math.max(0, Math.ceil((entry.until - now) / APPROVALS.secondMs)) : 0),
+  };
+}
+
+/**
+ * ticket 1166 (wave 5): the same friction for an action that is not a tool request (commit on a protected branch, push, open a pull request,
+ * re-run checks, send a fix again). The tier comes from `shipDecision` (never from the interface); the steps are the approval card's:
+ *   Low    one press runs it (the sheet was the review; the action has its own Undo afterwards)
+ *   Medium press -> the whole command and "Allow this?" -> press again -> runs
+ *   High   press -> Review -> HOLD 1.2 s -> runs. A press can never run a High action; `holdDone` is the only way and is called only by Hold.
+ * A key press counts only `APPROVALS.armMs` after the step appeared (the same re-arm rule as `useAnswerFlow.press`). `run` is only ever called
+ * from a press or a finished hold, never from an effect.
+ */
+export type TierFlowState = 'idle' | 'confirm' | 'review' | 'busy' | 'done' | 'failed';
+export interface TierFlow {
+  state: TierFlowState;
+  tier: RiskTier;
+  press(how?: PressHow): void;
+  holdDone(): void;
+  cancel(): void;
+  error: string | null;
+}
+
+export function useTierFlow(tier: RiskTier, run: () => Promise<unknown>, onError?: (e: unknown) => string): TierFlow {
+  const [state, setState] = useState<TierFlowState>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const stage = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const go = useCallback((s: TierFlowState) => { stage.current = Date.now(); stateRef.current = s; setState(s); }, []);
+  const exec = (): void => {
+    go('busy');
+    setError(null);
+    run().then(
+      () => { if (alive.current) go('done'); },
+      (e: unknown) => { if (alive.current) { setError(onError ? onError(e) : e instanceof Error ? e.message : String(e)); go('failed'); } },
+    );
+  };
+  return {
+    state,
+    tier,
+    error,
+    press: (how = 'pointer') => {
+      const cur = stateRef.current;
+      if (cur === 'busy' || cur === 'done') return;
+      const reArmed = how === 'pointer' || Date.now() - stage.current >= APPROVALS.armMs;
+      if (tier === 'high') { if (cur !== 'review') go('review'); return; }
+      if (tier === 'medium') {
+        if (cur !== 'confirm') { go('confirm'); return; }
+        if (!reArmed) return;
+        exec();
+        return;
+      }
+      exec();
+    },
+    holdDone: () => { if (tier === 'high' && stateRef.current === 'review') exec(); },
+    cancel: () => { if (stateRef.current === 'confirm' || stateRef.current === 'review' || stateRef.current === 'failed') go('idle'); },
   };
 }

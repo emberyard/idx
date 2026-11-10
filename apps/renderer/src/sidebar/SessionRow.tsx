@@ -9,6 +9,8 @@ import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reor
 import type { Session } from '../host/rpc';
 import { PictureInPicture2, Pin, SquareTerminal, Trash2 } from 'lucide-react';
 import { BranchBadge, useBranchBadge } from '../chat/branchBadge';
+import { PrMeta } from '../ship/PrMeta';
+import { shipMenuEntries } from '../ship/shipMenu';
 import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -57,9 +59,9 @@ const copy = (text: string, what: string) => {
 };
 
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. Labels, keys and dimming come from the one chat-actions builder (ticket 529). */
-function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], extra: MenuEntry[]): MenuEntry[] {
+function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], extra: MenuEntry[], ship?: MenuEntry[]): MenuEntry[] {
   // ticket 632 (menus audit ticket 635): the one chat menu, the same list as the chat header's ⋯.
-  return buildChatMenu(acts, { inFront, order, extra });
+  return buildChatMenu(acts, { inFront, order, extra, ...(ship ? { ship } : {}) });
 }
 
 /** ticket 529: a chat's sidebar menu (a row under a project, or a chat with no project): the one builder, laid out for the sidebar. */
@@ -75,7 +77,7 @@ export function sessionRowEntries(a: {
     rename: a.rename, openColumn: a.openColumn, copyId: () => copy(session.id, 'Chat ID'),
     copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
   })) : [];
-  return sessionMenu(acts, a.inFront, a.order, a.extra ?? []);
+  return sessionMenu(acts, a.inFront, a.order, a.extra ?? [], shipMenuEntries(session.id, () => a.actions.openPanel('diff')));
 }
 
 /**
@@ -246,6 +248,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         <span data-row-trail onClick={onSelect} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
           className={cn(TRAIL, 'transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0')}>
           {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
+          {slim ? null : <PrMeta sessionId={session.id} />}
           {mode && showMode ? <span className="inline-flex"><ModeBadge info={mode} /></span> : null}
           {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
           <CliMark session={session} />
