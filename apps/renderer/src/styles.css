@@ -313,9 +313,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 @utility rail-in {
   animation: idx-rail-in var(--idx-motion-base) var(--ease-out) backwards;
 }
-/* ticket 416 / ticket 636: the terminal in front pulses its edge once when its chat starts needing him (--attn-needs); a finished reply never flashes. */
+/* ticket 416 / ticket 636: the terminal in front pulses its edge once when its chat starts needing him (--attn); a finished reply never flashes. */
 @utility attn-flash {
-  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn-needs); animation: idx-attn-flash var(--attn-flash-ms, 1.4s) var(--ease-out); }
+  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn); animation: idx-attn-flash var(--attn-flash-ms, 1.4s) var(--ease-out); }
 }
 @keyframes idx-attn-flash {
   0% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) color-mix(in oklab, var(--attn-flash) 70%, transparent); }
@@ -358,7 +358,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & .line.diff-add { background: var(--idx-diff-add-surface); }
   & .line.diff-del { background: var(--idx-diff-del-surface); }
   & .line.diff-hunk { color: var(--idx-well-muted); }
-  & .line[data-target] { background: color-mix(in srgb, var(--idx-warning) 20%, transparent); }
+  & .line[data-target] { background: color-mix(in srgb, var(--idx-focus) 20%, transparent); }
   &[data-line-numbers] code { counter-reset: line; }
   /* ticket 59: a wrapped line continues at the code column, not under the number (hanging indent = gutter 4ch + 2ch). */
   &[data-line-numbers] .line { padding-left: 6ch; text-indent: -6ch; }

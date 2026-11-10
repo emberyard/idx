@@ -1550,6 +1550,7 @@ export const PHONE_REMOTE = {
       resetsOn: (t: string): string => `resets ${t}`,
       dueNow: 'now',
       reached: 'Limit reached',
+      nearLimit: 'Near limit',
       glance: (label: string, pct: number): string => `${label} ${pct}%`,
     },
     settings: {
@@ -7699,7 +7700,7 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
 /** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
 export const CHAT_PILL = {
   states: ['working', 'needs_you', 'error', 'done'] as const,
-  label: { working: 'Working', needs_you: 'Needs you', error: 'Error', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'error' | 'done', string>>,
+  label: { working: 'Working', needs_you: 'Needs you', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'error' | 'done', string>>,
   /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
   hideBelow: 360,
 } as const;
@@ -9707,6 +9708,8 @@ export const ACCOUNTS = {
   },
   copy: {
     meteredBadge: 'Metered',
+    meterNear: 'Near limit',
+    meterFull: 'Limit reached',
     localBadge: 'Local',
     switchAccount: 'Switch account',
     signOut: 'Sign out',

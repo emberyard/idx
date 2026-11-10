@@ -18,17 +18,17 @@ export function ToolCard({ card }: { card: ToolCardData }) {
   // A failure opens by itself: its last lines are what you came to read.
   const [open, setOpen] = useState(card.state === 'failed');
   const bad = card.state === 'failed';
-  const dot = bad ? c.error : card.state === 'running' ? c['attn-running'] : c['muted-foreground'];
+  const dot = bad ? c.danger : card.state === 'running' ? c['muted-foreground'] : c['muted-foreground'];
   const word = bad ? C.failed : card.state === 'running' ? C.running : C.done;
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: bad ? c.error : c.separator }]} testID="step">
+    <View style={[st.card, { backgroundColor: c.card, borderColor: bad ? c.danger : c.separator }]} testID="step">
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${stepTitle(card.name, card.input)}, ${word}`}
         onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} style={({ pressed }) => [st.head, pressed ? s.pressed : null]}>
         <View style={[st.dot, { backgroundColor: dot }]} />
-        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['error-foreground'] : c.foreground }]} numberOfLines={open ? undefined : 2}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
+        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={open ? undefined : 2}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
         {card.diff ? (
           <T style={[TYPE.footnote, SEMIBOLD, st.counts]} maxFontSizeMultiplier={1.3}>
-            <T style={{ color: c.success }}>+{card.diff.added}</T>{' '}<T style={{ color: c.error }}>−{card.diff.removed}</T>
+            <T style={{ color: c['ok-text'] }}>+{card.diff.added}</T>{' '}<T style={{ color: c['danger-text'] }}>−{card.diff.removed}</T>
           </T>
         ) : null}
         <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
@@ -78,7 +78,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
             <View>
               {out.lines.map((l, i) => {
                 const bad = card.state === 'failed' && /\b(error|fail|failed|exception)\b/i.test(l);
-                return <T key={i} style={[TYPE.code, { color: bad ? c['error-foreground'] : c['well-foreground'] }]} selectable testID={bad ? 'output-error' : 'output-line'}>{l || ' '}</T>;
+                return <T key={i} style={[TYPE.code, { color: bad ? c['danger-text'] : c['well-foreground'] }]} selectable testID={bad ? 'output-error' : 'output-line'}>{l || ' '}</T>;
               })}
             </View>
           )}
@@ -90,7 +90,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
 function DiffRow({ l, n }: { l: DiffLine; n: number }) {
   const { c } = useTheme();
   const hunk = l.text.startsWith('@@');
-  const color = l.kind === 'add' ? c.success : l.kind === 'del' ? c.error : c['well-foreground'];
+  const color = l.kind === 'add' ? c['ok-text'] : l.kind === 'del' ? c['danger-text'] : c['well-foreground'];
   const bg = l.kind === 'add' ? c['diff-add'] : l.kind === 'del' ? c['diff-del'] : 'transparent';
   return (
     <View style={[st.diffRow, { backgroundColor: bg }]} testID={`diff-${l.kind}`}>

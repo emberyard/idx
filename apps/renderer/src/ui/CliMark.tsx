@@ -40,8 +40,8 @@ export type CliMarkSurface = 'sidebar' | 'panel' | 'warning' | 'error';
 const MONO: Record<CliMarkSurface, string> = {
   sidebar: 'border-sidebar-border text-sidebar-subtle-foreground',
   panel: 'border-border text-muted-foreground',
-  warning: 'border-warning-border text-warning-foreground',
-  error: 'border-error text-error-foreground',
+  warning: 'border-attn-border text-attn-text',
+  error: 'border-danger text-danger-text',
 };
 /** `sm` = lists (18 px box, the row's small text); `md` = the chat header (20 px box). */
 const SIZE = { sm: 'h-badge px-1 text-xs', md: 'h-kbd px-1.5 text-xs' } as const;
@@ -71,7 +71,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   const profiles = useIdx((s) => s.profiles);
   const models = useIdx((s) => s.models);
   const defaultId = usePrefs((s) => s.defaultProfileId);
-  const colourOn = usePrefs((s) => s.cliMarkColour !== false);
+  const colourOn = usePrefs((s) => s.cliMarkColour === true);
   const agent = given ?? (session ? agentOfSession(session, profiles) : null);
   if (!agent || (!always && agent === defaultAgent(profiles, defaultId))) return null;
   const label = session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent]);

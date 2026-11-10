@@ -1,5 +1,5 @@
 import { GEMINI_CLI, GEMINI_SIGN_IN, HEADLESS, SECRETS, type GeminiSignIn as Method } from '#config';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, TriangleAlert, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import type { Profile, SecretsStatus } from '../host/rpc';
@@ -37,7 +37,7 @@ export function SecretsNote({ status }: { status: SecretsStatus | null }) {
   }
   // Ticket 701: `keyfile` (a headless host with no keyring) is a warning like the test key, not an error.
   const warning = status.state === 'insecure' || status.state === 'keyfile';
-  return <p role={warning ? undefined : 'alert'} className={cn('text-xs', warning ? 'text-warning-foreground' : 'text-error-foreground')}>{status.message}</p>;
+  return <p role={warning ? undefined : 'alert'} className={cn('text-xs', warning ? 'text-muted-foreground' : 'text-danger-text')}>{warning ? <TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />}{status.message}</p>;
 }
 
 /**

@@ -213,7 +213,7 @@ export interface Prefs {
   /** ticket 819: Settings ▸ Chats ▸ Chat header labels: the ticket / branch / area / PR chips in the chat header (null = on). */
   chatHeaderLabels: boolean | null;
   chatAboutChars: number | null;
-  /** ticket 712 / ticket 837: Settings ▸ Appearance ▸ CLI marks: false = monochrome; null or true = each CLI in its vendor's own colours (the default). */
+  /** ticket 712 / ticket 837: Settings ▸ Appearance ▸ CLI marks: true = each CLI in its vendor's own colours (only where the colour reaches 3:1); null or false = monochrome (the default, ticket 1172). */
   cliMarkColour: boolean | null;
   /** Settings ▸ Appearance. null = show the short model on chat rows; false = CLI mark only. */
   showRowModel: boolean | null;

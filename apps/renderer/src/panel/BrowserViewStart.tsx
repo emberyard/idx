@@ -39,7 +39,7 @@ function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: str
     <div data-dev-server={s.port} data-leaked={s.leaked ? 'true' : undefined} className="flex flex-col gap-0.5">
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => onOpen(s.url)} className={`${rowCls} min-w-0 flex-1`}>
-          <Server aria-hidden className="size-icon shrink-0 text-success-foreground" />
+          <Server aria-hidden className="size-icon shrink-0 text-foreground" />
           <span className="min-w-0 flex-1 truncate font-mono text-xs">{hp}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{s.process} · {s.pid}</span>
         </button>
@@ -48,11 +48,11 @@ function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: str
       {startedBy || s.leaked ? (
         <p className="flex flex-wrap items-center gap-x-2 px-2 text-xs text-muted-foreground">
           {startedBy ? <span data-dev-server-chat className="min-w-0 truncate">{startedBy}</span> : null}
-          {s.leaked ? <span data-dev-server-leaked title={copy.leakedHelp} className="inline-flex items-center gap-1 text-warning-foreground"><TriangleAlert aria-hidden className="size-icon-sm" />{copy.leaked}</span> : null}
+          {s.leaked ? <span data-dev-server-leaked title={copy.leakedHelp} className="inline-flex items-center gap-1 text-muted-foreground"><TriangleAlert aria-hidden className="size-icon-sm" />{copy.leaked}</span> : null}
         </p>
       ) : null}
       {confirm.asking ? <StopConfirm className="px-2" question={copy.stopQuestion(hp)} onConfirm={() => void stop()} onCancel={confirm.close} /> : null}
-      {failed ? <p role="status" data-dev-server-error className="px-2 text-xs text-error-foreground">{copy.stopFailed(hp)}</p> : null}
+      {failed ? <p role="status" data-dev-server-error className="px-2 text-xs text-danger-text">{copy.stopFailed(hp)}</p> : null}
     </div>
   );
 }

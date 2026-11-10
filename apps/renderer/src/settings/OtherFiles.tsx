@@ -68,8 +68,8 @@ function AskDetail({ ask, cli, name }: { ask: OtherFileAsk; cli: string; name: s
         <span className="text-muted-foreground">{C.askChange}</span>
         {/* ticket 642: the lines wrap (no sideways scroll), so the changed key is visible after a long folder path. */}
         <pre data-other-file-diff className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all rounded-md bg-muted px-2 py-1.5 font-mono leading-relaxed">
-          {ask.before.map((l, i) => <div key={`b${i}`} className="text-error">- {l}</div>)}
-          {ask.after.map((l, i) => <div key={`a${i}`} className="text-success">+ {l}</div>)}
+          {ask.before.map((l, i) => <div key={`b${i}`} className="text-danger-text">- {l}</div>)}
+          {ask.after.map((l, i) => <div key={`a${i}`} className="text-ok-text">+ {l}</div>)}
         </pre>
       </div>
       <p className="text-muted-foreground">{isImport(ask) ? `${C.importUndoNote} ` : ''}{C.askBackup}</p>

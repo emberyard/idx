@@ -74,7 +74,7 @@ function Turns({ d }: { d: TimeInsights }) {
                 <tr key={t.id} className="border-t border-border" data-turn={t.id} data-stuck={t.stuck ? '1' : undefined}>
                   <Td>{when(t.start)}</Td>
                   <Td right>{dur((t.end ?? d.now) - t.start)}</Td>
-                  <Td>{end}{t.stuck ? <> <Badge tone="warning">{C.stuck}</Badge></> : null}</Td>
+                  <Td>{end}{t.stuck ? <> <Badge tone="neutral">{C.stuck}</Badge></> : null}</Td>
                   <Td title={name(t.sessionId)}>{name(t.sessionId)}</Td>
                   <Td>{t.cli ?? ''}</Td>
                 </tr>
@@ -102,7 +102,7 @@ function Jobs({ d }: { d: TimeInsights }) {
               <tr key={j.id} className="border-t border-border" data-job={j.id}>
                 <Td>{when(j.start)}</Td>
                 <Td right>{dur((j.end ?? d.now) - j.start)}</Td>
-                <Td>{j.end === null ? C.jobRunning : (C.jobOutcome as Record<string, string>)[j.outcome ?? ''] ?? j.outcome ?? ''}{j.stuck ? <> <Badge tone="warning" >{C.jobSelfMatch}</Badge></> : null}</Td>
+                <Td>{j.end === null ? C.jobRunning : (C.jobOutcome as Record<string, string>)[j.outcome ?? ''] ?? j.outcome ?? ''}{j.stuck ? <> <Badge tone="neutral">{C.jobSelfMatch}</Badge></> : null}</Td>
                 <Td title={name(j.sessionId)}>{name(j.sessionId)}</Td>
                 <Td>{C.jobKind[j.kind]}</Td>
               </tr>

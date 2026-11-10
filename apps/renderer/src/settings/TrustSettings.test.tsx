@@ -66,7 +66,7 @@ describe('Trust level tabs (ticket 586)', () => {
     expect(tab.querySelector('[data-tab-check]')).toBeNull();
     // The real choice (Balanced) is the one raised option.
     expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveClass('bg-primary');
+    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveClass('bg-overlay-selected');
     await user.click(tab);
     const picked = screen.getByRole('tab', { name: 'Bypass' });
     expect(picked).toHaveAttribute('aria-selected', 'true');

@@ -6,7 +6,7 @@ import { Badge, Button, Segmented, toast } from '../ui';
 
 const C = ACCOUNTS.share.copy;
 type Mode = 'share' | 'clean' | 'selected';
-const TONE = { linked: 'success', own: 'neutral', 'not-shared': 'neutral', missing: 'neutral', 'copy-clean': 'warning', refreshed: 'success', broken: 'warning' } as const;
+const TONE = { linked: 'ok', own: 'neutral', 'not-shared': 'neutral', missing: 'neutral', 'copy-clean': 'neutral', refreshed: 'ok', broken: 'danger' } as const;
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /**

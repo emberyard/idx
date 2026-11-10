@@ -409,9 +409,9 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
           <Button {...p} disabled={locked && !canSwitch} title={title}
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
-            className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
+            className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-foreground [&_svg]:text-foreground')}>
             {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}
-            {current ? <BrandIcon id={cli} size="icon-sm" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
+            {current ? <BrandIcon id={cli} size="icon-sm" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? <Lock data-testid="cli-locked-icon" aria-hidden /> : <ChevronDown />}
           </Button>
         )} />

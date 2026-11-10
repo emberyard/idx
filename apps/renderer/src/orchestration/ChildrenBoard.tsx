@@ -24,8 +24,8 @@ function Row({ row, now, onStop }: { row: OrchRow; now: number; onStop: (id: str
   const actions = useActions();
   const main = useIdx((s) => s.sessions[row.mainId]);
   const time = elapsed(row, now);
-  // Only Needs you is amber, only a failure is red (the attention rules); Stuck is warning text on the state word, never a fill.
-  const stateClass = row.state === 'needs_you' ? 'text-warning-foreground' : row.state === 'failed' ? 'text-error-foreground' : row.state === 'stuck' ? 'text-warning-foreground' : 'text-muted-foreground';
+  // Only Needs you is amber, only a failure is red (the attention rules); Stuck is muted text on the state word, never a fill.
+  const stateClass = row.state === 'needs_you' ? 'text-attn-text' : row.state === 'failed' ? 'text-danger-text' : row.state === 'stuck' ? 'text-muted-foreground' : 'text-muted-foreground';
   return (
     <li data-orch-row={row.childId} data-orch-state={row.state} className="flex min-w-0 flex-col gap-px rounded-md px-3 py-1.5">
       <span className="flex min-w-0 items-center gap-2">
@@ -73,7 +73,7 @@ export function ChildrenBoard({ mainId }: { mainId: string }) {
         <span data-orch-summary className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.summary(counts.running, counts.needsYou, counts.queued)}</span>
         <Button size="xs" variant="outline" data-orch-delegate onClick={() => setDialog(true)}>{C.delegate}</Button>
       </header>
-      {error ? <p className="px-3 text-xs text-error-foreground">{error}</p> : null}
+      {error ? <p className="px-3 text-xs text-danger-text">{error}</p> : null}
       {rows.length === 0 ? (
         <EmptyState compact icon={GitBranch} title={C.none} description={C.noneHint} />
       ) : (

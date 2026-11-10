@@ -61,7 +61,7 @@ describe('ticket 63: phone access in the chat header', () => {
     expect(screen.getByTestId('phone-chip')).toHaveClass('text-muted-foreground');
     expect(screen.getByTestId('phone-chip')).toBeDisabled();
     set({ status: 'error', error: 'not signed in to claude.ai' });
-    expect(screen.getByTestId('phone-chip')).toHaveClass('text-warning-foreground');
+    expect(screen.getByTestId('phone-chip')).toHaveClass('text-foreground');
     expect(screen.getByTestId('phone-chip')).toHaveAttribute('title', 'Phone access failed: not signed in to claude.ai');
   });
   // ticket 632: the chat menu lists only what can work now; before the first reply there is no phone row.

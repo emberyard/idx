@@ -97,7 +97,7 @@ export function ClaudeCodePath() {
           // instead of a wall of wrapped text that pushed the row's label to the middle of the page.
           <div data-testid="shell-env-status" data-source={shell.source} className="w-full text-xs">
             <Fold id="shell-env-path" label={<span className="min-w-0 truncate">{shellEnvLine(shell)}</span>} className="w-full"
-              headerClassName={cn('min-h-control-xs w-auto text-xs', shell.source === 'fallback' ? 'text-warning-foreground' : 'text-muted-foreground hover:text-foreground')}
+              headerClassName={cn('min-h-control-xs w-auto text-xs', shell.source === 'fallback' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}
               panelClassName="ml-6">
               <pre aria-label="Tools PATH" className="mt-1 max-h-licence-text-max overflow-auto rounded-lg border border-border bg-well p-2 font-mono text-xs text-well-foreground">
                 {shell.path.split(':').join('\n')}

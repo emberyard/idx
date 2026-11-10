@@ -218,7 +218,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         </div>
         <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto px-3">
         {fallback ? <p role="status" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
-        {filtering && capped ? <p role="note" className="px-1.5 py-1 text-xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
+        {filtering && capped ? <p role="note" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
             skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}

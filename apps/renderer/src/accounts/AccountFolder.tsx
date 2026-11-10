@@ -49,8 +49,8 @@ export function AccountFolder({ account, hideSameIdentity = false }: { account: 
         <Button size="xs" variant="ghost" aria-label={`${C.copyPath}: ${account.label}`} onClick={() => copyText(account.folder as string)}>{C.copyPath}</Button>
       </div>
       <p data-testid="account-folder-facts" className="truncate" title={facts.join(' · ')}>{facts.join(' · ')}</p>
-      {state?.exists === false ? <p data-testid="account-folder-missing" className="text-warning-foreground">{C.missing}</p> : null}
-      {warnings.map((w) => <p key={w.kind + w.text} data-testid={`account-folder-warning-${w.kind}`} className="text-warning-foreground">{w.text}</p>)}
+      {state?.exists === false ? <p data-testid="account-folder-missing" className="text-muted-foreground">{C.missing}</p> : null}
+      {warnings.map((w) => <p key={w.kind + w.text} data-testid={`account-folder-warning-${w.kind}`} className="text-muted-foreground">{w.text}</p>)}
     </div>
   );
 }
@@ -122,7 +122,7 @@ function DeleteFilesDialog({ target, onClose, onDone }: { target: RetiredFolder 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} severity="danger" title={C.deleteTitle(target.label)} initialFocusRef={cancel} description={C.deleteBody(target.path, size)}>
       <div className="flex flex-col gap-3 p-4">
-        {target.inUse ? <p className="text-xs text-warning-foreground">{C.refusedInUse}</p> : null}
+        {target.inUse ? <p className="text-xs text-danger-text">{C.refusedInUse}</p> : null}
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           <span className="text-foreground">{C.deleteType(target.label)}</span>
           <Input aria-label={C.deleteType(target.label)} value={typed} autoComplete="off" spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
@@ -133,7 +133,7 @@ function DeleteFilesDialog({ target, onClose, onDone }: { target: RetiredFolder 
             <span>{C.deleteAdopted}</span>
           </label>
         ) : null}
-        {error ? <p role="alert" className="text-xs text-error-foreground">{error}</p> : null}
+        {error ? <p role="alert" className="text-xs text-danger-text">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button ref={cancel} variant="outline" onClick={onClose}>Cancel</Button>
           <Button variant="destructive" disabled={!ready} onClick={go}>{C.deleteConfirm}</Button>

@@ -89,90 +89,21 @@ export function deprecatedFamilies(src: string): string[] {
 
 /** Renderer sources (relative to apps/renderer/src) that still paint a deprecated family. Shrink only. */
 const DEPRECATED_BASELINE: Record<string, string> = {
-  'accounts/AccountFolder.tsx': 'warning-foreground',
-  'accounts/AddAccountWizard.tsx': 'warning-foreground',
-  'accounts/ExistingFolder.tsx': 'warning-foreground',
-  'accounts/LimitReached.tsx': 'warning-border warning-foreground warning-surface',
-  'accounts/SpendBanner.tsx': 'warning-foreground',
-  'accounts/UsageWarning.tsx': 'warning-foreground',
-  'accounts/parts.tsx': 'warning-foreground',
-  'antigravity/AntigravityChat.tsx': 'warning-foreground',
-  'app/App.tsx': 'warning-foreground warning-surface',
-  'browse/Browser.tsx': 'tab-active warning-foreground',
-  'chat/AgentActivity.tsx': 'warning-foreground',
-  'chat/BackgroundWork.tsx': 'status-working warning-foreground',
-  'chat/ChatStatus.tsx': 'status-working',
-  'chat/ChatStatusPill.tsx': 'attn-needs-foreground status-working warning-surface',
-  'chat/CommandSteps.tsx': 'attn-needs attn-needs-foreground',
-  'chat/ContextMapView.tsx': 'status-working warning-foreground',
-  'chat/ElicitationCard.tsx': 'warning-foreground',
-  'chat/PermissionCard.tsx': 'attn-needs attn-needs-foreground',
-  'chat/SessionHeader.tsx': 'warning-foreground',
-  'chat/TranscriptRow.tsx': 'warning-foreground',
-  'chat/TurnTag.tsx': 'warning-foreground',
-  'chat/WorkRow.tsx': 'warning-foreground',
-  'chat/risk.ts': 'warning-foreground',
-  'claude/ClaudeSetupNotice.tsx': 'warning-border warning-foreground warning-surface',
-  'composer/ContextRing.tsx': 'warning-foreground',
-  'composer/Pickers.tsx': 'warning-foreground',
-  'cursor/CursorSetupNotice.tsx': 'warning-foreground',
-  'details/CliLoadedView.tsx': 'warning-foreground',
-  'details/DetailsView.tsx': 'status-working',
-  'details/FilePreviews.tsx': 'warning-foreground',
-  'details/ItemViews.tsx': 'status-working',
-  'details/LayersView.tsx': 'warning-foreground',
-  'details/MemoryView.tsx': 'warning-foreground',
-  'gemini/GeminiPreflight.tsx': 'warning-foreground',
-  'gemini/GeminiSetupNotice.tsx': 'warning-foreground',
-  'grok/GrokSetupNotice.tsx': 'warning-foreground',
-  'orchestration/ChildrenBoard.tsx': 'warning-foreground',
-  'panel/BrowserReports.tsx': 'info',
+  // Ticket 1172 (lane S) moved every file it owns; lanes M and A, wave 2 and the polish lanes moved theirs. What is left is `tab-active`, an alias of the
+  // selected overlay (polish lane P3).
   'panel/BrowserSideTabs.tsx': 'tab-active',
   'panel/BrowserTabPicker.tsx': 'tab-active',
-  'panel/BrowserView.tsx': 'warning-foreground warning-surface',
-  'panel/BrowserViewConsole.tsx': 'warning-foreground warning-surface',
-  'panel/BrowserViewStart.tsx': 'warning-foreground',
-  'panel/FileTree.tsx': 'tab-active',
-  'panel/FilesView.tsx': 'tab-active warning-foreground',
-  'projects/FoundFolders.tsx': 'warning-foreground',
   'projects/ProjectsPage.tsx': 'tab-active',
-  'settings/Accounts.tsx': 'warning-foreground',
-  'settings/ClaudeCodePath.tsx': 'warning-foreground',
-  'settings/CliBridge.tsx': 'warning-foreground',
-  'settings/CliPathField.tsx': 'warning-foreground',
-  'settings/GeminiSignIn.tsx': 'warning-foreground',
-  'settings/LabsSettings.tsx': 'warning-foreground',
-  'settings/Permissions.tsx': 'warning-foreground warning-surface',
-  'settings/PhoneSettings.tsx': 'warning-foreground',
-  'settings/SharedInstructions.tsx': 'warning-foreground',
-  'settings/SupervisorCard.tsx': 'warning-foreground',
-  'settings/TimeView.tsx': 'attn-needs status-working',
-  'shell/ProjectStrip.tsx': 'attn-needs-foreground tab-active',
-  'shell/TilesView.tsx': 'warning-foreground',
-  'shell/TopBar.tsx': 'attn-needs-foreground',
-  'sidebar/ObserverMark.tsx': 'warning-foreground',
-  'sidebar/marks.tsx': 'attn-needs-foreground',
-  'startfailure/StartFailureView.tsx': 'warning-foreground',
-  'styles.css': 'attn-needs warning',
-  'ui/Badge.tsx': 'info-foreground info-surface warning-foreground warning-surface',
-  'ui/CliMark.tsx': 'warning-border warning-foreground',
-  'ui/StatusGlyph.tsx': 'status-input status-plan status-working',
-  'ui/Toast.tsx': 'warning-foreground',
-  'ui/attentionVisual.ts': 'attn-needs attn-needs-foreground',
 };
 /** Phone web (apps/phone/src, CSS var names). */
-const PHONE_BASELINE: Record<string, string> = { 'styles.css': 'attn-needs attn-needs-foreground warning-surface' };
+const PHONE_BASELINE: Record<string, string> = {};
 /** Native (apps/mobile/src, role names `c['…']`, plus the ROLES list in theme.ts). */
 const NATIVE_BASELINE: Record<string, string> = {
+  // Ticket 1172: wave 2 E (chat/Approval, chat/NextWaiting), wave 2 B (screens/InboxV2) and the legacy role names theme.ts keeps for them.
   'chat/Approval.tsx': 'attn-needs attn-needs-foreground',
   'chat/NextWaiting.tsx': 'attn-needs-foreground warning-border',
-  'safeAllow.tsx': 'warning-border',
   'screens/InboxV2.tsx': 'attn-needs warning-foreground warning-surface',
-  'screens/Pair.tsx': 'warning-surface',
-  'screens/Settings.tsx': 'attn-needs',
-  'screens/Usage.tsx': 'attn-needs attn-needs-foreground',
-  'theme.ts': 'attn-needs attn-needs-foreground info info-foreground info-surface warning-border warning-foreground warning-surface',
-  'ui.tsx': 'attn-needs attn-needs-foreground warning-foreground warning-surface',
+  'theme.ts': 'attn-needs attn-needs-foreground warning-border warning-foreground warning-surface',
 };
 
 const ROOT = join(SRC, '..', '..');
@@ -228,13 +159,23 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/, /^chat\/(ChatStatusPill|PermissionCard|risk|SessionHeader|ChatStatus|BackgroundWork|ContextMapView|TerminalAttention|QuestionCard|PlanCard)\.tsx?$/,
     /^approval\//, /^inbox\//, /^home\//, /^cockpit\//, /^accounts\//, /^sidebar\/(Sidebar|NeedsYouRail|WatchList|marks|rowDetail)\.tsx?$/, /^app\/ApprovalsRail\.tsx$/,
     /^shell\/(TopBar|TilesView)\.tsx$/, /^composer\/(ContextRing|ChatSettings)\.tsx$/, /^details\/ItemViews\.tsx$/, /^settings\/TimeView\.tsx$/,
+    // Ticket 1172: a CLI setup notice that blocks the CLI until you act, a row or count that waits on you, a held command, a start that failed and needs a retry,
+    // and the CLI mark's own surface inside an amber card.
+    /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
+    /^(?:browse\/Browser|orchestration\/ChildrenBoard|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
+    /^styles\.css$/, // the terminal in front pulses its edge once when its chat starts needing you
   ];
   const ATTN = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-attn(?:-text|-surface|-border)?(?![\\w-])|var\\(--(?:idx|color)-attn(?:-text|-surface|-border)?\\)`);
   const DANGER = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-danger(?:-text|-surface|-solid)?(?![\\w-])|var\\(--(?:idx|color)-danger(?:-text|-surface|-solid)?\\)`);
   /** A file that paints red must say why: a stop or failure glyph, or a word of the danger meaning. */
   const DANGER_CUE = /\b(?:ShieldAlert|OctagonAlert|CircleAlert|XCircle|TriangleAlert|Trash2?|X)\b|\b(?:Bypass|High risk|Failed|Error|Delete|Remove|Discard|Stop|Archive|Destructive|Limit reached)\b/;
   /** Exceptions (path -> reason). Empty on purpose; a file added here needs a one-line reason. */
-  const DANGER_EXCEPTIONS: Record<string, string> = {};
+  const DANGER_EXCEPTIONS: Record<string, string> = {
+    'accounts/ExistingFolder.tsx': 'each check line starts with its own mark character (check, !, cross) and the check text names the problem',
+    'chat/WorkRow.tsx': 'the red run is the words "N failed" (WORK_ROW.failed)',
+    'ui/CliMark.tsx': 'the error surface is a CLI mark inside an error card; the card carries the glyph and the word',
+    'ui/attentionVisual.ts': 'maps the error reason to the X glyph of StatusGlyph and red text beside it',
+  };
   it('detects the new classes (self-test)', () => {
     expect(ATTN.test('<p className="text-attn-text">')).toBe(true);
     expect(ATTN.test('<p className="text-attention-x">')).toBe(false);

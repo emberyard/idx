@@ -43,7 +43,7 @@ export function SpendBanner({ profileId, sessionId = null }: { profileId: string
   const C = SPEND_ALERTS.copy.banner;
   return (
     <p role="status" data-testid="spend-banner" data-spend-kind={alert.kind} className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-      <DollarSign aria-hidden className="size-icon-sm shrink-0 text-warning-foreground" />
+      <DollarSign aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{C[alert.kind](formatUsd(alert.spentUsd), formatUsd(alert.limitUsd))}</span>
       <button type="button" className="shrink-0 underline-offset-2 hover:underline"
         onClick={() => { localStorage.setItem(dismissKey(alert.kind, today()), '1'); setHidden(true); }}>{C.dismiss}</button>

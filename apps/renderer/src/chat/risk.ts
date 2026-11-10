@@ -13,7 +13,7 @@ const ORDER: readonly RiskLevel[] = ['safe', 'caution', 'serious'];
 /** ticket 585: the classes of each `APPROVAL_RISK` tone. Serious is the only red; calm is neutral. Written out so Tailwind sees them. */
 export const RISK_STYLE = {
   calm: { shell: 'border-border bg-card', head: 'text-foreground', icon: 'text-muted-foreground', reason: 'text-muted-foreground', rail: 'border-border bg-card' },
-  warning: { shell: 'border-border bg-card', head: 'text-foreground', icon: 'text-warning-foreground', reason: 'text-muted-foreground', rail: 'border-border bg-card' },
+  warning: { shell: 'border-border bg-card', head: 'text-foreground', icon: 'text-muted-foreground', reason: 'text-muted-foreground', rail: 'border-border bg-card' },
   danger: { shell: 'border-2 border-error bg-error-surface', head: 'text-error-foreground font-semibold', icon: 'text-error-foreground', reason: 'text-error-foreground font-medium', rail: 'border-2 border-error bg-error-surface' },
 } as const satisfies Record<(typeof APPROVAL_RISK)[RiskLevel]['tone'], Record<string, string>>;
 

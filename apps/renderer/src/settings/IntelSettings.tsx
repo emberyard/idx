@@ -1,3 +1,4 @@
+import { CircleAlert } from 'lucide-react';
 import { INTEL_POINTERS } from '#config';
 import type { HostSettings, IntelFilePlan, IntelPreview, Project } from '@idx/protocol/schemas';
 import { useMemo, useState } from 'react';
@@ -103,14 +104,14 @@ function FilePreview({ file }: { file: IntelFilePlan }) {
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
         <span className="text-muted-foreground">{U.where[file.where]}</span>
         <code className="break-all">{file.path}</code>
-        <Badge tone={file.action === 'blocked' ? 'warning' : 'neutral'}>{labels[file.action]}</Badge>
+        <Badge tone={file.action === 'blocked' ? 'danger' : 'neutral'}>{file.action === 'blocked' ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{labels[file.action]}</Badge>
         {file.tokens > 0 ? <span className="text-muted-foreground">{U.tokens(file.tokens)}</span> : null}
       </header>
       {file.reason ? <p className="px-3 py-2 text-xs text-muted-foreground">{file.reason}</p> : null}
       {file.removed.length + file.added.length === 0 ? (file.reason ? null : <p className="px-3 py-2 text-xs text-muted-foreground">{U.noDiff}</p>) : (
         <pre className="overflow-auto px-3 py-2 font-mono text-xs">
-          {file.removed.map((l, i) => <div key={`r${i}`} data-diff="removed" className="text-error-foreground">{`- ${l}`}</div>)}
-          {file.added.map((l, i) => <div key={`a${i}`} data-diff="added" className="text-success-foreground">{`+ ${l}`}</div>)}
+          {file.removed.map((l, i) => <div key={`r${i}`} data-diff="removed" className="text-danger-text">{`- ${l}`}</div>)}
+          {file.added.map((l, i) => <div key={`a${i}`} data-diff="added" className="text-ok-text">{`+ ${l}`}</div>)}
         </pre>
       )}
     </section>

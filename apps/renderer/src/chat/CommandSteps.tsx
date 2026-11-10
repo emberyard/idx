@@ -18,7 +18,7 @@ function TagChip({ step }: { step: CommandStep }) {
   return (
     <span data-step-tag={step.tag} title={t.hint}
       className={cn('inline-flex h-fit shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 font-sans text-xs leading-5',
-        t.danger ? 'border-attn-error/60 text-attn-error-foreground' : 'border-border text-muted-foreground')}>
+        t.danger ? 'border-danger/60 text-danger-text' : 'border-border text-muted-foreground')}>
       {step.provider ? `${step.provider} · ${t.label}` : t.label}
     </span>
   );
@@ -71,13 +71,13 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
       <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2">
         {shown.map((row, i) => (
           <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
-            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm bg-attn-needs/15 px-1.5 py-1')}>
+            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm bg-attn/15 px-1.5 py-1')}>
             {row.step.trivial && !row.heldReason ? <span className="w-0 shrink-0" /> : <TagChip step={row.step} />}
             <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code', long && !open && 'line-clamp-3')}>
               {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
               {row.step.text}
             </code>
-            {row.heldReason ? <span data-held-reason className="basis-full pl-0.5 text-sm font-medium text-attn-needs-foreground">{row.heldReason}</span> : null}
+            {row.heldReason ? <span data-held-reason className="basis-full pl-0.5 text-sm font-medium text-attn-text">{row.heldReason}</span> : null}
           </li>
         ))}
       </ol>

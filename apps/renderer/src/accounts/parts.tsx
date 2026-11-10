@@ -1,6 +1,7 @@
 import { ACCOUNTS, UNITS, usageLimitLabel, type AccountKindId } from '#config';
 import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
+import { CircleAlert, DollarSign } from 'lucide-react';
 import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { asOfText, resetText, windowInfo } from './meta';
@@ -21,11 +22,11 @@ export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'ki
   return <BrandIcon id={id} size="icon" className={cn('text-muted-foreground', className)} />;
 };
 
-export const MeteredBadge = () => <Badge tone="warning">{ACCOUNTS.copy.meteredBadge}</Badge>;
+export const MeteredBadge = () => <Badge tone="neutral"><DollarSign aria-hidden className="size-icon-sm" />{ACCOUNTS.copy.meteredBadge}</Badge>;
 /** ticket 78: a custom endpoint the user marked "Local (free)" on a local address. */
 export const LocalBadge = () => <Badge>{ACCOUNTS.copy.localBadge}</Badge>;
 
-export const meterTone = (p: number): string => (p >= ACCOUNTS.usage.criticalAtPercent ? 'bg-error-foreground' : p >= ACCOUNTS.usage.warnAtPercent ? 'bg-warning-foreground' : 'bg-success-foreground');
+export const meterTone = (p: number): string => (p >= ACCOUNTS.usage.criticalAtPercent ? 'bg-danger' : p >= ACCOUNTS.usage.warnAtPercent ? 'bg-attn' : 'bg-foreground/70');
 
 /**
  * ticket 78: an account's usage, as Claude last reported it (5-hour window, weekly…): one small bar per window with its
@@ -58,8 +59,8 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
               className="relative h-1 overflow-hidden rounded-full bg-muted">
               <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(w.percent ?? 0))} style={{ width: `${p}%` }} />
             </span>
-            <span className="text-right tabular-nums">{w.percent}%</span>
-            <span className="hidden truncate sm:inline">{reset ? `${ACCOUNTS.copy.usageResets} ${reset}` : ''}</span>
+            <span className="text-right tabular-nums" title={(w.percent ?? 0) >= 100 ? ACCOUNTS.copy.meterFull : (w.percent ?? 0) >= ACCOUNTS.usage.warnAtPercent ? ACCOUNTS.copy.meterNear : undefined}>{w.percent}%{(w.percent ?? 0) >= 100 ? <CircleAlert aria-hidden className="ml-0.5 inline size-icon-sm text-danger" /> : null}{(w.percent ?? 0) >= ACCOUNTS.usage.warnAtPercent ? <span className="sr-only"> {(w.percent ?? 0) >= 100 ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}</span> : null}</span>
+            <span className={cn('hidden truncate sm:inline', p >= ACCOUNTS.usage.warnAtPercent && 'font-medium', p >= 100 ? 'text-danger-text' : p >= ACCOUNTS.usage.warnAtPercent ? 'text-attn-text' : undefined)}>{p >= ACCOUNTS.usage.warnAtPercent ? `${p >= 100 ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}${reset ? ' \u00b7 ' : ''}` : ''}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
           </div>
         );
       })}
@@ -83,8 +84,8 @@ const STATE_LABEL: Record<AccountStatus['state'], string> = {
   configured: ACCOUNTS.copy.configured, incomplete: ACCOUNTS.copy.incomplete, unknown: ACCOUNTS.copy.unknown,
 };
 const STATE_TONE: Record<AccountStatus['state'], string> = {
-  'signed-in': 'bg-success-foreground', configured: 'bg-success-foreground', 'not-signed-in': 'bg-muted-foreground',
-  expired: 'bg-warning-foreground', incomplete: 'bg-warning-foreground', unknown: 'bg-muted-foreground',
+  'signed-in': 'bg-ok', configured: 'bg-ok', 'not-signed-in': 'bg-muted-foreground',
+  expired: 'bg-attn', incomplete: 'bg-muted-foreground', unknown: 'bg-muted-foreground',
 };
 /** "● Signed in · Claude Max · me@x.com" — one calm line. */
 /**
@@ -125,7 +126,7 @@ export function StatusLine({ status, pending = false, omit, compact = false, hid
   const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.problem ? 'bg-warning-foreground' : STATE_TONE[status.state])} />
+      <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.problem ? 'bg-muted-foreground' : STATE_TONE[status.state])} />
       <span className="min-w-0 truncate" title={`${label}${status.detail ? ` · ${status.detail}` : ''} · ${when}`}>{label}{detail ? ` · ${detail}` : ''}{compact ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
     </span>
   );

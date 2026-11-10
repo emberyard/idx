@@ -6,13 +6,16 @@ export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-ser
 
 /**
  * ticket 382 visual language: status is told by SHAPE (and motion), colour only backs it up, so two glyphs never differ by hue alone.
- *   idle      small filled dot (neutral)          done   check mark
- *   working   the one loader (ui/Loader.tsx), turning; it breathes instead when motion is reduced (ticket 651)
+ * ticket 1172 meaning map (docs/design/design-language.md section 0): four hues only. `attn` amber = waits on YOU, `danger` red = stop,
+ * `ok` green = done. Working, idle, stopped and a new reply have no hue (ink).
+ *   idle      small filled dot (ink, 3:1)         done   check mark (`ok`)
+ *   working   the one loader (ui/Loader.tsx), turning, in ink; it breathes instead when motion is reduced (ticket 651)
  *   running   the same loader, still and breathing slowly (lists: ticket 630, no spinning in lists)
- *   approval  filled triangle (ticket 585: a request to allow; CAUTION)   approval-safe  open triangle (low risk)
- *   approval-serious  filled octagon with a bar, in the danger colour (never a normal item)
- *   input     filled rounded square (a question for you)   plan  filled diamond (a plan to approve)
- *   error     cross
+ *   approval  filled triangle (ticket 585: a request to allow) in `attn`   approval-safe  open triangle (low risk), `attn`
+ *   approval-serious  filled octagon with a bar, in `danger` (High risk: stop and read)
+ *   input / plan / answer  the SAME filled `attn` triangle: a chat that needs you wears ONE mark whatever it waits for (approval, question,
+ *             plan). The reason is told by the word and the hover text (STATUS_HINTS), never by a second shape or hue.
+ *   error     cross (`danger`)
  *   stopped   (`hollow`, ticket 232) an empty ring: the chat's process is not running
  * Every glyph sits in the same `icon-status` box so rows line up whatever the state.
  */
@@ -22,22 +25,22 @@ const shape: Record<GlyphKind, string> = {
   approval: '',
   'approval-safe': '',
   'approval-serious': '',
-  input: 'size-2 rounded-xs bg-status-input',
-  plan: 'size-2 rotate-45 bg-status-plan',
+  input: '',
+  plan: '',
   done: '',
   error: '',
-  // ticket 617 / ticket 630 list states: a still loader (no spin in lists; ticket 651: it breathes, a still open ring read as stuck), an ink unread dot (no hue), the question square in the Needs-you amber.
+  // ticket 617 / ticket 630 list states: a still loader (no spin in lists; ticket 651: it breathes, a still open ring read as stuck), an ink unread dot (no hue). `answer` draws the Needs-you triangle (ticket 1172).
   running: '',
   unread: 'size-2 rounded-full bg-foreground-strong',
-  answer: 'size-2 rounded-xs bg-status-approval',
-  limit: 'size-2 rounded-full bg-status-approval',
+  answer: '',
+  limit: 'size-2 rounded-full bg-attn',
 };
 /**
  * ticket 588: the shape name a forced-colors rule (styles.css) redraws in system colours, since fills and shadows are dropped there.
  * Check mark and cross are strokes (`currentColor`), they need none.
  */
-export const GLYPH_SHAPE: Partial<Record<GlyphKind, 'dot' | 'loader' | 'diamond' | 'square'>> = {
-  idle: 'dot', working: 'loader', input: 'square', plan: 'diamond', running: 'loader', unread: 'dot', answer: 'square', limit: 'dot', // the approval kinds are SVG (strokes/fills in currentColor), which forced colors keeps
+export const GLYPH_SHAPE: Partial<Record<GlyphKind, 'dot' | 'loader'>> = {
+  idle: 'dot', working: 'loader', running: 'loader', unread: 'dot', limit: 'dot', // the approval kinds (and input / plan / answer, which draw the same triangle) are SVG (strokes/fills in currentColor), which forced colors keeps
 };
 
 /** ticket 585: the three approval shapes are SVG so they differ in outline, not just colour. */
@@ -46,12 +49,12 @@ const OCTAGON = '8,2 16,2 22,8 22,16 16,22 8,22 2,16 2,8';
 function ApprovalShape({ kind }: { kind: 'approval' | 'approval-safe' | 'approval-serious' }) {
   if (kind === 'approval-serious') {
     return (
-      <svg aria-hidden viewBox="0 0 24 24" className="size-icon-status text-status-error"><polygon points={OCTAGON} fill="currentColor" />
+      <svg aria-hidden viewBox="0 0 24 24" className="size-icon-status text-danger"><polygon points={OCTAGON} fill="currentColor" />
         <rect x="10.5" y="6" width="3" height="8" rx="1" className="fill-background" /><rect x="10.5" y="16" width="3" height="3" rx="1.5" className="fill-background" /></svg>
     );
   }
   return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-icon-status text-status-approval">
+    <svg aria-hidden viewBox="0 0 24 24" className="size-icon-status text-attn">
       {kind === 'approval' ? <polygon points={TRIANGLE} fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /> : <polygon points={TRIANGLE} fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />}
     </svg>
   );
@@ -62,11 +65,12 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
   const dot = mark === 'dot' && !hollow;
   const inner = hollow
     ? <span data-glyph-shape="hollow" className="size-2 rounded-full border border-status-idle" />
-    : dot ? <span data-glyph-shape="dot" className={kind === 'error' ? 'size-1.5 rounded-full bg-status-error' : 'size-1.5 rounded-full bg-status-approval'} />
-    : kind === 'done' ? <Check aria-hidden strokeWidth={3} className="size-icon-status text-status-done" />
-      : kind === 'error' ? <X aria-hidden strokeWidth={3} className="size-icon-status text-status-error" />
+    : dot ? <span data-glyph-shape="dot" className={kind === 'error' ? 'size-1.5 rounded-full bg-danger' : 'size-1.5 rounded-full bg-attn'} />
+    : kind === 'done' ? <Check aria-hidden strokeWidth={1.5} className="size-icon-status text-ok" />
+      : kind === 'error' ? <X aria-hidden strokeWidth={1.5} className="size-icon-status text-danger" />
         : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
-          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} className={kind === 'running' ? 'text-status-working' : undefined} /></span>
+          : kind === 'input' || kind === 'plan' || kind === 'answer' ? <ApprovalShape kind="approval" />
+          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} className="size-icon-status text-foreground/70" /></span>
           : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
     <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(dot ? { 'data-mark': 'dot' } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}
@@ -94,7 +98,7 @@ export function WaitingMark({ count, label, glyph = 'approval', quiet = false }:
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
       <StatusGlyph kind={glyph} label={text} />
-      <Badge tone="warning">{count}</Badge>
+      <Badge tone="attn">{count}</Badge>
     </span>
   );
 }

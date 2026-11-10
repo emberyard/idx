@@ -139,7 +139,7 @@ function NoticeRow({ n, memory }: { n: Notice; memory: FoldMemory }) {
         <FoldChevron open={fold.open} />
         <span className="min-w-0 flex-1 truncate">{n.name}</span>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{n.version}</span>
-        <Badge tone={n.license === 'Proprietary' ? 'warning' : 'neutral'}>{n.license}</Badge>
+        <Badge tone={'neutral'}>{n.license}</Badge>
       </button>
       {fold.open ? (
         <div {...fold.panelProps} className="flex flex-col gap-2 px-4 pb-3 pl-11">

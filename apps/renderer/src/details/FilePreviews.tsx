@@ -112,13 +112,13 @@ function Primitive({ v, query }: { v: Json; query: string }) {
     const cut = !long && v.length > DETAILS.file.jsonStringMax;
     const shown = cut ? `${v.slice(0, DETAILS.file.jsonStringMax)}…` : v;
     return (
-      <span className="min-w-0 break-words text-success-foreground">
+      <span className="min-w-0 break-words text-foreground">
         &quot;<Hit text={shown} query={query} />&quot;
         {v.length > DETAILS.file.jsonStringMax ? <button type="button" onClick={() => setLong(!long)} className="ml-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">{long ? 'less' : 'more'}</button> : null}
       </span>
     );
   }
-  return <span className={cn('tabular-nums', v === null ? 'text-muted-foreground' : typeof v === 'boolean' ? 'text-warning-foreground' : 'text-foreground')}><Hit text={String(v)} query={query} /></span>;
+  return <span className={cn('tabular-nums', v === null ? 'text-muted-foreground' : typeof v === 'boolean' ? 'text-foreground' : 'text-foreground')}><Hit text={String(v)} query={query} /></span>;
 }
 
 function Hit({ text, query }: { text: string; query: string }) {
@@ -201,7 +201,7 @@ function NbOut({ o }: { o: NbOutput }) {
   const shown = cut ? lines.slice(0, DETAILS.file.notebookOutputLines).join('\n') : lines.join('\n');
   return (
     <div>
-      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 font-mono text-code-inline', o.kind === 'error' || o.stream === 'stderr' ? 'text-error-foreground' : 'text-well-foreground')}>{shown}</pre>
+      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 font-mono text-code-inline', o.kind === 'error' || o.stream === 'stderr' ? 'text-danger-text' : 'text-well-foreground')}>{shown}</pre>
       {lines.length > DETAILS.file.notebookOutputLines ? <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `Show ${(lines.length - DETAILS.file.notebookOutputLines).toLocaleString('en-US')} more lines`}</Button> : null}
     </div>
   );

@@ -85,7 +85,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
   const current = useIdx((s) => s.activeProjectId === i.project.id && where === 'here');
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-tab-active">
+      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center">
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -98,7 +98,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
         <span title={i.project.path} className="min-w-0 truncate text-xs text-muted-foreground">{shortPath(i.project.path)}</span>
       </button>
       <span className="hidden shrink-0 flex-col items-end gap-0.5 text-xs tabular-nums @md:flex">
-        <span className={cn(i.status === 'waiting' ? 'text-warning-foreground' : 'text-muted-foreground')}>
+        <span className={cn(i.status === 'waiting' ? 'text-attn-text' : 'text-muted-foreground')}>
           {where === 'elsewhere' ? GLOSSARY.window.elsewhere : current || where === 'here' ? GLOSSARY.window.here : i.status === 'idle' ? '' : statusText(i)}
         </span>
         <span className="text-muted-foreground">{i.chats === 1 ? '1 chat' : `${i.chats} chats`} · {formatAge(now - i.lastAt)}</span>
@@ -209,7 +209,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
   };
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-tab-active">
+      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} /></span>
       <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">

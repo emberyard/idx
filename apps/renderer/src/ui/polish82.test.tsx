@@ -58,10 +58,10 @@ describe('ticket 82 polish', () => {
     expect(detailWithout(undefined, 'x')).toBe('');
   });
 
-  it('usage meter tones: green, amber from warnAt, red from criticalAt', () => {
-    expect(meterTone(12)).toBe('bg-success-foreground');
-    expect(meterTone(81)).toBe('bg-warning-foreground');
-    expect(meterTone(96)).toBe('bg-error-foreground');
+  it('usage meter tones: ink, amber from warnAt, red from criticalAt', () => {
+    expect(meterTone(12)).toBe('bg-foreground/70'); // ink below warn: no green for "fine" (ticket 1172)
+    expect(meterTone(81)).toBe('bg-attn');
+    expect(meterTone(96)).toBe('bg-danger');
     expect(ACCOUNTS.usage.criticalAtPercent).toBeGreaterThan(ACCOUNTS.usage.warnAtPercent);
   });
 

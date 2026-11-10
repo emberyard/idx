@@ -75,7 +75,7 @@ describe('ticket 314: the strip above the composer', () => {
     // IDX-589: an IMPORTANT-level surface: starts with who must act, then what happens next; warning tokens, a dashed edge, never red
     expect(screen.getByTestId('limit-title')).toHaveTextContent(new RegExp(`^${C.lead}`));
     expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
-    expect(screen.getByTestId('limit-banner').className).toMatch(/border-warning-border.*bg-warning-surface/);
+    expect(screen.getByTestId('limit-banner').className).toMatch(/border-attn-border.*bg-attn-surface/);
     expect(screen.getByTestId('limit-banner').className).not.toMatch(/border-dashed/);
     expect(screen.getByTestId('limit-banner').className).not.toMatch(/error|destructive|red/);
     expect(banner.className).not.toMatch(/error/);

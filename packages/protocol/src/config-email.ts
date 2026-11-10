@@ -23,7 +23,7 @@ export const EMAIL_COLORS = {
   light: {
     page: '#f8f5f1', card: '#ffffff', ink: '#282622', strong: '#181612', muted: '#636059', subtle: '#66635c',
     border: '#d8d4cc', rule: '#ebe7e0', well: '#f5f2ec', wellBorder: '#e2ddd4', wellInk: '#282622',
-    button: '#282622', buttonInk: '#fbfaf7', link: '#0062a6',
+    button: '#282622', buttonInk: '#fbfaf7', link: '#38698a',
     urgent: '#b31124', urgentBar: '#cc2538', urgentSurface: '#fbeeef',
     notable: '#8f4700', notableBar: '#bb5d00', notableSurface: '#fdf4ea',
     good: '#036a34', goodBar: '#3a8753', goodSurface: '#eef6f0',
@@ -32,7 +32,7 @@ export const EMAIL_COLORS = {
   dark: {
     page: '#171613', card: '#23211f', ink: '#eae7e2', strong: '#f9f6f2', muted: '#c7c4bc', subtle: '#bebab3',
     border: '#f1eee7', rule: '#363532', well: '#1f1e1c', wellBorder: '#3a3936', wellInk: '#eae7e2',
-    button: '#e8e4dd', buttonInk: '#181612', link: '#82c7f0',
+    button: '#e8e4dd', buttonInk: '#181612', link: '#8fbee0',
     urgent: '#fda1a0', urgentBar: '#cc323e', urgentSurface: '#412a29',
     notable: '#fac787', notableBar: '#f8ab4f', notableSurface: '#3b342a',
     good: '#8cd9a1', goodBar: '#7cc08f', goodSurface: '#303a30',

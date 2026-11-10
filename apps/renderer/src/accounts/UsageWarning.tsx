@@ -61,7 +61,7 @@ export function UsageWarning({ profileId, sessionId = null }: { profileId: strin
     : ACCOUNTS.copy.approachingLine(windowInfo(top.id, top.resetsAt).short, percent, resetText(top.resetsAt, now) ?? null);
   return (
     <p role="status" data-testid="usage-warning" data-pace={outAt !== null || undefined} className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-      <Gauge aria-hidden className="size-icon-sm shrink-0 text-warning-foreground" />
+      <Gauge aria-hidden className="size-icon-sm shrink-0 text-attn" />
       <span className="min-w-0 truncate">{body}{stale ? ` · ${stale}` : ''}</span>
     </p>
   );

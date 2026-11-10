@@ -314,7 +314,7 @@ function Performance({ week, startupMs }: { week: MetricsWeek | null; startupMs:
           <Row key={r.id} label={r.label} description={`${r.budget === null ? 'No budget (depends on the model)' : `Budget ${r.budget} ms`}${r.n ? ` · ${r.n} measured this week, average ${r.avg} ms` : ''}`} compact>
             <span className="flex items-center gap-2">
               {r.last === null ? <Value>not measured yet</Value> : <Value>{`${r.last} ms`}</Value>}
-              {r.budget !== null && r.last !== null ? <Badge tone={over ? 'warning' : 'success'}>{over ? 'Over' : 'OK'}</Badge> : null}
+              {r.budget !== null && r.last !== null ? <Badge tone={over ? 'neutral' : 'ok'}>{over ? 'Over' : 'OK'}</Badge> : null}
             </span>
           </Row>
         );

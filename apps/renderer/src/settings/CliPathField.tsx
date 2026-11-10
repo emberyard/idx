@@ -1,4 +1,5 @@
 import { CLI_PATH } from '#config';
+import { TriangleAlert } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Button, Input } from '../ui';
@@ -47,8 +48,8 @@ export function CliPathField({
         </div>
         {quiet ? null : (
           <p role="status" data-testid={statusTestId} data-found={found === undefined ? undefined : String(found)}
-            className={warn && status !== CLI_PATH.missingHere ? 'w-full text-left text-xs text-warning-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
-            {status}
+            className={warn && status !== CLI_PATH.missingHere ? 'w-full text-left text-xs text-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
+            {warn && status !== CLI_PATH.missingHere ? <TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{status}
           </p>
         )}
         {extra}
