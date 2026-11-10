@@ -226,10 +226,10 @@ export function ProjectStrip() {
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
-              'idx-tab inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
+              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-2 rounded-control pl-2 text-sm font-medium leading-5 transition-quick',
               // ticket 611: every tab has the same box. The menu button and the close button live in a reserved end slot (the item's right padding),
               // positioned over it, so a tab never changes width or moves its neighbours when it takes or loses focus.
-              id === activeId ? 'pr-2.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground',
+              id === activeId ? 'pr-2 text-foreground-strong' : 'pr-2 text-muted-foreground hover:text-foreground',
             )}
           >
             {slots && i < STRIP_SLOTS.max ? (
@@ -263,7 +263,7 @@ export function ProjectStrip() {
             <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }}
               onMouseEnter={() => warm.current?.hover(orderedRef.current, i)}
               onMouseLeave={() => warm.current?.leave()}
-              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-none ring-1 ring-border' : 'hover:bg-hover')}>
+              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-overlay-selected shadow-none' : 'hover:bg-overlay-hover')}>
             {tabEl}
             {id === activeId ? (
               // The tab in front carries a menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works). ticket 1160: shown on hover, focus or while open.

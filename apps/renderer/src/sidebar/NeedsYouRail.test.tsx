@@ -44,7 +44,7 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
   // IDX-1163: a row is the chat's title and its age; what it asks and where are the hover text.
   expect(rows[0]).toHaveTextContent('Deploy preview');
   expect(rows[0]).toHaveAttribute('title', 'Run pnpm deploy? \u00b7 site');
-  expect(rows[0]).toHaveTextContent('5m');
+  expect(rows[0]!.closest('[data-needs-row]')).toHaveTextContent('5m'); // the age sits beside the row button (ticket 1176)
   expect(screen.getByRole('img', { name: 'Permission request' })).toBeInTheDocument();
   await user.click(rows[0]!);
   expect(store.getState().activeProjectId).toBe('p2');

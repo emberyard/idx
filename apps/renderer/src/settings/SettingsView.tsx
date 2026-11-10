@@ -356,18 +356,27 @@ function NewChatCli() {
   );
 }
 
-/** Ticket 1126: one reset per CLI. Clears what new chats remember for that CLI. */
+/**
+ * Ticket 1126: one reset per CLI. Clears what new chats remember for that CLI.
+ * ticket 1176 (S1): one button that says what it does ("Reset a CLI…") opens the list of CLIs ("Reset Claude"); picking one asks inline, in the row, before it clears.
+ */
 function CliMemoryReset() {
   const ids = NEW_CHAT_CLI.ids.filter((id) => id !== 'last' && id !== 'antigravity');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [pending, setPending] = useState<(typeof ids)[number] | null>(null);
   return (
-    <Row wide label={LAST_USED.reset} description={LAST_USED.resetHint}>
-      <div className="flex flex-wrap gap-2">
-        {ids.map((id) => (
-          <Button key={id} variant="outline" size="sm" aria-label={`${LAST_USED.reset}: ${AGENT_CHOICE_LABEL[id]}`} onClick={() => resetCliMemory(agentOf(id))}>
-            {AGENT_CHOICE_LABEL[id]}
-          </Button>
-        ))}
-      </div>
+    <Row label={LAST_USED.reset} description={LAST_USED.resetHint}>
+      {pending === null ? (
+        <DropdownMenu label={LAST_USED.pick} align="end" open={menuOpen} onOpenChange={setMenuOpen}
+          entries={menuOpen ? ids.map((id) => ({ kind: 'item', id, label: LAST_USED.resetOne(AGENT_CHOICE_LABEL[id]), onSelect: () => setPending(id) })) : []}
+          trigger={(p) => <Button {...p} variant="outline" size="sm" data-testid="cli-memory-reset">{LAST_USED.pick}<ChevronDown /></Button>} />
+      ) : (
+        <div className="flex items-center gap-2" data-testid="cli-memory-confirm">
+          <span className="text-sm text-muted-foreground">{LAST_USED.confirm(AGENT_CHOICE_LABEL[pending])}</span>
+          <Button variant="outline" size="sm" onClick={() => setPending(null)}>{LAST_USED.cancel}</Button>
+          <Button size="sm" aria-label={`${LAST_USED.reset}: ${AGENT_CHOICE_LABEL[pending]}`} onClick={() => { resetCliMemory(agentOf(pending)); setPending(null); }}>{LAST_USED.resetOne(AGENT_CHOICE_LABEL[pending])}</Button>
+        </div>
+      )}
     </Row>
   );
 }
