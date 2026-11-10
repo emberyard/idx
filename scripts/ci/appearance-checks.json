@@ -2,6 +2,7 @@
   "why": "IDX-1154: these test files check how the app looks or is worded (class names, exact copy, CSS text, source scans for style), not whether it works. They still run on every pull request in the `appearance` job and report red or green, but they are not part of `gate`, so a visual change can merge without a repair round. Move a file out of this list when it is rewritten to check behaviour through stable handles.",
   "files": [
     "apps/renderer/src/ui/Toast.test.tsx",
+    "apps/renderer/src/ui/focus.test.tsx",
     "apps/renderer/src/chat/TranscriptRhythm.test.tsx",
     "apps/renderer/src/composer/chipMatrix.test.tsx",
     "apps/renderer/src/chat/Transcript.test.tsx",

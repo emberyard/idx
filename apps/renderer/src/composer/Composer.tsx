@@ -744,7 +744,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {handedOff && sessionId ? (
-        <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
+        <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
           <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
           <span className="min-w-0 flex-1"><span className="font-medium text-foreground">{CHAT_SYNC.bannerTitle}</span> · {CHAT_SYNC.bannerDetail}</span>
           <Button size="xs" variant="secondary" disabled={returning}
@@ -956,7 +956,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null
           ) : !midTurn || text.trim() || att.items.length > 0 ? (
             <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" className="disabled:bg-primary! disabled:text-primary-foreground! disabled:opacity-80!" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
+              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
                 <ArrowUp />
               </IconButton>
             </Tooltip>

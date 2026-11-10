@@ -49,7 +49,7 @@ export function StopConfirm({ sessionId, queued, focusComposer }: { sessionId: s
   return (
     <div ref={root} role="group" aria-label={queued > 0 ? c.titleQueued(queued) : c.title} data-testid="stop-confirm" onKeyDown={onKeyDown}
       onFocus={() => { hadFocus.current = true; }} onBlur={(e) => { if (e.relatedTarget) hadFocus.current = false; }}
-      className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-muted px-3 py-2 text-sm text-foreground">
+      className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground">
       <span className="min-w-0 flex-1 font-medium">{queued > 0 ? c.titleQueued(queued) : c.title}</span>
       <span className="flex shrink-0 items-center gap-1.5">
         <Button ref={primary} size="sm" variant="primary" data-choice="stop" onClick={() => resolve('stop')}>

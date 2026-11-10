@@ -35,7 +35,7 @@ export function ConnectionsOverview({ reload }: { reload: number }) {
             {p.servers.length === 0 ? <EmptyState compact icon={Unplug} title={c.noServers} /> : (
               <ul className="flex flex-col gap-2">
                 {p.servers.map((s) => (
-                  <li key={s.name} data-connection-server={s.name} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">{s.name} · {s.state}</li>
+                  <li key={s.name} data-connection-server={s.name} className="rounded-lg border border-border bg-card px-3 py-2 text-sm">{s.name} · {s.state}</li>
                 ))}
               </ul>
             )}

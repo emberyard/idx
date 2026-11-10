@@ -251,7 +251,7 @@ export function UsagePage() {
               if (caps.usageStyle === 'plan-windows' && !hasFigures && !failedWhy) return null;
               if (caps.usageStyle === 'plan-windows') {
                 return (
-                  <section key={p.id} data-usage-card={p.id} data-kind="plan" className={hasFigures || failedWhy ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-xl border border-border px-3 py-2'}>
+                  <section key={p.id} data-usage-card={p.id} data-kind="plan" className={hasFigures || failedWhy ? 'flex flex-col gap-3 rounded-lg border border-border bg-card p-4' : 'flex flex-col gap-1 rounded-lg border border-border px-3 py-2'}>
                     <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={hasFigures || failedWhy ? () => void recheck(p.id) : undefined} />
                     {hasFigures ? (
                       <ul className="flex flex-col gap-3">
@@ -271,7 +271,7 @@ export function UsagePage() {
               const spend = spendOf(daily.data ?? [], p.id, now, usePrefs.getState().usageCredit[p.id]?.since);
               const metered = caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token';
               return (
-                <section key={p.id} data-usage-card={p.id} data-kind={metered ? 'api' : 'other'} className={metered ? 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4' : 'flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1'}>
+                <section key={p.id} data-usage-card={p.id} data-kind={metered ? 'api' : 'other'} className={metered ? 'flex flex-col gap-3 rounded-lg border border-border bg-card p-4' : 'flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1'}>
                   <Header a={a} p={p} kind={a?.cli ?? ''} busy={false} />
                   {metered ? (
                     <>

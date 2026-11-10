@@ -14,7 +14,7 @@ import { useClient, useIdx } from '../store/context';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES } from '../store/store';
-import { AsyncBoundary, Dialog, DropdownMenu, Button, EmptyState, FOLD_HEADER, FoldAllIconButton, FoldChevron, FoldScopeContext, IconButton, SkeletonList, Tabs, toast, Tooltip, TruncatePath, useFold, useScopeFoldAll } from '../ui';
+import { AsyncBoundary, Button, Dialog, DialogFooter, DropdownMenu, EmptyState, FOLD_HEADER, FoldAllIconButton, FoldChevron, FoldScopeContext, IconButton, SkeletonList, Tabs, toast, Tooltip, TruncatePath, useFold, useScopeFoldAll } from '../ui';
 import { projectRelative } from '../chat/paths';
 import { useFoldRegion } from '../store/foldRegions';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
@@ -244,10 +244,10 @@ function ProjectDiff({ projectId }: { projectId: string }) {
           <p>{asking?.hunk === undefined ? DANGER_DIALOGS.revert.fileLost(asking?.path ?? '') : DANGER_DIALOGS.revert.hunkLost(asking.hunk + 1, asking.path)}</p>
           <p>{asking?.hunk === undefined ? DANGER_DIALOGS.revert.fileSafe : DANGER_DIALOGS.revert.hunkSafe}</p>
         </div>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button ref={cancelRef} variant="outline" onClick={() => setAsking(null)}>{DANGER_DIALOGS.cancel}</Button>
           <Button variant="destructive" onClick={() => void confirmRevert()}>{DANGER_DIALOGS.revert.confirm}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </div>
   );

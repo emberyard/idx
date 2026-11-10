@@ -2375,7 +2375,7 @@ export const LAYOUT = {
    */
   window: { minWidth: 720, minHeight: 480, defaultFraction: 0.8 },
   /** Composer text area max height (drag its top edge); max is a fraction of the viewport height. Default = `composer-max` token. */
-  composer: { min: 72, maxFraction: 0.5, default: 320 },
+  composer: { min: 24, maxFraction: 0.5, default: 320 },
   /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */
   handleNudge: 16,
   /**
@@ -2583,7 +2583,7 @@ export const MODEL_MENU = {
     moreHint: 'Older versions and other models this CLI lists',
     olderTag: 'Older',
     /** Ticket 812: the box at the top of the model menu. It stays put while the list scrolls. */
-    searchPlaceholder: 'Search models...',
+    searchPlaceholder: 'Search models…',
     searchLabel: 'Search models',
     searchEmpty: 'No matching model',
     /** IDX-1125: sections and the sort above the list. Counts are chats or replies that really ran. */
@@ -3044,6 +3044,8 @@ export const RENDERER = {
   /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
   archiveToastMs: 8000,
   tooltipDelayMs: 500,
+  /** IDX-1175 (polish R8): a tooltip that closed less than this long ago lets the next one open at once, so moving along a toolbar does not re-wait. */
+  tooltipWarmMs: 300,
   /** IDX-61: panels, the drawer and the sidebar slide in only when opened this long after the window loaded (never at launch or restore). */
   motionSettleMs: 1000,
   /** ticket 61: surfaces mounting within this long of a Settings swap or breakpoint flip are re-mounts, not openings: no enter motion. */
@@ -10594,7 +10596,7 @@ export const DIALOG_SEVERITY = {
   levels: {
     normal: { token: null, icon: null, shape: 'rounded' },
     important: { token: null, icon: null, shape: 'rounded' },
-    danger: { token: 'error', icon: 'shield-alert', shape: 'square' },
+    danger: { token: 'error', icon: 'shield-alert', shape: 'rounded' },
   },
 } as const satisfies { default: string; levels: Record<string, { token: string | null; icon: string | null; shape: 'rounded' | 'square' }> };
 export type DialogSeverity = keyof typeof DIALOG_SEVERITY.levels;

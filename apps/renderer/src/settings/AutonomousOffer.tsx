@@ -58,7 +58,7 @@ export function AutonomousOffer() {
     void client.call('settings.set', { autonomousOffer: 'later' }).then(() => useOffer.getState().set('done'), fail);
   };
   return (
-    <div data-autonomous-offer className="mx-auto my-2 flex w-full max-w-prose flex-col gap-2 rounded-xl border border-border bg-card p-3 text-xs text-foreground">
+    <div data-autonomous-offer className="mx-auto my-2 flex w-full max-w-prose flex-col gap-2 rounded-lg border border-border bg-card p-3 text-xs text-foreground">
       <p className="flex items-center gap-2 text-sm font-medium"><ShieldCheck aria-hidden className="size-icon-sm shrink-0" />{C.offerTitle}</p>
       <p className="text-muted-foreground">{C.offerBody}</p>
       <div className="flex justify-end gap-2">

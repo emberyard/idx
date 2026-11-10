@@ -7,7 +7,7 @@ import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Dialog, Switch, toast } from '../ui';
+import { Button, Dialog, DialogFooter, Switch, toast } from '../ui';
 import { Card, Row } from './parts';
 
 const C = PHONE_REMOTE.copy;
@@ -243,10 +243,10 @@ export function PhoneSettings() {
       </Card>
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button variant="primary" data-dialog-cancel onClick={() => setRemoving(null)}>{C.keep}</Button>
           <Button variant="outline" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </div>
   );
