@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* ticket 1161: the conversation width. Prose, tables, code and the message box all read this (the value, 760 CSS pixels, is size.chat-measure in packages/tokens). */
+/* ticket 1161: the conversation width. Prose, tables, code and the message box all read this (the value, 720 CSS pixels, is size.chat-measure in packages/tokens). */
 :root { --chat-measure: var(--idx-size-chat-measure); }
 
 @theme {
