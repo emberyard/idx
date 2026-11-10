@@ -91,7 +91,7 @@ export function BypassHeldList() {
               : <Button size="xs" variant="ghost-muted" onClick={() => setConfirm(true)}>{C.reset}</Button>) : null}
           </div>
           {rows.length === 0 ? <p data-bypass-learned-empty className="text-xs text-muted-foreground">{C.learnedEmpty}</p> : (
-            <ul className="rounded-xl border border-border bg-card">
+            <ul className="rounded-lg border border-border bg-card">
               {rows.map(({ projectId, key }) => (
                 <li key={`${projectId}|${key}`} data-bypass-learned={key} className="flex items-center gap-2 border-b border-border px-4 py-2 last:border-b-0">
                   <span className="min-w-0 flex-1 truncate text-sm" title={heldKeyLabel(key)}>{heldKeyLabel(key)}</span>

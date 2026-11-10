@@ -148,7 +148,7 @@ describe('IDX-1172: the header pill', () => {
   const EXPECT: Record<string, { shape: string; hue: Mark['hue']; tone: string; word: string }> = {
     working: { shape: 'loader', hue: 'ink', tone: 'text-foreground', word: 'Working' },
     needs_you: { shape: 'triangle', hue: 'attn', tone: 'bg-attn-surface text-attn-text', word: 'Needs you' },
-    error: { shape: 'cross', hue: 'danger', tone: 'bg-danger-surface text-danger-text', word: 'Error' },
+    error: { shape: 'cross', hue: 'danger', tone: 'bg-danger-surface text-danger-text', word: 'Failed' },
     done: { shape: 'check', hue: 'ok', tone: 'bg-ok-surface text-ok-text', word: 'Done' },
   };
   for (const [status, want] of Object.entries(EXPECT)) {

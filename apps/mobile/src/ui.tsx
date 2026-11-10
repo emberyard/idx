@@ -5,6 +5,7 @@ import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } fro
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { BrandMark, isBrandIcon } from './BrandMark';
+import { ModeBars, modeInk } from './ModeMark';
 import type { Session } from '@idx/protocol/schemas';
 import { useApp, type Place } from './store';
 import { BIG, CHROME_SCALE, CODE_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from './theme';
@@ -239,13 +240,15 @@ export function btnColors(kind: Kind, c: Palette): { bg: string; fg: string } {
 }
 
 /** A selectable capsule (New chat: project, agent, mode). Selected = ink edge and a soft fill, plus a check for VoiceOver's sake. */
-export function Chip({ label, on, onPress, testID, mark }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string }) {
+export function Chip({ label, on, onPress, testID, mark, mode }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; /** IDX-1171: a permission mode; Bypass paints red (word and edge), picked or not, and every mode draws its bars. */ mode?: string }) {
   const { c } = useTheme();
+  const m = modeInk(c, mode, on ? c['foreground-strong'] : c.foreground);
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
+      style={({ pressed }) => [s.chip, { backgroundColor: on ? (m.bg ?? c['accent-tint']) : c.card, borderColor: m.border ?? (on ? c.accent : c.separator), borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
-      <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
+      <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
+      {mode ? <ModeBars mode={mode} color={m.fg} /> : null}
     </Pressable>
   );
 }

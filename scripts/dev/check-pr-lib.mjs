@@ -61,6 +61,8 @@ export function plan(files) {
   const flags = {
     anySource: files.some(code),
     renderer: files.some((f) => f.startsWith('apps/renderer/')),
+    // IDX-1175: the spacing / radius / icon lint scans renderer and phone source (and the tokens it reads).
+    styleScan: files.some((f) => /^(apps\/(renderer|phone)\/src|packages\/tokens\/src|scripts\/lint)\//.test(f)),
     // KT.md lists Labs and the Settings navs: protocol config, renderer settings/guide, or the doc itself.
     kt: files.some((f) => f === 'docs/KT.md' || /^apps\/renderer\/src\//.test(f) || f === 'packages/protocol/src/config.ts'),
     notices: files.some((f) => f === 'pnpm-lock.yaml' || /(^|\/)package\.json$/.test(f) || /^apps\/desktop\/src\/notices\//.test(f)),

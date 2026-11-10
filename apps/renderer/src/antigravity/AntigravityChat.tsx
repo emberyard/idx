@@ -115,7 +115,7 @@ export function AntigravityStart() {
       <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
       <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
       {kept ? (
-        <div data-testid="antigravity-kept-draft" className="flex w-full max-w-md flex-col gap-0.5 rounded-xl border border-border bg-muted px-3 py-2 text-left text-xs">
+        <div data-testid="antigravity-kept-draft" className="flex w-full max-w-md flex-col gap-0.5 rounded-lg border border-border bg-muted px-3 py-2 text-left text-xs">
           <span className="font-medium text-foreground">{CLI_SWITCH.antigravityDraft.heading}{kept.attachments > 0 ? ` · ${CLI_SWITCH.antigravityDraft.attachments(kept.attachments)}` : ''}</span>
           {kept.text ? <span className="line-clamp-2 break-words text-muted-foreground">{kept.text.slice(0, CLI_SWITCH.antigravityDraft.previewChars)}</span> : null}
           <span className="text-xs text-muted-foreground">{CLI_SWITCH.antigravityDraft.hint}</span>

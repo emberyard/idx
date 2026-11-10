@@ -194,7 +194,7 @@ export function FilesChanged() {
     });
   };
   return (
-    <div className="rounded-xl border border-border bg-card" data-files-changed>
+    <div className="rounded-lg border border-border bg-card" data-files-changed>
       <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{C.sectionHelp}</p>
       <AskFirstRow />
       <OpenAsks />

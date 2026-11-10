@@ -386,7 +386,7 @@ export function ChatsPage() {
           <SandboxBadge project={project} />
         </h1>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-border bg-card">
+      <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-card">
         <ChatBrowserList key={projectId ?? 'quick'} projectId={projectId} onDone={() => undefined} autoFocus />
       </div>
       <footer className="flex flex-wrap items-center gap-3 px-1 text-xs text-muted-foreground">

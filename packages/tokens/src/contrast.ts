@@ -163,6 +163,7 @@ export const PAIRS: readonly Pair[] = [
   // Accent, focus, destructive
   T('text on primary button', 'primary-foreground', ['primary']),
   T('text on hovered primary', 'primary-foreground', ['primary-hover']),
+  T('text on pressed primary', 'primary-foreground', ['primary-pressed']),
   T('text on destructive button (solid red)', 'on-danger', ['danger-solid']),
   T('send button vs window', 'primary', ['background'], 'ui'),
   T('send button vs composer', 'primary', ['background', ['card', 'glass']], 'ui'),

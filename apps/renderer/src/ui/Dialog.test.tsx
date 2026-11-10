@@ -37,7 +37,7 @@ it('is a labelled modal that traps focus, closes on Escape and restores focus', 
   expect(useOverlayStore.getState().count).toBe(0);
 });
 
-it('danger severity: shield, heavy bar, square corners, Cancel focused first, backdrop click still cancels (ticket 586)', async () => {
+it('danger severity: shield, a 4 px bar, the same rounded corners, Cancel focused first, backdrop click still cancels (ticket 586)', async () => {
   const user = userEvent.setup();
   const closed: boolean[] = [];
   render(
@@ -48,7 +48,7 @@ it('danger severity: shield, heavy bar, square corners, Cancel focused first, ba
   );
   const dialog = screen.getByRole('dialog', { name: /Delete project\?/ });
   expect(dialog).toHaveAttribute('data-severity', 'danger');
-  expect(dialog).toHaveClass('rounded-none');
+  expect(dialog).toHaveClass('rounded-xl');
   expect(dialog.querySelector('[data-dialog-bar]')).not.toBeNull();
   expect(dialog.querySelector('[data-dialog-icon]')).not.toBeNull();
   expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
@@ -76,7 +76,7 @@ it('Escape closes only the top dialog when two are open', async () => {
 it.each(['normal', 'important'] as const)('%s severity keeps the usual look', (severity) => {
   render(<Dialog open onOpenChange={() => {}} severity={severity} title="Rename"><Button>OK</Button></Dialog>);
   const dialog = screen.getByRole('dialog', { name: 'Rename' });
-  expect(dialog).toHaveClass('rounded-lg');
+  expect(dialog).toHaveClass('rounded-xl');
   expect(dialog.querySelector('[data-dialog-bar]')).toBeNull();
   expect(dialog.querySelector('[data-dialog-icon]')).toBeNull();
 });

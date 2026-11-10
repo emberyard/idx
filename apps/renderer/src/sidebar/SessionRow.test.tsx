@@ -78,15 +78,17 @@ describe('SessionRow (IDX-15)', () => {
   // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
   beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
-  it('IDX-755: Bypass is the composer chip only, so a chat row in Bypass has no badge', () => {
+  it('ticket 1171: a chat row in Bypass carries the red Bypass badge (it was composer-only, ticket 755)', () => {
     const b = row({ permissionMode: 'bypass' });
-    expect(b.querySelector('[data-mode-badge]')).toBeNull();
-    expect(b).not.toHaveTextContent('Bypass');
+    const badge = b.querySelector('[data-mode-badge]');
+    expect(badge).toHaveAttribute('data-mode-badge', 'danger');
+    expect(badge).toHaveTextContent('Bypass');
+    expect(badge).toHaveClass('text-danger-text', 'bg-danger-surface');
   });
-  it('IDX-382: a chat in the mode its project starts in has no badge, even Bypass', () => {
+  it('IDX-382: a chat in the mode its project starts in has no badge, except Bypass: the mode that never asks is never quiet', () => {
     usePrefs.getState().update({ alwaysBypass: true });
     const b = row({ permissionMode: 'bypass' });
-    expect(b.querySelector('[data-mode-badge]')).toBeNull();
+    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('data-mode-badge', 'danger');
     usePrefs.getState().update({ alwaysBypass: false });
   });
   it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
@@ -126,7 +128,8 @@ describe('SessionRow (IDX-15)', () => {
     expect(b.querySelector('[data-glyph="answer"]')).not.toBeNull();
     expect(b.querySelector('[data-glyph="idle"]')).toBeNull();
     expect(b.querySelector('[data-mark-slot]')).toBeNull();
-    expect(b.querySelector('[data-state-word]')).toHaveTextContent('Needs you');
+    // ticket 1172: one mark for every wait; the word names the reason (a question here).
+    expect(b.querySelector('[data-state-word]')).toHaveTextContent('Question');
   });
   it('ticket 1159: working, failed and finished chats carry their shaped mark and word; idle has neither', () => {
     expect(row({ status: 'working' }).querySelector('[data-state-word]')).toHaveTextContent('Working');

@@ -50,7 +50,7 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
     // ticket 88: a calm card (card surface, hairline border, ink title); amber is only the small glyph. A Gemini setup gap
     // is advice next to a working Claude, not an alarm, and the amber wash read loud on the light theme's ivory.
     <div role="alert" data-testid="gemini-setup-notice" data-kind={kind}
-      className={cn('flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground', className)}>
+      className={cn('flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground', className)}>
       <p className="flex items-start gap-2 font-medium text-foreground">
         <TriangleAlert aria-hidden data-testid="gemini-setup-glyph" className="mt-0.5 size-icon-sm shrink-0 text-attn" />
         <span>{title}</span>

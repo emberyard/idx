@@ -2261,8 +2261,13 @@ export interface PermissionModeInfo {
   /** One plain sentence under the title in the mode menu, the phone list and Settings > Trust. */
   readonly description: string;
   /** Lucide name. The renderer maps it; a component never picks its own glyph for a mode. */
-  readonly icon: 'shield-question' | 'file-pen' | 'sparkles' | 'shield-x' | 'list-checks' | 'shield';
-  /** Runs tools without any approval: amber styling and a confirm-once-per-project dialog. */
+  readonly icon: 'shield-question' | 'file-pen' | 'shield-half' | 'shield-x' | 'list-checks' | 'shield-alert';
+  /**
+   * IDX-1171: where the mode sits on the one exposure scale, safest to most dangerous, the same on desktop, phone web and native. It is
+   * the number of filled bars in the 4-bar glyph (Plan 0, Ask first and Don't ask 1, Accept edits 2, Auto 3, Bypass 4).
+   */
+  readonly step: 0 | 1 | 2 | 3 | 4;
+  /** Runs tools without any approval: red (the `danger` colour, "stop and read") and a confirm-once-per-project dialog. Only step 4. */
   readonly dangerous: boolean;
 }
 
@@ -2270,14 +2275,27 @@ export interface PermissionModeInfo {
 export const MODE_ROW_PREFIX = 'Mode:';
 /** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
 export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
-  { id: 'ask', label: 'Ask first', icon: 'shield-question', description: 'Asks before edits and commands your settings do not allow', dangerous: false },
-  { id: 'accept-edits', label: 'Accept edits', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', dangerous: false },
-  { id: 'auto', label: 'Auto', icon: 'sparkles', description: 'A classifier approves safe calls and asks when it is unsure', dangerous: false },
-  { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', dangerous: false },
-  { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', dangerous: false },
+  { id: 'ask', label: 'Ask first', icon: 'shield-question', description: 'Asks before edits and commands your settings do not allow', step: 1, dangerous: false },
+  { id: 'accept-edits', label: 'Accept edits', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', step: 2, dangerous: false },
+  { id: 'auto', label: 'Auto', icon: 'shield-half', description: 'A classifier approves safe calls and asks when it is unsure', step: 3, dangerous: false },
+  { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', step: 1, dangerous: false },
+  { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', step: 0, dangerous: false },
   // The held-list sentence is the one Bypass line (ticket 789). Do not add a second one.
-  { id: 'bypass', label: 'Bypass', icon: 'shield', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
+  { id: 'bypass', label: 'Bypass', icon: 'shield-alert', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', step: 4, dangerous: true },
 ];
+
+/** IDX-1171: the exposure glyph draws this many bars; a mode fills `step` of them. */
+export const MODE_BARS = 4;
+
+/**
+ * IDX-1171: the ONE colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings, sidebar rows,
+ * header chip, Settings, phone web, native). Amber never marks a mode (amber is Needs you); Bypass is the only red one; the rest are ink.
+ * The shape (icon and bars) and the word say which mode it is, so colour is never the only cue.
+ */
+export type ModeTone = 'danger' | 'ink';
+export function modeTone(id: string): ModeTone {
+  return PERMISSION_MODES.find((m) => m.id === id)?.dangerous ? 'danger' : 'ink';
+}
 
 /**
  * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
@@ -2376,7 +2394,7 @@ export const LAYOUT = {
    */
   window: { minWidth: 720, minHeight: 480, defaultFraction: 0.8 },
   /** Composer text area max height (drag its top edge); max is a fraction of the viewport height. Default = `composer-max` token. */
-  composer: { min: 72, maxFraction: 0.5, default: 320 },
+  composer: { min: 24, maxFraction: 0.5, default: 320 },
   /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */
   handleNudge: 16,
   /**
@@ -2584,7 +2602,7 @@ export const MODEL_MENU = {
     moreHint: 'Older versions and other models this CLI lists',
     olderTag: 'Older',
     /** Ticket 812: the box at the top of the model menu. It stays put while the list scrolls. */
-    searchPlaceholder: 'Search models...',
+    searchPlaceholder: 'Search models…',
     searchLabel: 'Search models',
     searchEmpty: 'No matching model',
     /** IDX-1125: sections and the sort above the list. Counts are chats or replies that really ran. */
@@ -2615,11 +2633,11 @@ export const MODEL_MENU = {
 } as const;
 
 /**
- * IDX-711: one risk word per mode, the same for every CLI. Bypass is amber (confirm once per project); Auto lets the
- * CLI approve calls on its own judgement, so its row carries a caution tag.
+ * IDX-711: one risk word per mode, the same for every CLI. Bypass is red (`danger`, IDX-1171; confirm once per project); Auto lets the
+ * CLI approve calls on its own judgement, so its row carries a tag in ink that says so.
  */
 export const MODE_RISK = {
-  cautionTag: 'Caution',
+  cautionTag: 'Approves on its own',
   caution: ['auto'] as readonly PermissionModeId[],
 } as const;
 
@@ -2974,11 +2992,10 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 /**
- * ticket 755: Bypass is the composer chip only. Project tabs do not repeat it (the hint remains for any non-Bypass mark a caller still builds).
+ * ticket 755: project tabs do not repeat the mode (the hint remains for any mark a caller still builds). IDX-1171: Bypass is no longer
+ * "composer only": it is red on the chip, the line above the box, the chat settings row, the chat row and the project row.
  */
 export const TAB_MODE_MARK = {
-  /** Modes named on the composer chip and nowhere else (the row badge and the project tab). */
-  composerOnly: ['bypass'] as readonly PermissionModeId[],
   hint: (mode: string, description: string) => `New chats in this project start in ${mode}. ${description}`,
 } as const;
 
@@ -3045,6 +3062,8 @@ export const RENDERER = {
   /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
   archiveToastMs: 8000,
   tooltipDelayMs: 500,
+  /** IDX-1175 (polish R8): a tooltip that closed less than this long ago lets the next one open at once, so moving along a toolbar does not re-wait. */
+  tooltipWarmMs: 300,
   /** IDX-61: panels, the drawer and the sidebar slide in only when opened this long after the window loaded (never at launch or restore). */
   motionSettleMs: 1000,
   /** ticket 61: surfaces mounting within this long of a Settings swap or breakpoint flip are re-mounts, not openings: no enter motion. */
@@ -7668,7 +7687,7 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
 /** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
 export const CHAT_PILL = {
   states: ['working', 'needs_you', 'error', 'done'] as const,
-  label: { working: 'Working', needs_you: 'Needs you', error: 'Error', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'error' | 'done', string>>,
+  label: { working: 'Working', needs_you: 'Needs you', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'error' | 'done', string>>,
   /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
   hideBelow: 360,
 } as const;
@@ -7843,6 +7862,8 @@ export const CHAT_SETTINGS = {
   /** The chip's visible word (a compact toolbar shows the icon only). IDX-926: "Settings" here was a second Settings beside the app's. */
   chip: 'Chat options',
   rows: { cli: 'CLI', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
+  /** IDX-1171: the word beside a meter's colour, so colour is never the only cue. Amber from the warn line, red when full. */
+  meterWords: { near: 'Near limit', full: 'Limit reached' },
   on: 'On',
   off: 'Off',
   /** Row notes. */
@@ -10597,7 +10618,7 @@ export const DIALOG_SEVERITY = {
   levels: {
     normal: { token: null, icon: null, shape: 'rounded' },
     important: { token: null, icon: null, shape: 'rounded' },
-    danger: { token: 'error', icon: 'shield-alert', shape: 'square' },
+    danger: { token: 'error', icon: 'shield-alert', shape: 'rounded' },
   },
 } as const satisfies { default: string; levels: Record<string, { token: string | null; icon: string | null; shape: 'rounded' | 'square' }> };
 export type DialogSeverity = keyof typeof DIALOG_SEVERITY.levels;

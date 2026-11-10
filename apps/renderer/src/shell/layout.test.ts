@@ -24,13 +24,13 @@ describe('layout bounds (config LAYOUT)', () => {
     expect(panelBounds(500, 256).max).toBe(320); // never below the minimum
   });
   it('composer max is half the viewport, never below the minimum', () => {
-    expect(composerBounds(900)).toEqual({ min: 72, max: 450 });
-    expect(composerBounds(100)).toEqual({ min: 72, max: 72 });
+    expect(composerBounds(900)).toEqual({ min: 24, max: 450 });
+    expect(composerBounds(40)).toEqual({ min: 24, max: 24 });
   });
   it('saved sizes are validated', () => {
     expect(sizesFromSaved({})).toEqual(DEFAULT_SIZES);
     expect(sizesFromSaved({ rightPanelWidth: 0 }).panel).toBeNull();
-    expect(sizesFromSaved({ sidebarWidth: Number.NaN, rightPanelWidth: 900.4, composerMaxHeight: 40 })).toEqual({ sidebar: 256, panel: 900, composer: 72 });
+    expect(sizesFromSaved({ sidebarWidth: Number.NaN, rightPanelWidth: 900.4, composerMaxHeight: 40 })).toEqual({ sidebar: 256, panel: 900, composer: 40 });
   });
 });
 

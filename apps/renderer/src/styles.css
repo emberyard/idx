@@ -21,6 +21,7 @@
   --animate-popup-in: idx-popup-in var(--idx-motion-base) var(--ease-out) backwards;
   --animate-popup-out: idx-popup-out var(--idx-motion-exit) var(--ease-in) forwards;
   --animate-tooltip-in: idx-fade-in var(--idx-motion-fast) var(--ease-out) backwards;
+  --animate-tooltip-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
   --animate-fade-in: idx-fade-in var(--idx-motion-slow) var(--ease-out) backwards;
   --animate-toast-in: idx-toast-in var(--idx-motion-base) var(--ease-out) backwards;
   --animate-toast-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
@@ -74,7 +75,10 @@
   ::-webkit-scrollbar { width: var(--idx-size-scrollbar); height: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb { background: var(--idx-scrollbar-thumb); border-radius: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb:hover { background: var(--idx-scrollbar-thumb-hover); }
-  :focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-ring); outline-offset: var(--idx-size-focus-offset); }
+  :focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
+  /* ticket 1175 (polish R6): every UI icon draws a 1.5 CSS px stroke at every size (non-scaling), so a 14 px icon is not thinner than a 16 px one. */
+  svg.lucide { stroke-width: calc(var(--idx-size-hairline) * 1.5); }
+  svg.lucide :is(path, circle, line, polyline, polygon, rect, ellipse) { vector-effect: non-scaling-stroke; }
   @media not (forced-colors: active) { [data-chat-row] > button[data-pointer]:focus-visible { outline: none; } }
   /* ticket 617: a mouse click on any sidebar control never draws the ring (Chromium shows it after a header toggles); the keyboard still does. */
   @media not (forced-colors: active) { nav[aria-label='Sidebar'] [data-pointer]:focus-visible { outline: none; } }
@@ -150,6 +154,30 @@
   }
 }
 
+/* ticket 1175 (polish R12): the ONE keyboard focus ring: 2 px `focus`, 2 px outside the control. `focus-ring-inset` draws it 2 px inside, for rows in
+   clipping lists, menus and the sidebar. Only on keyboard focus (focus-visible), never on a pointer click. */
+@utility focus-ring {
+  &:focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
+}
+@utility focus-ring-inset {
+  &:focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: calc(var(--idx-size-focus-offset) * -1); }
+}
+/* ticket 1175 (polish R7): hover / pressed on a control whose rest fill is already a translucent or opaque surface (outline, secondary): the overlay token is
+   laid OVER the fill (a background image), so the step is visible whatever the rest fill is. Controls with no fill use bg-overlay-* directly. */
+@utility state-layer {
+  &:hover { background-image: linear-gradient(var(--idx-overlay-hover), var(--idx-overlay-hover)); }
+  &:active { background-image: linear-gradient(var(--idx-overlay-pressed), var(--idx-overlay-pressed)); }
+}
+/* ticket 1175 (polish R7): loading = a 12 px Loader in place of the leading icon (or centred, with the label kept invisible so the width does not change). */
+button[data-loading] { position: relative; pointer-events: none; }
+button[data-loading] > [data-button-label] { display: contents; }
+button[data-loading] > [data-button-label] > svg:not([data-loader-mark]) { display: none; }
+button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-label] { visibility: hidden; }
+button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loader] { position: absolute; inset: 0; margin: auto; }
+/* The same ring, drawn on a wrapper whose hidden input has the keyboard focus (Check, Switch). */
+@utility focus-ring-within {
+  &:has(:focus-visible) { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
+}
 @utility transition-quick {
   transition-property: color, background-color, border-color, opacity, transform, box-shadow;
   transition-duration: var(--idx-motion-fast);
@@ -455,7 +483,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 /* Resting chips stay quiet. The disclosure mark appears when the chip is the pointer or keyboard target. */
 .composer-surface [data-picker] .lucide-chevron-down {
   opacity: 0.35;
-  transition: opacity var(--idx-motion-fast, 120ms) ease;
+  transition: opacity var(--idx-motion-fast) var(--ease-standard);
 }
 .composer-surface [data-picker]:hover .lucide-chevron-down,
 .composer-surface [data-picker]:focus-visible .lucide-chevron-down,
@@ -472,8 +500,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   box-shadow: none;
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
-nav[aria-label='Sidebar'] { padding-top: 0.25rem; }
-[data-settings-layout] { padding-top: 1.75rem; }
+nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
+[data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161: the viewport-width bump of the prose size (a larger size from a wide viewport) is gone: the answer is the base size at every width, see prose-idx. */
 /* ticket 1161: a chat reads in three sizes: title, body and meta. Everything small in the transcript (steps, cards, notices, times)
    is meta; the user's bubble is body. Scoped to the transcript so the sidebar, header and message box keep their own sizes. */
@@ -504,16 +532,10 @@ nav[aria-label='Sidebar'] { padding-top: 0.25rem; }
   justify-content: flex-end;
 }
 [data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-bottom: 28vh; }
-/* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */
-[data-theme='dark'] .shadow-md,
-[data-theme='dark'] .shadow-lg,
-[data-theme='dark'] .shadow-xl { box-shadow: none; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 [data-tool-step] { color: var(--idx-muted-foreground); }
 [data-tool-step][data-status='error'] { color: var(--idx-error-foreground); }
 [data-tool-step] [data-tool-summary] { font-weight: 400; }
-[data-theme='dark'] pre, [data-theme='dark'] code { background-color: var(--idx-well); }
-/* A well already is the code surface. Nested code must not paint a second black slab. */
-[data-theme='dark'] .bg-well :is(pre, code),
-[data-theme='dark'] [data-command] :is(pre, code) { background-color: transparent; }
+/* ticket 1175 (polish X1): there is NO global rule that paints `pre` / `code` black. The code well is a class (`bg-well`) that CodeBlock, the streaming
+   block and a tool step's output box put on themselves; inline code is a faint tint (chat/Markdown.tsx INLINE_CODE). */

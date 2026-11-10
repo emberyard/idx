@@ -54,7 +54,7 @@ describe('Project Trust dialog', () => {
 });
 
 describe('Trust level tabs (ticket 586)', () => {
-  it('Bypass shows only a shield before it is picked; picked it is red (ticket 1172: amber is Needs you only) with a check', async () => {
+  it('Bypass shows only a shield before it is picked; picked it is red with a check (ticket 1171)', async () => {
     usePrefs.getState().update({ alwaysBypass: true, alwaysBypassIntroduced: true });
     usePrefs.getState().update({ alwaysBypass: false, rememberModeChoice: false });
     const { user } = renderWithIdx(<TrustLevelRow />);

@@ -128,7 +128,7 @@ function NeedsYouCount() {
   return (
     <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
       <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={`${NEEDS_YOU.count(n)}. ${inbox.label}`}
-        className="app-no-drag shrink-0 gap-1.5 text-attn-needs-foreground" onClick={() => actions.openHome()}>
+        className="app-no-drag shrink-0 gap-1.5 text-attn-text" onClick={() => actions.openHome()}>
         <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
         <span className="tabular-nums">{NEEDS_YOU.count(n)}</span>
       </Button>

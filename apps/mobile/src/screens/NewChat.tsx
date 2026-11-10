@@ -89,7 +89,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
           <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.mode}</T>
           <View style={st.chips} accessibilityLabel={A.mode}>
             {NATIVE_START_MODES.map((m) => (
-              <Chip key={m} on={startMode === m} label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} />
+              <Chip key={m} mode={m} on={startMode === m} label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} />
             ))}
           </View>
           <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{V.templates}</T>

@@ -35,10 +35,11 @@ describe('IDX-1162: new chat and message box', () => {
     expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-wide');
     usePrefs.getState().update({ chatWidth: 'auto' });
   });
-  it('Send is the solid ink button even when the box is empty', () => {
+  it('an empty box shows a Send that looks disabled: a quiet fill, never the ink button (ticket 1175)', () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
     const send = screen.getByTestId('composer-send');
     expect(send).toBeDisabled();
-    expect(send).toHaveClass('bg-primary', 'disabled:bg-primary!');
+    expect(send).toHaveClass('disabled:bg-overlay-hover', 'disabled:text-subtle-foreground');
+    expect(send.className).not.toMatch(/disabled:bg-primary!/);
   });
 });

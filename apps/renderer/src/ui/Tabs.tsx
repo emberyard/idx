@@ -4,7 +4,7 @@ import { cn } from '../lib/cn';
 import { nextTabIndex } from './tablist';
 
 export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
-  /** ticket 586 / ticket 638: an option that is risky to pick (Bypass): chosen = filled red + a check mark, so colour is not the only cue; not chosen = a plain
+  /** ticket 586 / ticket 638: an option that is risky to pick (Bypass): chosen = red tint + a check mark, so colour is not the only cue; not chosen = a plain
    * option (its icon, e.g. a shield, marks it), so the red never makes it look picked. */
   danger?: boolean }
 export interface TabsProps<V extends string> {
@@ -59,8 +59,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
               variant === 'segmented'
                 ? cn('h-control-xs rounded-md px-2.5 text-xs',
-                  // A risky option (it never asks) is red only while it is the choice, with a check mark; unpicked it looks like its neighbours (its icon
-                  // marks it). ticket 1172: amber is Needs you only, so a risky choice is `danger`.
+                  // A risky option (Bypass) is red (ticket 1171: amber is Needs you) only while it is the choice; unpicked it looks like its neighbours (its icon marks it).
                   t.danger && selected
                     ? 'bg-danger-surface text-danger-text'
                     : selected ? 'bg-primary text-primary-foreground shadow-none' : 'text-muted-foreground hover:text-foreground')

@@ -37,7 +37,7 @@ export function GrokSetupNotice({ kind, check, onRetry, retryLabel = 'Try again'
   const lines = [grokCheckProblem(check) ?? detail, ...(kind === 'signed-out' ? GROK_SIGNED_OUT_LINES : []), GROK_CLI.privacyNote].filter((x) => x !== undefined && x !== null && x !== '');
   return (
     <div role="alert" data-testid="grok-setup-notice" data-kind={kind}
-      className={cn('flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground', className)}>
+      className={cn('flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground', className)}>
       <p className="flex items-start gap-2 font-medium text-foreground">
         <TriangleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-attn" />
         <span>{title}</span>

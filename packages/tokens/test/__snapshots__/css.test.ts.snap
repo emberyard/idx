@@ -12,6 +12,7 @@ exports[`toCss > is stable 1`] = `
   --idx-primary: oklch(0.27 0.0075 85);
   --idx-primary-foreground: oklch(0.985 0.004 85);
   --idx-primary-hover: oklch(0.36 0.008 85);
+  --idx-primary-pressed: oklch(0.42 0.008 85);
   --idx-secondary: oklch(0.3 0.02 85 / 0.045);
   --idx-muted: oklch(0.3 0.02 85 / 0.06);
   --idx-muted-foreground: oklch(0.49 0.012 85);
@@ -164,6 +165,7 @@ exports[`toCss > is stable 1`] = `
   --idx-primary: oklch(0.92 0.01 85);
   --idx-primary-foreground: oklch(0.2 0.0075 85);
   --idx-primary-hover: oklch(0.85 0.01 85);
+  --idx-primary-pressed: oklch(0.78 0.01 85);
   --idx-secondary: oklch(0.95 0.01 85 / 0.05);
   --idx-muted: oklch(0.95 0.01 85 / 0.07);
   --idx-muted-foreground: oklch(0.82 0.011 85);
@@ -273,7 +275,7 @@ exports[`toCss > is stable 1`] = `
   --idx-ansi-bright-white: #f7f5f1;
   --idx-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.25);
   --idx-shadow-composer: 0 8px 28px -8px rgb(0 0 0 / 0.45);
-  --idx-shadow-menu: 0 8px 24px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2);
+  --idx-shadow-menu: 0 0 0 1px rgb(0 0 0 / 0.35), 0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
   --idx-shadow-dialog: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.7);
   --idx-shadow-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
   --idx-glass-blur: 16px;
@@ -317,6 +319,7 @@ exports[`toCss > is stable 1`] = `
     --idx-primary: oklch(0.92 0.01 85);
     --idx-primary-foreground: oklch(0.2 0.0075 85);
     --idx-primary-hover: oklch(0.85 0.01 85);
+    --idx-primary-pressed: oklch(0.78 0.01 85);
     --idx-secondary: oklch(0.95 0.01 85 / 0.05);
     --idx-muted: oklch(0.95 0.01 85 / 0.07);
     --idx-muted-foreground: oklch(0.82 0.011 85);
@@ -426,7 +429,7 @@ exports[`toCss > is stable 1`] = `
     --idx-ansi-bright-white: #f7f5f1;
     --idx-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.25);
     --idx-shadow-composer: 0 8px 28px -8px rgb(0 0 0 / 0.45);
-    --idx-shadow-menu: 0 8px 24px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2);
+    --idx-shadow-menu: 0 0 0 1px rgb(0 0 0 / 0.35), 0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
     --idx-shadow-dialog: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.7);
     --idx-shadow-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
     --idx-glass-blur: 16px;
@@ -511,18 +514,20 @@ exports[`toCss > is stable 1`] = `
   --idx-title-card-size: var(--idx-text-title-card);
   --idx-title-card-leading: var(--idx-leading-title-card);
   --idx-title-card-weight: 500;
+  --idx-radius-xs: 4px;
   --idx-radius-sm: 6px;
   --idx-radius-md: 8px;
   --idx-radius-control: 8px;
-  --idx-radius-lg: 10px;
-  --idx-radius-xl: 14px;
+  --idx-radius-lg: 12px;
+  --idx-radius-xl: 16px;
+  --idx-radius-full: 9999px;
   --idx-radius-2xl: 18px;
   --idx-radius-3xl: 22px;
   --idx-radius-code: 12px;
   --idx-size-spacing: 4px;
   --idx-size-hairline: 1px;
   --idx-size-focus-ring: 2px;
-  --idx-size-focus-offset: 1px;
+  --idx-size-focus-offset: 2px;
   --idx-size-topbar: 44px;
   --idx-size-traffic-inset: 80px;
   --idx-size-sidebar: 256px;
@@ -532,11 +537,14 @@ exports[`toCss > is stable 1`] = `
   --idx-size-control: 32px;
   --idx-size-control-sm: 28px;
   --idx-size-control-xs: 24px;
-  --idx-size-input: 30px;
+  --idx-size-input: 32px;
+  --idx-size-input-sm: 28px;
+  --idx-size-tree-indent: 24px;
   --idx-size-menu-item: 28px;
   --idx-size-menu-min: 200px;
   --idx-size-badge: 18px;
   --idx-size-kbd: 20px;
+  --idx-size-kbd-sm: 16px;
   --idx-size-switch-w: 32px;
   --idx-size-switch-h: 18px;
   --idx-size-switch-thumb: 14px;
@@ -553,7 +561,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-chat-wide: 1152px;
   --idx-size-chat-auto-max: 1152px;
   --idx-size-gutter: 20px;
-  --idx-size-prose-gap: 0.65rem;
+  --idx-size-prose-gap: 12px;
   --idx-size-transcript: 24px;
   --idx-size-block-gap: 16px;
   --idx-size-bubble-max: 70%;
@@ -597,7 +605,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-tray: 380px;
   --idx-size-tray-list-max: 360px;
   --idx-size-scrollbar: 6px;
-  --idx-size-composer-min: 72px;
+  --idx-size-composer-min: 24px;
   --idx-size-composer-max: 320px;
   --idx-size-attachment: 44px;
   --idx-size-empty-tile: 36px;
@@ -690,6 +698,7 @@ exports[`toCss > is stable 1`] = `
   --idx-primary: oklch(0.27 0.0075 85);
   --idx-primary-foreground: oklch(0.985 0.004 85);
   --idx-primary-hover: oklch(0.36 0.008 85);
+  --idx-primary-pressed: oklch(0.42 0.008 85);
   --idx-secondary: oklch(0.3 0.02 85 / 0.045);
   --idx-muted: oklch(0.3 0.02 85 / 0.06);
   --idx-muted-foreground: oklch(0.49 0.012 85);
@@ -843,6 +852,7 @@ exports[`toCss > is stable 1`] = `
   --idx-primary: oklch(0.92 0.01 85);
   --idx-primary-foreground: oklch(0.2 0.0075 85);
   --idx-primary-hover: oklch(0.85 0.01 85);
+  --idx-primary-pressed: oklch(0.78 0.01 85);
   --idx-secondary: oklch(0.95 0.01 85 / 0.05);
   --idx-muted: oklch(0.95 0.01 85 / 0.07);
   --idx-muted-foreground: oklch(0.82 0.011 85);
@@ -952,7 +962,7 @@ exports[`toCss > is stable 1`] = `
   --idx-ansi-bright-white: #f7f5f1;
   --idx-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.25);
   --idx-shadow-composer: 0 8px 28px -8px rgb(0 0 0 / 0.45);
-  --idx-shadow-menu: 0 8px 24px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2);
+  --idx-shadow-menu: 0 0 0 1px rgb(0 0 0 / 0.35), 0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
   --idx-shadow-dialog: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.7);
   --idx-shadow-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
   --idx-glass-blur: 16px;
@@ -996,6 +1006,7 @@ exports[`toCss > is stable 1`] = `
     --idx-primary: oklch(0.92 0.01 85);
     --idx-primary-foreground: oklch(0.2 0.0075 85);
     --idx-primary-hover: oklch(0.85 0.01 85);
+    --idx-primary-pressed: oklch(0.78 0.01 85);
     --idx-secondary: oklch(0.95 0.01 85 / 0.05);
     --idx-muted: oklch(0.95 0.01 85 / 0.07);
     --idx-muted-foreground: oklch(0.82 0.011 85);
@@ -1105,7 +1116,7 @@ exports[`toCss > is stable 1`] = `
     --idx-ansi-bright-white: #f7f5f1;
     --idx-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.25);
     --idx-shadow-composer: 0 8px 28px -8px rgb(0 0 0 / 0.45);
-    --idx-shadow-menu: 0 8px 24px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2);
+    --idx-shadow-menu: 0 0 0 1px rgb(0 0 0 / 0.35), 0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
     --idx-shadow-dialog: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.7);
     --idx-shadow-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
     --idx-glass-blur: 16px;
@@ -1150,6 +1161,7 @@ exports[`toCss > is stable 1`] = `
   --idx-primary: oklch(0.92 0.01 85);
   --idx-primary-foreground: oklch(0.2 0.0075 85);
   --idx-primary-hover: oklch(0.85 0.01 85);
+  --idx-primary-pressed: oklch(0.78 0.01 85);
   --idx-secondary: oklch(0.95 0.01 85 / 0.05);
   --idx-muted: oklch(0.95 0.01 85 / 0.07);
   --idx-muted-foreground: oklch(0.84 0.011 85);
@@ -1259,7 +1271,7 @@ exports[`toCss > is stable 1`] = `
   --idx-ansi-bright-white: #f7f5f1;
   --idx-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.25);
   --idx-shadow-composer: 0 8px 28px -8px rgb(0 0 0 / 0.45);
-  --idx-shadow-menu: 0 8px 24px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2);
+  --idx-shadow-menu: 0 0 0 1px rgb(0 0 0 / 0.35), 0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
   --idx-shadow-dialog: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.7);
   --idx-shadow-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
   --idx-glass-blur: 16px;
@@ -1302,10 +1314,6 @@ exports[`toCss > is stable 1`] = `
   --idx-leading-prose: 23px;
   --idx-text-prompt: 14px;
   --idx-leading-prompt: 23px;
-  --idx-radius-md: 6px;
-  --idx-radius-control: 6px;
-  --idx-radius-xl: 12px;
-  --idx-radius-3xl: 16px;
   --idx-size-sidebar: 248px;
 }
 @theme inline {
@@ -1318,6 +1326,7 @@ exports[`toCss > is stable 1`] = `
   --color-primary: var(--idx-primary);
   --color-primary-foreground: var(--idx-primary-foreground);
   --color-primary-hover: var(--idx-primary-hover);
+  --color-primary-pressed: var(--idx-primary-pressed);
   --color-secondary: var(--idx-secondary);
   --color-muted: var(--idx-muted);
   --color-muted-foreground: var(--idx-muted-foreground);
@@ -1449,11 +1458,13 @@ exports[`toCss > is stable 1`] = `
   --text-lg--line-height: var(--idx-leading-lg);
   --text-xl: var(--idx-text-xl);
   --text-xl--line-height: var(--idx-leading-xl);
+  --radius-xs: var(--idx-radius-xs);
   --radius-sm: var(--idx-radius-sm);
   --radius-md: var(--idx-radius-md);
   --radius-control: var(--idx-radius-control);
   --radius-lg: var(--idx-radius-lg);
   --radius-xl: var(--idx-radius-xl);
+  --radius-full: var(--idx-radius-full);
   --radius-2xl: var(--idx-radius-2xl);
   --radius-3xl: var(--idx-radius-3xl);
   --radius-code: var(--idx-radius-code);
@@ -1471,10 +1482,13 @@ exports[`toCss > is stable 1`] = `
   --spacing-control-sm: var(--idx-size-control-sm);
   --spacing-control-xs: var(--idx-size-control-xs);
   --spacing-input: var(--idx-size-input);
+  --spacing-input-sm: var(--idx-size-input-sm);
+  --spacing-tree-indent: var(--idx-size-tree-indent);
   --spacing-menu-item: var(--idx-size-menu-item);
   --spacing-menu-min: var(--idx-size-menu-min);
   --spacing-badge: var(--idx-size-badge);
   --spacing-kbd: var(--idx-size-kbd);
+  --spacing-kbd-sm: var(--idx-size-kbd-sm);
   --spacing-switch-w: var(--idx-size-switch-w);
   --spacing-switch-h: var(--idx-size-switch-h);
   --spacing-switch-thumb: var(--idx-size-switch-thumb);

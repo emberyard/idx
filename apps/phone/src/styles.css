@@ -348,7 +348,19 @@ a { color: inherit; text-decoration: none; }
 
 /* IDX-679: mode badge, mode picker and the Bypass confirmation sheet. A dangerous mode is told in words and with a "!" mark, never by colour alone. */
 .tag-mode { margin-right: calc(var(--s) * 1.5); }
-.tag-danger { background: var(--idx-error-surface); color: var(--idx-error-foreground); }
+.tag-danger { background: var(--idx-danger-surface); color: var(--idx-danger-text); }
+/* IDX-1171: one mode scale on the phone web app: icon, word and 4 bars; Bypass (.mode-danger) is red, every other mode is ink; amber is never a mode. */
+.mode-mark { display: inline-flex; align-items: center; gap: calc(var(--s) * 1.25); }
+.mode-mark .icon { width: calc(var(--s) * 4); height: calc(var(--s) * 4); }
+.mode-bars { display: inline-flex; align-items: flex-end; gap: calc(var(--s) * 0.5); height: calc(var(--s) * 3); }
+.mode-bars i { display: block; width: calc(var(--s) * 0.75); border-radius: calc(var(--s) * 0.5); background: currentColor; opacity: 0.3; }
+.mode-bars i[data-on] { opacity: 1; }
+.mode-bars i:nth-child(1) { height: 25%; } .mode-bars i:nth-child(2) { height: 50%; } .mode-bars i:nth-child(3) { height: 75%; } .mode-bars i:nth-child(4) { height: 100%; }
+.mode-danger, .mode-danger .mode-mark { color: var(--idx-danger-text); }
+.mode-inline.mode-danger { background: var(--idx-danger-surface); border-radius: var(--idx-size-phone-pill); }
+.choice.mode-danger { border-color: var(--idx-danger-text); }
+.choice.mode-danger small { color: var(--idx-muted-foreground); }
+.choice.mode-danger[aria-pressed='true'] { background: var(--idx-danger-surface); color: var(--idx-danger-text); }
 .mode-btn { gap: calc(var(--s) * 1.5); }
 .sheet-back { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; background: var(--idx-overlay, rgb(0 0 0 / 0.45)); }
 .sheet { width: var(--full); max-width: var(--column); max-height: calc(88dvh / var(--text-zoom, 1)); overflow-y: auto; padding: calc(var(--gap) * 1.25) var(--pad-x-right) calc(var(--gap) + env(safe-area-inset-bottom)) var(--pad-x-left); background: var(--idx-card); border-radius: var(--idx-radius-3xl) var(--idx-radius-3xl) 0 0; box-shadow: var(--idx-shadow-dialog); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
@@ -568,7 +580,6 @@ a { color: inherit; text-decoration: none; }
 .composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: 0 0 0 0; border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
 .composer-row:focus-within { border-color: var(--idx-ring); }
 .mode-inline { flex: none; align-self: center; display: inline-flex; align-items: center; gap: calc(var(--s) * 1); border: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; min-height: var(--touch); padding: 0 calc(var(--s) * 2) 0 calc(var(--s) * 3); white-space: nowrap; }
-.mode-inline:has(.tag-mode) .mode-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .dictate-btn { width: 0; min-width: 0; padding: 0; opacity: 0; overflow: hidden; border: 0; }
 .composer-row:focus-within .dictate-btn, .dictate-btn.is-hot { width: var(--touch); min-width: var(--touch); opacity: 1; }
 .composer .composer-row textarea { border: 0; background: none; border-radius: 0; outline: none; min-height: var(--touch); max-height: calc(var(--idx-ios-leading-body) * 5 + var(--s) * 5); overflow-y: auto; padding: calc(var(--s) * 2.5) calc(var(--s) * 2) calc(var(--s) * 2.5) calc(var(--s) * 4); }

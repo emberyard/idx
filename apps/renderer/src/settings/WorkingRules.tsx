@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, SkeletonList, Switch, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, Dialog, DialogFooter, DropdownMenu, SkeletonList, Switch, toast } from '../ui';
 import { LayeredDefaults } from './LayeredDefaults';
 import { Card, Row } from './parts';
 
@@ -84,10 +84,10 @@ export function WorkingRules() {
       </AsyncBoundary>
       <LayeredDefaults projectId={scope === USER ? undefined : scope} />
       <Dialog open={confirmAll} onOpenChange={setConfirmAll} title={C.resetAll} description={C.resetAllConfirm}>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => setConfirmAll(false)}>Cancel</Button>
           <Button onClick={() => { setConfirmAll(false); void save(() => ({})); }}>{C.resetAll}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </div>
   );

@@ -1,6 +1,6 @@
 import { MODE_MEMORY, TRUST_LEVEL_IDS, TRUST_LEVELS, type TrustLevelId } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
-import { Shield, X } from 'lucide-react';
+import { ShieldAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -21,7 +21,7 @@ export const trustLine = (level: TrustLevelId | null): string => {
 
 /** Ask first | Accept edits | Bypass (plus Custom when the current mode is none of them). ticket 755. */
 function LevelTabs({ label, value, onChange }: { label: string; value: TrustLevelId | null; onChange(l: TrustLevelId): void }) {
-  const items = [...TRUST_LEVEL_IDS.map((id) => ({ value: id as TrustLevelId | 'custom', label: TRUST_LEVELS[id].label, ...(id === 'full' ? { icon: Shield, danger: true } : {}) })), ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : [])];
+  const items = [...TRUST_LEVEL_IDS.map((id) => ({ value: id as TrustLevelId | 'custom', label: TRUST_LEVELS[id].label, ...(id === 'full' ? { icon: ShieldAlert, danger: true } : {}) })), ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : [])];
   return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} />;
 }
 
@@ -52,7 +52,7 @@ export function TrustLevelRow() {
     { value: 'last' as const, label: MODE_MEMORY.lastLabel },
     ...TRUST_LEVEL_IDS.filter((id) => id !== 'full').map((id) => ({ value: id as GlobalChoice | 'custom', label: TRUST_LEVELS[id].label })),
     ...(ownWord ? [{ value: 'autonomous' as const, label: AWAY_ANSWER.copy.autonomousLabel }] : []),
-    { value: 'full' as const, label: TRUST_LEVELS.full.label, icon: Shield, danger: true },
+    { value: 'full' as const, label: TRUST_LEVELS.full.label, icon: ShieldAlert, danger: true },
     ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : []),
   ];
   const description = last ? MODE_MEMORY.lastHint : autonomous ? `${AWAY_ANSWER.copy.autonomousHint}. ${AWAY_ANSWER.copy.autonomousSummary}` : trustLine(level);
@@ -133,7 +133,7 @@ export function AllowRules() {
     });
   };
   return (
-    <div className="rounded-xl border border-border bg-card">
+    <div className="rounded-lg border border-border bg-card">
       <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">
         What you chose "Always allow" for. Kept per project in .claude/settings.local.json, so Claude never asks again. Remove one to be asked again.
       </p>

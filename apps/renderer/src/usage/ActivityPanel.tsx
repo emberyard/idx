@@ -48,7 +48,7 @@ function Tile({ id, label, value, sub, onClick, lead = false, title }: { id: str
       {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
     </>
   );
-  const cls = cn('flex min-w-0 flex-col gap-0.5 text-left', lead ? 'px-0 py-1' : 'rounded-xl border border-border bg-card p-3');
+  const cls = cn('flex min-w-0 flex-col gap-0.5 text-left', lead ? 'px-0 py-1' : 'rounded-lg border border-border bg-card p-3');
   return onClick
     ? <button type="button" data-activity-tile={id} title={title} onClick={onClick} className={cn(cls, 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
     : <div data-activity-tile={id} className={cls}>{body}</div>;
@@ -376,7 +376,7 @@ export function ActivityPanel() {
           )}
 
           {drill ? (
-            <section ref={drillRef} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" data-activity-behind aria-label={C.behind(rowName(group, drill.row))}>
+            <section ref={drillRef} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3" data-activity-behind aria-label={C.behind(rowName(group, drill.row))}>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{C.behind(group === 'day' ? dayLabel(drill.row.key) : rowName(group, drill.row))}</h3>
                 <Button size="xs" variant="ghost" onClick={() => setDrill(null)}><X aria-hidden className="size-icon-sm" />{C.behindClose}</Button>

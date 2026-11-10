@@ -333,13 +333,13 @@ describe('IDX-293: how new chats open (ticket 639: the project menu, Project set
 });
 
 describe('ticket 925: an errored chat names its state in the header', () => {
-  it('says Error after the error left Needs you (seen), not a blank header, and not Needs you', () => {
+  it('says Failed after the error left Needs you (seen), not a blank header, and not Needs you', () => {
     const err = makeSession({ id: 's1', projectId: 'p1', title: 'Run the invoice tests', providerSessionId: 'prov-1', status: 'error' });
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: err }, attention: [] } });
     // IDX-1158: the status pill says it (the bare tag word is gone).
     const pill = within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill');
     expect(pill).toHaveAttribute('data-state', 'error');
-    expect(pill).toHaveTextContent(ATTENTION_STATE.reasons.error.word);
+    expect(pill).toHaveTextContent('Failed'); // ticket 1172: the pill says Failed, like the sidebar row
     expect(screen.queryByRole('img', { name: 'Needs you' })).toBeNull();
   });
   it('a calm finished chat still has no tag', () => {

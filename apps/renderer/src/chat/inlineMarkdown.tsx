@@ -1,3 +1,4 @@
+import { INLINE_CODE } from '../ui/InlineCode';
 import { Fragment, type ReactNode } from 'react';
 
 /**
@@ -39,7 +40,7 @@ export function InlineMarkdown({ text }: { text: string }) {
     if (at > i) nodes.push(dropUnmatchedMarkers(text.slice(i, at)));
     const raw = m[0];
     const key = `${at}`;
-    if (raw.startsWith('`')) nodes.push(<code key={key} className="rounded-sm bg-hover px-0.5 font-mono">{raw.slice(1, -1)}</code>);
+    if (raw.startsWith('`')) nodes.push(<code key={key} className={INLINE_CODE}>{raw.slice(1, -1)}</code>);
     else if (raw.startsWith('**') || raw.startsWith('__')) nodes.push(<strong key={key} className="font-medium">{raw.slice(2, -2)}</strong>);
     else if (raw.startsWith('*')) nodes.push(<em key={key}>{raw.slice(1, -1)}</em>);
     else {
