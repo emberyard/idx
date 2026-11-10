@@ -10886,7 +10886,7 @@ export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
  */
 export const APPROVAL_RISK = {
   safe: { label: 'Low risk', hint: 'Low risk: stays inside your project', icon: 'shield-check', glyph: 'approval-safe', tone: 'calm' },
-  caution: { label: 'Check this', hint: 'Check this: it changes something or reaches outside', icon: 'shield-alert', glyph: 'approval', tone: 'warning' },
+  caution: { label: 'Medium risk', hint: 'Medium risk: it changes something or reaches outside', icon: 'shield-alert', glyph: 'approval', tone: 'warning' },
   serious: { label: 'High risk', hint: 'High risk: it can delete, publish, spend or touch secrets. It always waits for you', icon: 'octagon-alert', glyph: 'approval-serious', tone: 'danger' },
 } as const satisfies Record<'safe' | 'caution' | 'serious', { label: string; hint: string; icon: string; glyph: string; tone: 'calm' | 'warning' | 'danger' }>;
 /** The reason line under the title: "<label>: <why>". */

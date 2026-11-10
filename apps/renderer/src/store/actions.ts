@@ -657,7 +657,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   const newChat = async (firstPrompt?: string): Promise<Session | null> => {
-    if (!firstPrompt?.trim()) { openNewChat(); return null; }
+    if (!firstPrompt?.trim()) {
+      // ticket 1162: a new chat opened with a real project in front is that project's blank chat, not "No project". A quick chat's own
+      // folder is generated, so from there (and from Home, Projects, Settings with nothing in front) New chat is the project-less page.
+      const s = get();
+      const front = s.activeProjectId ? s.projects[s.activeProjectId] : undefined;
+      if (front && !isQuickChat(front) && !front.archived && s.windowProjectIds.includes(front.id)) return newSession();
+      openNewChat();
+      return null;
+    }
     return startChat(firstPrompt);
   };
 

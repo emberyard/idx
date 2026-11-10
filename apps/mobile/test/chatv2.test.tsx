@@ -136,6 +136,18 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
   });
 
+  for (const level of ['safe', 'caution', 'serious'] as const) {
+    it(`IDX-1163: Deny comes before ${level === 'serious' ? 'Review' : 'Allow'} (${level} risk)`, async () => {
+      setup([perm('p1', level)], on);
+      await view(fakeConn().conn);
+      const deny = (await screen.findAllByTestId('deny')).at(-1)!;
+      const allow = screen.getAllByTestId('allow').at(-1)!;
+      const kids = deny.parent!.children;
+      expect(kids.indexOf(deny)).toBeGreaterThanOrEqual(0);
+      expect(kids.indexOf(deny)).toBeLessThan(kids.indexOf(allow));
+    });
+  }
+
   it('Deny is one tap', async () => {
     setup([perm('p1', 'caution')], on);
     const next = fakeConn();

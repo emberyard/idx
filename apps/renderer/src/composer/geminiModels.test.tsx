@@ -107,7 +107,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /other-y/ })).toBeInTheDocument();
   });
 
-  it('IDX-94: a started Gemini quick chat names its account on the fixed account chip', async () => {
+  it('IDX-94: a started Gemini quick chat has no fixed CLI chip', async () => {
     const gem = makeProfile({ id: 'gemini', label: 'Gemini (your setup)', provider: 'gemini', kind: 'gemini-default' });
     const client = createFakeHost({ 'account.models': () => ({ models: GEM_LIST, source: 'acp' }) });
     renderWithIdx(<Composer />, { client, state: {
@@ -116,11 +116,9 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
       profiles: [makeProfile({ id: 'personal', label: 'Personal' }), gem],
       draft: { model: null, mode: 'ask' as const, profileId: 'personal' },
     } });
-    const chip = await screen.findByRole('button', { name: /^CLI: Gemini/ });
-    expect(chip).toBeDisabled();
-    // ticket 793: a started chat still shows the CLI name.
-    expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Gemini');
-    expect(chip).toHaveAccessibleName(/^CLI: Gemini/);
+    // IDX-1162: a started chat whose CLI is fixed has no CLI chip; the model chip is still there.
+    await screen.findByRole('button', { name: /^Model: / });
+    expect(screen.queryByRole('button', { name: /^CLI: / })).toBeNull();
   });
 
   it('Claude chats get no custom id item', async () => {

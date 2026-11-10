@@ -1,0 +1,44 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { WhereRow } from '../newchat/WhereRow';
+import { usePrefs } from '../theme/prefs';
+import { Composer } from './Composer';
+
+/** IDX-1162: new chat and message box. */
+const personal = makeProfile({ id: 'personal', label: 'Personal' });
+const gem = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+const base = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo', name: 'Checkout app', path: '/work/checkout-app' }) }, profiles: [personal, gem] };
+
+describe('IDX-1162: new chat and message box', () => {
+  it('a new chat in a project says which project directly above the box', () => {
+    renderWithIdx(<WhereRow />, { client: createFakeHost({}), state: base as never });
+    expect(screen.getByTestId('where-project')).toHaveTextContent(/checkout/i);
+  });
+  it('a started chat whose CLI cannot change has no CLI chip; a new chat keeps it', () => {
+    const started = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
+    expect(document.querySelector('[data-picker=profile]')).toBeNull();
+    expect(document.querySelector('[data-picker=model]')).not.toBeNull();
+    started.unmount();
+    renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
+    expect(document.querySelector('[data-picker=profile]')).not.toBeNull();
+  });
+  it('the message box takes the same reading width as the conversation (Auto), and Wide stays wide', () => {
+    usePrefs.getState().update({ chatWidth: 'auto' });
+    const a = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
+    a.unmount();
+    usePrefs.getState().update({ chatWidth: 'wide' });
+    renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-wide');
+    usePrefs.getState().update({ chatWidth: 'auto' });
+  });
+  it('Send is the solid ink button even when the box is empty', () => {
+    renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
+    const send = screen.getByTestId('composer-send');
+    expect(send).toBeDisabled();
+    expect(send).toHaveClass('bg-primary', 'disabled:bg-primary!');
+  });
+});

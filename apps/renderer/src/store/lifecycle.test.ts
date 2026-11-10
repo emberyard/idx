@@ -108,6 +108,7 @@ describe('selection restore helpers', () => {
 describe('⌘N creates nothing until the first prompt (Polish A)', () => {
   it('newChat() without a prompt goes to the Home composer, focused, with no host call', async () => {
     const { store, host, actions } = setup();
+    store.setState({ activeProjectId: null }); // IDX-1162: with a project in front New chat is that project's chat
     const focus = store.getState().composerFocus;
     expect(await actions.newChat()).toBeNull();
     expect(store.getState().activeProjectId).toBeNull();

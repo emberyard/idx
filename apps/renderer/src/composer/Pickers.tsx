@@ -1,4 +1,4 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { CLI_READINESS, GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Lock, Plus, UserRound } from 'lucide-react';
@@ -8,6 +8,7 @@ import type { AgentChoice } from '#config';
 import { MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
+import { useCliReadiness } from '../home/cliReadinessStore';
 import { chatCli, consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
 import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
@@ -151,10 +152,13 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const mark = !isAutoChoice(current, menu) && row
           ? (early ? MODELS.early.tag : menu.provider === 'cursor' && billed ? MODELS.cursorGroups.billedTag : null)
           : null;
-        const title = [name, mark, said].filter(Boolean).join('. ');
+        const shownEffort = effort.kind === 'menu' && effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
+        // ticket 1162: the chip names the real model and, when one is set, its effort.
+        const chipText = shownEffort ? `${label} · ${effortLabel(shownEffort)}` : label;
+        const title = [name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said].filter(Boolean).join('. ');
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
-            {compact ? null : <ChipLabel>{label}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
+            {compact ? null : <ChipLabel>{chipText}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
           </Button>
         );
       }} />
@@ -309,7 +313,7 @@ export function ModePicker() {
  * `terminalStart` is the ⌥⌘T Start card: a CLI that cannot start as a terminal chat yet (TERMINAL_START_CLIS) is listed with
  * "Chat view only" and cannot be picked, so the card never turns into a chat silently.
  */
-export function CliPicker({ compact = false, terminalStart = false }: { compact?: boolean; terminalStart?: boolean } = {}) {
+export function CliPicker({ compact = false, terminalStart = false, hideWhenFixed = false }: { compact?: boolean; terminalStart?: boolean; hideWhenFixed?: boolean } = {}) {
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
   const projectId = useIdx((s) => s.activeProjectId);
@@ -332,6 +336,7 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
     actions.setDraftProfile(p.id);
   };
   const entries: MenuEntry[] = [];
+  const notSetUp = useCliReadiness((r) => r.notSetUp);
   const defaultHere = usePrefs((s) => (projectId ? s.defaultAccountByProject[projectId] : undefined));
   const flow = useSwitchFlow(chatId);
   const canSwitch = locked && switchTargets(profiles, current).length > 0;
@@ -368,6 +373,12 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
         });
       }
     }
+    // ticket 1162: the "Not set up" line left the New chat page; it is here and in Settings ▸ Accounts.
+    if (notSetUp.length > 0 && !terminalStart) {
+      entries.push({ kind: 'separator', id: 'not-set-up-sep' });
+      entries.push({ kind: 'label', id: 'not-set-up', label: CLI_READINESS.notSetUp(notSetUp.map((c) => AGENT_CHOICE_LABEL[c]).join(', ')) });
+      entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, onSelect: () => (projectId ? actions.openSettings('profiles') : useCliReadiness.getState().requestCards()) });
+    }
     // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
     if (projectId && current && !terminalStart) {
       entries.push({ kind: 'separator', id: 'default-sep' });
@@ -385,6 +396,8 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
   const glance = current ? glanceEntries({ accounts: profiles, details: metaDetails, usage: metaUsage, defaultId: null, now: Date.now(), metered: isMetered }).find((e) => e.id === current.id) : undefined;
   const glanceBits = glance ? [glance.billing !== CAPABILITY_COPY.billing.varies ? glance.billing : undefined, glance.headroom !== ACCOUNTS.info.glance.notReported ? glance.headroom : undefined, glance.sharesWith ? ACCOUNTS.info.glance.sharesWith(glance.sharesWith) : undefined].filter(Boolean) : [];
   const accountBit = current ? `${current.label}${plan ? ` · ${plan}` : ''}${glanceBits.length ? ` · ${glanceBits.join(' · ')}` : ''}` : '';
+  // ticket 1162: in a started chat whose CLI cannot change, the chip is gone (the header names the CLI). One that can move to another account stays.
+  if (hideWhenFixed && locked && !canSwitch) return <>{flow.dialogs}</>;
   const title = `${cliName}${accountBit ? ` (${accountBit})` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? `. ${CLI_CHIP.fixed(cliName)} ${canSwitch ? CLI_CHIP.fixedMovable : CLI_CHIP.fixedNoAccounts}` : ''}`;
   return (
     <>

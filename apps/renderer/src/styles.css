@@ -490,7 +490,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.25rem; }
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
 [data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: 0; }
 /* order:-1 only on the New chat page. On an existing empty chat it pulled the composer over the header. */
-[data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
+[data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; }
+/* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
+[data-new-chat-page][data-placement='center'] [data-in-row] { order: -1; margin-top: 12vh; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* An existing empty or one-exchange chat keeps its header pinned. The composer sits up from the
    bottom (optical centre). The old rule centred the header with the text, so the sentence hit the rule. */
