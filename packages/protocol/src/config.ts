@@ -3164,6 +3164,9 @@ export const PROJECTS_PAGE = {
   recentTitle: 'Recent chats',
   recentEmpty: 'No chats yet.',
   empty: 'No projects yet. Add a folder (or drop one here), or start a sandbox.',
+  /** IDX-1178 (polish E1): first launch. */
+  emptyTitle: 'Add your first project',
+  emptyHint: 'Pick a folder to work in (or drop one here), or start a sandbox to try it with no setup.',
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
   /** The New chat page: where the chat goes. */
   inLabel: 'In:',
