@@ -264,6 +264,16 @@ describe('ci.yml wiring (IDX-844)', () => {
     expect(workflow).not.toContain('regression.sh');
   });
 
+  it('the light job tests before it builds, as the full lane does (IDX-1174: the desktop build rewrites the notices file for Linux)', () => {
+    const light = workflow.slice(workflow.indexOf('\n  light:'), workflow.indexOf('\n  renderer-test-light:'));
+    const test = light.indexOf('"${test_args[@]}" test');
+    const build = light.indexOf('"${with_deps[@]}" build');
+    expect(test).toBeGreaterThan(0);
+    expect(build).toBeGreaterThan(test);
+    const full = workflow.slice(workflow.indexOf('\n  check:'), workflow.indexOf('\n  renderer-test:'));
+    expect(full.indexOf('run: pnpm build')).toBeGreaterThan(full.indexOf('--filter \'!@idx/renderer\' test'));
+  });
+
   it('heavy jobs still run whenever changes did not succeed or said heavy', () => {
     const cond = "if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')";
     expect(workflow.split(cond).length - 1).toBe(3); // check, renderer-test, and the non-blocking appearance job (IDX-1154)
