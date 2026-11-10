@@ -20,6 +20,8 @@ export interface ShipGitContext {
   unpushed?: boolean;
   /** `reset --soft HEAD~1` only from `undoCommit`, after the sha check. */
   undoCommit?: boolean;
+  /** `switch <branch>` only to go back to the branch the owner was on after `switch -c` was made and the commit then failed (a hook stopped it). */
+  switchBack?: boolean;
 }
 
 const A = SHIP_ALLOW;
@@ -102,7 +104,13 @@ export function checkShipGit(args: readonly string[], ctx: ShipGitContext = {}):
   }
   if (verb === 'switch') {
     if (rest.length === 2 && rest[0] === '-c' && isBranchWord(rest[1]!) && !isProtectedBranch(rest[1]!, ctx.defaultBranch)) return ok;
+    if (rest.length === 1 && ctx.switchBack === true && isBranchWord(rest[0]!)) return ok;
     return no('not-listed', 'Only "git switch -c <new branch>" is allowed.');
+  }
+  // IDX-1166 lane C: the one way to read who a commit would be made as. Reads two settings; never writes (`--get` is the only flag) and never a credential.
+  if (verb === 'config') {
+    if (rest.length === 2 && rest[0] === '--get' && A.git.identityKeys.includes(rest[1]!)) return ok;
+    return no('credentials', 'IDX never changes git settings; it only reads user.name and user.email.');
   }
   if (verb === 'branch') {
     const names = rest.slice(1);

@@ -57,7 +57,7 @@ describe('Settings ▸ About (IDX-33)', () => {
   it('Third-party notices: every package, searchable, licence text on expand, back to About', async () => {
     const { user, store } = renderWithIdx(ui, about);
     await user.click(screen.getByRole('button', { name: 'View third-party notices' }));
-    expect(store.getState().settingsSection).toBe('notices');
+    expect(store.getState()).toMatchObject({ settingsSection: 'about', settingsSub: 'notices' });
     expect(screen.getByRole('heading', { name: 'Third-party notices' })).toBeInTheDocument();
     // The nav keeps About selected while its sub-page is open.
     expect(screen.getByRole('button', { name: 'About' })).toHaveAttribute('aria-current', 'true');

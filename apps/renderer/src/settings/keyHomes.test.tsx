@@ -1,0 +1,105 @@
+import { act } from '@testing-library/react';
+import { HostSettings } from '@idx/protocol/schemas';
+import { describe, expect, it } from 'vitest';
+import { SETTING_HOMES } from '#config';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { preload } from '../host/preload';
+import type { SettingsSection } from '../store/store';
+import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import { SettingsView } from './SettingsView';
+
+/**
+ * IDX-1165 (wave 4, section 8): every stored key has exactly ONE home, and is reachable from exactly one place in the interface.
+ *
+ * The reachability check is a RATCHET. `UNCONVERTED` lists the keys whose row is still drawn by a page's own code (no `data-setting-key` yet): today's
+ * exceptions after lane L0, which converted only Appearance. Lanes L1 and L2 convert pages and delete their keys from this list; a key listed here that
+ * becomes reachable fails the test (so the list can only shrink), and a key that is not listed must be reachable exactly once, in its own entry.
+ */
+const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+
+const UNCONVERTED: readonly string[] = [
+  'sandboxCleanupDays', 'claudePath', 'geminiPath', 'grokPath', 'cursorPath', 'kimiPath', 'opencodePath', 'dshPath', 'mcpReadTools', 'mcpReadChats', 'mcpWriteSettings',
+  'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'recallIndex', 'smartTitles', 'grokUseClaudeSetup', 'kimiEnabled', 'opencodeEnabled',
+  'readAgyUsage', 'readGrokUsage', 'readCursorUsage', 'phoneAccessDefault', 'chatIdleStopMinutes', 'approvalTimeoutSec', 'approvalAwayMinutes', 'approvalCautionWhenAway',
+  'quietFilesAskFirst', 'approvalBypassHeld', 'approvalBypassAllowed', 'approvalAlwaysAsk', 'bypassNoticeEmail', 'bypassNoticeKeyFile', 'emailDomain', 'emailSenders.alerts',
+  'emailSenders.activity', 'emailIncludeSaid', 'emailChatFinished', 'emailChatFailed', 'emailUsageLimit', 'emailRelease', 'tidyEmptyChats', 'dailyRealCliCheck',
+  'usageTracking', 'spendAlerts.dayUsd', 'spendAlerts.monthUsd', 'spendAlerts.chatUsd', 'spendAlerts.atMonthLimit', 'supervisorOff', 'supervisorLimits', 'notifyAttention',
+  'notifyFinished', 'notifySound', 'keepAwake', 'agentsControlMacApps', 'agentProgressSummaries', 'shellMode', 'composerVim', 'autoContinueInterrupted', 'workingRulesEnabled',
+  'workingRules', 'layeredDefaults', 'intelFilesEnabled', 'latestModelsFirst', 'newChatCli', 'grokStart.model', 'grokStart.effort', 'grokContextWindow', 'editor',
+  'chatSurface', 'autoResumeClaude', 'showShortcutHints', 'shortcutHintMode', 'rememberModeChoice', 'tuning.toastMs', 'tuning.toastErrorMs', 'tuning.toastMax',
+  'tuning.undoToastMs', 'tuning.archiveToastMs', 'tuning.tooltipDelayMs', 'tuning.toolOutputLines', 'tuning.toolDiffLines', 'tuning.promptHistory', 'tuning.paletteResults',
+  'stopWithSingleEsc', 'terminalScrollback', 'terminalCopyOnSelect', 'linkMode', 'fileOpen', 'openPins.file', 'linkSites', 'runShellEnabled', 'runShellConfirmAll',
+  'runShellOff', 'runShellCustom', 'browserSearch', 'browserStart', 'browserAttachErrors', 'endOfTurnSeconds', 'endOfTurnSteps', 'stuckJobMinutes', 'recapOn',
+  'recapMinutes', 'newChatSuggest', 'observer.stuck', 'observer.failing', 'mutedShortcuts', 'action:forgetCliMemory', 'action:resetShortcutHints', 'action:detectAll',
+  'action:resetSidebar', 'action:resetSavedKeys', 'action:refreshLoginShell', 'action:rebuildIndexes', 'action:backupNow', 'action:importYantra', 'action:removeAllData',
+  'action:unmuteHint',
+];
+
+/** The verdict of each of the 253 options of the wave 4 spec, section 2 (S stays, M moves, O moves out to a place, R removed), by row number. */
+const OPTION_VERDICTS =
+  'SSMMMMSSSSSSMMMSSSSMSSSSMMSOSSSSSSSSSSMMMMMMMMMMMMMMMMMMMMMM'
+  + 'MRMMSSSSSSSSSSSRSRROMMMMRRRRRRRRRMMRMSSSSSSSMSSSSSSSSSSSSSSS'
+  + 'SSSSSSRSSSSSSSSSSSSSSOOOOOOOMMMOSSSSSMMMMSSSSSSSSSMMMMMMMSSS'
+  + 'SSSMMMMMMMMMSSSSSSMSSSSSSSOSSMSSMSSSSSRSSSRMSSSSMOMROMSSSRSO'
+  + 'OOOOORSSSSSSS';
+
+const rendered = async () => {
+  const found = new Map<string, { page: string; n: number }[]>();
+  for (const page of PAGES) {
+    const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) });
+    const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: page, projects: { p1: makeProject({ id: 'p1', name: 'demo' }) } } });
+    await settle();
+    for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
+    await settle();
+    const counts = new Map<string, number>();
+    for (const el of document.querySelectorAll<HTMLElement>('[data-setting-key]')) counts.set(el.dataset.settingKey!, (counts.get(el.dataset.settingKey!) ?? 0) + 1);
+    for (const [k, n] of counts) found.set(k, [...(found.get(k) ?? []), { page, n }]);
+    r.unmount();
+  }
+  return found;
+};
+
+describe('IDX-1165: every key has one home', () => {
+  it('every key of HostSettings and of DEFAULT_PREFS has a record, and a record is only ever for a real key, a nested row, a pseudo key or an action', () => {
+    const keys = [...Object.keys(HostSettings.shape), ...Object.keys(DEFAULT_PREFS)];
+    expect(new Set(keys).size).toBe(keys.length); // one name never lives in both stores
+    for (const k of keys) expect(Object.hasOwn(SETTING_HOMES, k), k).toBe(true);
+    for (const k of Object.keys(SETTING_HOMES)) {
+      const root = k.split('.')[0]!;
+      expect(keys.includes(k) || (k.includes('.') && keys.includes(root)) || k === 'theme' || k === 'mutedShortcuts' || k.startsWith('action:') || k.startsWith('observer.'), k).toBe(true);
+    }
+  });
+  it('the option counts of section 2 hold: 253 options, 141 stay, 73 move, 19 move out, 20 are removed', () => {
+    const count = (v: string) => [...OPTION_VERDICTS].filter((x) => x === v).length;
+    expect(OPTION_VERDICTS).toHaveLength(253);
+    expect([count('S'), count('M'), count('O'), count('R')]).toEqual([141, 73, 19, 20]);
+  });
+});
+
+describe('IDX-1165: every key is reachable from exactly one place (ratchet)', () => {
+  it('a setting row carries its key once, on its own entry; the unconverted list only shrinks', async () => {
+    // A window that chose its own size shows the "use the size above here too" row.
+    usePrefs.getState().update({ displaySizeByWindow: { [preload().windowId]: 'large' } });
+    const found = await rendered();
+    const settings = Object.entries(SETTING_HOMES).flatMap(([k, h]) => (h.kind === 'setting' ? [[k, h] as const] : []));
+    const problems: string[] = [];
+    for (const [key, home] of settings) {
+      const at = found.get(key) ?? [];
+      const listed = UNCONVERTED.includes(key);
+      if (at.length === 0) { if (!listed) problems.push(`${key} has no row and is not in UNCONVERTED`); continue; }
+      if (listed) problems.push(`${key} is reachable now: delete it from UNCONVERTED`);
+      if (at.length > 1 || at[0]!.n > 1) problems.push(`${key} is rendered more than once (${JSON.stringify(at)})`);
+      else if (at[0]!.page !== home.entry) problems.push(`${key} is on ${at[0]!.page}, its home is ${home.entry}`);
+    }
+    for (const k of UNCONVERTED) if (SETTING_HOMES[k]?.kind !== 'setting') problems.push(`${k} is in UNCONVERTED but is not a setting home`);
+    expect(problems).toEqual([]);
+    usePrefs.getState().update({ displaySizeByWindow: {} });
+  }, 90_000);
+  it('a place, a state and a retired key render no control in Settings', async () => {
+    const found = await rendered();
+    for (const [key, home] of Object.entries(SETTING_HOMES)) if (home.kind !== 'setting') expect(found.has(key), key).toBe(false);
+  }, 90_000);
+});

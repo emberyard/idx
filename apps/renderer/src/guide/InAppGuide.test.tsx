@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { GUIDE, LABS, SHORTCUTS, keysFor, renderKnowledgeTransfer, type ShortcutId } from '#config';
 import { formatShortcut } from '../lib/format';
 import { renderWithIdx } from '../test/render';
-import { SECTIONS, SIMPLER_SECTIONS } from '../settings/SettingsNav';
+import { PAGE_LIST } from '../settings/settingsIndex';
+import { SETTINGS_NAV } from '#config';
+import { SETTINGS_ROUTES } from '../settings/routes';
 import { SettingsView } from '../settings/SettingsView';
 import { useLabsStore } from '../store/labs';
 import { InAppGuide } from './InAppGuide';
@@ -38,7 +40,7 @@ describe('ticket 205 in-app guide', () => {
         expect(row.textContent).toContain(formatShortcut(keys));
         expect(keys).not.toBe('');
       }
-      const openable = new Set<string>([...SECTIONS.map((s) => s.id), ...SIMPLER_SECTIONS.flatMap((s) => s.holds)]);
+      const openable = new Set<string>(Object.keys(SETTINGS_ROUTES));
       expect(openable.has(topic.settings), topic.settings).toBe(true);
     }
     const source = readFileSync(join(process.cwd(), 'src/guide/InAppGuide.tsx'), 'utf8');
@@ -65,13 +67,13 @@ describe('ticket 205 in-app guide', () => {
     expect(screen.queryByTestId('in-app-guide')).toBeNull();
   });
 
-  it('docs/KT.md matches the shortcut list, both Settings navs and the Labs list', () => {
-    const text = renderKnowledgeTransfer(pages(SECTIONS), pages(SIMPLER_SECTIONS), SIMPLER_SECTIONS.flatMap((s) => s.holds));
+  it('docs/KT.md matches the shortcut list, the Settings pages and the Labs list', () => {
+    const text = renderKnowledgeTransfer(pages(PAGE_LIST), pages(SETTINGS_NAV.entries), Object.keys(SETTINGS_ROUTES));
     if (process.env.UPDATE_KT === '1') writeFileSync(ktPath, text);
     expect(readFileSync(ktPath, 'utf8')).toBe(text);
     for (const f of LABS.features) expect(text).toContain(f.name);
-    for (const s of SECTIONS) expect(text).toContain(`- ${s.label} (\`${s.id}\`)`);
-    for (const s of SIMPLER_SECTIONS) expect(text).toContain(`- ${s.label} (\`${s.id}\`)`);
+    for (const s of PAGE_LIST) expect(text).toContain(`- ${s.label} (\`${s.id}\`)`);
+    for (const s of SETTINGS_NAV.entries) expect(text).toContain(`- ${s.label} (\`${s.id}\`)`);
     for (const topic of GUIDE.topics) for (const id of topic.shortcuts) expect(text).toContain(`${id} ${keysFor(id as ShortcutId)}`);
   });
 });

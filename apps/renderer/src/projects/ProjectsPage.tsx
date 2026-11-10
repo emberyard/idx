@@ -1,3 +1,4 @@
+import { ArchivedTab } from './ArchivedTab';
 import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
 import { FOUND_FOLDERS } from '@idx/protocol/config-found-folders';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
@@ -19,7 +20,6 @@ import { loadAllSessions } from '../store/hydrate';
 import { useLab } from '../store/labs';
 import { FoundFoldersPanel } from './FoundFolders';
 import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuickChat, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
-import type { ProjectsTab } from '../store/store';
 import { Button, EmptyState, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { ChatMark } from '../sidebar/marks';
 import { rovingTab } from '../ui/tablist';
@@ -214,11 +214,20 @@ function RecentChats() {
   );
 }
 
-function Tab({ id, current, count, children }: { id: ProjectsTab; current: ProjectsTab; count: number | null; children: ReactNode }) {
+/** The tabs this page shows today: the two that lane L4 replaces (`noProject`, `found`) still live here, so nothing is lost before it lands. */
+type ShownTab = 'projects' | 'noProject' | 'found' | 'archived';
+
+function Tab({ id, current, count, children }: { id: ShownTab; current: ShownTab; count: number | null; children: ReactNode }) {
   const store = useIdxStore();
   const on = id === current;
+  const choose = () => store.setState((s) => ({
+    projectsTab: id === 'archived' ? 'archived' : 'projects',
+    projectsLegacyTab: id === 'noProject' || id === 'found' ? id : null,
+    // The page can be showing as the Archive view (a link opened it): any tab click makes it the Projects page.
+    ...(s.view === 'archive' ? { view: 'projects' as const } : {}),
+  }));
   return (
-    <button type="button" id={`projects-tab-${id}`} role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
+    <button type="button" id={`projects-tab-${id}`} role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-projects-tab={id} data-testid={`projects-tab-${id}`} onClick={choose}
       className={cn('idx-tab flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
       {children}{count === null ? null : <span className="tabular-nums text-muted-foreground">{count}</span>}
     </button>
@@ -235,6 +244,8 @@ export function ProjectsPage() {
   const client = useClient();
   const store = useIdxStore();
   const tab = useIdx((s) => s.projectsTab);
+  const legacyTab = useIdx((s) => s.projectsLegacyTab);
+  const archiveView = useIdx((s) => s.view === 'archive');
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const pendingArchive = useIdx((s) => s.pendingArchive);
@@ -249,7 +260,8 @@ export function ProjectsPage() {
     void client.call('found.list', {}).then((r) => { if (live) setFoundCount(r.folders.length); }).catch(() => undefined);
     return () => { live = false; };
   }, [client, foundOn]);
-  const shownTab: ProjectsTab = tab === 'found' && !foundOn ? 'projects' : tab;
+  // ticket 1165: `view: 'archive'` (an old link) shows Projects ▸ Archived; `past` is lane L4's tab and reads as Projects until it lands.
+  const shownTab: ShownTab = archiveView || tab === 'archived' ? 'archived' : legacyTab === 'found' && !foundOn ? 'projects' : legacyTab ?? 'projects';
   const root = useRef<HTMLElement>(null);
   const width = useElementWidth(root);
   const wide = width !== null && width >= RENDERER.projects.recentChatsMinWidth;
@@ -273,18 +285,19 @@ export function ProjectsPage() {
           const next = rovingTab(e.nativeEvent);
           if (!next) return;
           const id = next.getAttribute('data-projects-tab');
-          if (id === 'projects' || id === 'noProject' || id === 'found') store.setState({ projectsTab: id });
+          if (id === 'projects' || id === 'noProject' || id === 'found' || id === 'archived') (next as HTMLButtonElement).click();
           next.focus();
         }}>
         <Tab id="projects" current={shownTab} count={total}>{PROJECTS_PAGE.tabs.projects}</Tab>
         <Tab id="noProject" current={shownTab} count={noProject}>{PROJECTS_PAGE.tabs.noProject}</Tab>
         {foundOn ? <Tab id="found" current={shownTab} count={foundCount}>{FOUND_FOLDERS.copy.tab}</Tab> : null}
+        <Tab id="archived" current={shownTab} count={null}>Archived</Tab>
       </div>
       <div className="flex min-h-0 flex-1 gap-4">
-        <div role="tabpanel" aria-labelledby={`projects-tab-${shownTab}`} className="flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border bg-card">
-          {shownTab === 'projects' ? <ProjectsTable /> : shownTab === 'found' ? <FoundFoldersPanel onCount={setFoundCount} /> : <ChatBrowserList key="none" projectId={null} onDone={() => undefined} />}
+        <div role="tabpanel" aria-labelledby={`projects-tab-${shownTab}`} className={cn('flex min-h-0 min-w-0 flex-1 flex-col', shownTab !== 'archived' && 'rounded-lg border border-border bg-card')}>
+          {shownTab === 'projects' ? <ProjectsTable /> : shownTab === 'found' ? <FoundFoldersPanel onCount={setFoundCount} /> : shownTab === 'archived' ? <ArchivedTab /> : <ChatBrowserList key="none" projectId={null} onDone={() => undefined} />}
         </div>
-        {wide ? <RecentChats /> : null}
+        {wide && shownTab !== 'archived' ? <RecentChats /> : null}
       </div>
     </section>
   );

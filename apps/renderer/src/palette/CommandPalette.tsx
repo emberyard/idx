@@ -22,7 +22,8 @@ import { PALETTE_MATCH, RECALL, RECALL_CLI_NAMES, SETTINGS_SEARCH } from '#confi
 import { folderName, openPastChat, shortDate } from '../recall/pastChat';
 import { compactTime, formatAge, uiPlatform } from '../lib/format';
 import { Age } from '../sidebar/marks';
-import { iconOf } from '../settings/settingsIndex';
+import { iconNameOf } from '../settings/settingsIndex';
+import { navIcon } from '../settings/navIcons';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
 import { StatusGlyph } from '../ui';
 import { useNeedsYouList } from '../store/attention';
@@ -264,12 +265,15 @@ export function CommandPalette() {
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
       sc('settings.open', 'Open settings', () => actions.openSettings()),
+      // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
+      sc('activity.go', 'Activity', () => actions.openActivity()),
+      cmd('past-chats', 'Past chats', () => actions.openProjects('past')),
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
       ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.
-      cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
+      cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openActivity('time')),
       // ticket 747: the Usage page (Labs `usage.page`).
-      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openSettings('usage'))] : []),
+      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openActivity())] : []),
 
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
@@ -433,7 +437,7 @@ export function CommandPalette() {
   const settingHits = useSettingSearch(rankQuery, SETTINGS_SEARCH.paletteLimit, open && !recentOnly && !labelFiltering);
   const openSetting = useOpenSetting();
   const settingItems = useMemo(() => settingHits.map((r): PaletteItem => ({
-    id: `setting:${r.entry.id}`, group: 'Settings', label: r.entry.title, ...(r.where ? { hint: r.where } : {}), score: r.score, settingIcon: iconOf(r.entry),
+    id: `setting:${r.entry.id}`, group: 'Settings', label: r.entry.title, ...(r.where ? { hint: r.where } : {}), score: r.score, settingIcon: navIcon(iconNameOf(r.entry)),
     // The value is set apart from the trail, so "Appearance  Auto" never reads as one phrase.
     ...(r.value ? { meta: <span data-setting-value className="text-muted-foreground">{r.value}</span> } : {}),
     recency: 0, running: false, run: () => openSetting(r.entry),

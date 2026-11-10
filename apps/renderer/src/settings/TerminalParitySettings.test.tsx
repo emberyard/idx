@@ -21,8 +21,7 @@ describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () =>
       'settings.get': () => ({ sandboxCleanupDays: 14, ...saved }),
       'settings.set': (p) => { saved = { ...saved, ...p }; return { sandboxCleanupDays: 14, ...saved }; },
     });
-    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
-    await openAdvanced(user);
+    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'phone' } });
     // Default is Off (nothing chosen yet), even though Claude Code's own setting is on.
     const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Off' });
     await user.click(trigger);

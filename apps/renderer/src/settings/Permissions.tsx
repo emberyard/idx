@@ -99,7 +99,8 @@ function Group({ group }: { group: PermissionGroup }) {
 }
 
 /** Settings ▸ Mac permissions: the explanation, the guard, the setup button and the three groups. */
-export function PermissionsCenter() {
+/** `guard` false leaves the AppleScript switch out: it stays on Trust (Agents on this Mac) while the rest moves to Diagnostics (ticket 1165). */
+export function PermissionsCenter({ guard = true }: { guard?: boolean } = {}) {
   const loaded = usePermissions((s) => s.loaded);
   const refresh = usePermissions((s) => s.refresh);
   const states = usePermissions((s) => s.states);
@@ -115,7 +116,7 @@ export function PermissionsCenter() {
         <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{PERMISSIONS.buttons.recheck}</Button>
         {loaded && steps.length === 0 ? <span className="text-xs text-muted-foreground">Nothing left to set up.</span> : null}
       </div>
-      <AutomationGuardRow />
+      {guard ? <AutomationGuardRow /> : null}
       {(['recommended', 'optional', 'never'] as const).map((g) => <Group key={g} group={g} />)}
       <SetupFlow open={setup} onClose={() => setSetup(false)} />
     </div>

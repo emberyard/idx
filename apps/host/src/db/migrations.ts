@@ -996,4 +996,59 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN smart TEXT;
   `,
+  // v54 (IDX-1166, wave 5 lane B): the owner's review of a chat, kept by the host so it survives a reload and shows in every window and on the phone.
+  // review_marks = "accepted" files and hunks (hunk_hash '' = the whole file), review_comments = line comments (drafts until sent), review_notes = the
+  // one-paragraph note put in front of the owner's next message after a revert (files_json = its entries, so two reverts merge and an undo removes its own).
+  // All three go with the chat (ON DELETE CASCADE); they are kept while it is archived.
+  `
+  CREATE TABLE review_marks (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    hunk_hash TEXT NOT NULL DEFAULT '',
+    at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, path, hunk_hash)
+  );
+  CREATE TABLE review_comments (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    side TEXT NOT NULL CHECK (side IN ('old','new')),
+    line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL,
+    line_text TEXT NOT NULL DEFAULT '[]',
+    text TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('draft','sent','resolved')),
+    message_id TEXT,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX review_comments_session ON review_comments(session_id, at);
+  CREATE INDEX review_comments_message ON review_comments(message_id);
+  CREATE TABLE review_notes (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    files_json TEXT NOT NULL DEFAULT '[]',
+    at INTEGER NOT NULL
+  );
+  `,
+  // v55 (IDX-1166, wave 5 lane C): what shipping a chat has done and the guard on its agent. One row per chat, made on the first commit, push, pull request or hold.
+  // commits_json = the shas this chat committed (newest last): "Undo commit" is only for the newest of them while it is not pushed. pushed_at = the last push IDX made.
+  // fix_sends = failures sent to the agent for pr_number (back to 0 for a new PR or when its checks pass), ship_hold = the agent's own push and PR writes are held (also in Bypass)
+  // until the owner pushes from IDX or turns it off, fix_sent_at = when the last fix was sent. last_checks_json = the PR and checks as last polled. Goes with the chat.
+  `
+  CREATE TABLE ship_state (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    branch TEXT,
+    last_sha TEXT,
+    commits_json TEXT NOT NULL DEFAULT '[]',
+    pushed_at INTEGER,
+    pr_number INTEGER,
+    pr_url TEXT,
+    base TEXT,
+    fix_sends INTEGER NOT NULL DEFAULT 0,
+    fix_sent_at INTEGER,
+    ship_hold INTEGER NOT NULL DEFAULT 0,
+    last_checks_json TEXT,
+    notified_sha TEXT
+  );
+  `,
 ];

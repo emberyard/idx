@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync,
   statSync, writeFileSync,
@@ -7,8 +7,12 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { DIFFS } from '@idx/protocol/config';
+import { REVIEW } from '@idx/protocol/config-review';
 import type { FileDiff } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
+import { applyOps, type FileOp } from '../review/file-ops.js';
+import { describe as describeDiff, hunkHashes, hunkLines, splitHunks } from '../review/hunks.js';
+import { type Content, UNDO_DIR, UndoStore } from '../review/undo-store.js';
 
 /**
  * Per-turn file snapshots for the Diff view.
@@ -67,6 +71,8 @@ function canonical(p: string): string {
 }
 
 const safeName = (id: string): string => id.replace(/[^A-Za-z0-9_-]/g, '_');
+/** A turn's folder; never the name of the undo folder that lives beside the turns. */
+const turnDirName = (messageId: string): string => { const n = safeName(messageId); return n === UNDO_DIR ? `${n}_` : n; };
 
 function isBinary(file: string): boolean {
   const fd = openSync(file, 'r');
@@ -79,7 +85,18 @@ function isBinary(file: string): boolean {
   }
 }
 
-export type RevertOutcome = { ok: true; reverted: 'file' | 'hunk' } | { ok: false; reason: 'not_found' | 'changed' | 'unsupported' };
+/** What a revert did, for the note the agent gets (IDX-1166). */
+export interface RevertDetail { whole: boolean; /** 1-based. */ change: number; of: number; from: number; to: number; paths: string[] }
+export type RevertOutcome =
+  | { ok: true; reverted: 'file' | 'hunk'; undoToken?: string; detail?: RevertDetail }
+  | { ok: false; reason: 'not_found' | 'changed' | 'unsupported' | 'stale' | 'outside' | 'no_undo' };
+/** `hunkHash`: the hunk the owner saw (refused when the diff no longer has it). `undo`: ask for an undo token (the answer then carries `undoToken`). */
+export interface RevertOptions { hunkHash?: string | undefined; undo?: boolean | undefined }
+
+/** Bytes of a stored side, or null. */
+const modeOf = (file: string): number => statSync(file).mode & REVIEW.host.fileModeMask;
+/** Text that survives a decode and encode unchanged (a hunk revert works on text; anything else is reverted as a whole file only). */
+const roundTrips = (b: Buffer): boolean => Buffer.from(b.toString('utf8'), 'utf8').equals(b);
 
 interface PatchHunk {
   newStart: number;
@@ -155,7 +172,12 @@ export class TurnSnapshots {
   /** IDX-690: git commands still running (a turn-start `git status` writes .git/index), so a shutdown can wait for them. */
   private readonly running = new Set<Promise<unknown>>();
 
-  constructor(private readonly root: string, private readonly log: Log) {}
+  /** IDX-1166: what reverts replaced, per chat, for "Undo revert" (lives under each chat's turn-copy folder, skipped by `prune`). */
+  readonly undo: UndoStore;
+
+  constructor(private readonly root: string, private readonly log: Log, now: () => number = Date.now) {
+    this.undo = new UndoStore(root, now, log);
+  }
 
   /** Every git command started so far has exited (each is bounded by DIFFS.gitTimeoutMs). */
   async settled(): Promise<void> {
@@ -208,7 +230,7 @@ export class TurnSnapshots {
     const git = await p.git;
     for (const f of files) if (f.before.kind === 'unknown' && git) f.before = await this.fromHead(p, git, f.path);
     const usable = files.filter((f) => f.before.kind !== 'unknown');
-    const finalDir = join(this.sessionDir(sessionId), safeName(messageId));
+    const finalDir = join(this.sessionDir(sessionId), turnDirName(messageId));
     try {
       if (usable.length === 0) {
         rmSync(p.dir, { recursive: true, force: true });
@@ -228,7 +250,7 @@ export class TurnSnapshots {
 
   /** Unified diffs for a stored turn, paths relative to `cwd`; `null` when the turn has no snapshot. */
   async diff(sessionId: string, messageId: string, cwd: string): Promise<FileDiff[] | null> {
-    const dir = join(this.sessionDir(sessionId), safeName(messageId));
+    const dir = join(this.sessionDir(sessionId), turnDirName(messageId));
     let manifest: Manifest;
     try {
       manifest = Manifest.parse(JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')));
@@ -254,44 +276,154 @@ export class TurnSnapshots {
     return out;
   }
 
+  private manifestOf(sessionId: string, messageId: string): { dir: string; manifest: Manifest } | null {
+    const dir = join(this.sessionDir(sessionId), turnDirName(messageId));
+    try { return { dir, manifest: Manifest.parse(JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8'))) }; } catch { return null; }
+  }
+
+  /**
+   * IDX-1166: the turn's files with what the Changes view needs: status (A/M/D/R), the old path of a rename, the generated flag and a hash
+   * per hunk. A deleted file and a created file with identical bytes are one rename. `null` when the turn has no copies. Files outside
+   * `cwd` are listed (they are read from the copies) but can never be reverted.
+   */
+  async changes(sessionId: string, messageId: string, cwd: string, opts: { ignoreWhitespace?: boolean | undefined } = {}): Promise<{ files: FileDiff[]; paths: string[] } | null> {
+    const loaded = this.manifestOf(sessionId, messageId);
+    if (!loaded) return null;
+    const { dir, manifest } = loaded;
+    const ws = opts.ignoreWhitespace === true;
+    const entries = manifest.files.filter((f) => f.before.kind !== 'unknown' && f.after.kind !== 'unknown' && !(f.before.kind === 'absent' && f.after.kind === 'absent'));
+    const pairs = this.renamePairs(dir, entries);
+    const out: FileDiff[] = [];
+    for (const f of entries) {
+      const rel = this.display(f.path, cwd);
+      const from = pairs.byNew.get(f.path);
+      if (pairs.olds.has(f.path)) continue; // shown as the rename's new path
+      if (from) {
+        out.push(describeDiff({ path: rel, patch: '', add: 0, del: 0, status: 'renamed', oldPath: this.display(from, cwd) }));
+        continue;
+      }
+      const status = f.before.kind === 'absent' ? 'added' as const : f.after.kind === 'absent' ? 'deleted' as const : 'modified' as const;
+      if (f.before.kind === 'too_large' || f.after.kind === 'too_large') {
+        out.push(describeDiff({ path: rel, patch: '', add: 0, del: 0, kind: 'too_large', status }));
+        continue;
+      }
+      const a = f.before.kind === 'file' ? join(dir, f.before.blob) : null;
+      const b = f.after.kind === 'file' ? join(dir, f.after.blob) : null;
+      if ((a && isBinary(a)) || (b && isBinary(b))) {
+        out.push(describeDiff({ path: rel, patch: '', add: 0, del: 0, kind: 'binary', status }));
+        continue;
+      }
+      out.push(describeDiff({ ...(await this.unified(rel, a, b, ws)), status }, { whitespaceHidden: ws }));
+    }
+    return { files: out, paths: out.map((d) => d.path) };
+  }
+
+  /** Created files that are exactly a deleted file of the same turn: `byNew` new path to old path, `olds` the old paths. */
+  private renamePairs(dir: string, files: Manifest['files']): { byNew: Map<string, string>; olds: Set<string> } {
+    const byNew = new Map<string, string>();
+    const olds = new Set<string>();
+    const deleted = new Map<string, string[]>();
+    for (const f of files) {
+      if (f.before.kind !== 'file' || f.after.kind !== 'absent') continue;
+      const key = createHash('sha1').update(readFileSync(join(dir, f.before.blob))).digest('hex');
+      deleted.set(key, [...(deleted.get(key) ?? []), f.path]);
+    }
+    if (deleted.size === 0) return { byNew, olds };
+    for (const f of files) {
+      if (f.before.kind !== 'absent' || f.after.kind !== 'file') continue;
+      const bytes = readFileSync(join(dir, f.after.blob));
+      if (bytes.length === 0) continue;
+      const key = createHash('sha1').update(bytes).digest('hex');
+      const from = deleted.get(key)?.shift();
+      if (from === undefined) continue;
+      byNew.set(f.path, from);
+      olds.add(from);
+    }
+    return { byNew, olds };
+  }
+
+  /**
+   * A unified diff between two byte strings (either may be absent), through scratch copies. Used by the "since last commit" scope, where
+   * one side is a file in git and the other the file now. Nothing is written outside the scratch folder.
+   */
+  async diffBytes(rel: string, before: Buffer | null, after: Buffer | null, opts: { ignoreWhitespace?: boolean | undefined } = {}): Promise<FileDiff> {
+    const scratch = join(this.root, `${PENDING_PREFIX}diff-${randomUUID()}`);
+    try {
+      mkdirSync(scratch, { recursive: true });
+      let a: string | null = null;
+      let b: string | null = null;
+      if (before) { a = join(scratch, 'before'); writeFileSync(a, before); }
+      if (after) { b = join(scratch, 'after'); writeFileSync(b, after); }
+      if ((a && isBinary(a)) || (b && isBinary(b))) return { path: rel, patch: '', add: 0, del: 0, kind: 'binary' };
+      return await this.unified(rel, a, b, opts.ignoreWhitespace === true);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+
   /**
    * Revert (audit Later). Whole file: back to its pre-turn content (deleted again if the turn created it), only
-   * while the file is still exactly what the turn left. One hunk (index into this turn's patch): swapped back only
+   * while the file is still exactly what the turn left. One hunk (index into this turn's patch, or found by `hunkHash`): swapped back only
    * while the rest of the file is still the turn's after-state (hunks already reverted aside) and the hunk sits
    * intact at its recorded place; it is never relocated (see revertHunk). Anything else is `changed`: the user's later edits are never overwritten.
+   * IDX-1166: a hash that no longer names a hunk of this turn is `stale`; a file outside `cwd` or behind a symbolic link is `outside`;
+   * a rename reverts both of its files; everything goes through `applyOps` (all or nothing, undo copy first).
    */
-  async revert(sessionId: string, messageId: string, cwd: string, path: string, hunk?: number): Promise<RevertOutcome> {
-    const dir = join(this.sessionDir(sessionId), safeName(messageId));
-    let manifest: Manifest;
-    try {
-      manifest = Manifest.parse(JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')));
-    } catch {
-      return { ok: false, reason: 'not_found' };
-    }
+  async revert(sessionId: string, messageId: string, cwd: string, path: string, hunk?: number, opts: RevertOptions = {}): Promise<RevertOutcome> {
+    const loaded = this.manifestOf(sessionId, messageId);
+    if (!loaded) return { ok: false, reason: 'not_found' };
+    const { dir, manifest } = loaded;
     const f = manifest.files.find((x) => this.display(x.path, cwd) === path);
     if (!f) return { ok: false, reason: 'not_found' };
     const blob = (s: Side): Buffer | null => (s.kind === 'file' ? readFileSync(join(dir, s.blob)) : null);
     if ((f.before.kind !== 'file' && f.before.kind !== 'absent') || (f.after.kind !== 'file' && f.after.kind !== 'absent')) {
       return { ok: false, reason: 'unsupported' };
     }
-    const current = existsSync(f.path) ? readFileSync(f.path) : null;
-    if (hunk === undefined) {
-      const after = blob(f.after);
-      const unchanged = after === null ? current === null : current !== null && current.equals(after);
-      if (!unchanged) return { ok: false, reason: 'changed' };
-      const before = blob(f.before);
-      if (before === null) rmSync(f.path, { force: true });
-      else { mkdirSync(dirname(f.path), { recursive: true }); writeFileSync(f.path, before); }
-      return { ok: true, reverted: 'file' };
+    const asContent = (s: Side, mode?: number): Content => { const b = blob(s); return b === null ? { kind: 'absent' } : { kind: 'file', bytes: b, ...(mode === undefined ? {} : { mode }) }; };
+    const finish = (r: ReturnType<typeof applyOps>, reverted: 'file' | 'hunk', detail: RevertDetail): RevertOutcome => {
+      if (!r.ok) return { ok: false, reason: r.reason === 'outside' ? 'outside' : r.reason === 'no-undo' ? 'no_undo' : 'changed' };
+      if (opts.undo !== true) this.undo.discard(sessionId, r.token);
+      return { ok: true, reverted, ...(opts.undo === true ? { undoToken: r.token, detail } : {}) };
+    };
+    if (hunk === undefined && opts.hunkHash === undefined) {
+      const files = manifest.files.filter((x) => x.before.kind !== 'unknown' && x.after.kind !== 'unknown');
+      const pairs = this.renamePairs(dir, files);
+      const oldPath = pairs.byNew.get(f.path);
+      const newSide = pairs.olds.has(f.path) ? files.find((x) => pairs.byNew.get(x.path) === f.path) : oldPath !== undefined ? f : undefined;
+      const goneSide = newSide ? files.find((x) => x.path === pairs.byNew.get(newSide.path)) : undefined;
+      if (newSide && goneSide) {
+        // A rename: the new file goes away (only while it is what the turn left), the old one comes back (only while it is gone).
+        const ops: FileOp[] = [
+          { path: newSide.path, expect: asContent(newSide.after), target: { kind: 'absent' } },
+          { path: goneSide.path, expect: { kind: 'absent' }, target: asContent(goneSide.before, goneSide.before.kind === 'file' ? modeOf(join(dir, goneSide.before.blob)) : undefined) },
+        ];
+        return finish(applyOps(cwd, ops, this.undo, sessionId, this.log), 'file', { whole: true, change: 1, of: 1, from: 1, to: 1, paths: [this.display(newSide.path, cwd), this.display(goneSide.path, cwd)] });
+      }
+      const mode = f.before.kind === 'file' ? modeOf(join(dir, f.before.blob)) : undefined;
+      const ops: FileOp[] = [{ path: f.path, expect: asContent(f.after), target: asContent(f.before, mode) }];
+      return finish(applyOps(cwd, ops, this.undo, sessionId, this.log), 'file', { whole: true, change: 1, of: 1, from: 1, to: 1, paths: [path] });
     }
+    const current = existsSync(f.path) ? readFileSync(f.path) : null;
     if (f.before.kind !== 'file' || f.after.kind !== 'file' || current === null) return { ok: false, reason: current === null ? 'changed' : 'unsupported' };
-    const { patch } = await this.unified(path, join(dir, f.before.blob), join(dir, f.after.blob));
+    const beforeBlob = join(dir, f.before.blob);
+    const afterBlob = join(dir, f.after.blob);
+    const { patch } = await this.unified(path, beforeBlob, afterBlob);
     const hunks = parseHunks(patch);
-    if (!hunks[hunk]) return { ok: false, reason: 'not_found' };
-    const next = revertHunk(current.toString('utf8'), readFileSync(join(dir, f.after.blob), 'utf8'), hunks, hunk);
+    const hashes = hunkHashes(patch);
+    let index = hunk;
+    if (opts.hunkHash !== undefined) {
+      const at = hashes.indexOf(opts.hunkHash);
+      if (at < 0 || (hunk !== undefined && hunk !== at)) return { ok: false, reason: 'stale' };
+      index = at;
+    }
+    if (index === undefined || !hunks[index]) return { ok: false, reason: 'not_found' };
+    const afterBytes = readFileSync(afterBlob);
+    if (!roundTrips(current) || !roundTrips(afterBytes)) return { ok: false, reason: 'unsupported' }; // not text we can edit in place without risk
+    const next = revertHunk(current.toString('utf8'), afterBytes.toString('utf8'), hunks, index);
     if (next === null) return { ok: false, reason: 'changed' };
-    writeFileSync(f.path, next);
-    return { ok: true, reverted: 'hunk' };
+    const lines = hunkLines(splitHunks(patch)[index] ?? '');
+    const r = applyOps(cwd, [{ path: f.path, expect: { kind: 'file', bytes: current }, target: { kind: 'file', bytes: Buffer.from(next, 'utf8') } }], this.undo, sessionId, this.log);
+    return finish(r, 'hunk', { whole: false, change: index + 1, of: hunks.length, from: lines.from, to: lines.to, paths: [path] });
   }
 
   /** Drops a session's snapshots (session archived). */
@@ -365,9 +497,9 @@ export class TurnSnapshots {
     return { kind: 'file', blob };
   }
 
-  private async unified(rel: string, a: string | null, b: string | null): Promise<FileDiff> {
+  private async unified(rel: string, a: string | null, b: string | null, ignoreWhitespace = false): Promise<FileDiff> {
     const res = await this.git(
-      ['diff', '--no-index', '--no-color', '--no-ext-diff', `-U${DIFFS.contextLines}`, '--', a ?? '/dev/null', b ?? '/dev/null'],
+      ['diff', '--no-index', '--no-color', '--no-ext-diff', ...(ignoreWhitespace ? ['-w'] : []), `-U${DIFFS.contextLines}`, '--', a ?? '/dev/null', b ?? '/dev/null'],
       this.root, 8 * DIFFS.maxFileBytes,
     );
     const text = res.stdout.toString('utf8');
@@ -386,7 +518,7 @@ export class TurnSnapshots {
   private prune(sessionId: string): void {
     const dir = this.sessionDir(sessionId);
     const turns = readdirSync(dir)
-      .filter((n) => !n.startsWith(PENDING_PREFIX))
+      .filter((n) => !n.startsWith(PENDING_PREFIX) && n !== UNDO_DIR)
       .map((n) => ({ n, t: statSync(join(dir, n)).mtimeMs }))
       .sort((x, y) => y.t - x.t);
     for (const old of turns.slice(DIFFS.maxTurnsPerSession)) rmSync(join(dir, old.n), { recursive: true, force: true });

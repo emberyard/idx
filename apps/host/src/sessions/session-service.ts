@@ -28,7 +28,7 @@ import type {
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, PermissionRisk, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
-  SessionStatus, UserInput, ReturnedMessage, ShellPart,
+  SessionStatus, UserInput, ReturnedMessage, ShellPart, Part,
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
@@ -64,6 +64,9 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
   name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.terminalOnly ? { terminalOnly: true } : {}),
 }));
 import { TurnSnapshots } from './turn-snapshots.js';
+import { ReviewService } from '../review/review-service.js';
+import type { ShipStore } from '../git/ship-store.js';
+import { REVIEW } from '@idx/protocol/config-review';
 import { SnapshotService, type TurnOwner } from '../snapshots/snapshot-service.js';
 import type { SnapReason } from '../snapshots/shadow-store.js';
 import type { LineWhy, SnapshotFileDiff, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
@@ -102,6 +105,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
   /** IDX-597: the git worktree a Try it N ways run works in (null = this chat has none: it works in its project folder). */
   readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
+  /** IDX-1166 lane C: what shipping a chat has done (`ship_state`): lane B's review reads the fix count and the ship hold from it. Absent = no ship state (0, off). */
+  readonly ship?: Pick<ShipStore, 'get' | 'remove'> | undefined;
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
@@ -454,6 +459,10 @@ export class SessionService {
   readonly snapshots: TurnSnapshots;
   /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Labs ▸ Turn snapshots). */
   readonly turnSnaps: SnapshotService;
+  /** IDX-1166 (wave 5 lane B): review of what the agent changed: scopes, reverts and their undo, accepted marks, line comments, the note after a revert. */
+  readonly review: ReviewService;
+  /** IDX-1166: parts a user message gets when it is stored (the note put in front of it), by message id, until it arrives. */
+  private readonly pendingParts = new Map<string, Part[]>();
   /** IDX-224: images from the CLI's own record are saved under the data dir's image folder. */
   private readonly saveHistoryImage: SaveImage;
   /** IDX-157: when each chat was last used (send, an event from its CLI, a start); idle = now minus this. */
@@ -571,11 +580,25 @@ export class SessionService {
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
-    this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log);
+    this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log, deps.now);
     this.turnSnaps = new SnapshotService({
       root: join(deps.paths.root, SNAPSHOTS.dirName), log: deps.log, now: deps.now,
       allows: (projectId) => deps.labs?.allows(SNAPSHOTS.labId, { projectId }) ?? false,
     });
+    this.review = new ReviewService({
+      db: deps.db, now: deps.now, log: deps.log, snapshots: this.snapshots, turnSnaps: this.turnSnaps,
+      host: {
+        session: (id) => { const s = this.get(id); return { id: s.id, projectId: s.projectId, cwd: this.cwdFor(s), title: s.title }; },
+        prompts: (id) => this.promptsOf(id),
+        filesChanged: (id) => this.store.filesChangedMessages(id),
+        getMessage: (id) => this.store.getMessage(id),
+        snapshotBefore: async (id) => { const s = this.get(id); try { return (await this.turnSnaps.before(s.projectId, this.cwdFor(s), 'before-revert', id)) !== null; } catch { return false; } },
+        send: (id, input) => this.send(id, input),
+        refreshMessage: (id, messageId) => this.refreshMessage(id, messageId),
+        ship: (id) => { const r = this.deps.ship?.get(id); return { fixSends: r?.fixSends ?? 0, shipHold: r?.shipHold ?? false }; },
+      },
+    });
+    queueMicrotask(() => this.review.sweep());
     this.saveHistoryImage = historyImageSaver(join(deps.paths.root, COMPOSER.imageStoreDir));
   }
 
@@ -987,8 +1010,13 @@ export class SessionService {
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
       const rulesText = rules && rules.text !== '' ? rules.text : undefined;
       const measured = this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
-      const context = [rulesText, measured, shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
-      const sent = await driver.send({ ...toSendInput(input), ...(context !== '' ? { context } : {}) });
+      // IDX-1166: after a revert the agent hears of it once, in front of the owner's next message (section 4.4); never on its own.
+      const note = this.review.pendingNote(id);
+      const noteInContext = note !== null && driver.acceptsContext === true;
+      const context = [rulesText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const toSend = toSendInput(input);
+      const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
+      if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
       shellContext?.commit();
       this.restart.clear(id); // IDX-422: a new message ends the interruption mark
@@ -1104,8 +1132,46 @@ export class SessionService {
   private queuedMessage(e: OutboxEntry): Message {
     return {
       id: e.id, sessionId: e.sessionId, role: 'user', ts: e.createdAt, queued: true, queuedAs: e.delivery === 'now' ? 'now' : 'next', heldBy: e.heldBy,
-      parts: [...(e.text.length > 0 ? [{ type: 'text' as const, text: e.text }] : []), ...e.images.map((path) => ({ type: 'image' as const, path }))],
+      parts: [...(e.text.length > 0 ? [{ type: 'text' as const, text: e.text }] : []), ...e.images.map((path) => ({ type: 'image' as const, path })), ...this.reviewParts(e.sessionId, e.id)],
     };
+  }
+
+  /** IDX-1166: the `review_comments` part of a user message that carried line comments (none for any other message). */
+  private reviewParts(sessionId: string, messageId: string): Part[] {
+    const items = this.review.commentsPart(sessionId, messageId);
+    return items.length > 0 ? [{ type: 'review_comments', items }] : [];
+  }
+
+  /** IDX-1166: the note went to the agent with this message: it is spent, and the message shows "Told the agent" above the owner's own words. */
+  private noteSpent(sessionId: string, messageId: string, note: string, restoreText: string | undefined): void {
+    this.review.noteSent(sessionId);
+    this.pendingParts.set(messageId, [{ type: 'agent_note', text: note }]);
+    this.refreshMessage(sessionId, messageId, restoreText);
+  }
+
+  /**
+   * IDX-1166: a user message got review parts after it was stored or shown (the note in front of it, the comments it carried): upsert it
+   * with them and tell the windows. `restoreText` puts the owner's own words back as the message text (a CLI that cannot take hidden context
+   * was sent the note in its text; the chat still shows what the owner typed).
+   */
+  private refreshMessage(sessionId: string, messageId: string, restoreText?: string): void {
+    const row = this.store.getMessage(messageId);
+    if (!row) {
+      const queued = this.store.outboxGet(messageId);
+      if (queued) this.emit(sessionId, { type: 'message', message: this.queuedMessage(queued) });
+      return;
+    }
+    const extra = this.pendingParts.get(messageId);
+    let parts: Part[] = row.parts.filter((p) => p.type !== 'review_comments');
+    if (extra && !parts.some((p) => p.type === 'agent_note')) parts = [...extra, ...parts];
+    if (restoreText !== undefined) {
+      let done = false;
+      parts = parts.map((p) => (!done && p.type === 'text' ? ((done = true), { ...p, text: restoreText }) : p));
+    }
+    parts = [...parts, ...this.reviewParts(sessionId, messageId)];
+    this.pendingParts.delete(messageId);
+    if (JSON.stringify(parts) === JSON.stringify(row.parts)) return;
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, parts }) });
   }
 
   /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
@@ -1120,10 +1186,16 @@ export class SessionService {
       this.emit(id, { type: 'message_removed', messageId: next.id });
       try {
         const shellContext = this.takeShellContext(id, driver);
-        const context = [this.measuredLine(id, driver), shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+        // IDX-1166: the note after a revert goes in front of this message, as it would have in front of a direct send.
+        const note = this.review.pendingNote(id);
+        const noteInContext = note !== null && driver.acceptsContext === true;
+        const context = [this.measuredLine(id, driver), shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
         // Live chat 4 Nov 2026: a held message sent here was never known as IDX's own, so its turn came back as "Updated from terminal".
         this.noteOwnPrompt(id, next.text);
-        const sent = await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        const sent = await driver.send({ text: note !== null && !noteInContext ? `${note.text}\n\n${next.text}` : next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        this.review.messageDelivered(id, next.id, sent.messageId);
+        if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : next.text);
+        else this.refreshMessage(id, sent.messageId);
         this.markDelivered(id, sent.messageId);
         shellContext?.commit();
         this.store.outboxRemove(next.id);
@@ -1844,15 +1916,19 @@ export class SessionService {
     return diffs;
   }
 
-  /** Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. */
-  async revert(sessionId: string, messageId: string, path: string, hunk?: number): Promise<{ path: string; reverted: 'file' | 'hunk' }> {
-    const session = this.get(sessionId);
-    await this.snapshotBefore(session, 'before-revert'); // IDX-625: IDX changes files: the folder is saved first
-    const r = await this.snapshots.revert(sessionId, messageId, this.cwdFor(session), path, hunk);
-    if (r.ok) return { path, reverted: r.reverted };
-    if (r.reason === 'not_found') throw notFound(hunk === undefined ? 'file in this turn' : 'hunk in this turn', hunk === undefined ? path : `${path}#${hunk}`);
-    if (r.reason === 'changed') throw conflict(`${path} changed after this turn; revert it by hand`);
-    throw invalid(`${path} has no pre-turn copy to revert to`);
+  /**
+   * Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. IDX-1166: `scope: 'commit'`
+   * reverts against the last commit instead; `hunkHash` refuses a diff that changed; the answer carries the token that undoes it.
+   */
+  async revert(sessionId: string, messageId: string, path: string, hunk?: number, opts: { scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined } = {}): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
+    return this.review.revert({ sessionId, messageId, path, hunk, scope: opts.scope, hunkHash: opts.hunkHash });
+  }
+
+  /** IDX-1166: the chat is deleted for good: its turn copies, undo copies, marks, comments and note go. (Chats are only archived today; nothing calls this yet.) */
+  removeChatData(id: string): void {
+    this.snapshots.removeSession(id);
+    this.review.removeSession(id);
+    this.deps.ship?.remove(id);
   }
 
   // ---- IDX-625 P1: turn snapshots ----
@@ -3184,7 +3260,11 @@ export class SessionService {
         else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.
-        if (st.status === 'idle' || st.status === 'done' || st.status === 'error') this.turnSnaps.endTurn(sessionId);
+        if (st.status === 'idle' || st.status === 'done' || st.status === 'error') {
+          const ended = this.turnSnaps.endTurn(sessionId);
+          // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
+          if (ended) void ended.then((r) => (r ? this.noteSnapshotFiles(sessionId, r.messageId) : undefined)).catch((err: unknown) => this.deps.log(`files of the turn for ${sessionId} dropped`, err));
+        }
         if (was === 'working' && st.status !== 'working') {
           if (this.stopRequested.delete(sessionId) && st.status === 'idle') this.noteStopped(sessionId);
           void this.recordMark(sessionId, st.status !== 'error');
@@ -3254,6 +3334,14 @@ export class SessionService {
       ...(m.queued ? { queued: true } : {}),
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
+    // IDX-1166: a user message that waited for its note or carried line comments shows them (they were set before it reached here).
+    if (m.role === 'user' && !m.partial) {
+      const extra = this.pendingParts.get(m.id);
+      const comments = this.reviewParts(sessionId, m.id);
+      if (extra) message.parts = [...extra, ...message.parts];
+      if (comments.length > 0) message.parts = [...message.parts.filter((p) => p.type !== 'review_comments'), ...comments];
+      if (extra && !m.queued) this.pendingParts.delete(m.id);
+    }
     // Partial (streaming) and queued (not yet delivered, IDX-63) messages are shown, never stored.
     if (m.queued) {
       // IDX-199: written down the moment it is accepted, removed the moment the agent has read it.
@@ -3370,6 +3458,25 @@ export class SessionService {
   }
 
   /**
+   * IDX-1166: the turn ended and its CLI did not say which files it changed (no `files_changed` part since the prompt): the files come from
+   * the shadow store, as a part marked `source: 'snapshot'` on the turn's summary row (or a row of its own). Nothing when snapshots are off.
+   */
+  private async noteSnapshotFiles(sessionId: string, promptId: string): Promise<void> {
+    const session = this.store.getSession(sessionId);
+    if (!session || session.archived) return;
+    const prompt = this.store.getMessage(promptId);
+    const since = prompt?.ts ?? 0;
+    if (this.store.filesChangedMessages(sessionId).some((m) => m.ts >= since && !m.parts.some((p) => p.type === 'files_changed' && p.source === 'snapshot'))) return; // the CLI reported them
+    const files = await this.review.snapshotFiles(sessionId, promptId);
+    if (!files) return;
+    if (this.store.getMessage(`turn:snap:${promptId}`)) return;
+    const part: Part = { type: 'files_changed', files, source: 'snapshot' };
+    const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
+    const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+  }
+
+  /**
    * Per-turn snapshots: a user message opens a turn; the summary's `files_changed` closes it. Once the
    * snapshots are stored the summary is re-emitted with `diff: true` so the UI offers "Open diff".
    */
@@ -3383,7 +3490,7 @@ export class SessionService {
       if (session && !message.parts.some((p) => p.type === 'tool_result')) {
         try {
           const midTurn = session.status === 'working' || session.status === 'needs_you';
-          if (!midTurn) this.turnSnaps.endTurn(sessionId); // a turn whose end was never seen closes here
+          if (!midTurn) void this.turnSnaps.endTurn(sessionId); // a turn whose end was never seen closes here
           this.turnSnaps.beginTurn(this.turnOwner(session), message.id);
         } catch (err) { this.deps.log(`turn snapshot start for ${sessionId} failed`, err); }
       }

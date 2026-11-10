@@ -1,18 +1,18 @@
-import { ACTION_COPY, ARCHIVE_PAGE, DANGER_DIALOGS, keysFor, LIST_CAPS, PRODUCT_NAME, RENDERER } from '#config';
-import { Archive as ArchiveIcon, ArrowDown, ArrowLeft, ArrowUp, Ellipsis, MessageSquare, Search } from 'lucide-react';
+import { ACTION_COPY, ARCHIVE_PAGE, DANGER_DIALOGS, LIST_CAPS, PRODUCT_NAME, RENDERER } from '#config';
+import { Archive as ArchiveIcon, ArrowDown, ArrowUp, Ellipsis, MessageSquare, Search } from 'lucide-react';
 import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { compactTime } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { useActions, useIdxStore } from '../store/context';
+import { useIdxStore } from '../store/context';
 import { isSandbox, projectLabel } from '../store/selectors';
-import { AsyncBoundary, Button, Dialog, DialogFooter, EmptyState, IconButton, SkeletonList, Tooltip } from '../ui';
+import { AsyncBoundary, Button, Dialog, DialogFooter, EmptyState, IconButton, SkeletonList } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
-import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from './entries';
-import { useArchive, useArchiveOps } from './useArchive';
+import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from '../archive/entries';
+import { useArchive, useArchiveOps } from '../archive/useArchive';
 
 /** One grid for the whole table (rows are subgrids), so every row's columns line up; Name takes the free width. */
 const TABLE_COLUMNS = 'auto minmax(0,1fr) auto minmax(6rem,14rem) auto auto auto';
@@ -25,13 +25,12 @@ const dateOf = (e: ArchiveEntry) => new Date(e.archivedAt ?? e.lastAt).toLocaleS
 const entryText = (e: ArchiveEntry) => `${e.title} ${e.where}`;
 
 /**
- * ticket 174, ticket 455: the Archive, a full in-window page (never a modal). Everything archived is hidden, never deleted, and lives
+ * ticket 174, ticket 455, ticket 1165: the Archive, now the Archived tab of Projects (it was a page of its own). Everything archived is hidden, never deleted, and lives
  * here as one-line rows (Name, Kind, Project, Archived, by) you can sort and search. Restore (one or many) puts it back in its
  * project and lists; Delete… (in the row's ⋯ menu; projects and sandboxes only, after a confirm) is the only way anything is deleted.
  * ticket 655: a chat row has no ⋯ and no Delete…: chats are never deleted, only archived.
  */
-export function ArchivePage() {
-  const actions = useActions();
+export function ArchivedTab() {
   const data = useArchive();
   const ops = useArchiveOps();
   const now = useNow(RENDERER.ageTickMs);
@@ -46,7 +45,6 @@ export function ArchivePage() {
   const idleDays = data.data?.idleDays ?? 0;
   const shown = useMemo(() => sortArchive(all.filter((e) => matchesArchive(e, query)), sort, idleDays), [all, query, sort, idleDays]);
   const list = useCappedList(shown, { cap: LIST_CAPS.archive, text: entryText, filterOver: Number.MAX_SAFE_INTEGER });
-  const back = () => actions.closeSettings();
   const toggle = (key: string) => setPicked((p) => { const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const chosen = all.filter((e) => picked.has(e.key));
   const restore = async (entries: readonly ArchiveEntry[]) => {
@@ -59,19 +57,9 @@ export function ArchivePage() {
   const sortBy = (key: ArchiveSortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'archived' ? 'desc' : 'asc' }));
 
   return (
-    <div className="@container h-full min-h-0 w-full">
+    <div className="@container h-full min-h-0 w-full" data-testid="projects-archived">
       <section aria-label="Archive" data-archive-page
-        onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target instanceof HTMLInputElement && e.target.value)) { e.preventDefault(); back(); } }}
-        className="mx-auto flex h-full w-full max-w-page-wide min-h-0 flex-col gap-3 px-page-gutter pt-3 pb-3">
-        <header className="flex items-center gap-2">
-          <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
-            <IconButton label={ACTION_COPY.backToChats} size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
-          </Tooltip>
-          <h1 className="page-title flex min-w-0 items-center gap-2">
-            <ArchiveIcon aria-hidden className="size-icon shrink-0 text-muted-foreground" />Archive
-            <span className="font-normal text-muted-foreground tabular-nums">{all.length > 0 ? `· ${all.length}` : ''}</span>
-          </h1>
-        </header>
+        className="flex h-full w-full min-h-0 flex-col gap-3 p-3">
         <p className="px-1 text-xs text-muted-foreground">{ARCHIVE_PAGE.intro}</p>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md border border-field-border bg-background px-2">

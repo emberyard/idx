@@ -6,8 +6,7 @@ import { rangeOf, summarizeSpans, type TimeSpanRow } from '@idx/protocol/time-le
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { ToastViewport } from '../ui';
-import { SettingsNav } from './SettingsNav';
-import { SettingsView } from './SettingsView';
+import { ActivityPage } from '../activity/ActivityPage';
 
 const M = 60_000;
 const C = TIME_LEDGER.copy;
@@ -35,8 +34,8 @@ const host = (tracker?: string) => {
   });
   return h;
 };
-const ui = <><SettingsNav /><SettingsView /><ToastViewport /></>;
-const timeState = { state: { view: 'settings' as const, settingsSection: 'time' as const } };
+const ui = <><ActivityPage /><ToastViewport /></>;
+const timeState = { state: { view: 'activity' as const } };
 const card = async (key: string) => waitFor(() => { const el = document.querySelector(`[data-worklog-card="${key}"]`); if (!el) throw new Error(`no card ${key}`); return el as HTMLElement; });
 
 describe('Worklog suggestions (ticket 732 P3)', () => {

@@ -8,8 +8,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { useLabsStore } from '../store/labs';
-import { SettingsNav } from './SettingsNav';
-import { SettingsView } from './SettingsView';
+import { ActivityPage } from '../activity/ActivityPage';
 
 const C = USAGE_PAGE.copy;
 const H = 3_600_000;
@@ -40,14 +39,14 @@ const host = () => createFakeHost({
   'time.summary': () => null as never,
   'usage.recheck': () => [],
 });
-const state = { state: { view: 'settings' as const, settingsSection: 'usage' as const, profiles, sessions: { s1: makeSession({ id: 's1', title: 'Phone alerts' }) } } };
+const state = { state: { view: 'activity' as const, profiles, sessions: { s1: makeSession({ id: 's1', title: 'Phone alerts' }) } } };
 
 beforeEach(() => { usePrefs.setState(sanitizePrefs({})); lab('on'); useAccountMeta.setState({ details: {}, usage: { personal: usage }, loaded: true }); });
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); });
 
 describe('Usage page (IDX-747 P4)', () => {
   it('one card per account: plan windows with pace and an estimated projection, a failed check keeps the figures and says why', async () => {
-    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    renderWithIdx(<ActivityPage />, { ...state, client: host() });
     const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
     expect(card).toHaveAttribute('data-kind', 'plan');
     const five = card.querySelector('[data-usage-window="five_hour"]') as HTMLElement;
@@ -69,7 +68,7 @@ describe('Usage page (IDX-747 P4)', () => {
     });
     const client = host();
     client.handlers['profile.list'] = () => [...profiles, grok];
-    renderWithIdx(<SettingsView />, { state: { ...state.state, profiles: [...profiles, grok] }, client });
+    renderWithIdx(<ActivityPage />, { state: { ...state.state, profiles: [...profiles, grok] }, client });
     const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
     expect(within(card).getByTestId('usage-no-five-hour')).toHaveTextContent('No 5-hour window reported');
     const g = await waitFor(() => document.querySelector('[data-usage-card="grok"]') as HTMLElement);
@@ -84,12 +83,12 @@ describe('Usage page (IDX-747 P4)', () => {
     const added = makeProfile({ id: 'added', label: 'Added key', kind: 'claude-api-key', metered: true });
     const client = host();
     client.handlers['profile.list'] = () => [...profiles, added];
-    renderWithIdx(<SettingsView />, { state: { ...state.state, profiles: profiles.filter((p) => p.id !== 'key') }, client });
+    renderWithIdx(<ActivityPage />, { state: { ...state.state, profiles: profiles.filter((p) => p.id !== 'key') }, client });
     expect(await screen.findByText('Added key')).toBeInTheDocument();
     expect(document.querySelector('[data-usage-card="added"] [data-usage-credit] input')).not.toBeNull();
   });
   it('a CLI that reports no limit says so (never 0%); a key-billed account shows spend and asks for a start balance', async () => {
-    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    renderWithIdx(<ActivityPage />, { ...state, client: host() });
     const g = await waitFor(() => document.querySelector('[data-usage-card="gemini"]') as HTMLElement);
     expect(g).toHaveTextContent(USAGE_ABSENT.notReported);
     expect(g).not.toHaveTextContent('Run:');
@@ -101,13 +100,13 @@ describe('Usage page (IDX-747 P4)', () => {
   });
   it('credit left is Estimated: start balance minus the cost reported since it was set', async () => {
     usePrefs.setState({ usageCredit: { key: { amount: 20, since: Date.now() - 60_000 } } });
-    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    renderWithIdx(<ActivityPage />, { ...state, client: host() });
     const k = await waitFor(() => document.querySelector('[data-usage-card="key"]') as HTMLElement);
     await waitFor(() => expect(within(k).getByText('$15.50')).toBeInTheDocument());
     expect(k.querySelector('[data-usage-credit] [data-usage-tag="estimated"]')).not.toBeNull();
   });
   it('what used it: chats by share, unknown tokens/shares read Not reported, unassigned stretch is named', async () => {
-    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    renderWithIdx(<ActivityPage />, { ...state, client: host() });
     const row = (await screen.findByText('Phone alerts')).closest('tr') as HTMLElement;
     expect(row).toHaveTextContent('8.2%');
     expect(row).toHaveTextContent(C.plan);
@@ -120,7 +119,7 @@ describe('Usage page (IDX-747 P4)', () => {
     const anti = makeProfile({ id: 'agy', label: 'Antigravity', kind: 'antigravity-default' });
     const client = host();
     client.handlers['profile.list'] = () => [anti];
-    renderWithIdx(<SettingsView />, { state: { ...state.state, profiles: [anti] }, client });
+    renderWithIdx(<ActivityPage />, { state: { ...state.state, profiles: [anti] }, client });
     const line = await waitFor(() => document.querySelector('[data-usage-unread]') as HTMLElement);
     expect(document.querySelector('[data-usage-card="agy"]')).toBeNull();
     expect(line).toHaveTextContent(C.neverRead);
@@ -128,7 +127,7 @@ describe('Usage page (IDX-747 P4)', () => {
   });
   it('a card that has never been read says that once', async () => {
     useAccountMeta.setState({ usage: {}, loaded: true });
-    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    renderWithIdx(<ActivityPage />, { ...state, client: host() });
     const line = await waitFor(() => document.querySelector('[data-usage-unread]') as HTMLElement);
     expect(line).toHaveTextContent(C.neverRead);
     expect(document.querySelector('[data-usage-card="personal"]')).toBeNull();
@@ -139,20 +138,16 @@ describe('Usage page (IDX-747 P4)', () => {
       usage: { personal: { accountId: 'personal', updatedAt: NOW - 3_600_000, windows: [], check: { at: NOW - 20_000, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'timeout', message: 'Claude did not answer in time.' } } } },
       loaded: true,
     });
-    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    renderWithIdx(<ActivityPage />, { ...state, client: host() });
     const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
     expect(within(card).getByTestId('usage-failed')).toHaveTextContent(C.cannotRead('Claude did not answer in time.'));
     expect(card).not.toHaveTextContent('last figures are kept');
     expect(card).not.toHaveTextContent(C.neverRead);
     expect(within(card).getByTestId('usage-checked')).toHaveTextContent('Checked just now');
   });
-  it('Usage is a tab under Accounts & CLIs, still there when a snapshot says Off', async () => {
+  it('IDX-1165: Usage is on Activity, still there when a snapshot says Off', async () => {
     lab('off');
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...state, client: host() });
-    expect(screen.queryByRole('button', { name: C.section })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Accounts & CLIs' }));
-    expect(screen.getByRole('tab', { name: C.section })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: C.section }));
+    renderWithIdx(<ActivityPage />, { ...state, client: host() });
     expect(await screen.findByRole('heading', { name: C.title })).toBeInTheDocument();
   });
 });
