@@ -266,6 +266,25 @@ jobs:
       - name: Test renderer (shard ${{ matrix.shard }}/4)
         run: pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4
 
+  # IDX-1154: look-and-wording checks (scripts/ci/appearance-checks.json). They run and report on every full-lane pull request, but
+  # `gate` does not need this job, so a red result here never blocks a merge. Read it as a to-do list after a visual change.
+  appearance:
+    needs: [changes]
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Look-and-wording checks (not blocking)
+        run: pnpm test:appearance
+
   # The required status check. Stays named "gate" (branch protection). Passes only in one of three exact shapes:
   #   full lane (or `changes` did not succeed, e.g. a push to main): check and every renderer shard succeeded, the fast job did not run.
   #   notes lane (docs only): check, renderer-test and release-bump-fast all skipped, because `changes` succeeded and said heavy=false fast=false.

@@ -9,7 +9,7 @@
 //   pnpm live:affected --list     only print the selection
 //   pnpm live:affected --full     the full release set
 //   --release-gate                IDX-543: the release gate. Shared-core files add only the smoke set (each PR already ran the full set for them); unknown paths still
-//                                 select full; the slow tail (RELEASE_POST_PUBLISH, i.e. display) is left for after publish. Implies --with-smoke
+//                                 select full; the slow tail and the look-only suites (RELEASE_POST_PUBLISH) are left for after publish. Implies --with-smoke
 //   --with-smoke                  also run RELEASE_SMOKE
 //   --except a,b                  drop these suites from the selection (the post-publish run = full set minus what the gate already ran)
 // Output: one suite name per line (package.json order). Empty output = no live suite needed.
