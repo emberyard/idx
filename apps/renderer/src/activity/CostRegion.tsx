@@ -74,7 +74,7 @@ function ByCli({ res }: { res: ActivityResult }) {
   const cols: Column<ActivityRow>[] = [
     { id: 'name', label: A.copy.colName.cli, width: 'minmax(0,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
     { id: 'chats', label: C.chats, width: '4.5rem', right: true, sort: (r) => r.chats, cell: (r) => <span className="tabular-nums">{r.chats}</span> },
-    { id: 'share', label: C.share, width: '4.5rem', right: true, sort: (r) => sharePercent(r.costCliUsd, total), cell: (r) => { const s = sharePercent(r.costCliUsd, total); return <Cell text={s === null ? null : `${s}%`} />; } },
+    { id: 'share', label: C.share, width: '7rem', right: true, sort: (r) => sharePercent(r.costCliUsd, total), cell: (r) => { const s = sharePercent(r.costCliUsd, total); return <Cell text={s === null ? null : `${s}%`} />; } },
     { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={costText(r.costCliUsd)} /> },
   ];
   const col = cols.find((c) => c.id === sort?.id);
