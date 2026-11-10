@@ -1,5 +1,5 @@
 import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT } from '#config';
-import { ChevronLeft, File, FolderTree, Search } from 'lucide-react';
+import { ChevronLeft, File, FileText, FolderTree, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -16,7 +16,7 @@ import { fuzzyScore } from '../lib/fuzzy';
 import { useActions, useClient, useIdx } from '../store/context';
 import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
-import { AsyncBoundary, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
+import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
 import { FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
 import { applyRootChanges, splitChanges } from './filesRefresh';
@@ -145,6 +145,11 @@ export function FilesView({ projectId }: { projectId: string }) {
   const openMenu: RowMenu = (path, el) => { menuAnchor.current = el; setMenuPath(path); };
   const menuAbs = menuPath ? joinPath(root, menuPath) : '';
 
+  // ticket 1178 RP3: the empty preview offers the first Markdown file at the root (README first) as its one next action.
+  const readme = useMemo(() => {
+    const files = (overlay ?? tree.data ?? []).filter((n) => n.kind === 'file' && /\.(md|markdown)$/i.test(n.name));
+    return (files.find((n) => /^readme/i.test(n.name)) ?? files[0])?.path ?? null;
+  }, [overlay, tree.data]);
   const abs = selected ? joinPath(root, selected) : null;
   // ticket 7: a file popped out into its own window previews there only; a docked-back file is selected here once.
   const filePopped = useIdx((s) => (selected ? poppedElsewhere(s, { kind: 'file', projectId, ref: { path: selected } }) : null));
@@ -201,24 +206,24 @@ export function FilesView({ projectId }: { projectId: string }) {
   return (
     <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1">
       <div hidden={previewOnly} className={cn('flex flex-col', treeOnly ? 'min-w-0 flex-1' : 'w-file-tree shrink-0 border-r border-border')}>
-        <div className="flex shrink-0 items-center gap-1 px-2 py-1">
+        <div className="flex shrink-0 items-center gap-1 px-3 py-2">
           <div className="relative min-w-0 flex-1">
-            <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-7 text-xs"
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-icon -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-8 text-xs"
               onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
           </div>
           {!filtering && folders.any ? (
             <FoldAllIconButton allOpen={!folders.closed} onToggle={toggleFolders} expandLabel={FOLDS.copy.expandAllFolders} collapseLabel={FOLDS.copy.collapseAllFolders} />
           ) : null}
         </div>
-        <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto">
-        {fallback ? <p role="status" className="px-3 py-1 text-xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
-        {filtering && capped ? <p role="note" className="px-3 py-1 text-xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
+        <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto px-3">
+        {fallback ? <p role="status" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
+        {filtering && capped ? <p role="note" className="px-1.5 py-1 text-xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
             skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}
             empty={<p role="status" className="p-3 text-xs text-muted-foreground">{ACTION_COPY.noMatch('files', query)}</p>}>
-            <ul aria-label="Matching files" className="flex flex-col p-1" onKeyDown={(e) => {
+            <ul aria-label="Matching files" className="flex flex-col py-1" onKeyDown={(e) => {
               if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
               const buttons = [...e.currentTarget.querySelectorAll('button')];
               const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -235,7 +240,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   <button type="button" aria-label={path} aria-current={path === selected || undefined} tabIndex={path === (matches.includes(filterStop ?? '') ? filterStop : matches[0]) ? 0 : -1} onFocus={() => setFilterStop(path)} onClick={(e) => pick(path, e.metaKey)}
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
-                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-2 text-left text-xs transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', path === selected && 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]')}>
+                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
                     <File aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                     <TruncatePath path={path} className="flex-1" />
                   </button>
@@ -245,7 +250,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           </AsyncBoundary>
         ) : (
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!(overlay ?? tree.data) || (overlay ?? tree.data)!.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
-          skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1 pt-2" /></div>}
+          skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1.5 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
           <FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>
@@ -267,7 +272,10 @@ export function FilesView({ projectId }: { projectId: string }) {
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} /></div>}
             </>
           ) : (
-            <div className="flex flex-1 items-start justify-start p-4"><p className="text-xs text-muted-foreground">{FILES_PANEL.copy.previewEmpty}</p></div>
+            <div className="flex min-h-0 flex-1 overflow-auto">
+              <EmptyState variant="page" icon={FileText} title={FILES_PANEL.copy.noFileTitle} description={FILES_PANEL.copy.noFileHint}
+                action={readme ? <Button size="sm" variant="outline" data-testid="files-open-readme" onClick={() => pick(readme)}>{FILES_PANEL.copy.openNamed(readme)}</Button> : undefined} />
+            </div>
           )}
         </section>
       )}

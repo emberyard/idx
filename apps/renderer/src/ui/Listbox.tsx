@@ -82,6 +82,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               {o.trail}
               {o.tag ? <Badge>{o.tag}</Badge> : null}
               {o.description ? <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">{o.description}</span> : null}
+              {o.meta && o.description ? <span aria-hidden className="-mx-1 shrink-0 text-xs text-muted-foreground">·</span> : null}
               {o.meta ? <span data-option-meta className="shrink-0 text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>

@@ -54,7 +54,7 @@ export type CliMarkSize = keyof typeof SIZE;
  * Settings ▸ Appearance ▸ CLI marks ▸ Monochrome makes it follow the text colour. In a list it is left out for the default CLI unless `always`;
  * the chat header always shows it. Tooltip and accessible name: "Runs on Claude · <model> · <account>".
  */
-export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false }: {
+export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false, bare = false }: {
   session?: MarkSession | undefined;
   /** A mark for a CLI with no chat behind it (the Settings preview): named by the product only. */
   agent?: AgentChoice;
@@ -65,6 +65,8 @@ export function CliMark({ session, agent: given, className, always = false, size
   surface?: CliMarkSurface;
   /** ticket 793: the chat header says the CLI's name. Lists keep the two-letter mark. */
   words?: boolean;
+  /** ticket 1178 (polish P3): just the 14 px brand glyph, no box (⌘K rows). */
+  bare?: boolean;
 }) {
   const profiles = useIdx((s) => s.profiles);
   const models = useIdx((s) => s.models);
@@ -76,7 +78,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   const coloured = colourOn && (surface === 'sidebar' || surface === 'panel');
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
-      className={cn('inline-flex shrink-0 select-none items-center gap-1 rounded-sm border font-medium leading-none tracking-normal', SIZE[size], MONO[surface], className)}>
+      className={cn('inline-flex shrink-0 select-none items-center gap-1 font-medium leading-none tracking-normal', bare ? 'text-muted-foreground' : cn('rounded-sm border', SIZE[size], MONO[surface]), className)}>
       {(() => { const icon = <BrandIcon id={agent} size={size === 'md' ? 'icon' : 'icon-sm'} tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent]}</> : icon; })()}
     </span>
   );

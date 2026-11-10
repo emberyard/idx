@@ -106,7 +106,7 @@ describe('FilesView', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true');
     await user.click(item);
     expect(client.calls.some((c) => c.method === 'files.read')).toBe(false);
-    expect(screen.getByText(FILES_PANEL.copy.previewEmpty)).toBeInTheDocument();
+    expect(screen.getByText(FILES_PANEL.copy.noFileTitle)).toBeInTheDocument();
   });
 });
 
@@ -115,16 +115,15 @@ describe('FilesView placement (IDX-15)', () => {
   let ro: ReturnType<typeof installResizeObserver>;
   afterEach(() => ro.restore());
 
-  it('tree first on the left; the preview pane holds one muted line until a file is picked', async () => {
+  it('tree first on the left; the preview pane is a page empty state with its next action until a file is picked (IDX-1178 RP3)', async () => {
     ro = installResizeObserver();
-    renderWithIdx(<FilesView projectId="p1" />, { client: client(), state });
+    const withReadme = createFakeHost({ 'files.tree': () => [...tree, { name: 'README.md', path: 'README.md', kind: 'file' }], 'files.read': () => ({ kind: 'text', text: '# hi' }) });
+    renderWithIdx(<FilesView projectId="p1" />, { client: withReadme, state });
     const treeEl = await screen.findByRole('tree', { name: 'Project files' });
     const preview = screen.getByRole('region', { name: 'Preview' });
     expect(treeEl.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const hint = within(preview).getByText(FILES_PANEL.copy.previewEmpty);
-    expect(hint.tagName).toBe('P');
-    expect(hint).toHaveClass('text-muted-foreground');
-    expect(within(preview).queryByRole('status')).toBeNull(); // no big EmptyState block
+    expect(within(preview).getByText(FILES_PANEL.copy.noFileTitle)).toBeInTheDocument();
+    expect(await within(preview).findByTestId('files-open-readme')).toHaveTextContent('Open README.md');
   });
 
   it('narrow panel: the tree fills it; picking a file replaces the tree with the preview and a back control', async () => {
