@@ -42,11 +42,14 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
           render(agent, phase);
           expect(await screen.findByRole('button', { name: `Model: ${modelLabel}` })).toBeEnabled();
           expect(screen.getByRole('button', { name: `Mode: ${permissionModeInfo('plan').label}` })).toBeEnabled();
-          expect(screen.getByRole('button', { name: `CLI: ${accountLabel}` })).toBeInTheDocument();
+          // A started chat names its CLI in the header: the locked chip is gone from the box (IDX-1162).
+          const chip = screen.queryByRole('button', { name: `CLI: ${accountLabel}` });
+          if (phase === 'draft') expect(chip).toBeInTheDocument(); else expect(chip).toBeNull();
         });
         it('the model and mode chips are editable; the account chip is editable only before the first send, and says why when not', async () => {
           render(agent, phase);
           await screen.findByRole('button', { name: `Model: ${modelLabel}` });
+          if (phase !== 'draft') { expect(screen.queryByRole('button', { name: `CLI: ${accountLabel}` })).toBeNull(); return; }
           const account = screen.getByRole('button', { name: `CLI: ${accountLabel}` });
           if (phase === 'draft') {
             expect(account).toBeEnabled();
