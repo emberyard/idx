@@ -1,3 +1,4 @@
+// Red (danger) is only for Failed and High risk rows, each with a word and a shape.
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { Ellipsis } from 'lucide-react';
@@ -23,7 +24,7 @@ const C = HOME_PAGE.copy;
 /** Where the row asks the person: the rail colour, the chip word and its shape, and the line under it. */
 function Chip({ word, tone, glyph }: { word: string; tone: 'calm' | 'medium' | 'high'; glyph: 'approval-safe' | 'approval' | 'approval-serious' | 'answer' | 'plan' | 'error' }) {
   return (
-    <span data-testid="risk-chip" className={cn('inline-flex shrink-0 items-center gap-1.5 text-xs font-medium', tone === 'high' ? 'text-error-foreground' : tone === 'medium' ? 'text-attn-needs-foreground' : 'text-muted-foreground')}>
+    <span data-testid="risk-chip" className={cn('inline-flex shrink-0 items-center gap-1.5 text-xs font-medium', tone === 'high' ? 'text-danger-text' : tone === 'medium' ? 'text-attn-text' : 'text-muted-foreground')}>
       <StatusGlyph kind={glyph} label={word} />{word}
     </span>
   );
@@ -56,7 +57,7 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
         {options.map((o, i) => (
           <li key={o.label}>
             <button type="button" data-testid="inbox-option" title={`${o.label}  ${i + 1}`} onClick={guardKeyboard(armed, () => send(o.label))}
-              className="flex w-full min-w-0 items-baseline gap-2 rounded-control border border-input bg-popover px-2.5 py-1.5 text-left text-sm text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              className="flex w-full min-w-0 items-baseline gap-2 rounded-control border border-input bg-popover shadow-none px-2.5 py-1.5 text-left text-sm text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <Kbd keys={String(i + 1)} className="shrink-0" />
               <span className="shrink-0 font-medium">{o.label}</span>
               {o.description ? <span className="min-w-0 truncate text-xs text-muted-foreground">{o.description}</span> : null}
@@ -126,7 +127,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCop
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined}
       onClickCapture={capture}
       className={cn('group/row relative flex flex-col gap-1.5 rounded-lg border bg-card py-2.5 pl-4 pr-3 transition-quick', active ? 'border-ring' : 'border-border')}>
-      <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 w-1 rounded-l-lg', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
+      <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 w-1 rounded-l-lg', danger ? 'bg-danger' : 'bg-attn')} />
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
         <CliMark session={session} surface="panel" />
@@ -152,7 +153,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCop
             <Chip word={kind === 'error' ? C.failedChip : kind === 'plan' ? PHONE_V2.copy.risk.plan : kind === 'terminal' ? C.needsChip : PHONE_V2.copy.risk.question}
               tone={kind === 'error' ? 'high' : 'medium'} glyph={kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : kind === 'terminal' ? 'approval' : 'answer'} />
           </div>
-          {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className={cn('line-clamp-2 text-sm', kind === 'error' ? 'text-error-foreground' : 'text-foreground')}>{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
+          {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className={cn('line-clamp-2 text-sm', kind === 'error' ? 'text-danger-text' : 'text-foreground')}>{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
           <div className="flex items-center justify-end gap-2">
             <Button size="sm" variant={kind === 'error' ? 'outline' : 'primary'} data-testid="inbox-open" onClick={open}>
               {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}

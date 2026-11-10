@@ -113,7 +113,6 @@ const DEPRECATED_BASELINE: Record<string, string> = {
   'chat/WorkRow.tsx': 'warning-foreground',
   'chat/risk.ts': 'warning-foreground',
   'claude/ClaudeSetupNotice.tsx': 'warning-border warning-foreground warning-surface',
-  'cockpit/CockpitPage.tsx': 'attn-needs status-working',
   'composer/ContextRing.tsx': 'warning-foreground',
   'composer/Pickers.tsx': 'warning-foreground',
   'cursor/CursorSetupNotice.tsx': 'warning-foreground',

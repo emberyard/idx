@@ -1,3 +1,4 @@
+// Red (danger) is only for Failed and High risk rows, each with a word and a shape.
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { memo, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
@@ -29,7 +30,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
       className={cn('group/row flex h-13 min-w-0 items-center gap-2 rounded-md border px-2 transition-quick hover:bg-hover', active ? 'border-ring' : 'border-transparent')}>
       <div className="flex min-w-0 flex-1 flex-col justify-center">
         <div className="flex min-w-0 items-center gap-2">
-          {failed ? <span data-testid="row-failed" className="shrink-0 text-xs font-medium text-error-foreground">{C.failed}</span> : <StatusGlyph kind="done" label="Done" />}
+          {failed ? <span data-testid="row-failed" className="shrink-0 text-xs font-medium text-danger-text">{C.failed}</span> : <StatusGlyph kind="done" label="Done" />}
           <button type="button" data-testid="row-title" onClick={open} title={`${sessionLabel(session)}\n${placeOf(project)}`}
             className="flex min-w-0 items-center gap-2 text-left text-sm text-foreground focus-visible:outline-none focus-visible:underline">
             <Truncate text={sessionLabel(session)} className="min-w-0" />

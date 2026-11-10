@@ -38,7 +38,7 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
         <CliMark session={session} surface="panel" />
       </button>
       {step ? <span data-testid="row-step" className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={step}>{step}</span> : <span className="flex-1" />}
-      {quiet !== null ? <span data-testid="row-quiet" className={cn('shrink-0 text-xs tabular-nums', amber ? 'text-attn-needs-foreground' : 'text-muted-foreground')}>{C.quiet(formatDuration(quiet))}</span> : null}
+      {quiet !== null ? <span data-testid="row-quiet" className={cn('shrink-0 text-xs tabular-nums', amber ? 'text-attn-text' : 'text-muted-foreground')}>{C.quiet(formatDuration(quiet))}</span> : null}
       <span data-testid="row-elapsed" className="shrink-0 text-xs tabular-nums text-muted-foreground" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>
       <IconButton size="xs" label={C.stop} data-testid="row-stop" onClick={() => onStop(session.id)}
         className="shrink-0 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><Square aria-hidden /></IconButton>
