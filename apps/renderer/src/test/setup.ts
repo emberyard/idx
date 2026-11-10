@@ -8,6 +8,7 @@ import { resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
+import { resetPending } from '../approval/pending';
 
 class RO {
   observe() {}
@@ -36,6 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetPending();
   usePrefs.setState(DEFAULT_PREFS);
   useInstalledEditors.setState({ list: null, loading: false });
   useClaudeDefaults.setState({ defaults: null });

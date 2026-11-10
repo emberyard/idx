@@ -11,6 +11,7 @@ import { ScheduledWork } from './ScheduledWork';
 import { LiveStatusLine } from './LiveStatusLine';
 import { LiveItemsContext } from './liveItems';
 import { PermissionCard } from './PermissionCard';
+import { NextWaitingRow } from '../approval/NextWaitingRow';
 import { ChatLinksProvider } from './ChatLinks';
 import { ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
@@ -258,6 +259,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <TranscriptStopError sessionId={sessionId} />
         <RecapCard key={sessionId} sessionId={sessionId} summary={latestSummary(items)} />
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
+        {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}
+        {sessionId ? <NextWaitingRow key={sessionId} sessionId={sessionId} /> : null}
       </div>
       </ChatLinksProvider>
       </DetailLevelContext.Provider>
