@@ -574,7 +574,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** The first send of a draft (or Start on a terminal draft): the session with exactly the chips' values. */
-  const createSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
+  const createSession = async (opts: { as?: ChatSurface; adopt?: string } = {}): Promise<Session | null> => {
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
     const draftProfile = s.profiles.find((p) => p.id === s.draft.profileId);
@@ -600,7 +600,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(inTerminal ? { deferStart: true } : {}),
       });
       openedDrafts.delete(session.projectId);
-      set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
+      set((st) => ({
+        sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
+        ...(opts.adopt !== undefined && !inTerminal ? handOver(st, opts.adopt, session.projectId, session.id, false) : {}),
+      }));
       // ticket 460 A3: the draft was a Fork to another CLI: link the new chat to its parent (both ways). A failed link never stops the chat.
       const fork = get().forkPending;
       if (fork && fork.projectId === session.projectId) {
@@ -678,7 +681,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** One host call: the quick chat's folder (named from `firstPrompt` when there is text) and its session. */
-  const startChat = async (firstPrompt: string): Promise<Session | null> => {
+  const startChat = async (firstPrompt: string, adopt?: string): Promise<Session | null> => {
     const { draft } = get();
     set({ startingChat: true });
     try {
@@ -695,6 +698,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         sessions: { ...st.sessions, [session.id]: session },
         sessionsLoad: { ...st.sessionsLoad, [project.id]: { status: 'ready', error: null } },
         messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
+        ...(adopt !== undefined ? handOver(st, adopt, project.id, session.id, true) : {}),
       }));
       const started = get().profiles.find((p) => p.id === session.profileId);
       rememberProfile(project.id, session.profileId, started ? agentChoiceOf(started) : agentOf(session.kind));
@@ -826,6 +830,23 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return deliver(key, isChat ? key : null, again);
   };
 
+  /**
+   * IDX-1182: the draft becomes the chat its first send created in ONE store update: the chat in front, the draft's bubbles under
+   * the chat's key and the composer's text all change together. Done in steps (project in front, then the chat selected after a
+   * host call, then the bubbles moved after the create resolved) the chat view saw a draft with no bubble in between, centred the
+   * box again and docked it a second time about 100 ms after Enter. `front`: a new sandbox (Home) also comes in front here; a chat in a
+   * project only gets selected in its project, as selectSession does.
+   */
+  const handOver = (st: IdxState, from: string, projectId: string, sessionId: string, front: boolean): Partial<IdxState> => {
+    let map = st.outgoing;
+    for (const id of (map[from] ?? []).map((o) => o.id)) map = moveOutgoing(map, from, sessionId, id);
+    return {
+      outgoing: map, ...(front ? { activeProjectId: projectId, view: 'chat' as const } : {}),
+      activeSessionByProject: { ...st.activeSessionByProject, [projectId]: sessionId },
+      draftBecame: { from, to: sessionId },
+    };
+  };
+
   /** ticket 663: takes one bubble to the host: creates the chat first for a draft, then sends. A failure keeps the bubble (Retry, Edit). */
   const deliver = async (key: string, sessionIdIn: string | null, out: Outgoing): Promise<SendResult> => {
     let sessionId = sessionIdIn;
@@ -843,7 +864,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
       let pending = creating.get(key);
       if (!pending) {
-        pending = (get().activeProjectId ? createSession({ as: 'chat' }) : startChat(out.text)).finally(() => creating.delete(key));
+        pending = (get().activeProjectId ? createSession({ as: 'chat', adopt: key }) : startChat(out.text, key)).finally(() => creating.delete(key));
         creating.set(key, pending);
       }
       const created = await pending;

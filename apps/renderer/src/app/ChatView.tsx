@@ -47,7 +47,7 @@ import { preload } from '../host/preload';
 import { pathsFromFiles } from '../composer/attachments';
 import { useEmptyChat } from './useEmptyChat';
 import { useSwipeHistory } from '../chat/useHistoryNav';
-import { useDockFlip, useExitHold } from './useDockFlip';
+import { DockFlip, useExitHold } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
@@ -139,10 +139,8 @@ export function ChatView() {
     const n = st.messages[sessionId]?.length ?? 0;
     return n > 0 && n <= 6;
   });
-  // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
+  // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow (<DockFlip> below).
   const composerSlot = useRef<HTMLDivElement>(null);
-  const below = useRef<HTMLDivElement>(null);
-  useDockFlip(composerSlot, below, centred);
   // ticket 7: the chat is popped out into its own window: it lives there (composer, approvals), not here.
   const popped = useIdx((s) => (projectId ? poppedSession(s, projectId, sessionId) : null));
   // ticket 115: a chat shown as its terminal: the real `claude` CLI takes the transcript's and composer's place.
@@ -239,7 +237,8 @@ export function ChatView() {
       {showAutonomousOffer(home ? 'home' : 'empty-project') && centred && !sessionId && !termDraft && !agyDraft ? <AutonomousOffer /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
-      <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
+      <DockFlip target={composerSlot} centred={centred} />
+      <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />
     </div>
   );

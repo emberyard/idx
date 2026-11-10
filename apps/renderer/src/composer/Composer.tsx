@@ -266,6 +266,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useLayoutEffect(() => {
     const prev = draftKey.current;
     if (prev === key) return;
+    // IDX-1182: the draft just became this chat (its first send created it): what was typed since stays in the box, and the draft is left empty.
+    const became = idxStoreForDraft.getState().draftBecame;
+    if (became && became.from === prev && became.to === key) {
+      draftKey.current = key;
+      draftMemory.set(prev, { text: '', attachments: [] }, true);
+      return;
+    }
     draftMemory.set(prev, { text: encodeBox(shellRef.current, textRef.current), attachments: saveAttachments(attItemsRef.current) }, true);
     draftKey.current = key;
     const next = takeDraft(idxStoreForDraft, key);
