@@ -13,10 +13,10 @@ import { TurnFooter } from './TurnFooter';
 /**
  * The row under a finished answer: Copy (markdown), Retry (sends the prompt again as a new turn; a circular arrow) and a More menu
  * (ticket 1161) holding Save as lesson and Fork (the whole session: the host cannot fork at a message yet). Targets are `control-sm`,
- * aligned to the prose edge. IDX-1177 T7: visible at rest on the latest answer of the chat; on earlier answers hidden until the answer is hovered or holds focus. Every button stays in
+ * aligned to the prose edge. ticket 1177 T7: visible at rest on the latest answer of the chat; on earlier answers hidden until the answer is hovered or holds focus. Every button stays in
  * the tab order, so focus reveals the row.
  */
-export function AnswerActions({ sessionId, answer, latest, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** IDX-1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
+export function AnswerActions({ sessionId, answer, latest, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** ticket 1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
   const sa = useSessionActions();
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const canFork = useIdx((s) => s.sessions[sessionId]?.providerSessionId !== undefined);

@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 're
 const canAnimate = (): boolean => typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Polish A + IDX-1177 (1b-25): the composer docking (Home or an empty chat → its transcript) and undocking. The layout changes at once and the
+ * Polish A + ticket 1177 (1b-25): the composer docking (Home or an empty chat → its transcript) and undocking. The layout changes at once and the
  * composer is moved back to where it was with a transform and slides into place (FLIP): slow 240, drawer ease, opacity untouched. Transforms
  * are never layout shifts, and nothing else moves with it.
  *
@@ -41,7 +41,7 @@ export function useDockFlip(target: RefObject<HTMLElement | null>, below: RefObj
 }
 
 /**
- * IDX-1177 (1b-25): keeps a block mounted for `motion.exit` after `show` turns false, so it can fade out (ease-in) instead of vanishing.
+ * ticket 1177 (1b-25): keeps a block mounted for `motion.exit` after `show` turns false, so it can fade out (ease-in) instead of vanishing.
  * `top` is where it last sat in the column (kept by a ResizeObserver), so a leaving block can be pinned there and stop taking part in the layout.
  * Without animation support (reduced motion, tests) it unmounts at once.
  */

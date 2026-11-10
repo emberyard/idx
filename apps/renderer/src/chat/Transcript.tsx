@@ -37,7 +37,7 @@ import { tailForIndex, tailStart } from './transcriptWindow';
 import { scrollParent } from './useHistoryPaging';
 
 /**
- * IDX-1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
+ * ticket 1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
  * A user message, a divider or a shell run starts a new turn.
  */
 const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'summary', 'notice']);

@@ -1,4 +1,4 @@
-import { CHAT_STOP } from '#config';
+import { CHAT_STOP, RENDERER } from '#config';
 import { useCallback, useRef } from 'react';
 import { create } from 'zustand';
 import { useClient, useIdx, useIdxStore } from '../store/context';
@@ -15,8 +15,8 @@ export const useStopChatConfirm = create<{ pending: { sessionId: string; reason:
 /** ticket 232: the "What closing means" help, opened from the chat menu or ⌘K. */
 export const useClosingHelp = create<{ open: boolean; show(): void; hide(): void }>((set) => ({ open: false, show: () => set({ open: true }), hide: () => set({ open: false }) }));
 
-/** IDX-1177 1b-26: the chat's name for a sentence: cut at 48 characters with one "…", never a trailing "..." or a second stop. */
-export function shortChatName(name: string, max = 48): string {
+/** ticket 1177 1b-26: the chat's name for a sentence: cut at 48 characters with one "…", never a trailing "..." or a second stop. */
+export function shortChatName(name: string, max: number = RENDERER.chatNameMaxChars): string {
   const clean = name.replace(/(?:\.{2,}|\u2026)+\s*$/, '').trim();
   return clean.length > max ? `${clean.slice(0, max).trimEnd()}\u2026` : clean === name.trim() ? clean : `${clean}\u2026`;
 }

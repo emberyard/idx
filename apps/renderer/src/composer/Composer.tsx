@@ -75,7 +75,7 @@ import { BypassLine } from './BypassConfirm';
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
 /**
- * IDX-1177 (C2): the Send / Stop slot is one round 28 box; its two icons crossfade in place (opacity and transform only, `fast`, the
+ * ticket 1177 (C2): the Send / Stop slot is one round 28 box; its two icons crossfade in place (opacity and transform only, `fast`, the
  * incoming one grows from .9; reduced motion cuts, no scale). The family buttons that appear mid-turn just fade in, no travel.
  */
 const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-fast)_var(--ease-out)_backwards]';
@@ -931,7 +931,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* ticket 1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
             <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker /><EmptyCliAction />
           </div>
-          {/* IDX-1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
+          {/* ticket 1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
             {/* ticket 231: the width button lives in the header; with the header hidden it sits here, before Attach. */}
@@ -946,7 +946,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
-          {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (IDX-1177 C2), so nothing moves when a turn starts. */}
+          {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
             {canCorrect && correctPlan.ok ? (
               <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>

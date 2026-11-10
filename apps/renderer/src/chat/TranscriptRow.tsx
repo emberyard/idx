@@ -347,7 +347,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   const metered = useMetered(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
-  // IDX-1177 1b-24: what a turn adds when it ends (time, cost, footer, answer actions) fades in; a row loaded from history does not.
+  // ticket 1177 1b-24: what a turn adds when it ends (time, cost, footer, answer actions) fades in; a row loaded from history does not.
   const wasLive = useRef(false);
   if ((item.kind === 'work' && item.live) || (item.kind === 'text' && item.streaming)) wasLive.current = true;
   const ended = wasLive.current;

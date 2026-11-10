@@ -224,7 +224,7 @@ export function ChatView() {
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
       {intro.mounted ? (
-        // IDX-1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
+        // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
         <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-in)_forwards]')}>
           {home ? <><NewChatHeading project={undefined} /><InRow /></> : <WhereRow />}

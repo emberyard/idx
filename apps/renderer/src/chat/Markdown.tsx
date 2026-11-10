@@ -91,7 +91,7 @@ export const urlTransform = (url: string): string => (/^file:\/\//i.test(url) ? 
 const PLAIN = [remarkGfm];
 const WITH_PATHS = [remarkGfm, remarkFilePaths];
 
-/** IDX-1177 T3: a number, with an optional sign, currency, thousands separators, decimals and a unit or percent ("1,204", "−13%", "$0.76", "42 ms"). */
+/** ticket 1177: table numbers: a number, with an optional sign, currency, thousands separators, decimals and a unit or percent ("1,204", "−13%", "$0.76", "42 ms"). */
 const NUMERIC_CELL = /^[+\-\u2212]?[$\u20ac\u00a3]?\d[\d,.\s]*(?:%|ms|s|k|m|b|x|kb|mb|gb)?$/i;
 interface HastNode { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[]; value?: string }
 const hastText = (n: HastNode): string => (n.type === 'text' ? n.value ?? '' : (n.children ?? []).map(hastText).join(''));

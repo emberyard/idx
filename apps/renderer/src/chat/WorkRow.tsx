@@ -40,7 +40,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   );
 }
 
-export function WorkRow({ item, now, metered = false, sessionId, ended = false }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined; /** IDX-1177 1b-24: this turn just ended here: its time, diff button and footer fade in. */ ended?: boolean }) {
+export function WorkRow({ item, now, metered = false, sessionId, ended = false }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined; /** ticket 1177 1b-24: this turn just ended here: its time, diff button and footer fade in. */ ended?: boolean }) {
   const empty = item.entries.length === 0;
   const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
   // ticket 926: in a chat that stopped with an error, a run with a failed step starts open, so the failure is on screen next to the error card.

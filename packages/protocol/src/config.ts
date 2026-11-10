@@ -3106,6 +3106,12 @@ export const RENDERER = {
   toolOutputPreviewLines: 12,
   /** …and never more than this many characters before "Show more" (one huge line). */
   toolOutputPreviewChars: 2000,
+  /** ticket 1177: a step or fold body up to this tall (CSS px) opens and closes by height; a taller one opens at once and fades in. */
+  disclosureMaxPx: 240,
+  /** ticket 1177: how long a closing body stays mounted (the motion exit token, 120 ms). */
+  disclosureExitMs: 120,
+  /** ticket 1177: a chat name in a sentence is cut at this many characters with one ellipsis. */
+  chatNameMaxChars: 48,
   /** "Show more" renders at most this many characters; longer output says how much was left out. */
   toolOutputMaxChars: 100_000,
   /** Inline Edit/Write diffs show this many lines before "Show more". */

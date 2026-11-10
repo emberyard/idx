@@ -1,13 +1,14 @@
+import { RENDERER } from '#config';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
- * IDX-1177 (motion rules, Disclosure): the body of a step or a fold opens and closes without snapping what sits below it.
+ * ticket 1177 (motion rules, Disclosure): the body of a step or a fold opens and closes without snapping what sits below it.
  * A body up to `DISCLOSURE_MAX_PX` tall animates `grid-template-rows` 0fr -> 1fr (base 180 standard; exit 120 in) on a wrapper whose child is
  * `min-h-0 overflow-hidden`: the one allowed size animation. A taller body opens at once and fades in (fast 120), so a 600 px output never
  * sweeps the page. Reduced motion, and any environment without the Web Animations API (tests), open and close at once.
  * The height is read once per toggle (a layout read on a click, never per streamed token). Re-toggling mid-flight starts from where it is.
  */
-export const DISCLOSURE_MAX_PX = 240;
+export const DISCLOSURE_MAX_PX = RENDERER.disclosureMaxPx;
 
 const canAnimate = (): boolean =>
   typeof Element !== 'undefined' && typeof Element.prototype.getAnimations === 'function'
@@ -33,7 +34,7 @@ export function Disclosure({ open, children }: { open: boolean; children: ReactN
     const el = wrap.current;
     if (!el || !canAnimate() || (inner.current?.scrollHeight ?? 0) > DISCLOSURE_MAX_PX) { setMounted(false); return; }
     el.dataset.state = 'closing';
-    timer.current = window.setTimeout(() => setMounted(false), 120);
+    timer.current = window.setTimeout(() => setMounted(false), RENDERER.disclosureExitMs);
     return () => window.clearTimeout(timer.current);
   }, [open]);
 

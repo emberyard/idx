@@ -414,7 +414,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
     <>
       <FoldChevron open={open} />
       <span className={cn('shrink-0 font-medium', status === 'error' && !unrun && !blocked && 'text-error-foreground')}>{toolTitle(call.name, call.input)}</span>
-      {/* IDX-1177 T13: the verb is the muted medium word, the target reads in the foreground in the sans face (mono only for a shell command), the folder is muted. */}
+      {/* ticket 1177 T13: the verb is the muted medium word, the target reads in the foreground in the sans face (mono only for a shell command), the folder is muted. */}
       <span data-tool-summary className={cn('min-w-0 truncate text-foreground', !unrun && call.name === 'Bash' && !bash?.described && 'type-code-inline text-muted-foreground')}>
         {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
       </span>
@@ -432,7 +432,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
       <div className="flex min-w-0 items-center gap-2 rounded-md hover:bg-hover">
         <button {...fold.buttonProps} className={headClass}>{head}</button>
-        {/* IDX-1177 T4: the row's actions sit 8 px after its text and show on hover or focus only (opacity, so nothing reflows). */}
+        {/* ticket 1177 T4: the row's actions sit 8 px after its text and show on hover or focus only (opacity, so nothing reflows). */}
         {filePath || detailsItem ? (
           <span data-step-actions className="flex shrink-0 items-center gap-1 opacity-0 transition-quick group-focus-within/step:opacity-100 group-hover/step:opacity-100">
             {filePath ? <OpenFile path={filePath} /> : null}
@@ -444,7 +444,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       </div>
       {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
       <ToolImages call={call} />
-      {/* IDX-1177 T5 + 1b-21: the output starts at the label's x (28 px in) and the body opens by height (a short one) or fades in (a tall one). */}
+      {/* ticket 1177 T5 + 1b-21: the output starts at the label's x (28 px in) and the body opens by height (a short one) or fades in (a tall one). */}
       <Disclosure open={open}><div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0 pl-1"><ToolDetail call={call} status={status} /></div></Disclosure>
     </div>
   );

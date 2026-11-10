@@ -24,7 +24,7 @@ export function NextStepChips({ steps, onPick, onHide }: { steps: readonly strin
           </button>
         ))}
       </div>
-      {/* IDX-1177 T14: the dismiss button sits right after the chips and shows on hover or focus only (opacity, so the line never reflows). */}
+      {/* ticket 1177 T14: the dismiss button sits right after the chips and shows on hover or focus only (opacity, so the line never reflows). */}
       <Tooltip label={NEXT_STEPS.copy.dismiss}>
         <IconButton label={NEXT_STEPS.copy.dismiss} size="xs" variant="ghost-muted" onClick={onHide} className="shrink-0 opacity-0 group-focus-within/next:opacity-100 group-hover/next:opacity-100"><X /></IconButton>
       </Tooltip>
