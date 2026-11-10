@@ -2,7 +2,7 @@
   "headline": "New chats start in the project you are in, and the message box is simpler",
   "new": [
     "A new chat opened with a project in front goes to that project. A chip above the message box says which project.",
-    "The message box follows the same reading width as the conversation (760 px at most), and Send is always a solid button.",
+    "The message box follows the same reading width as the conversation (720 px at most), and Send is always a solid button.",
     "The model chip shows the model and, when set, its effort."
   ],
   "improved": [
