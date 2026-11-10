@@ -150,7 +150,11 @@ jobs:
           fi
           # A package with no typecheck or build script must not fail the lane.
           pnpm -r --if-present "${build_args[@]}" typecheck
-          pnpm -r --if-present "${build_args[@]}" build
+          # IDX-1154: build each selected package together with what it depends on ("name..."). A dependent such as
+          # @idx/adapter-gemini needs @idx/salvage-pty built first; without this a tokens-only change failed here.
+          with_deps=()
+          for a in "${build_args[@]}"; do if [ "$a" = --filter ]; then with_deps+=("$a"); else with_deps+=("$a..."); fi; done
+          pnpm -r --if-present "${with_deps[@]}" build
           pnpm -r --if-present "${args[@]}" test
 
   # IDX-1113: promotion into main. The full gate already ran. This job is the cheap release checks
