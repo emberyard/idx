@@ -71,10 +71,11 @@ describe('the Inbox page (IDX-1163)', () => {
     const s = waiting('a', 5);
     seed({ sessions: [s], permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'Reads files inside the project' }, input: { command: 'ls -la src' } })], attention: [item('a', 5)] });
     const row = screen.getByTestId('inbox-row');
-    expect(within(row).getByTestId('risk-chip')).toHaveTextContent('Low risk');
-    expect(within(row).getByTestId('risk-reason')).toHaveTextContent('Reads files inside the project');
-    expect(within(row).getByTestId('row-ask')).toHaveTextContent('ls -la src');
-    expect(within(row).getByTestId('row-project')).toHaveTextContent('idx');
+    expect(within(row).getByTestId('approval-risk')).toHaveTextContent('Low risk');
+    expect(row.querySelector('[data-risk-reason]')).toHaveTextContent('Reads files inside the project');
+    expect(within(row).getByTestId('approval-command')).toHaveTextContent('ls -la src');
+    expect(within(row).getByTestId('approval-row-head')).toHaveTextContent('idx');
+    expect(within(row).getByTestId('approval-row-head')).toHaveTextContent('Chat a');
     const deny = within(row).getByTestId('approval-deny');
     const allow = within(row).getByTestId('approval-allow');
     expect(deny.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -89,8 +90,8 @@ describe('the Inbox page (IDX-1163)', () => {
     const [a, b] = screen.getAllByTestId('inbox-row');
     expect(within(a!).getByTestId('approval-review')).toBeInTheDocument();
     expect(within(a!).queryByTestId('approval-allow')).toBeNull();
-    expect(within(b!).getByTestId('risk-chip')).toHaveTextContent('High risk');
-    expect(within(b!).getByTestId('risk-reason')).toHaveTextContent('it publishes');
+    expect(b).toHaveAttribute('data-risk', 'high');
+    expect(b!.querySelector('[data-bypass-held]')).toHaveTextContent('it publishes');
   });
 
   it('a waiting chat whose request is not loaded shows a skeleton row, fetches it with one message, and never shows Allow before it is there', async () => {
@@ -105,6 +106,44 @@ describe('the Inbox page (IDX-1163)', () => {
     await waitFor(() => expect(screen.getByTestId('inbox-row')).toHaveAttribute('data-kind', 'tool'));
     expect(fetched).toHaveBeenCalledWith({ sessionId: 'a', limit: 1 });
     expect(within(screen.getByTestId('inbox-row')).getByTestId('approval-allow')).toBeInTheDocument();
+  });
+
+  it('Medium needs two presses and shows the whole command; High is Review then hold, never an Allow; Undo sends nothing', async () => {
+    const answered = vi.fn(() => ({}));
+    const { user } = seed({
+      sessions: [waiting('a', 5), waiting('b', 4), waiting('c', 3)],
+      permissions: [ask('a', 5), ask('b', 4, { risk: { level: 'serious', reason: 'Deletes' } }), ask('c', 3, { risk: { level: 'safe', reason: 'x' } })],
+      attention: [item('a', 5), item('b', 4), item('c', 3)], handlers: { 'session.answerPermission': answered as never },
+    });
+    await arm();
+    const [a, b, c] = screen.getAllByTestId('inbox-row');
+    await user.click(within(a!).getByTestId('approval-allow'));
+    expect(within(a!).getByTestId('approval-confirm')).toBeInTheDocument();
+    expect(answered).not.toHaveBeenCalled();
+    await user.click(within(b!).getByTestId('approval-review'));
+    expect(within(b!).queryByTestId('approval-allow')).toBeNull();
+    expect(b!.querySelector('[data-hold-allow]')).not.toBeNull();
+    expect(answered).not.toHaveBeenCalled();
+    await user.click(within(c!).getByTestId('approval-allow'));
+    await user.click(within(c!).getByTestId('approval-undo'));
+    expect(answered).not.toHaveBeenCalled();
+  });
+
+  it('never says "Nothing needs you" while a chat waits on an error or a question with no request; a dismissed error is gone; several requests are one chat headed by the newest', () => {
+    seed({ sessions: [waiting('e', 9, { status: 'error' }), waiting('q', 5)], attention: [item('e', 9, 'error'), item('q', 5, 'question')] });
+    expect(screen.queryByTestId('inbox-empty-needs')).toBeNull();
+    expect(screen.getAllByTestId('inbox-row')).toHaveLength(2);
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('2 need you');
+  });
+  it('a dismissed error leaves the page', () => {
+    seed({ sessions: [waiting('q', 5, { status: 'idle' }), makeSession({ id: 'e', projectId: 'p1', status: 'error' })], attention: [] });
+    expect(screen.getByTestId('inbox-empty-needs')).toBeInTheDocument();
+  });
+  it('a chat with several requests is one row, headed by its newest, with the rest counted', () => {
+    seed({ sessions: [waiting('q', 5)], permissions: [ask('q', 9, { id: 'old', input: { command: 'old ask' } }), ask('q', 1, { id: 'new', input: { command: 'new ask' } })], attention: [item('q', 9)] });
+    expect(screen.getAllByTestId('inbox-row')).toHaveLength(1);
+    expect(screen.getByTestId('approval-command')).toHaveTextContent('new ask');
+    expect(screen.getByTestId('row-more')).toHaveTextContent('+1 more in this chat');
   });
 
   it('at most four request fetches are in flight at once', async () => {
@@ -152,10 +191,14 @@ describe('the Inbox page (IDX-1163)', () => {
 
   it('answering: Allow sends the answer; the row then keeps its height and says Allowed, and leaves after the linger', async () => {
     const answered = vi.fn(() => ({}));
-    const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5), ask('b', 2)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': answered as never } });
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': answered as never } });
     await arm();
     const first = screen.getAllByTestId('inbox-row')[0]!;
     await user.click(within(first).getByTestId('approval-allow'));
+    // Low risk: the answer is held for the undo window; Send now sends at once.
+    expect(answered).not.toHaveBeenCalled();
+    await user.click(within(first).getByTestId('approval-send-now'));
     expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', permissionId: 'perm-a', decision: 'allow' }));
     // The host took it: the request and the item are gone.
     act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
@@ -181,7 +224,7 @@ describe('the Inbox page (IDX-1163)', () => {
     const answered = vi.fn(() => ({}));
     const { store } = seed({
       sessions: [waiting('a', 5), waiting('b', 3), makeSession({ id: 'w1', projectId: 'p1', title: 'Busy', status: 'working' })],
-      permissions: [ask('a', 5), ask('b', 3)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never },
+      permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'x' } }), ask('b', 3, { risk: { level: 'safe', reason: 'x' } })], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never },
     });
     await arm();
     const key = (k: string) => act(() => { fireEvent.keyDown(window, { key: k }); });
@@ -193,7 +236,10 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(screen.getByTestId('inbox-working-row')).toHaveAttribute('data-active');
     key('k');
     key('1');
-    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'allow' }));
+    // Low risk: key 1 starts the undo window; nothing is sent yet. Send now sends.
+    expect(answered).not.toHaveBeenCalled();
+    act(() => { within(screen.getAllByTestId('inbox-row')[1]!).getByTestId('approval-send-now').click(); });
+    await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'allow' })));
     key('k');
     key('3');
     expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'deny' }));

@@ -16,7 +16,7 @@ import { CliMark } from '../ui/CliMark';
 import { decisionOfTarget, useAnswered } from './answered';
 import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
 import { handoffText } from './handoff';
-import { RowAnswer } from './RowAnswer';
+import { ApprovalCard } from '../approval/ApprovalCard';
 
 const C = HOME_PAGE.copy;
 
@@ -71,9 +71,9 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
   );
 }
 
-export interface NeedsRowProps { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; lines: number; onCopied(ok: boolean): void }
+export interface NeedsRowProps { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; onCopied(ok: boolean): void }
 
-export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, lines, onCopied }: NeedsRowProps) {
+export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, onCopied }: NeedsRowProps) {
   const actions = useActions();
   const { session, sessionId, projectId, waiting } = entry;
   const project = useIdx((s) => s.projects[projectId]);
@@ -103,17 +103,32 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, lines
       : kind === 'form' ? (request.title ?? request.elicitation?.message ?? '') : (parseQuestions(request.input)[0]?.question ?? ''))
     : '';
   const stated = waiting.attention?.summary ?? session.lastError ?? '';
+  const capture = (e: { target: EventTarget | null }): void => {
+    const d = decisionOfTarget(e.target);
+    if (d) note(sessionId, d);
+    else if ((e.target as Element).closest?.('[data-testid="approval-undo"]')) clear(sessionId);
+  };
+  const menuNode = <DropdownMenu label={C.menu} entries={menu ? entries() : []} anchorRef={anchor} open={menu} onOpenChange={setMenu} />;
+  if ((kind === 'tool' || kind === 'edit') && request) {
+    // Lane A's row form is the whole card (head, risk chip and consequence, command, answer slots, undo / confirm / review states).
+    return (
+      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} onClickCapture={capture}
+        className={cn('group/row relative flex flex-col gap-1 rounded-lg', active && 'ring-2 ring-ring')}>
+        <ApprovalCard permission={request} variant="row" active={active} />
+        {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start px-4 text-xs text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
+        <IconButton size="xs" label={C.menu} aria-haspopup="menu" aria-expanded={menu} className="absolute bottom-2.5 left-3.5 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
+          onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
+        {menuNode}
+      </li>
+    );
+  }
   return (
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined}
-      onClickCapture={(e) => {
-        const d = decisionOfTarget(e.target);
-        if (d) note(sessionId, d);
-        else if ((e.target as Element).closest?.('[data-testid="approval-undo"]')) clear(sessionId);
-      }}
+      onClickCapture={capture}
       className={cn('group/row relative flex flex-col gap-1.5 rounded-lg border bg-card py-2.5 pl-4 pr-3 transition-quick', active ? 'border-ring' : 'border-border')}>
       <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 w-1 rounded-l-lg', danger ? 'bg-attn-error' : 'bg-attn-needs')} />
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <span data-testid="row-project" className="max-w-[30%] shrink-0 truncate">{placeOf(project) || C.noProject}</span>
+        <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
         <CliMark session={session} surface="panel" />
         <button type="button" data-testid="row-title" onClick={open} title={sessionLabel(session)}
           className="card-title min-w-0 flex-1 truncate text-left focus-visible:outline-none focus-visible:underline">{sessionLabel(session)}</button>
@@ -123,9 +138,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, lines
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
         </span>
       </div>
-      {kind === 'tool' || kind === 'edit' ? (
-        request ? <RowAnswer permission={request} variant="row" active={active} lines={lines} /> : null
-      ) : kind === 'question' && request && q ? (
+      {kind === 'question' && request && q ? (
         <>
           <div className="flex items-center gap-2"><Chip word={PHONE_V2.copy.risk.question} tone="medium" glyph="answer" /></div>
           <p data-testid="row-ask" className="text-sm text-foreground">{q.question}</p>
@@ -148,7 +161,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, lines
         </>
       )}
       {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start text-xs text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
-      <DropdownMenu label={C.menu} entries={menu ? entries() : []} anchorRef={anchor} open={menu} onOpenChange={setMenu} />
+      {menuNode}
     </li>
   );
 });

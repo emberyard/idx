@@ -65,7 +65,7 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
   });
   useEffect(() => {
     const now = new Set(entries.map((e) => e.sessionId));
-    const left = prev.current.map((e, index) => ({ e, index })).filter(({ e }) => !now.has(e.sessionId) && answered[e.sessionId] !== undefined);
+    const left = prev.current.map((e, index) => ({ e, index })).filter(({ e }) => !now.has(e.sessionId) && answered[e.sessionId] !== undefined && Date.now() - answered[e.sessionId]!.at < HOME_PAGE.answeredFreshMs);
     prev.current = [...entries];
     if (left.length === 0) return;
     setGhosts((g) => [...g, ...left.filter(({ e }) => !g.some((x) => x.entry.sessionId === e.sessionId))
@@ -106,10 +106,9 @@ function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked 
   const entries = useHeld(list, (e) => e.sessionId);
   const column = useRef<HTMLElement>(null);
   const ghosts = useGhosts(entries, column);
-  const lines = narrow ? HOME_PAGE.commandLinesNarrow : HOME_PAGE.commandLines;
   const windowed = entries.length > HOME_PAGE.needsVirtualiseOver;
   const items: ReactNode[] = entries.map((e) => (
-    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} lines={lines} onCopied={onCopied} />
+    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} onCopied={onCopied} />
   ));
   for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} />);
   return (

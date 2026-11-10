@@ -33,12 +33,10 @@ export const HOME_PAGE = {
   quietAmberMs: 5 * 60_000,
   /** An answered Needs you row keeps its height and says what happened for this long (and while the pointer is in its column). */
   answeredLingerMs: 3_000,
-  /** A working chat's live step is rebuilt at most this often (ms), and a command line holds about this many characters (for "Show all"). */
+  /** An answer click older than this no longer explains a row that left (an Undo, a slip). */
+  answeredFreshMs: 60_000,
+  /** A working chat's live step is rebuilt at most this often (ms), . */
   liveStepKeepMs: 3_000,
-  commandCharsPerLine: 96,
-  /** The command in a row is clamped to this many lines (1 on a narrow page) until "Show all". */
-  commandLines: 2,
-  commandLinesNarrow: 1,
   /** The page counts as narrow (one-line command, no last-output age) under this width (px). */
   narrowPx: 1100,
   /** How long "Copied" stays after Copy handoff. */
