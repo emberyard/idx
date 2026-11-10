@@ -13,8 +13,8 @@ import type { IdxState } from './store';
  * ticket 822: a working chat never waits on an item. A turn that is running has nothing to act on, so a leftover or mid-turn item (a failed
  * background job, an error flag from an earlier step, a stale permission) stays silent until the turn stops; only a pending request,
  * which is on screen with its buttons, can make a running chat wait. Bypass chats get no requests, so they never wait mid-turn.
- * `session.status` alone never counts: the host derives the attention item from the status, so a status left behind with no
- * item is a dismissed error (or a stale flag) and must not stay in the count. A finished reply (`done`) never waits on you.
+ * ticket 1159: `session.status === 'needs_you'` alone DOES count (as a question): a chat the CLI says is waiting is never calm. A leftover `error` status with no
+ * item is still a dismissed error and stays out. A finished reply (`done`) never waits on you.
  * The unit is the chat: three requests in one chat are one waiting chat.
  */
 
@@ -55,10 +55,13 @@ export type OneChatFacts = Pick<IdxState, 'attention'> & Partial<Pick<IdxState, 
 function waitOf(session: Session, items: readonly AttentionItem[], requestsIn: readonly Permission[]): Omit<WaitingChat, 'session' | 'sessionId' | 'projectId'> | null {
   const urgent = session.status === 'working' ? [] : items;
   const requests = [...requestsIn].sort((a, b) => b.ts - a.ts);
-  if (urgent.length === 0 && requests.length === 0) return null;
+  // ticket 1159: a chat whose own status is needs_you is waiting for a go-ahead even when its attention item is gone (dismissed, not yet synced)
+  // and no request card is held: it must never be drawn idle. Cause 'question' ("Needs you", answer glyph) is the honest fallback.
+  const statusOnly = session.status === 'needs_you' && urgent.length === 0 && requests.length === 0;
+  if (urgent.length === 0 && requests.length === 0 && !statusOnly) return null;
   const newest = [...urgent].sort((a, b) => b.since - a.since)[0];
-  const since = Math.min(...urgent.map((a) => a.since), ...requests.map((p) => p.ts));
-  const cause: WaitCause = newest && URGENT_ATTENTION_KINDS.includes(newest.kind as WaitCause) ? (newest.kind as WaitCause) : requests[0] ? causeOf(requests[0]) : 'permission';
+  const since = statusOnly ? session.lastEventAt : Math.min(...urgent.map((a) => a.since), ...requests.map((p) => p.ts));
+  const cause: WaitCause = statusOnly ? 'question' : newest && URGENT_ATTENTION_KINDS.includes(newest.kind as WaitCause) ? (newest.kind as WaitCause) : requests[0] ? causeOf(requests[0]) : 'permission';
   return { cause, since, requests, attention: newest };
 }
 

@@ -70,12 +70,12 @@ describe('ticket 232: live state', () => {
 describe('ticket 232: sidebar', () => {
   it('a started chat with no running program shows a quiet outline and the tooltip; a live one is filled; an unstarted one is neither', () => {
     renderWithIdx(<Sidebar />, { state: state({ a: true }) });
-    expect(rowDots('Fix login')).not.toHaveAttribute('data-stopped');
-    const stopped = rowDots('Write docs');
-    expect(stopped).toHaveAttribute('data-stopped');
-    expect(stopped).toHaveAttribute('title', CHAT_STOP.copy.stoppedTitle);
-    expect(stopped).toHaveAccessibleName(/stopped/);
-    expect(rowDots('Fresh one')).not.toHaveAttribute('data-stopped');
+    expect(screen.getByRole('button', { name: /Fix login/ }).getAttribute('title') ?? '').not.toContain(CHAT_STOP.copy.stoppedTitle);
+    // ticket 1159: no ring any more; a stopped chat has no mark and says why in the row's hover text.
+    const stoppedRow = screen.getByRole('button', { name: /Write docs/ });
+    expect(stoppedRow.querySelector('[data-glyph]')).toBeNull();
+    expect(stoppedRow).toHaveAttribute('title', expect.stringContaining(CHAT_STOP.copy.stoppedTitle));
+    expect(screen.getByRole('button', { name: /Fresh one/}).getAttribute('title') ?? '').not.toContain(CHAT_STOP.copy.stoppedTitle);
   });
   it('the row menu has Stop chat, enabled only while the chat runs', () => {
     renderWithIdx(<Sidebar />, { state: state({ a: true }) });

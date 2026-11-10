@@ -16,7 +16,8 @@ import { loadAllSessions } from '../store/hydrate';
 import { waitingCount } from '../store/needsYou';
 import { activityAt, isListedProject, isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Button, StatusGlyph, Truncate } from '../ui';
+import { Button, Truncate } from '../ui';
+import { ChatMark } from '../sidebar/marks';
 import { Kbd } from '../ui/Kbd';
 import { ATTENTION_VISUAL, type AttentionLook, lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
@@ -85,7 +86,7 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
         title={[title, r.session.smart?.summary, [source, place].filter(Boolean).join(' · ')].filter(Boolean).join('\n')}
         className="relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {look.rail ? <span aria-hidden className={cn('absolute inset-y-1 left-0 w-0.5 rounded-full', look.rail)} /> : null}
-        <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={look.glyph} label={source || title} /></span>
+        <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={look.glyph} label={source || title} /></span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-2">
             <Truncate text={title} className="min-w-0 flex-1 text-sm text-foreground" />
@@ -140,7 +141,7 @@ function TicketRow({ t, now }: { t: HomeTicket; now: number }) {
         title={`${t.key} · ${C.ticketChats(t.chats.length)}\n${t.chats.map(sessionLabel).join('\n')}\n${C.ticketNoJira}`}
         className="relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {look.rail ? <span aria-hidden className={cn('absolute inset-y-1 left-0 w-0.5 rounded-full', look.rail)} /> : null}
-        <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={look.glyph} label={word} /></span>
+        <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={look.glyph} label={word} /></span>
         <span className="shrink-0 font-mono text-xs text-foreground">{t.key}</span>
         <Truncate text={title} className="min-w-0 flex-1 text-sm text-muted-foreground" />
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.ticketChats(t.chats.length)}</span>

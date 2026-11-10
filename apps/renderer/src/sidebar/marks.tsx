@@ -1,6 +1,7 @@
 import { Shield, ShieldAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
+import { StatusGlyph, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
 import type { ModeBadgeInfo } from './rowDetail';
 
@@ -47,3 +48,33 @@ export function SectionLabel({ label, count }: { label: string; count?: ReactNod
 
 /** The header row geometry shared by every section (folds pass the same classes to Fold's header). */
 export const SECTION_HEADER = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground';
+
+/**
+ * ticket 1159: the state mark of a chat row, drawn the same in the sidebar, Home and the chat lists. A shaped icon (the 12-point status box)
+ * for a chat that needs you, works, failed or finished; an idle chat gets NO mark (no hollow circle): its place stays empty so titles line up.
+ */
+export function ChatMark({ kind, label, title, quiet, className }: { kind: GlyphKind; label: string; title?: string | undefined; quiet?: boolean | undefined; className?: string | undefined }) {
+  if (kind === 'idle') return <span aria-hidden data-mark-slot className={cn('inline-block size-icon-status shrink-0', className)} />;
+  return <StatusGlyph kind={kind} label={label} {...(title ? { title } : {})} {...(quiet ? { quiet } : {})} />;
+}
+
+/** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */
+export const STATE_WORD: Readonly<Partial<Record<GlyphKind, { word: string; tone: string }>>> = {
+  approval: { word: 'Needs you', tone: 'text-attn-needs-foreground' },
+  'approval-safe': { word: 'Needs you', tone: 'text-attn-needs-foreground' },
+  'approval-serious': { word: 'Needs you', tone: 'text-attn-needs-foreground' },
+  answer: { word: 'Needs you', tone: 'text-attn-needs-foreground' },
+  input: { word: 'Needs you', tone: 'text-attn-needs-foreground' },
+  plan: { word: 'Needs you', tone: 'text-attn-needs-foreground' },
+  limit: { word: 'Limit', tone: 'text-attn-needs-foreground' },
+  error: { word: 'Failed', tone: 'text-attn-error-foreground' },
+  working: { word: 'Working', tone: 'text-sidebar-muted-foreground' },
+  running: { word: 'Working', tone: 'text-sidebar-muted-foreground' },
+  done: { word: 'Done', tone: 'text-sidebar-muted-foreground' },
+  unread: { word: 'Done', tone: 'text-sidebar-muted-foreground' },
+};
+export function StateWord({ kind }: { kind: GlyphKind }) {
+  const w = STATE_WORD[kind];
+  if (!w) return null;
+  return <span data-state-word={w.word} className={cn('hidden shrink-0 whitespace-nowrap text-xs @3xs:inline', w.tone)}>{w.word}</span>;
+}

@@ -68,7 +68,7 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     report.mockClear();
     const { store } = renderWithIdx(<Probe />, { state: seed() });
     await waitFor(() => expect(report).toHaveBeenLastCalledWith(['ask']));
-    act(() => store.setState({ attention: store.getState().attention.filter((a) => a.kind === 'done') }));
+    act(() => store.setState({ attention: store.getState().attention.filter((a) => a.kind === 'done'), sessions: { ...store.getState().sessions, ask: { ...store.getState().sessions['ask']!, status: 'idle' } } })); // IDX-1159: the request is answered, so the chat's status moves on too
     await waitFor(() => expect(report).toHaveBeenLastCalledWith([]));
     // ticket 822: an Observer finding (Failing) is not something to act on: the Dock badge list stays empty.
     act(() => useObserverStore.getState().set(new Map([['c60', [{ rule: 'loop', sessionId: 'c60', since: 2, from: 1, text: 'Failing' } satisfies Finding]]])));

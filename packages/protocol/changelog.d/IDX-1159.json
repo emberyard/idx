@@ -1,0 +1,9 @@
+{
+  "headline": "The sidebar shows which chats need you, and fits more of them.",
+  "fixed": [
+    "A chat waiting for your go-ahead was drawn as idle in the sidebar and on Home. It now shows Needs you everywhere."
+  ],
+  "behind": [
+    "Chat rows are one line with a small status mark and word (Needs you, Working, Failed, Done); idle chats have no mark. The CLI logo shows only when it differs from your default. The windows tip card, the keyboard icon and the empty band above New chat are gone (shortcuts still open with their key and from the palette)."
+  ]
+}

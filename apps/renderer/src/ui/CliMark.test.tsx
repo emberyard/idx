@@ -97,18 +97,16 @@ describe('CLI mark in every list (IDX-474)', () => {
     expect(row).toHaveTextContent(title);
   });
 
-  it('sidebar row of the default CLI shows one mark when the line under the chat is off', () => {
+  it('ticket 1159: a sidebar row of the default CLI shows no mark', () => {
     usePrefs.getState().update({ rowLine: false });
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    const marks = document.querySelectorAll('[data-cli-mark]');
-    expect(marks).toHaveLength(1);
-    expect(marks[0]).toHaveAttribute('data-cli-mark', 'claude');
+    expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(0);
     usePrefs.getState().update({ rowLine: null });
   });
 
-  it('ticket 599: with the about line on, every chat row names its CLI, the default one too', () => {
+  it('ticket 1159: with the about line on, the default CLI is still left unmarked', () => {
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    expect(document.querySelector('[data-cli-mark="claude"]')).toHaveAccessibleName(/^Runs on Claude/);
+    expect(document.querySelector('[data-cli-mark]')).toBeNull();
   });
 
   it('Needs you rail: marks the non-default CLI chat only', () => {

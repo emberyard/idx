@@ -7,9 +7,9 @@ import { nextWaiting, waitingByProject, waitingChats, waitingCount } from './nee
 const base = {
   projects: { p1: makeProject({ id: 'p1', name: 'alpha', kind: 'repo' }), p2: makeProject({ id: 'p2', name: 'beta', kind: 'repo' }) },
   sessions: {
-    a: makeSession({ id: 'a', projectId: 'p1', status: 'needs_you' }),
+    a: makeSession({ id: 'a', projectId: 'p1', status: 'idle' }),
     b: makeSession({ id: 'b', projectId: 'p1', status: 'error' }),
-    c: makeSession({ id: 'c', projectId: 'p2', status: 'needs_you' }),
+    c: makeSession({ id: 'c', projectId: 'p2', status: 'idle' }),
     d: makeSession({ id: 'd', projectId: 'p2', status: 'done' }),
   },
   pendingArchive: {},
@@ -29,6 +29,20 @@ describe('what waits on you', () => {
     const state = { ...base, attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'error' })] };
     expect(waitingCount(state)).toBe(1);
     expect(waitingCount({ ...state, attention: [] })).toBe(0); // dismissed: status stays 'error', the count does not
+  });
+  it('IDX-1159: a chat whose status is needs_you waits on you even with no item and no request (never drawn idle); once the status moves on it stops', () => {
+    const sessions = { g: makeSession({ id: 'g', projectId: 'p1', status: 'needs_you' }) };
+    const w = waitingChats({ ...base, sessions, attention: [] });
+    expect(w.map((x) => [x.sessionId, x.cause])).toEqual([['g', 'question']]);
+    expect(waitingCount({ ...base, sessions: { g: { ...sessions.g, status: 'idle' } }, attention: [] })).toBe(0);
+    expect(waitingCount({ ...base, sessions: { g: { ...sessions.g, archived: true } }, attention: [] })).toBe(0);
+  });
+  it('IDX-1159: a chat whose status is needs_you waits on you even with no item and no request (never drawn idle); once the status moves on it stops', () => {
+    const sessions = { g: makeSession({ id: 'g', projectId: 'p1', status: 'needs_you' }) };
+    const w = waitingChats({ ...base, sessions, attention: [] });
+    expect(w.map((x) => [x.sessionId, x.cause])).toEqual([['g', 'question']]);
+    expect(waitingCount({ ...base, sessions: { g: { ...sessions.g, status: 'idle' } }, attention: [] })).toBe(0);
+    expect(waitingCount({ ...base, sessions: { g: { ...sessions.g, archived: true } }, attention: [] })).toBe(0);
   });
   it('ticket 822: a working chat in Bypass with a failed step, a stale error item and no request is not waiting; a pending request still is', () => {
     const sessions = { w: makeSession({ id: 'w', projectId: 'p1', status: 'working', permissionMode: 'bypass' }) };
