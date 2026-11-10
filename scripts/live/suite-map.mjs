@@ -31,7 +31,10 @@ export function releaseSmokeFirst(suites, known) {
  * even with shared core counted as smoke, so path selection alone barely shrinks the gate. Extend this list from measured per-suite times
  * (the run summary prints them) rather than by guess.
  */
-export const RELEASE_POST_PUBLISH = ['display'];
+// IDX-1154: colour, calm and consistency judge how the app looks (contrast, quiet surfaces, matching controls), not whether it works.
+// They run after publish with the rest of the full set; a red one opens a ticket and no longer holds a release. `layout` stays in the gate:
+// clipped or overlapping controls are breakage a user notices.
+export const RELEASE_POST_PUBLISH = ['display', 'colour', 'calm', 'consistency'];
 
 /** live:* scripts that are not suites (they run the selection, or run another suite faster: display4 is display in 4 shards). */
 export const META = ['affected', 'display4'];
