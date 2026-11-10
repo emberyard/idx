@@ -19,7 +19,7 @@ import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/sc
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
-import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
+import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
@@ -238,6 +238,8 @@ export interface RpcMap {
   /** ticket 705: recap facts, New chat suggestions, chats that merged their own PR. */
   'session.recap': { params: { id: string }; result: ChatRecap };
   'session.suggest': { params: SuggestParams; result: ChatSuggestion[] };
+  /** IDX-1163: answers that finished since a time (the Inbox's Done today). */
+  'session.results': { params: ChatResultsParams; result: ChatResult[] };
   'session.mergedPrs': { params: Empty; result: MergedChat[] };
   /** ticket 460: the chat memory record: read a chat or a project roll-up, add / edit / pin / delete a line, rebuild now. */
   'context.read': { params: ContextReadParams; result: ContextRecord };

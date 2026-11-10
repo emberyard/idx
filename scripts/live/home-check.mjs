@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Home live check (IDX-727): run before a release that touches Home, its lists or where a window lands, after `pnpm build`.
+// Inbox live check (IDX-727 Home, rebuilt as the Inbox by IDX-1163): run before a release that touches the Inbox, its lists or where a window lands, after `pnpm build`.
 //
 //   node scripts/live/home-check.mjs [outDir]      (pnpm live:home; run it as scripts/live/live-lock.sh home pnpm live:home)
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data or screen). Seeds two projects (one active,
 // one a 200-day-old git repo with an uncommitted edit), old chats in the database (quoted asks, a ticket label, a PR label), then live states
 // in the window (one chat waiting on an approval, one working, one finished and unread). Checks:
-//   1. a main window with nothing in front lands on Home; the sidebar and ⌘K offer Home;
-//   2. the five sections (IDX-955: no Needs you section since #737) in their fixed order, each chat in its one section, the recap line quoted, the old folder under Unsaved work,
-//      the ticket under My tickets; no amber on Home;
-//   3. rows never move under the pointer: while it is on the page a chat keeps its section (a new reply, a chat that starts needing you)
-//      and no row above it grows; after the pointer leaves, each chat takes its place (newest reply at the top, the waiting chat in Needs you);
+//   1. a main window lands on the Inbox (`data-home-page`, view home); ⌘K offers it;
+//   2. three groups in a fixed order: the waiting chat is under Needs you (with its Deny and Allow in that order), the working chat under Working,
+//      the old folder under the closed Unsaved work fold, the ticket under My tickets;
+//   3. rows never move under the pointer: while it is on the page a chat that starts needing you joins the END of Needs you and the row under
+//      the pointer does not move;
 //   4. a row opens its chat;
-//   5. the layout audit is clean at 1440x900, 3840x2160 and 720x600 (columns 2, 3 and 1), pictures to outDir.
+//   5. the layout audit is clean at 1440x900, 3840x2160 and 720x600 (columns 1, 3 and 1), pictures to outDir.
 // Exit 0 only when every check passes.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
@@ -81,7 +81,6 @@ async function seed() {
 }
 
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
-const sectionRows = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-home-section]')].map((s) => [s.dataset.homeSection, [...s.querySelectorAll('[data-home-row], [data-home-unsaved], [data-home-ticket]')].map((r) => r.dataset.homeRow ?? r.dataset.homeUnsaved ?? r.dataset.homeTicket)]))`);
 /** A picture for review; best effort (a loaded Mac can take over a minute for a 4K capture), never a check. */
 async function shot(C, name) {
   try { const r = await Promise.race([C.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }).catch(() => null), sleep(30000).then(() => null)]); if (r) writeFileSync(join(OUT, `${name}.jpg`), Buffer.from(r.data, 'base64')); else log('picture skipped (slow capture):', name); } catch (e) { log('picture skipped:', name, String(e).slice(0, 120)); }
@@ -104,85 +103,68 @@ try {
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
   await skipIntro(C);
 
-  // ---------- 1. lands on Home ----------
-  const landed = await until('home page', () => T(C, `return document.querySelector('[data-home-page]') && s.getState().view === 'home' ? true : null`), 20000).catch(() => false);
-  check('1 a main window with nothing in front lands on Home', landed === true, await T(C, `return s.getState().view`));
-  const nav = await C.eval(`(() => { const b = [...document.querySelectorAll('nav[aria-label=Sidebar] button')].find((x) => x.innerText.trim().startsWith('Home')); return b ? b.getAttribute('aria-current') : 'missing'; })()`);
-  check('1 the sidebar has Home, marked current', nav === 'true', nav);
+  // ---------- 1. lands on the Inbox ----------
+  const landed = await until('inbox page', () => T(C, `return document.querySelector('[data-home-page]') && s.getState().view === 'home' ? true : null`), 20000).catch(() => false);
+  check('1 a main window lands on the Inbox', landed === true, await T(C, `return s.getState().view`));
   await T(C, `s.actions.setPaletteOpen(true); return 1`);
-  const pal = await until('palette Home', () => C.eval(`[...document.querySelectorAll('[role=option]')].some((o) => /^Home\\b/.test(o.innerText.trim())) || null`), 6000).catch(() => false);
-  check('1 ⌘K offers Home', pal === true);
+  const pal = await until('palette Inbox', () => C.eval(`[...document.querySelectorAll('[role=option]')].some((o) => /^Inbox\b/.test(o.innerText.trim())) || null`), 6000).catch(() => false);
+  check('1 ⌘K offers the Inbox', pal === true);
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await T(C, `s.actions.setPaletteOpen(false); return 1`);
   await openAllProjects(C);
   await T(C, `s.actions.openHome(); return 1`);
 
-  // ---------- 2. sections and rows ----------
+  // ---------- 2. groups and rows ----------
   // Live states (what a running CLI would cause): one waits on an approval, one works, one finished and is unread.
-  // Applied again until it sticks: the window's own session reload (Home loads every project's chats) can land after the first write.
   const live = () => T(C, `const st = s.getState(); const w = ${JSON.stringify(CHAT.wait)}, k = ${JSON.stringify(CHAT.work)}, d = ${JSON.stringify(CHAT.unread)}, p = ${JSON.stringify(pid)};
     const att = st.attention.filter((a) => !((a.sessionId === w && a.kind === 'permission') || (a.sessionId === d && a.kind === 'done')));
-    s.setState({ sessions: { ...st.sessions, [w]: { ...st.sessions[w], status: 'needs_you' }, [k]: { ...st.sessions[k], status: 'working' } },
+    const perm = { id: 'perm-live', sessionId: w, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 60000, risk: { level: 'caution', reason: 'Runs a script from the project' } };
+    s.setState({ sessions: { ...st.sessions, [w]: { ...st.sessions[w], status: 'needs_you' }, [k]: { ...st.sessions[k], status: 'working' } }, permissions: { ...st.permissions, [w]: [perm] },
       attention: [...att, { sessionId: w, projectId: p, kind: 'permission', since: Date.now() - 60000, summary: 'Run pnpm test?' }, { sessionId: d, projectId: p, kind: 'done', since: Date.now() - 40 * 60000 }] }); return 1`);
-  const rows = await until('rows', async () => { await live(); await sleep(300); const r = await sectionRows(C); return r.unsaved?.length && r.pickUp?.length && r.working?.length ? r : null; }, 60000, 1500).catch(async () => sectionRows(C));
-  const order = await C.eval(`[...document.querySelectorAll('[data-home-section]')].map((s) => s.dataset.homeSection)`);
-  // IDX-955: #737 removed Home's Needs you list (the sidebar has it once): five sections now.
-  check('2 five sections in the fixed order, no Needs you section (1440: two columns, left first)', JSON.stringify(order) === JSON.stringify(['review', 'working', 'pickUp', 'unsaved', 'tickets']), order);
-  // IDX-955: #737: a chat waiting on you is not repeated on Home (the sidebar's Needs you holds it).
-  check('2 the chat waiting on an approval is on no Home row (the sidebar holds it)', !Object.values(rows).flat().includes(CHAT.wait), rows);
-  check('2 Working holds the working chat only', JSON.stringify(rows.working) === JSON.stringify([CHAT.work]), rows.working);
-  check('2 Ready for review: the unread reply, then the chat that named a PR', JSON.stringify(rows.review) === JSON.stringify([CHAT.unread, CHAT.pr]), rows.review);
-  check('2 Recent chats: the other chats, last touched first', JSON.stringify(rows.pickUp) === JSON.stringify([CHAT.back, CHAT.older, CHAT.late, CHAT.long]), rows.pickUp);
-  check('2 Unsaved work in old folders: the 200-day-old folder with an uncommitted edit (not the active project)', JSON.stringify(rows.unsaved) === JSON.stringify([oldId]), rows.unsaved);
-  check('2 My tickets: the tickets the chats name', JSON.stringify(rows.tickets) === JSON.stringify(['IDX-702', 'IDX-9999']), rows.tickets);
-  const recap = await until('recap line', () => C.eval(`(() => { const t = document.querySelector('[data-home-row="${CHAT.back}"]')?.innerText ?? ''; return /now add them to the tab strip/.test(t) ? t : null; })()`), 15000).catch(() => null);
-  check('2 a Pick up row quotes the last ask (recap, no model)', !!recap, recap);
-  const amber = await C.eval(`(() => { const page = document.querySelector('[data-home-page]'); const loud = [...page.querySelectorAll('.bg-attn-needs, .bg-attn-error, .text-attn-needs-foreground, .text-attn-error-foreground')]; return { n: loud.length, outside: loud.filter((e) => !e.closest('[data-home-section=needsYou]')).length }; })()`);
-  check('2 no amber on Home (Needs you lives in the sidebar)', amber.n === 0, amber); // IDX-955: #737
-  await shot(C, 'home-1440');
+  const rows = () => C.eval(`({ needs: [...document.querySelectorAll('[data-testid=inbox-row]')].map((r) => r.dataset.session), working: [...document.querySelectorAll('[data-testid=inbox-working-row]')].map((r) => r.dataset.session), done: [...document.querySelectorAll('[data-testid=inbox-done-row]')].map((r) => r.dataset.session) })`);
+  const got = await until('rows', async () => { await live(); await sleep(300); const r = await rows(); return r.needs.length && r.working.length ? r : null; }, 60000, 1500).catch(async () => rows());
+  const order = await C.eval(`[...document.querySelectorAll('[data-testid^=inbox-col-]')].map((s) => s.dataset.testid.replace('inbox-col-', ''))`);
+  check('2 three groups in the fixed order: Needs you, Working, Done today', JSON.stringify(order) === JSON.stringify(['needs', 'working', 'done']), order);
+  check('2 Needs you holds the waiting chat only', JSON.stringify(got.needs) === JSON.stringify([CHAT.wait]), got.needs);
+  check('2 Working holds the working chat only', JSON.stringify(got.working) === JSON.stringify([CHAT.work]), got.working);
+  check('2 the waiting row has Deny before Allow', await C.eval(`(() => { const r = document.querySelector('[data-testid=inbox-row]'); const d = r?.querySelector('[data-testid=approval-deny]'); const a = r?.querySelector('[data-testid=approval-allow]'); return !!d && !!a && !!(d.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })()`));
+  check('2 the counts line matches the groups', await C.eval(`/1 needs you · 1 working/.test(document.querySelector('[data-testid=inbox-counts]')?.innerText ?? '')`));
+  await C.eval(`document.querySelector('[data-testid=inbox-fold-unsaved] button')?.click(); document.querySelector('[data-testid=inbox-fold-tickets] button')?.click()`);
+  const folds = await C.eval(`({ unsaved: [...document.querySelectorAll('[data-testid=inbox-unsaved-row]')].map((r) => r.dataset.project), tickets: [...document.querySelectorAll('[data-testid=inbox-ticket-row]')].map((r) => r.dataset.ticket) })`);
+  check('2 the 200-day-old folder with an uncommitted edit is under Unsaved work', JSON.stringify(folds.unsaved) === JSON.stringify([oldId]), folds.unsaved);
+  check('2 My tickets: the tickets the chats name', JSON.stringify(folds.tickets) === JSON.stringify(['IDX-702', 'IDX-9999']), folds.tickets);
+  await shot(C, 'inbox-1440');
 
   // ---------- 3. rows never move under the pointer ----------
-  const boxes = () => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-home-section]')].map((s) => [s.dataset.homeSection, Math.round(s.getBoundingClientRect().top) + ':' + Math.round(s.getBoundingClientRect().height) + ':' + s.querySelectorAll('li').length]))`);
-  const boxesBefore = await boxes();
-  const box = await C.eval(`(() => { const r = document.querySelector('[data-home-row="${CHAT.pr}"]').getBoundingClientRect(); return { x: Math.round(r.left + 20), y: Math.round(r.top + 8) }; })()`);
+  const box = await C.eval(`(() => { const r = document.querySelector('[data-testid=inbox-row] [data-testid=row-title]').getBoundingClientRect(); return { x: Math.round(r.left + 20), y: Math.round(r.top + 8) }; })()`);
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
   await sleep(300);
-  await T(C, `const st = s.getState(); s.setState({ attention: [...st.attention, { sessionId: ${JSON.stringify(CHAT.late)}, projectId: ${JSON.stringify(pid)}, kind: 'done', since: Date.now() }] }); return 1`);
+  // An OLDER chat starts needing you: it would sort first, but with the pointer on the page it joins the end.
+  await T(C, `const st = s.getState(); const id = ${JSON.stringify(CHAT.back)}; const perm = { id: 'perm-older', sessionId: id, tool: 'Bash', input: { command: 'ls' }, ts: Date.now() - 600000, risk: { level: 'safe', reason: 'Reads files' } };
+    s.setState({ sessions: { ...st.sessions, [id]: { ...st.sessions[id], status: 'needs_you' } }, permissions: { ...st.permissions, [id]: [perm] }, attention: [...st.attention, { sessionId: id, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 600000 }] }); return 1`);
   await sleep(600);
-  const heldAll = await sectionRows(C);
-  const held = heldAll.review;
-  const prStill = await C.eval(`(() => { const r = document.querySelector('[data-home-row="${CHAT.pr}"]').getBoundingClientRect(); return Math.round(r.top + 8); })()`);
-  check('3 with the pointer on the page a chat that gets a new reply stays in Pick up; Ready for review and the row under the pointer do not move', JSON.stringify(held) === JSON.stringify([CHAT.unread, CHAT.pr]) && heldAll.pickUp.includes(CHAT.late) && prStill === box.y, { held, pickUp: heldAll.pickUp, before: box.y, after: prStill, boxesBefore, boxesAfter: await boxes() });
-  // A chat that changes section above the pointer stays where it was until the pointer leaves (the working chat now needs you).
-  // IDX-955: #736: a chat still marked working with a question item is not waiting on you; it starts needing you when its status turns too.
-  await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(CHAT.work)}: { ...st.sessions[${JSON.stringify(CHAT.work)}], status: 'needs_you' } }, attention: [...st.attention, { sessionId: ${JSON.stringify(CHAT.work)}, projectId: ${JSON.stringify(pid)}, kind: 'question', since: Date.now(), summary: 'Which one?' }] }); return 1`);
-  await sleep(600);
-  const cross = await sectionRows(C);
-  const prCross = await C.eval(`Math.round(document.querySelector('[data-home-row="${CHAT.pr}"]').getBoundingClientRect().top + 8)`);
-  check('3 with the pointer on the page a chat that starts needing you stays under Working; nothing above the pointer grows', JSON.stringify(cross.working) === JSON.stringify([CHAT.work]) && prCross === box.y, { needsYou: cross.needsYou, working: cross.working, before: box.y, after: prCross });
-  // Leave the page: the pointer goes to the sidebar (its own hold does not touch Home).
+  const held = await rows();
+  const still = await C.eval(`Math.round(document.querySelector('[data-testid=inbox-row] [data-testid=row-title]').getBoundingClientRect().top + 8)`);
+  check('3 with the pointer on the page a chat that starts needing you joins the end and the row under the pointer does not move', JSON.stringify(held.needs) === JSON.stringify([CHAT.wait, CHAT.back]) && still === box.y, { held: held.needs, before: box.y, after: still });
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 860 });
-  const sorted = await until('resorted after leaving', async () => { const r = (await sectionRows(C)).review; return r[0] === CHAT.late ? r : null; }, 12000).catch(async () => (await sectionRows(C)).review);
-  const crossAfter = await until('needs you after leaving', async () => { const r = await sectionRows(C); return !(r.working ?? []).includes(CHAT.work) ? r : null; }, 12000).catch(async () => sectionRows(C));
-  // IDX-955: #737: it leaves Working and, being a Needs you chat, is on no Home row (the sidebar shows it).
-  check('3 after the pointer leaves, that chat leaves Working and is on no Home row (it needs you: the sidebar holds it)', (crossAfter.working ?? []).length === 0 && !Object.values(crossAfter).flat().includes(CHAT.work), crossAfter);
-  check('3 after the pointer leaves, the newest reply takes its place at the top', JSON.stringify(sorted) === JSON.stringify([CHAT.late, CHAT.unread, CHAT.pr]), sorted);
+  const sorted = await until('resorted after leaving', async () => { const r = (await rows()).needs; return r[0] === CHAT.back ? r : null; }, 12000).catch(async () => (await rows()).needs);
+  check('3 after the pointer leaves, the oldest wait takes the top', JSON.stringify(sorted) === JSON.stringify([CHAT.back, CHAT.wait]), sorted);
 
   // ---------- 5. layout at 1440, 3840 and narrow ----------
-  for (const [size, want] of [[[1440, 900], (n) => n === 2], [[3840, 2160], (n) => n >= 2], [[720, 600], (n) => n === 1]]) {
+  for (const [size, want] of [[[1440, 900], (n) => n === 1], [[3840, 2160], (n) => n === 3], [[720, 600], (n) => n === 1]]) {
     await setSize(size);
     await sleep(500);
-    const cols = await C.eval(`Number(document.querySelector('[data-home-columns]')?.dataset.homeColumns ?? 0)`);
+    const cols = await C.eval(`Number(document.querySelector('[data-testid=inbox-columns]')?.dataset.columns ?? 0)`);
     const a = await audit(C);
     check(`5 ${size.join('x')}: ${cols} column(s), layout clean`, want(cols) && a.total === 0, { cols, window: `${a.vw}x${a.vh}`, counts: a.total ? a.counts : undefined, examples: a.total ? a.examples : undefined });
-    await shot(C, `home-${size[0]}`);
+    await shot(C, `inbox-${size[0]}`);
   }
   await setSize([1440, 900]);
 
   // ---------- 4. a row opens its chat ----------
-  await C.eval(`document.querySelector('[data-home-row="${CHAT.back}"]')?.click()`);
-  const opened = await until('chat opened', () => T(C, `const st = s.getState(); return st.view === 'chat' && st.activeSessionByProject[${JSON.stringify(pid)}] === ${JSON.stringify(CHAT.back)} || null`), 10000).catch(() => false);
-  check('4 a Pick up row opens its chat', opened === true, await T(C, `const st = s.getState(); return { view: st.view, active: st.activeSessionByProject }`));
+  await C.eval(`document.querySelector('[data-testid=inbox-working-row] [data-testid=row-title]')?.click()`);
+  const opened = await until('chat opened', () => T(C, `const st = s.getState(); return st.view === 'chat' && st.activeSessionByProject[${JSON.stringify(pid)}] === ${JSON.stringify(CHAT.work)} || null`), 10000).catch(() => false);
+  check('4 a Working row opens its chat', opened === true, await T(C, `const st = s.getState(); return { view: st.view, active: st.activeSessionByProject }`));
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

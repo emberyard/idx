@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { appIdentity, CHAT_LIST, devBadgeLabel } from '#config';
+import { HOME_PAGE } from '@idx/protocol/config-home';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -66,7 +67,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(projectsBtn).not.toHaveAttribute('aria-current');
     // ticket 817: no count on the Projects entry (it read as the count of the list below it).
     expect(projectsBtn.textContent).not.toMatch(/Projects \d/);
-    expect(screen.getByRole('button', { name: /^Home/ })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: new RegExp(`^${HOME_PAGE.copy.navLabel}`) })).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
     const list = screen.getByRole('list', { name: 'Open projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);

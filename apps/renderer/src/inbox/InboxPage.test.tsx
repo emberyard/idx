@@ -1,0 +1,306 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { APPROVALS } from '#config';
+import { HOME_PAGE } from '@idx/protocol/config-home';
+import type { ChatResult } from '@idx/protocol/schemas';
+import { createFakeHost } from '../test/fakeHost';
+import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { installResizeObserver } from '../test/resizeObserver';
+import { createActions } from '../store/actions';
+import { InboxPage } from './InboxPage';
+
+/** IDX-1163 lane B: the Inbox page (Needs you, Working, Done today) from one store. */
+
+const NOW = Date.now();
+const MIN = 60_000;
+const P = { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', quick: false }), p2: makeProject({ id: 'p2', name: 'site', kind: 'repo', path: '/code/site', quick: false }) };
+const arm = () => new Promise((r) => setTimeout(r, APPROVALS.armMs + 60));
+
+const waiting = (id: string, minutesAgo: number, o: Partial<ReturnType<typeof makeSession>> = {}) => makeSession({ id, projectId: 'p1', title: `Chat ${id}`, status: 'needs_you', lastActivityAt: NOW - minutesAgo * MIN, createdAt: NOW - (minutesAgo + 30) * MIN, ...o });
+const ask = (id: string, minutesAgo: number, o = {}) => makePermission({ id: `perm-${id}`, sessionId: id, ts: NOW - minutesAgo * MIN, risk: { level: 'caution', reason: 'Runs a script from the project' }, input: { command: `pnpm test ${id}` }, ...o });
+const item = (id: string, minutesAgo: number, kind: 'permission' | 'question' | 'error' | 'done' = 'permission') => makeAttention({ sessionId: id, projectId: 'p1', kind, since: NOW - minutesAgo * MIN });
+const result = (sessionId: string, o: Partial<ChatResult> = {}): ChatResult => ({
+  sessionId, projectId: 'p1', replyId: 'r1', summaryId: `sum-${sessionId}`, spokenSummary: 'Renamed the button. Then checked it.', finishedAt: NOW - 5 * MIN, outcome: 'done',
+  files: { count: 3, add: 12, del: 2, list: [], diff: true }, workedMs: 60_000, steps: 4, ...o,
+} as ChatResult);
+
+function seed(extra: { sessions?: ReturnType<typeof makeSession>[]; permissions?: ReturnType<typeof makePermission>[]; attention?: ReturnType<typeof makeAttention>[]; results?: ChatResult[]; handlers?: Parameters<typeof createFakeHost>[0] } = {}) {
+  const sessions = extra.sessions ?? [];
+  const perms: Record<string, ReturnType<typeof makePermission>[]> = {};
+  for (const p of extra.permissions ?? []) (perms[p.sessionId] ??= []).push(p);
+  const client = createFakeHost({ 'session.results': () => extra.results ?? [], ...extra.handlers });
+  return renderWithIdx(<InboxPage />, {
+    client,
+    state: { connection: 'open', projects: P, windowProjectIds: ['p1', 'p2'], sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), permissions: perms, attention: extra.attention ?? [], view: 'home' },
+  });
+}
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe('the Inbox page (IDX-1163)', () => {
+  it('has its root testids, keeps data-home-page, and says what is empty in one line each', async () => {
+    seed({ sessions: [makeSession({ id: 'i', projectId: 'p1' })] });
+    expect(screen.getByTestId('inbox-page')).toHaveAttribute('data-home-page');
+    expect(screen.getByRole('heading', { name: HOME_PAGE.copy.title })).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-col-needs')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-col-working')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-col-done')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.empty.needs);
+    expect(screen.getByTestId('inbox-empty-working')).toHaveTextContent(HOME_PAGE.copy.empty.working);
+    await waitFor(() => expect(screen.getByTestId('inbox-empty-done')).toHaveTextContent(HOME_PAGE.copy.empty.done));
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('Nothing needs you · 0 working · 0 done today');
+  });
+
+  it('first run with no project: one next step, no empty columns', async () => {
+    renderWithIdx(<InboxPage />, { state: { connection: 'open', view: 'home' } });
+    expect(await screen.findByTestId('home-next')).toHaveAttribute('data-home-next', 'first');
+    expect(screen.getByTestId('home-open-folder')).toBeInTheDocument();
+  });
+
+  it('Needs you lists every waiting chat, oldest first, never capped; the count line says the same number', () => {
+    const sessions = Array.from({ length: 25 }, (_, i) => waiting(`w${i}`, 100 - i));
+    seed({ sessions, permissions: sessions.map((s, i) => ask(s.id, 100 - i)), attention: sessions.map((s, i) => item(s.id, 100 - i)) });
+    const rows = screen.getAllByTestId('inbox-row');
+    expect(rows).toHaveLength(25);
+    expect(rows.map((r) => r.getAttribute('data-session'))).toEqual(sessions.map((s) => s.id));
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('25 need you');
+  });
+
+  it('a row shows the risk word with a shape, the plain consequence, the whole command, and Deny sits left of Allow', () => {
+    const s = waiting('a', 5);
+    seed({ sessions: [s], permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'Reads files inside the project' }, input: { command: 'ls -la src' } })], attention: [item('a', 5)] });
+    const row = screen.getByTestId('inbox-row');
+    expect(within(row).getByTestId('risk-chip')).toHaveTextContent('Low risk');
+    expect(within(row).getByTestId('risk-reason')).toHaveTextContent('Reads files inside the project');
+    expect(within(row).getByTestId('row-ask')).toHaveTextContent('ls -la src');
+    expect(within(row).getByTestId('row-project')).toHaveTextContent('idx');
+    const deny = within(row).getByTestId('approval-deny');
+    const allow = within(row).getByTestId('approval-allow');
+    expect(deny.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('High risk shows Review in the Allow slot, not Allow; a Bypass-held request counts as High with the held line', () => {
+    seed({
+      sessions: [waiting('a', 5), waiting('b', 4)],
+      permissions: [ask('a', 5, { risk: { level: 'serious', reason: 'Deletes files' } }), ask('b', 4, { risk: { level: 'safe', reason: 'x' }, held: { reason: 'it publishes', label: 'Publish', key: 'publish' } })],
+      attention: [item('a', 5), item('b', 4)],
+    });
+    const [a, b] = screen.getAllByTestId('inbox-row');
+    expect(within(a!).getByTestId('approval-review')).toBeInTheDocument();
+    expect(within(a!).queryByTestId('approval-allow')).toBeNull();
+    expect(within(b!).getByTestId('risk-chip')).toHaveTextContent('High risk');
+    expect(within(b!).getByTestId('risk-reason')).toHaveTextContent('it publishes');
+  });
+
+  it('a waiting chat whose request is not loaded shows a skeleton row, fetches it with one message, and never shows Allow before it is there', async () => {
+    const s = waiting('a', 5);
+    const fetched = vi.fn(() => ({ messages: [], pendingPermissions: [ask('a', 5)] }));
+    seed({ sessions: [s], attention: [item('a', 5)], handlers: { 'session.messages': fetched } });
+    // In the count and in the page at once, before the request arrives.
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 needs you');
+    const row = screen.getByTestId('inbox-row');
+    expect(row).toHaveAttribute('data-kind', 'loading');
+    expect(within(row).queryByTestId('approval-allow')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('inbox-row')).toHaveAttribute('data-kind', 'tool'));
+    expect(fetched).toHaveBeenCalledWith({ sessionId: 'a', limit: 1 });
+    expect(within(screen.getByTestId('inbox-row')).getByTestId('approval-allow')).toBeInTheDocument();
+  });
+
+  it('at most four request fetches are in flight at once', async () => {
+    const sessions = Array.from({ length: 9 }, (_, i) => waiting(`w${i}`, 50 - i));
+    let live = 0; let peak = 0;
+    const handler = () => new Promise<{ messages: never[]; pendingPermissions: never[] }>((resolve) => { live++; peak = Math.max(peak, live); setTimeout(() => { live--; resolve({ messages: [], pendingPermissions: [] }); }, 20); });
+    seed({ sessions, attention: sessions.map((s, i) => item(s.id, 50 - i)), handlers: { 'session.messages': handler } });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-row').every((r) => r.getAttribute('data-kind') === 'terminal')).toBe(true));
+    expect(peak).toBe(HOME_PAGE.requestFetchMax);
+  });
+
+  it('a single question shows its options as buttons and answers with the chosen one; Deny stays in its slot', async () => {
+    const q = makePermission({ id: 'pq', sessionId: 'a', tool: 'AskUserQuestion', isQuestion: true, ts: NOW - 3 * MIN, input: { questions: [{ question: 'Which port?', header: 'Port', multiSelect: false, options: [{ label: '3000', description: 'Default' }, { label: '8080', description: 'Alt' }] }] } });
+    const answered = vi.fn(() => ({}));
+    const { user } = seed({ sessions: [waiting('a', 3)], permissions: [q], attention: [item('a', 3, 'question')], handlers: { 'session.answerPermission': answered as never } });
+    const row = screen.getByTestId('inbox-row');
+    expect(row).toHaveAttribute('data-kind', 'question');
+    expect(within(row).getByTestId('risk-chip')).toHaveTextContent('Question');
+    const options = within(row).getAllByTestId('inbox-option');
+    expect(options).toHaveLength(2);
+    await arm();
+    await user.click(options[1]!);
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', permissionId: 'pq', decision: 'allow', answers: { 'Which port?': '8080' } }));
+  });
+
+  it('an error wait says Failed with Open chat; a terminal prompt says Needs you with Open chat; a plan opens the chat', async () => {
+    const plan = makePermission({ id: 'pp', sessionId: 'c', tool: 'ExitPlanMode', ts: NOW - MIN, input: { plan: 'Step one\nStep two' } });
+    const { user, store } = seed({
+      sessions: [waiting('a', 9, { status: 'error', lastError: 'The CLI exited with code 1' }), waiting('b', 7, { lastEventAt: NOW - 7 * MIN }), waiting('c', 1)],
+      permissions: [plan], attention: [item('a', 9, 'error')],
+    });
+    const rows = screen.getAllByTestId('inbox-row');
+    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['error', 'terminal', 'plan']);
+    expect(within(rows[0]!).getByTestId('risk-chip')).toHaveTextContent('Failed');
+    expect(within(rows[0]!).getByTestId('row-ask')).toHaveTextContent('The CLI exited with code 1');
+    expect(within(rows[1]!).getByTestId('risk-chip')).toHaveTextContent('Needs you');
+    expect(within(rows[2]!).getByTestId('risk-chip')).toHaveTextContent('Plan');
+    await user.click(within(rows[2]!).getByTestId('inbox-open'));
+    expect(store.getState().view).toBe('chat');
+  });
+
+  it('answering: Allow sends the answer; the row then keeps its height and says Allowed, and leaves after the linger', async () => {
+    const answered = vi.fn(() => ({}));
+    const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5), ask('b', 2)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    const first = screen.getAllByTestId('inbox-row')[0]!;
+    await user.click(within(first).getByTestId('approval-allow'));
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', permissionId: 'perm-a', decision: 'allow' }));
+    // The host took it: the request and the item are gone.
+    act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
+    const ghost = await screen.findByTestId('inbox-row-answered');
+    expect(ghost).toHaveTextContent('Allowed');
+    expect(ghost).toHaveAttribute('data-session', 'a');
+    expect(screen.getAllByTestId('inbox-row')).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: HOME_PAGE.answeredLingerMs * 2 + 1500 });
+  }, 15000);
+
+  it('rows hold their place while the pointer is on the page; a new older wait joins at the end', () => {
+    const { store } = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5), ask('b', 3)], attention: [item('a', 5), item('b', 3)] });
+    act(() => { screen.getByTestId('inbox-page').dispatchEvent(new Event('pointerenter')); });
+    act(() => {
+      store.setState((s) => ({
+        sessions: { ...s.sessions, z: waiting('z', 60) }, permissions: { ...s.permissions, z: [ask('z', 60)] }, attention: [...s.attention, item('z', 60)],
+      }));
+    });
+    expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['a', 'b', 'z']);
+  });
+
+  it('keyboard: J and K move between rows across columns, Enter opens the chat, 1 allows and 3 denies the active row', async () => {
+    const answered = vi.fn(() => ({}));
+    const { store } = seed({
+      sessions: [waiting('a', 5), waiting('b', 3), makeSession({ id: 'w1', projectId: 'p1', title: 'Busy', status: 'working' })],
+      permissions: [ask('a', 5), ask('b', 3)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never },
+    });
+    await arm();
+    const key = (k: string) => act(() => { fireEvent.keyDown(window, { key: k }); });
+    key('j');
+    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-active');
+    key('j');
+    expect(screen.getAllByTestId('inbox-row')[1]).toHaveAttribute('data-active');
+    key('j');
+    expect(screen.getByTestId('inbox-working-row')).toHaveAttribute('data-active');
+    key('k');
+    key('1');
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'allow' }));
+    key('k');
+    key('3');
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'deny' }));
+    key('Enter');
+    await waitFor(() => expect(store.getState().view).toBe('chat'));
+  });
+
+  it('keys do nothing while typing in a field', async () => {
+    const answered = vi.fn(() => ({}));
+    seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5)], attention: [item('a', 5)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    act(() => { fireEvent.keyDown(window, { key: 'j' }); });
+    const field = document.createElement('textarea');
+    document.body.append(field);
+    field.focus();
+    act(() => { fireEvent.keyDown(field, { key: '1' }); });
+    expect(answered).not.toHaveBeenCalled();
+    field.remove();
+  });
+
+  it('columns: three side by side at the owner main width, two at 1664, one at 1184', () => {
+    const ro = installResizeObserver();
+    try {
+      seed({ sessions: [makeSession({ id: 'i', projectId: 'p1' })] });
+      const cols = () => screen.getByTestId('inbox-columns').getAttribute('data-columns');
+      ro.resizeAll(1926); expect(cols()).toBe('3');
+      ro.resizeAll(1664); expect(cols()).toBe('2');
+      ro.resizeAll(1184); expect(cols()).toBe('1');
+      // Needs you is first in the DOM in every layout.
+      const order = [...screen.getByTestId('inbox-columns').querySelectorAll('[data-testid^="inbox-col-"]')].map((e) => e.getAttribute('data-testid'));
+      expect(order).toEqual(['inbox-col-needs', 'inbox-col-working', 'inbox-col-done']);
+    } finally { ro.restore(); }
+  });
+
+  it('Working: a plain "Working" with elapsed time when nothing is known; the host note when it has one; Stop asks the host', async () => {
+    const release = vi.fn(() => ({ stopped: true }));
+    const started = NOW - 125_000;
+    const { user, store } = seed({
+      sessions: [makeSession({ id: 'w1', projectId: 'p1', title: 'Build it', status: 'working', lastActivityAt: started }), makeSession({ id: 'w2', projectId: 'p1', title: 'Pack it', status: 'working', lastActivityAt: NOW - 60_000 })],
+      handlers: { 'session.release': release as never },
+    });
+    act(() => { store.setState({ activity: { w2: { kind: 'compacting' } } }); });
+    const rows = screen.getAllByTestId('inbox-working-row');
+    expect(rows.map((r) => r.getAttribute('data-session'))).toEqual(['w1', 'w2']);
+    expect(within(rows[0]!).getByTestId('row-step')).toHaveTextContent('Working');
+    expect(within(rows[0]!).getByTestId('row-elapsed')).toHaveTextContent(/^2m/);
+    // The step is read at the shared one-second tick, not subscribed to: it shows within a second.
+    await waitFor(() => expect(within(screen.getAllByTestId('inbox-working-row')[1]!).getByTestId('row-step')).not.toHaveTextContent(/^Working$/), { timeout: 3000 });
+    await user.click(within(rows[0]!).getByTestId('row-stop'));
+    expect(release).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'w1' }));
+  });
+
+  it('Working shows 12 and then "Show n more"', async () => {
+    const sessions = Array.from({ length: 15 }, (_, i) => makeSession({ id: `w${i}`, projectId: 'p1', title: `Job ${i}`, status: 'working', lastActivityAt: NOW - (i + 1) * MIN }));
+    const { user } = seed({ sessions });
+    expect(screen.getAllByTestId('inbox-working-row')).toHaveLength(HOME_PAGE.workingShown);
+    await user.click(screen.getByTestId('inbox-working-more'));
+    expect(screen.getAllByTestId('inbox-working-row')).toHaveLength(15);
+  });
+
+  it('Done today: outcome sentence and file counts, newest first, 10 then "Show n more"; Review opens the changes of that turn', async () => {
+    const sessions = Array.from({ length: 12 }, (_, i) => makeSession({ id: `d${i}`, projectId: 'p1', title: `Task ${i}` }));
+    const results = sessions.map((s, i) => result(s.id, { finishedAt: NOW - (i + 1) * MIN, ...(i === 1 ? { files: { count: 0, add: 0, del: 0, list: [], diff: false }, spokenSummary: null, summaryId: null } : {}), ...(i === 2 ? { outcome: 'failed' as const } : {}) }));
+    const { user, store } = seed({ sessions, results, attention: [item('d0', 1, 'done')] });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(HOME_PAGE.doneShown));
+    const rows = screen.getAllByTestId('inbox-done-row');
+    expect(rows.map((r) => r.getAttribute('data-session')).slice(0, 3)).toEqual(['d0', 'd1', 'd2']);
+    expect(within(rows[0]!).getByTestId('row-outcome')).toHaveTextContent('Renamed the button.');
+    expect(within(rows[0]!).getByTestId('row-files')).toHaveTextContent('3 files +12 −2');
+    expect(rows[0]).toHaveAttribute('data-unread');
+    expect(within(rows[1]!).getByTestId('row-outcome')).toHaveTextContent(HOME_PAGE.copy.noWrittenAnswer);
+    expect(within(rows[1]!).queryByTestId('row-files')).toBeNull();
+    expect(within(rows[1]!).queryByTestId('row-review')).toBeNull();
+    expect(within(rows[2]!).getByTestId('row-failed')).toHaveTextContent('Failed');
+    await user.click(within(rows[0]!).getByTestId('row-review'));
+    await waitFor(() => expect(store.getState().diffTarget).toEqual({ sessionId: 'd0', messageId: 'sum-d0' }));
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
+    await user.click(screen.getByTestId('inbox-done-more'));
+    expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(12);
+  });
+
+  it('a chat that finished but waits or works now is listed in its own group, not twice', async () => {
+    seed({ sessions: [waiting('a', 5), makeSession({ id: 'b', projectId: 'p1', status: 'working' })], permissions: [ask('a', 5)], attention: [item('a', 5)], results: [result('a'), result('b')] });
+    await waitFor(() => expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 needs you · 1 working · 0 done today'));
+    expect(screen.queryAllByTestId('inbox-done-row')).toHaveLength(0);
+  });
+
+  it('Unsaved work and My tickets are closed folds under Done today', async () => {
+    const card = { projectId: 'p2', description: null, descriptionSource: null, stack: [], monorepo: false, git: true, remote: null, branch: 'main', dirty: 3, unpushed: 0, chats: 0, lastActivityAt: NOW - 120 * 86_400_000, lastActivitySource: 'commit', state: 'dormant', unsaved: true, unsavedReasons: ['dirty'], suggestArchive: false, folderMissing: false, sampled: false, computedAt: NOW };
+    const client = createFakeHost({ 'session.results': () => [] });
+    const { user } = renderWithIdx(<InboxPage />, {
+      client, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], view: 'home', projectCards: { p2: card as never }, sessions: { t: makeSession({ id: 't', projectId: 'p1', lastActivityAt: NOW - MIN, labels: { ticket: 'IDX-9' } }) } },
+    });
+    const unsaved = screen.getByTestId('inbox-fold-unsaved');
+    expect(unsaved).not.toHaveAttribute('data-open');
+    expect(screen.queryByTestId('inbox-unsaved-row')).toBeNull();
+    await user.click(within(unsaved).getByRole('button'));
+    expect(screen.getByTestId('inbox-unsaved-row')).toHaveAttribute('data-project', 'p2');
+    await user.click(within(screen.getByTestId('inbox-fold-tickets')).getByRole('button'));
+    expect(screen.getByTestId('inbox-ticket-row')).toHaveAttribute('data-ticket', 'IDX-9');
+  });
+});
+
+describe('the Board is the Inbox (IDX-1163)', () => {
+  it('view "cockpit" lands on "home"; openCockpit is openHome', () => {
+    const client = createFakeHost();
+    const { store } = renderWithIdx(<InboxPage />, { client, state: { projects: P } });
+    const actions = createActions(client, store);
+    act(() => { store.setState({ view: 'cockpit' }); });
+    expect(store.getState().view).toBe('home');
+    act(() => { store.setState({ view: 'chat' }); actions.openCockpit(); });
+    expect(store.getState().view).toBe('home');
+  });
+});

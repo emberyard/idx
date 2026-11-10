@@ -74,10 +74,12 @@ describe('restore (IDX-25)', () => {
     expect(screen.queryByRole('button', { name: /Open in new window/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /All projects…/ })).toBeNull();
   });
-  it('App: a window with projects shows its project, not Home', async () => {
+  it('App: a window with projects opens on the Inbox; its saved tab stays selected and the chat is one click away (IDX-1163)', async () => {
     mockMatchMedia(() => true);
-    render(<App client={host(win(['p1'], 'p1'))} store={createIdxStore('w1')} />);
-    expect(await screen.findByTestId('topbar-project')).toHaveTextContent(/idx/); // ticket 1160: one open project is the breadcrumb, not a tab
+    const store = createIdxStore('w1');
+    render(<App client={host(win(['p1'], 'p1'))} store={store} />);
+    expect(await screen.findByTestId('inbox-page')).toBeInTheDocument();
+    expect(store.getState().activeProjectId).toBe('p1');
     expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
   });
 });
@@ -186,8 +188,9 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     mockMatchMedia(() => true);
     const store = createIdxStore('w1');
     render(<App client={host(win(['p1'], 'p1'))} store={store} />);
+    await screen.findByTestId('inbox-page');
+    act(() => { store.setState((s) => ({ view: 'chat', activeSessionByProject: { ...s.activeSessionByProject, p1: 's1' } })); });
     await screen.findByTestId('topbar-project');
-    act(() => { store.setState((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, p1: 's1' } })); });
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
     expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });

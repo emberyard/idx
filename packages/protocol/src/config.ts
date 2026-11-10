@@ -1833,7 +1833,7 @@ export const STOPPED_ASK = {
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 export const TOP_BAR = {
-  viewTitle: { settings: 'Settings', home: 'Home', projects: 'Projects', cockpit: 'Cockpit', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { settings: 'Settings', home: 'Inbox', projects: 'Projects', cockpit: 'Inbox', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     search: 'Search\u2026',

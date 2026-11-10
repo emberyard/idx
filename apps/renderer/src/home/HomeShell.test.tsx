@@ -24,10 +24,10 @@ describe('the shell on Home (IDX-25)', () => {
     expect(within(nav).queryByText('Allow Bash?')).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
-  it('Board is one click from the sidebar', async () => {
+  it('the old Board row opens the Inbox', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1'], projects, sessions, attention } });
     await user.click(screen.getByRole('button', { name: 'Board' }));
-    expect(store.getState().view).toBe('cockpit');
+    expect(store.getState().view).toBe('home'); // IDX-1163: the Board is the Inbox now
   });
   it('the strip keeps every tab and shows none active', () => {
     const { store } = renderWithIdx(<ProjectStrip />, { state: { activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], projects } });
