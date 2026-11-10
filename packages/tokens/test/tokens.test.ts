@@ -134,6 +134,13 @@ describe('scales', () => {
     for (const k of ['caption', 'meta', 'ui', 'code', 'stat'] as const) expect(typeRoles[k].numerals, k).toBe('tabular');
     for (const k of ['read', 'title-page', 'title-section', 'title-card'] as const) expect(typeRoles[k].numerals, k).toBe('proportional');
   });
+  it('IDX-1173: answer headings step down 22 > 20 > 17 > 15, h3 and h4 differ by weight, and the phone roles name real iOS steps', () => {
+    const px = (k: keyof typeof text) => Number.parseFloat(text[k][0]);
+    expect([px('title-page'), px('md-h1'), px('title-section'), px('read')]).toEqual([22, 20, 17, 15]);
+    expect([typeRoles['md-h1'].weight, typeRoles['md-h2'].weight, typeRoles['md-h3'].weight, typeRoles['md-h4'].weight]).toEqual(['600', '600', '600', '500']);
+    expect(typeRoles.button).toMatchObject({ text: 'ui', weight: '500' });
+    expect(typeRoles.header).toMatchObject({ text: 'meta', weight: '500' });
+  });
   it('IDX-926: no text step under 12 px, and only captions at 12', () => {
     for (const [k, [fs]] of Object.entries(text)) expect(Number.parseFloat(fs), k).toBeGreaterThanOrEqual(12);
     expect(Object.entries(text).filter(([, [fs]]) => fs === '12px').map(([k]) => k).sort()).toEqual(['2xs', '3xs', 'caption']);
@@ -259,14 +266,10 @@ describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)
 
 /**
  * IDX-585 (kept, narrowed by IDX-1170): the meaning-colour distance rules now live in meaning.test.ts (OKLab >= .10 between status hues, >= .12
- * from the focus blue, never hue alone). What stays here is the CIE76 helper's own check and the approval/question split that still exists
- * while `status-input` (deprecated) is painted: approval and input are not the same hex.
+ * from the focus blue, never hue alone). What stays here is the CIE76 helper's own check.
  */
 describe('status colour distance (IDX-585, CIE76)', () => {
   for (const t of ['light', 'dark'] as const) {
-    it(`${t}: approval and input are not the same hex`, () => {
-      expect(colors[t]['status-approval']).not.toBe(colors[t]['status-input']);
-    });
     it(`${t}: the four meaning colours are at least 11 apart in CIE76 (danger, attn, ok, focus)`, () => {
       const SET = ['danger', 'attn', 'ok', 'focus'] as const;
       for (let i = 0; i < SET.length; i++) for (let j = i + 1; j < SET.length; j++) {

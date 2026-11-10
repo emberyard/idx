@@ -83,6 +83,8 @@ export interface IdxPreload {
   setWindowLocked(locked: boolean): Promise<boolean>;
   /** ticket 211: page zoom of this window (Display size); resolves to the factor main applied (1 when the bridge has none). */
   setDisplayZoom(factor: number): Promise<number>;
+  /** ticket 1181: the theme choice, for the window colour main paints before the page loads. */
+  setThemePreference(pref: 'system' | 'light' | 'dark'): Promise<void>;
   /** ticket 165: project windows with their lock ("Move to Window" lists). */
   listWindows(): Promise<Array<{ id: string; projectIds: string[]; locked: boolean; detached?: boolean }>>;
   /** ticket 165: a move or Bring Here targeted this locked window. */
@@ -307,6 +309,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     async reattach(projectId) { if (b.window.reattach) await b.window.reattach(projectId); },
     async newWindow() { await b.window.openNew(); },
     setDisplayZoom: (factor) => (b.display ? b.display.setZoom(factor).catch(() => 1) : Promise.resolve(1)),
+    setThemePreference: (pref) => (b.display?.setTheme ? b.display.setTheme(pref).catch(() => {}) : Promise.resolve()),
     setWindowLocked: (locked) => (b.window.setLocked ? b.window.setLocked(locked).then((r) => r.ok).catch(() => false) : Promise.resolve(false)),
     listWindows: () => (b.window.list ? b.window.list().catch(() => []) : Promise.resolve([])),
     onUnlockPrompt: (cb) => (b.window.onUnlockPrompt ? b.window.onUnlockPrompt(cb) : () => {}),

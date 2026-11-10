@@ -24,7 +24,7 @@ export function Fold({ id, label, count, children }: { id: string; label: string
   return (
     <section data-testid={`inbox-fold-${id}`} data-open={open || undefined} className="flex flex-col">
       <button type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((v) => !v)}
-        className="flex h-control-sm items-center gap-1.5 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="flex h-control-sm items-center gap-1.5 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-hover hover:text-foreground focus-ring">
         <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />
         <span className="font-medium">{label}</span><span className="tabular-nums">{count}</span>
       </button>
@@ -41,7 +41,7 @@ export function UnsavedItem({ u, now }: { u: UnsavedRow; now: number }) {
   return (
     <li>
       <button type="button" data-testid="inbox-unsaved-row" data-project={u.projectId} onClick={() => void actions.openChat(u.projectId)} title={`${name}\n${why}`}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-ring">
         <span className="flex size-icon shrink-0 items-center justify-center">{project ? <PlaceIcon project={project} className="size-icon-sm text-muted-foreground" /> : null}</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <Truncate text={name} className="text-sm text-foreground" />
@@ -65,9 +65,9 @@ export function TicketItem({ t, now }: { t: TicketRow; now: number }) {
     <li>
       <button type="button" data-testid="inbox-ticket-row" data-ticket={t.key} onClick={() => void actions.openChat(t.newest.projectId, t.newest.id)}
         title={`${t.key} · ${C.ticketChats(t.chats.length)}\n${t.chats.map(sessionLabel).join('\n')}\n${C.ticketNoJira}`}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-ring">
         <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={look.glyph} label={word} /></span>
-        <span className="shrink-0 font-mono text-xs text-foreground">{t.key}</span>
+        <span className="shrink-0 type-code text-foreground">{t.key}</span>
         <Truncate text={sessionLabel(t.newest)} className="min-w-0 flex-1 text-sm text-muted-foreground" />
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.ticketChats(t.chats.length)}</span>
         <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(Math.max(0, now - t.at))}</span>

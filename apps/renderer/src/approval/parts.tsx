@@ -74,7 +74,7 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
       <textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
         onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-        className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-ring" />
+        className="w-full resize-y rounded-lg border border-field-border bg-background px-3 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-ring" />
       <div className="flex gap-2">
         <Button size="sm" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
         <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>
@@ -132,7 +132,7 @@ export function PermissionBody({ permission }: { permission: Permission }) {
     const shown = path ? fileParts(projectRelative(root, path), CHANGED_FILES.elide) : null;
     return (
       <div className="mt-2 flex flex-col gap-2">
-        {shown ? <p data-command className="font-mono text-code-inline wrap-anywhere text-foreground/80">{shown.name}{shown.dir ? <span className="text-subtle-foreground">{`  ${shown.dir}`}</span> : null}</p> : null}
+        {shown ? <p data-command className="type-code-inline wrap-anywhere text-foreground/80">{shown.name}{shown.dir ? <span className="text-subtle-foreground">{`  ${shown.dir}`}</span> : null}</p> : null}
         <EditDiff name={tool} input={input} />
       </div>
     );
@@ -147,7 +147,7 @@ export function PermissionBody({ permission }: { permission: Permission }) {
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       {/* The whole command wraps in the page. A max-height here was a second scrollbar inside the transcript. */}
-      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
+      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 type-code text-well-foreground">
         {toolSummary(tool, input)}
       </div>
     </>

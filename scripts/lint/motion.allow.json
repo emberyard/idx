@@ -1,0 +1,17 @@
+[
+  {
+    "path": "apps/renderer/src/chat/*",
+    "rule": "focus-ring-2",
+    "reason": "owned by polish lane P2/P4 (in flight); each converts its own folder to focus-ring, then deletes this entry"
+  },
+  {
+    "path": "apps/renderer/src/composer/*",
+    "rule": "focus-ring-2",
+    "reason": "owned by polish lane P2/P4 (in flight); each converts its own folder to focus-ring, then deletes this entry"
+  },
+  {
+    "path": "apps/renderer/src/newchat/*",
+    "rule": "focus-ring-2",
+    "reason": "owned by polish lane P2/P4 (in flight); each converts its own folder to focus-ring, then deletes this entry"
+  }
+]

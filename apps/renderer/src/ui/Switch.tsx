@@ -11,8 +11,11 @@ export function Switch({ className, disabled, ...props }: Omit<InputHTMLAttribut
   return (
     <label data-switch className={cn('relative inline-flex h-control-sm w-switch-w shrink-0 items-center rounded-full group/sw', disabled ? 'cursor-default' : 'cursor-pointer', className)}>
       <input type="checkbox" role="switch" disabled={disabled} className="peer absolute inset-0 m-0 size-full cursor-[inherit] appearance-none opacity-0" {...props} />
+      {/* ticket 1181 (1b-14): rest, hover, pressed are three different fills, OFF and ON. Hover and press come from the whole `group/sw` (the control, or the settings row around it). */}
       <span aria-hidden className={cn('pointer-events-none block h-switch-h w-switch-w rounded-full border border-field-border bg-input transition-quick',
-        'group-hover/sw:border-foreground/40 peer-checked:border-primary peer-checked:bg-primary peer-checked:group-hover/sw:border-primary',
+        'peer-enabled:group-hover/sw:border-foreground/40 peer-enabled:group-hover/sw:bg-[image:linear-gradient(var(--idx-overlay-hover),var(--idx-overlay-hover))] peer-enabled:group-active/sw:bg-[image:linear-gradient(var(--idx-overlay-pressed),var(--idx-overlay-pressed))]',
+        'peer-checked:border-primary peer-checked:bg-primary peer-checked:bg-none',
+        'peer-checked:peer-enabled:group-hover/sw:border-primary-hover peer-checked:peer-enabled:group-hover/sw:bg-primary-hover peer-checked:peer-enabled:group-hover/sw:bg-none peer-checked:peer-enabled:group-active/sw:border-primary-pressed peer-checked:peer-enabled:group-active/sw:bg-primary-pressed peer-checked:peer-enabled:group-active/sw:bg-none',
         'peer-focus-visible:outline-(length:--idx-size-focus-ring) peer-focus-visible:outline-focus peer-focus-visible:outline-offset-(length:--idx-size-focus-offset) peer-disabled:opacity-(--idx-effect-disabled-opacity)')} />
       {/* The thumb: 2 px in from the track's edge, off at the left, on at the right. */}
       <span aria-hidden className={cn('pointer-events-none absolute top-1/2 left-0.5 size-switch-thumb -translate-y-1/2 rounded-full bg-muted-foreground shadow-none transition-quick',

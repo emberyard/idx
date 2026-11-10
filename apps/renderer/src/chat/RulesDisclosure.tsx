@@ -29,7 +29,7 @@ export function RulesDialog({ rules, open, onOpenChange }: { rules: ChatRules; o
     <Dialog open={open} onOpenChange={onOpenChange} title={D.title}>
       <div className="flex flex-col gap-3 p-4">
         <p className="text-sm text-muted-foreground">{rules.channel === 'system-prompt' ? D.system : D.firstTurn}{rules.sent ? '' : ` ${D.pending}`}</p>
-        <pre data-rules-text className="max-h-licence-text-max overflow-y-auto rounded-lg border border-border bg-well p-3 font-mono text-xs break-words whitespace-pre-wrap text-well-foreground">{text}</pre>
+        <pre data-rules-text className="max-h-licence-text-max overflow-y-auto rounded-lg border border-border bg-well p-3 type-code break-words whitespace-pre-wrap text-well-foreground">{text}</pre>
         <div className="flex justify-end">
           <Button variant="outline" size="sm" onClick={() => { onOpenChange(false); actions.openSettings('rules'); }}>{D.edit}</Button>
         </div>

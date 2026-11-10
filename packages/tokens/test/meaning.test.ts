@@ -167,7 +167,7 @@ describe('IDX-1170 aliases: an old name is its new token, exactly', () => {
     expect(t['attn-error']).toBe('oklch(0.5 0.1 22)');
   });
   it('the deprecated roles are exactly the old hues that keep their old value (not aliases), and the list may only shrink', () => {
-    expect([...DEPRECATED_ROLES].sort()).toEqual(['attn-new', 'info', 'info-foreground', 'info-surface', 'status-input', 'status-plan', 'status-working']);
+    expect([...DEPRECATED_ROLES]).toEqual([]);
     for (const r of DEPRECATED_ROLES) { expect(COLOR_ROLES).toContain(r); expect(Object.keys(ROLE_ALIASES)).not.toContain(r); }
   });
   it('the tinted surfaces resolve through the meaning token (danger 16% / 9%, attn 10%, ok 12% / 9%)', () => {
@@ -181,7 +181,8 @@ describe('IDX-1170 aliases: an old name is its new token, exactly', () => {
 
 describe('IDX-1170 debt: pairs the interface paints that fail today are listed, owned, and must still fail', () => {
   it('every debt entry is owned by a lane, says how to fix it, and fails in at least one theme of the live look (delete the entry when it is fixed)', () => {
-    expect(DEBT_PAIRS.length).toBeGreaterThan(0);
+    // Ticket 1172 closed the last two entries: the list is empty and stays a ratchet for the next audit.
+    expect(DEBT_PAIRS.length).toBe(0);
     for (const d of DEBT_PAIRS) {
       expect(d.fix.length, d.name).toBeGreaterThan(10);
       const fails = (['light', 'dark'] as const).some((t) => {

@@ -33,12 +33,6 @@ const NH = 85;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
 /**
- * DEPRECATED (IDX-1170): the new look painted Working blue at hue 230, which sits 0.038 OKLab from the focus ring in light. The meaning map
- * says Working has no hue (ink + the turning loader). `status-working` keeps this value only until lane S moves its last component; that lane
- * deletes this constant, the `status-working` override below and the role.
- */
-export const WORKING_HUE = 230;
-/**
  * Hairline ink, percent alpha (border, sidebar border): 12% on the dark themes (IDX-1170: 8% measured 1.21:1 on the window and vanished on
  * cards; 12% is 1.38 on the window and 1.41 on a card). Light needs 10% (the lab's light value): at 8% even near-black ink on the ivory page
  * measures 1.19:1, under the 1.2 the contrast engine asks of a border.
@@ -51,13 +45,11 @@ const hairLight = n(0.27, 0.02, HAIRLINE_PCT.light / 100);
 const lightV2: Record<ColorRole, string> = applyAliases({
   ...colors.light,
   border: hairLight, 'sidebar-border': hairLight,
-  'status-working': oklch(0.55, 0.11, WORKING_HUE),
 });
 
 const darkV2: Record<ColorRole, string> = applyAliases({
   ...colors.dark,
   border: hairDark, 'sidebar-border': hairDark,
-  'status-working': oklch(0.78, 0.11, WORKING_HUE),
 });
 
 /**
@@ -107,15 +99,10 @@ export const fontV2 = {
 } as const;
 
 /**
- * Type (B revised): Inter 14/23 for prose and the message box, 14 for UI, JetBrains Mono 13 for code. Nothing under 12 px
- * (the old 11 px `3xs` meta goes to 12; the plan's 11.5 mono meta is rounded up to keep the P-C gate "text >= 12 px").
- * Only the entries that change are listed; the rest stay as `text`.
+ * Type: the new look has no type scale of its own any more (IDX-1173): both looks use `text` in tokens.ts, where conversation text is `read` 15/24
+ * (answers, the user bubble and the message box). Kept as an empty table so a look can override a step again.
  */
-export const textV2: Partial<Record<keyof typeof text, readonly [string, string]>> = {
-  '3xs': ['12px', '16px'],
-  prose: ['14px', '23px'],
-  prompt: ['14px', '23px'],
-};
+export const textV2: Partial<Record<keyof typeof text, readonly [string, string]>> = {};
 
 /** Spacing (B revised): the 4 px grid is kept; the sidebar is 248 px. The chat lane and row heights move with their phases (P-A, P-D). */
 export const sizeV2: Partial<Record<keyof typeof size, string>> = {

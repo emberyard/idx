@@ -69,12 +69,12 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   };
   return (
     <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
-      {/* ticket 589: IMPORTANT level: warning tint, warning icon, solid warning edge. A dashed edge read as a placeholder. Red stays for a failure. */}
+      {/* ticket 589: IMPORTANT level: attn tint, attn icon, solid attn edge. A dashed edge read as a placeholder. Red stays for a failure. */}
       <div role="status" data-testid="limit-banner" data-limit="rejected" data-level="important"
-        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-l-sm rounded-r-lg border-l-2 border-warning-border bg-warning-surface px-3 py-1.5 text-sm text-foreground">
-        <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
+        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-l-sm rounded-r-lg border-l-2 border-attn-border bg-attn-surface px-3 py-1.5 text-sm text-foreground">
+        <TriangleAlert aria-hidden className="size-icon shrink-0 text-attn" />
         <span className="flex min-w-0 flex-1 basis-48 flex-col">
-          <span data-testid="limit-title"><span className="font-medium text-warning-foreground">{C.lead}</span> {C.title(reach.name, accountName, resets)}</span>
+          <span data-testid="limit-title"><span className="font-medium text-attn-text">{C.lead}</span> {C.title(reach.name, accountName, resets)}</span>
           <span data-testid="limit-next" className="text-xs text-muted-foreground">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             {armed && reach.resetsAt !== undefined ? (

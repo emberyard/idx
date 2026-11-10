@@ -32,7 +32,7 @@ describe('primitives', () => {
   });
   it('Badge tones use surface tokens', () => {
     render(<Badge tone="warning">Waiting</Badge>);
-    expect(screen.getByText('Waiting').className).toContain('bg-warning-surface');
+    expect(screen.getByText('Waiting').className).toContain('bg-attn-surface');
   });
   it('Skeleton is decorative and uses the stepped pulse', () => {
     const { container } = render(<Skeleton className="h-4" />);

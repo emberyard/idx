@@ -48,6 +48,8 @@ export interface IpcDeps {
   newChatIn?(windowId: string, projectId: string, fresh: boolean): void;
   /** IDX-53: close a window the way its close button does (BrowserWindow.close: the `close` event runs). */
   closeWindow?(windowId: string): void;
+  /** IDX-1181: the theme choice (System, Light, Dark): main remembers it and paints new windows in that colour. */
+  setThemePreference?(pref: 'system' | 'light' | 'dark'): void;
   openExternal(url: string): Promise<void>;
   /** IDX-314: local notification at a time (absent in tests that predate it). */
   /** IDX-636: a window's Needs you list for the Dock badge. */
@@ -181,6 +183,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     e.sender.setZoomFactor(f);
     return f;
   });
+  handle(IPC.displaySetTheme, (_e, [pref]) => { d.setThemePreference?.(pref); });
   handle(IPC.displayCurrent, (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const bounds = win && !win.isDestroyed() ? win.getBounds() : { x: 0, y: 0, width: 1, height: 1 };

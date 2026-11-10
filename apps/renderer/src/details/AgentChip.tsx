@@ -60,7 +60,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
       <div className="flex min-w-0 items-start gap-2">
       <button type="button" data-detail-chip={`${ref.kind}:${ref.id}`} data-chat={sessionId} data-active={active || undefined} aria-pressed={active} onClick={onClick} onKeyDown={onKeyDown}
         title={`${active ? 'Close' : DETAILS.copy.open} ${type} in Details${tokens ? `\n${tokens}` : ''}`}
-        className="group/chip flex min-h-control-sm min-w-0 flex-1 flex-col justify-center rounded-lg px-2 py-1 text-left text-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="group/chip flex min-h-control-sm min-w-0 flex-1 flex-col justify-center rounded-lg px-2 py-1 text-left text-foreground transition-quick hover:text-foreground focus-ring">
         <span className="flex min-w-0 items-center gap-2">
           <Bot aria-hidden className="size-icon shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-medium">{type}</span>

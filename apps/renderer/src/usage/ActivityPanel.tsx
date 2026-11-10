@@ -17,7 +17,7 @@ const A = USAGE_ACTIVITY;
 const C = A.copy;
 const NONE = '__none';
 
-const SELECT = 'h-control-sm min-w-0 max-w-full rounded-control border border-border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const SELECT = 'h-control-sm min-w-0 max-w-full rounded-control border border-border bg-background px-2 text-sm text-foreground focus-ring';
 const nf = (n: number): string => n.toLocaleString('en-US');
 
 function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
@@ -44,13 +44,13 @@ function Tile({ id, label, value, sub, onClick, lead = false, title }: { id: str
   const body = (
     <>
       <span className="text-xs text-muted-foreground">{label}</span>
-      <b className={cn(lead ? 'text-3xl font-medium' : 'text-xl', 'tabular-nums', quiet && 'text-base font-normal text-muted-foreground')}>{value}</b>
+      <b className={cn(quiet ? 'type-ui text-muted-foreground' : 'type-stat')}>{value}</b>
       {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
     </>
   );
   const cls = cn('flex min-w-0 flex-col gap-0.5 text-left', lead ? 'px-0 py-1' : 'rounded-lg border border-border bg-card p-3');
   return onClick
-    ? <button type="button" data-activity-tile={id} title={title} onClick={onClick} className={cn(cls, 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
+    ? <button type="button" data-activity-tile={id} title={title} onClick={onClick} className={cn(cls, 'state-fill focus-ring')}>{body}</button>
     : <div data-activity-tile={id} className={cls}>{body}</div>;
 }
 
@@ -95,7 +95,7 @@ function DayBars({ days }: { days: ActivityResult['days'] }) {
   return (
     <section className="flex flex-col gap-2 border-b border-border pb-3" data-activity-days aria-label={C.daysTitle}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="text-sm font-medium">{C.daysTitle}</h3>
+        <h3 className="card-title">{C.daysTitle}</h3>
         <span className="flex-1" />
         <ul className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
           {clis.map((c) => <li key={c} className="flex items-center gap-1"><i aria-hidden className="size-2.5 rounded-sm" style={swatch(c)} />{cliLabel(c)}</li>)}
@@ -134,7 +134,7 @@ function SortHead({ col, sort, onSort }: { col: Col; sort: SortState | null; onS
   const on = sort?.key === col.key;
   return (
     <th scope="col" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('whitespace-nowrap px-3 py-2 font-normal', col.right && 'text-right', col.key === 'name' && 'sticky left-0 bg-background')}>
-      <button type="button" onClick={() => onSort(col.key)} title={C.sortBy(col.label)} className={cn('inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', on && 'text-foreground')}>
+      <button type="button" onClick={() => onSort(col.key)} title={C.sortBy(col.label)} className={cn('inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-ring', on && 'text-foreground')}>
         {col.label}{on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm" /> : <ArrowDown aria-hidden className="size-icon-sm" />) : null}
       </button>
     </th>
@@ -156,12 +156,12 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
             const gone = r.label === null && r.status === null;
             const where = [r.projectName ?? C.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
             return (
-              <tr key={r.key} data-activity-chat={r.key} className="group hover:bg-hover">
+              <tr key={r.key} data-activity-chat={r.key} className="group state-fill">
                 <td className="sticky left-0 max-w-52 bg-background px-3 py-2 group-hover:bg-hover">
                   <div className="truncate" title={name}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
                 </td>
-                <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
+                <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-danger-text' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
                 <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>
                 <td className={num(costText(r))}><Figure text={costText(r)} /></td>
                 <td className={num(timeText(r))}><Figure text={timeText(r)} /></td>
@@ -265,7 +265,7 @@ export function ActivityPanel() {
       </div>}
 
       {nothingEver ? null : <details className="group flex flex-col gap-2" data-activity-filters>
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">{<ChevronRight aria-hidden className="size-icon-sm text-muted-foreground transition-quick group-open:rotate-90" />}{C.filters}{hasFilters(filters) ? <span className="text-xs text-muted-foreground">On</span> : null}</summary>
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md text-sm text-foreground focus-ring [&::-webkit-details-marker]:hidden">{<ChevronRight aria-hidden className="size-icon-sm text-muted-foreground transition-quick group-open:rotate-90" />}{C.filters}{hasFilters(filters) ? <span className="text-xs text-muted-foreground">On</span> : null}</summary>
         <div className="mt-2 flex flex-col gap-2">
         {clis.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={C.cli}>
@@ -273,7 +273,7 @@ export function ActivityPanel() {
             {clis.map((c) => {
               const on = filters.cli.includes(c);
               return <button key={c} type="button" aria-pressed={on} data-activity-cli={c} onClick={() => toggleCli(c)}
-                className={cn('h-control-xs rounded-full border px-2.5 text-xs transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-hover')}>{cliLabel(c)}</button>;
+                className={cn('h-control-xs rounded-full border px-2.5 text-xs transition-quick focus-ring', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background state-fill')}>{cliLabel(c)}</button>;
             })}
           </div>
         ) : null}
@@ -312,7 +312,7 @@ export function ActivityPanel() {
       {ledgerOff ? <p className="text-xs text-muted-foreground" data-testid="activity-ledger-off">{C.ledgerOffTitle}. {C.ledgerOff}</p> : null}
 
       {data.status === 'error' ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-error-foreground" role="alert" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm text-danger-text" role="alert" data-testid="activity-error">{C.failed(data.error ?? '')}<Button size="xs" variant="outline" onClick={data.retry}>{C.retry}</Button></p>
       ) : !res ? <p className="text-sm text-muted-foreground">{C.loading}</p> : nothingEver ? (
         <div data-testid="activity-empty" className="flex max-w-sm flex-col gap-1 pt-6">
           <p className="text-sm text-foreground">{C.emptyTitle}</p>
@@ -349,10 +349,10 @@ export function ActivityPanel() {
                         const name = rowName(group, r);
                         const on = drill?.row.key === r.key;
                         return (
-                          <tr key={r.key} data-activity-row={r.key} className={cn('group hover:bg-hover', on && 'bg-hover')}>
+                          <tr key={r.key} data-activity-row={r.key} className={cn('group state-fill', on && 'bg-hover')}>
                             <td className={cn('sticky left-0 max-w-80 bg-background px-3 py-2 align-top group-hover:bg-hover', on && 'bg-hover')}>
                               <button type="button" aria-expanded={on} title={name} onClick={() => openBehind(r)}
-                                className="whitespace-normal break-words rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
+                                className="whitespace-normal break-words rounded-sm text-left underline-offset-2 hover:underline focus-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
                             </td>
                             <td className={num('x')}>{nf(r.turns)}</td>
                             <td className={num(tokenText(r.out))}><Figure text={tokenText(r.out)} /></td>
@@ -378,11 +378,11 @@ export function ActivityPanel() {
           {drill ? (
             <section ref={drillRef} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3" data-activity-behind aria-label={C.behind(rowName(group, drill.row))}>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{C.behind(group === 'day' ? dayLabel(drill.row.key) : rowName(group, drill.row))}</h3>
+                <h3 className="min-w-0 flex-1 truncate card-title">{C.behind(group === 'day' ? dayLabel(drill.row.key) : rowName(group, drill.row))}</h3>
                 <Button size="xs" variant="ghost" onClick={() => setDrill(null)}><X aria-hidden className="size-icon-sm" />{C.behindClose}</Button>
               </div>
               <p className="text-xs text-muted-foreground" data-testid="activity-filter-used">{C.filterUsed}: {filterText([group === 'day' ? dayLabel(drill.row.key) : `${C.colName[group]}: ${rowName(group, drill.row)}`])}</p>
-              {drilled.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{C.failed(drilled.error ?? '')}</p>
+              {drilled.status === 'error' ? <p className="text-sm text-danger-text" role="alert">{C.failed(drilled.error ?? '')}</p>
                 : !drilled.data ? <p className="text-sm text-muted-foreground">{C.loading}</p>
                   : drilled.data.rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.behindEmpty}</p>
                     : <ChatRows rows={drilled.data.rows} onOpen={open} now={now} />}

@@ -39,7 +39,7 @@ export function WizardChoices({ kind, onPick }: { kind: AccountKindId; onPick(ch
         const metered = c.kinds.every((k) => ACCOUNT_KIND_INFO[k].metered);
         return (
           <button key={c.id} type="button" role="radio" aria-checked={on} data-choice={c.id} onClick={() => onPick(c)}
-            className={cn('flex min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left text-xs', on ? 'border-primary bg-primary/10' : 'border-border hover:bg-hover')}>
+            className={cn('flex min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left text-xs', on ? 'border-primary bg-primary/10' : 'border-border state-fill')}>
             <span className="text-foreground">{c.title}</span>
             <span className="text-muted-foreground">{c.pitch}</span>
             <span className="text-xs text-muted-foreground">{metered ? CAPABILITY_COPY.billing['per-token'] : compareBilling(c)} · {signInText(c)}</span>
@@ -57,7 +57,7 @@ export function WizardNotes({ kind }: { kind: AccountKindId }) {
   return (
     <div className="flex flex-col gap-1.5 text-xs">
       <p data-testid="wizard-signin" className="text-muted-foreground">{c.signInText}</p>
-      {'warn' in c && c.warn ? <p data-testid="wizard-warn" role="note" className="text-warning-foreground">{c.warn}</p> : null}
+      {'warn' in c && c.warn ? <p data-testid="wizard-warn" role="note" className="text-muted-foreground">{c.warn}</p> : null}
       <button type="button" aria-expanded={open} className="inline-flex h-control-xs items-center self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>{W.compareHeading}</button>
       {open ? (
         <div className="overflow-x-auto">

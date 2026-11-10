@@ -74,7 +74,7 @@ export function RunShellSettings({ bang = false }: { bang?: boolean }) {
                   <li key={k.id} className="flex items-center justify-start gap-2 text-left text-sm">
                     <span className="min-w-0 flex-1 text-left">
                       <span className="block">{k.label}</span>
-                      <code className="block text-left font-mono text-xs text-muted-foreground">{k.example}</code>
+                      <code className="block text-left type-code text-muted-foreground">{k.example}</code>
                     </span>
                     <Switch checked={on} aria-label={k.label} data-risky-id={k.id}
                       onChange={() => prefs.update({ runShellOff: on ? [...prefs.runShellOff, k.id] : prefs.runShellOff.filter((x) => x !== k.id) })} />
@@ -92,7 +92,7 @@ export function RunShellSettings({ bang = false }: { bang?: boolean }) {
               {prefs.runShellCustom.length > 0 ? (
                 <ul data-run-custom className="flex flex-wrap gap-1.5">
                   {prefs.runShellCustom.map((w) => (
-                    <li key={w} className="flex items-center gap-0.5 rounded-md border border-border bg-hover pl-2 font-mono text-xs">
+                    <li key={w} className="flex items-center gap-0.5 rounded-md border border-border bg-hover pl-2 type-code">
                       {w}
                       <IconButton label={S.custom.remove(w)} size="xs" variant="ghost-muted" onClick={() => prefs.update({ runShellCustom: prefs.runShellCustom.filter((x) => x !== w) })}><X /></IconButton>
                     </li>

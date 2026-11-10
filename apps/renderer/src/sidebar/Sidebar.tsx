@@ -41,7 +41,7 @@ function NavItem({ icon, label, keys, current, onClick, count, testId }: { icon:
   return (
     <button type="button" data-testid={testId} aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       className={cn('group flex h-control w-full items-center gap-2 rounded-md pr-2 text-left text-sm font-medium text-sidebar-foreground transition-quick', ROW_PAD,
-        current ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')}>
+        current ? 'bg-sidebar-row-active shadow-none' : 'state-fill')}>
       <span className={ICON_SLOT}>{icon}</span>
       <span className="flex-1">{label}</span>
       {/* ticket 1176 (SB7): the count and the key hint share the age column, right aligned; the key hint takes the count's place on hover (no shift). */}
@@ -207,7 +207,7 @@ function ArchivedEntry() {
   return (
     <div className="px-2 pb-1">
       <button type="button" data-archived-entry aria-current={current || undefined} onClick={() => actions.openArchive()}
-        className={cn('flex h-control-sm w-full items-center gap-2 rounded-md pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', ROW_PAD,
+        className={cn('flex h-control-sm w-full items-center gap-2 rounded-md pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground', ROW_PAD,
           current && 'bg-sidebar-row-active text-sidebar-foreground')}>
         <span className={ICON_SLOT}><Archive aria-hidden className="size-icon-sm" /></span>
         <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-muted-foreground">({count})</span></span>
@@ -224,7 +224,7 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col px-2 pt-2" data-project-switcher={projectId}>
       <button type="button" aria-haspopup="dialog" aria-label={`Project: ${name}. Switch project`} onClick={() => actions.openBrowser({ kind: 'projects' })}
-        className={cn('flex h-control w-full items-center gap-2 rounded-md pr-2 text-left text-sm font-medium text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover', ROW_PAD)}>
+        className={cn('flex h-control w-full items-center gap-2 rounded-md pr-2 text-left text-sm font-medium text-sidebar-foreground transition-quick state-fill', ROW_PAD)}>
         <span className={ICON_SLOT}><PlaceIcon project={project} className="size-icon text-sidebar-muted-foreground" /></span>
         <Truncate text={name} className="min-w-0 flex-1" />
         <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />

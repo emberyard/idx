@@ -65,7 +65,7 @@ function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: nu
       {card.unsaved ? <span data-project-unsaved title={why} className="block truncate text-xs font-medium text-foreground">{PROJECT_CARDS.copy.unsaved}</span> : null}
       {card.suggestArchive ? (
         <button type="button" data-project-suggest-archive={card.projectId} title={PROJECT_CARDS.copy.suggestArchiveHint} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}
-          onClick={() => void actions.archiveProject(card.projectId)} className="block max-w-full truncate rounded-sm text-left text-xs text-muted-foreground underline-offset-2 transition-quick hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          onClick={() => void actions.archiveProject(card.projectId)} className="block max-w-full truncate rounded-sm text-left text-xs text-muted-foreground underline-offset-2 transition-quick hover:text-foreground hover:underline focus-ring">
           {PROJECT_CARDS.copy.suggestArchive}
         </button>
       ) : null}
@@ -78,12 +78,12 @@ function Row({ i, now, where, active, card, onHover, showWindow }: { i: ProjectI
   const name = projectLabel(i.project);
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
   return (
-    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover data-[active]:bg-tab-active">
+    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick state-fill data-[active]:bg-tab-active">
       <span className={COL.status}>
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
       <button type="button" data-projects-open={i.project.id} onClick={(e) => void (e.metaKey ? actions.openProjectWindow(i.project.id) : e.altKey ? actions.bringProjectHere(i.project.id) : actions.openChat(i.project.id))}
-        className={cn(COL.name, 'h-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring')}>
+        className={cn(COL.name, 'h-full rounded-md text-left outline-none focus-ring')}>
         <Truncate text={name} className="font-medium text-foreground" />
         <SandboxBadge project={i.project} />
         {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
@@ -195,7 +195,7 @@ function RecentChats() {
           return (
             <li key={x.id}>
               <button type="button" data-projects-recent-chat={x.id} onClick={() => void (quick ? actions.openChat(x.projectId) : actions.openChat(x.projectId, x.id))}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-quick state-fill focus-ring">
                 <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} /></span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-center gap-2">

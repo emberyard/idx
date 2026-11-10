@@ -212,7 +212,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
               <div className="flex flex-col gap-1">
                 {q.options.map((o, oi) => (
                   <label key={o.label} data-option={o.label}
-                    className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-quick hover:bg-hover',
+                    className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
                       p.labels.includes(o.label) ? 'border-input bg-hover' : 'border-transparent')}>
                     <input type={type} name={`${groupId}-${qi}`} checked={p.labels.includes(o.label)} onChange={() => pick(qi, o.label)} className="mt-1 accent-current" />
                     <span className="min-w-0 flex-1">
@@ -222,7 +222,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
                   </label>
                 ))}
-                <label data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-quick hover:bg-hover',
+                <label data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
                   p.other ? 'border-input bg-hover' : 'border-transparent')}>
                   <input type={type} name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} className="accent-current" />
                   <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
@@ -244,7 +244,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
           {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
         </Button>
         {/* A question has no Deny: you answer it, or skip it and say what to do instead (the box names this chat's own CLI). */}
-        {!reason ? <Button size="sm" variant="ghost-muted" className="text-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
+        {!reason ? <Button size="sm" variant="ghost-muted" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
       </div>
       {reason ? (
         <ReasonBox label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip}

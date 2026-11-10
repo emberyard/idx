@@ -22,6 +22,8 @@ export const IPC = {
   windowProjectMenu: 'idx:window:project-menu',
   /** IDX-211: the asking window's page zoom (Display size). Main clamps it and answers with the factor it applied. */
   displaySetZoom: 'idx:display:set-zoom',
+  /** IDX-1181: the IDX theme choice (System, Light, Dark), so main paints the window in that colour before the page loads. */
+  displaySetTheme: 'idx:display:set-theme',
   /** Ticket 519: the display this window sits on (id and size), so each screen keeps its tile arrangement. */
   displayCurrent: 'idx:display:current',
   displayChanged: 'idx:display:changed',

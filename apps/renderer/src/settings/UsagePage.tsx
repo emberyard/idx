@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { CircleAlert, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
 
@@ -40,7 +40,7 @@ function ReaderSwitches() {
   );
   return (
     <details className="w-full">
-      <summary className="cursor-pointer rounded-md text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="usage-readers-note">{C.readersTitle}</summary>
+      <summary className="cursor-pointer rounded-md text-sm text-foreground focus-ring" data-testid="usage-readers-note">{C.readersTitle}</summary>
       <p className="mt-2 max-w-prose text-xs text-muted-foreground">{C.readersNote}</p>
       <div className="mt-2 flex max-w-md flex-col">
         {row('readGrokUsage', C.readSwitch.grok)}
@@ -132,7 +132,7 @@ function Credit({ p, daily, now }: { p: Profile; daily: ReturnType<typeof spendO
           <p className="text-xs text-muted-foreground">{C.creditHelp}</p>
           <div className="flex items-center gap-2">
             <input aria-label={C.creditInput} inputMode="decimal" placeholder={C.creditInput} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') set(); }}
-              className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              className="h-control-sm w-40 rounded-md border border-border bg-background px-2 text-sm tabular-nums focus-ring" />
             <Button size="xs" variant="outline" disabled={!amountOk} onClick={set}>{C.creditSet}</Button>
           </div>
         </>
@@ -190,7 +190,7 @@ export function UsagePage() {
 
       <section className="flex flex-col gap-3" data-usage-eaters>
         <h2 className="section-title">{C.eatTitle}</h2>
-        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-error-foreground" role="alert">{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
+        {eaters.status === 'loading' && !eaters.data ? <p className="text-sm text-muted-foreground">{C.loading}</p> : eaters.status === 'error' ? <p className="text-sm text-danger-text" role="alert"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{eaters.error ?? C.loading}</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">{C.eatEmpty}</p> : (
             <div className="max-w-full overflow-x-auto border-b border-border">
               <table className="w-full table-fixed border-separate border-spacing-0 text-sm [&_td]:border-t [&_td]:border-border [&_th]:align-bottom">
                 <thead><tr className="text-left text-xs text-muted-foreground">
@@ -205,9 +205,9 @@ export function UsagePage() {
                     const session = sessions[r.sessionId];
                     const title = session?.title ?? C.deletedChat;
                     return (
-                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group hover:bg-hover">
+                    <tr key={`${r.sessionId}:${r.accountId ?? ''}`} data-eater={r.sessionId} className="group state-fill">
                       <td className="sticky left-0 bg-background px-3 py-2 align-top group-hover:bg-hover">
-                        {session ? <button type="button" className="whitespace-normal break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
+                        {session ? <button type="button" className="whitespace-normal break-words text-left hover:underline focus-ring" onClick={() => void actions.openChat(session.projectId, r.sessionId)}>{title}</button> : title}
                       </td>
                       <td className="px-3 py-2 align-top text-muted-foreground">{r.accountId ? labelOf(r.accountId) : ''}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">{r.sharePercent === null ? <span className="text-muted-foreground" title={C.notReported}><span className="sr-only">{C.notReported}</span>—</span> : `${r.sharePercent.toFixed(1)}%`}</td>
@@ -258,8 +258,8 @@ export function UsagePage() {
                         {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
                         {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
                       </ul>
-                    ) : failedWhy ? <p className="text-sm text-error-foreground" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
-                    {hasFigures && failedWhy ? <p className="text-xs text-error-foreground" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
+                    ) : failedWhy ? <p className="text-sm text-danger-text" data-testid="usage-failed"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
+                    {hasFigures && failedWhy ? <p className="text-xs text-danger-text" data-testid="usage-failed"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.failedKept(failedWhy)}</p> : null}
                     {stampAt !== undefined || hasFigures ? (
                       <p className="text-xs text-muted-foreground" data-testid="usage-checked">
                         {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}

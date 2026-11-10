@@ -1552,6 +1552,7 @@ export const PHONE_REMOTE = {
       resetsOn: (t: string): string => `resets ${t}`,
       dueNow: 'now',
       reached: 'Limit reached',
+      nearLimit: 'Near limit',
       glance: (label: string, pct: number): string => `${label} ${pct}%`,
     },
     settings: {
@@ -3073,6 +3074,9 @@ export const RENDERER = {
   motionSettleMs: 1000,
   /** ticket 61: surfaces mounting within this long of a Settings swap or breakpoint flip are re-mounts, not openings: no enter motion. */
   motionQuietMs: 50,
+  /** IDX-1181: most elements a layout slide (lib/flip.ts) measures at once; and how long element transitions stay off after a theme change begins its cross-fade, past its duration. */
+  flipMaxElements: 320,
+  themeSwapHoldMs: 40,
   clockTickMs: 1000,
   /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
   ageTickMs: 30_000,
@@ -3089,7 +3093,7 @@ export const RENDERER = {
   newChatInBootWaitMs: 30_000,
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
-  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen' },
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', bootLayout: 'idx.layout.boot', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen' },
   /**
    * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
    * host…" shows only when it is still down after this long.
@@ -7701,7 +7705,7 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
 /** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
 export const CHAT_PILL = {
   states: ['working', 'needs_you', 'error', 'done'] as const,
-  label: { working: 'Working', needs_you: 'Needs you', error: 'Error', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'error' | 'done', string>>,
+  label: { working: 'Working', needs_you: 'Needs you', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'error' | 'done', string>>,
   /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
   hideBelow: 360,
 } as const;
@@ -9709,6 +9713,8 @@ export const ACCOUNTS = {
   },
   copy: {
     meteredBadge: 'Metered',
+    meterNear: 'Near limit',
+    meterFull: 'Limit reached',
     localBadge: 'Local',
     switchAccount: 'Switch account',
     signOut: 'Sign out',

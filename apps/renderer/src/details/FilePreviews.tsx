@@ -83,7 +83,7 @@ export function CsvPreview({ text, name }: { text: string; name: string }) {
                 return (
                   <th key={c} aria-sort={state === 'asc' ? 'ascending' : state === 'desc' ? 'descending' : 'none'} className="sticky top-0 z-10 border-b border-well-border bg-muted p-0 font-medium">
                     <button type="button" aria-label={C.sortBy(head[c] || `Column ${c + 1}`)} onClick={() => toggle(c)}
-                      className="flex w-full items-center gap-1 px-2 py-1 text-left hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      className="flex w-full items-center gap-1 px-2 py-1 text-left state-fill focus-ring">
                       <span className="truncate">{head[c] || `Column ${c + 1}`}</span>
                       {state === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm shrink-0" /> : state === 'desc' ? <ArrowDown aria-hidden className="size-icon-sm shrink-0" /> : null}
                     </button>
@@ -94,7 +94,7 @@ export function CsvPreview({ text, name }: { text: string; name: string }) {
           </thead>
           <tbody>
             {shown.map((r, i) => (
-              <tr key={i} className="hover:bg-hover">
+              <tr key={i} className="state-fill">
                 <td className="border-b border-well-border/60 px-2 py-0.5 text-right text-muted-foreground tabular-nums">{i + 1}</td>
                 {Array.from({ length: cols }, (_, c) => <td key={c} title={r[c]} className="max-w-details-cell truncate border-b border-well-border/60 px-2 py-0.5">{r[c] ?? ''}</td>)}
               </tr>
@@ -112,13 +112,13 @@ function Primitive({ v, query }: { v: Json; query: string }) {
     const cut = !long && v.length > DETAILS.file.jsonStringMax;
     const shown = cut ? `${v.slice(0, DETAILS.file.jsonStringMax)}…` : v;
     return (
-      <span className="min-w-0 break-words text-success-foreground">
+      <span className="min-w-0 break-words text-foreground">
         &quot;<Hit text={shown} query={query} />&quot;
         {v.length > DETAILS.file.jsonStringMax ? <button type="button" onClick={() => setLong(!long)} className="ml-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">{long ? 'less' : 'more'}</button> : null}
       </span>
     );
   }
-  return <span className={cn('tabular-nums', v === null ? 'text-muted-foreground' : typeof v === 'boolean' ? 'text-warning-foreground' : 'text-foreground')}><Hit text={String(v)} query={query} /></span>;
+  return <span className={cn('tabular-nums', v === null ? 'text-muted-foreground' : typeof v === 'boolean' ? 'text-foreground' : 'text-foreground')}><Hit text={String(v)} query={query} /></span>;
 }
 
 function Hit({ text, query }: { text: string; query: string }) {
@@ -141,7 +141,7 @@ function JsonNode({ k, v, path, depth, openDepth, query, hits }: { k: string | n
       <div className="group/row flex min-w-0 items-start gap-1 py-0.5">
         {container ? (
           <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${path}`} onClick={() => setOpen(!open)}
-            className="mt-0.5 grid size-icon shrink-0 place-items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            className="mt-0.5 grid size-icon shrink-0 place-items-center rounded-sm text-muted-foreground hover:text-foreground focus-ring">
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', isOpen && 'rotate-90')} />
           </button>
         ) : <span aria-hidden className="size-icon shrink-0" />}
@@ -180,7 +180,7 @@ export function JsonPreview({ text }: { text: string }) {
         <Button size="xs" variant="ghost-muted" onClick={() => setMode({ depth: 0, nonce: mode.nonce + 1 })}>{C.collapseAll}</Button>
       </div>
       {hits !== null && hits.size === 0 ? <p data-testid="json-none" className="text-xs text-muted-foreground">{C.jsonEmpty}</p> : (
-        <ul data-testid="json-tree" key={mode.nonce} className="rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">
+        <ul data-testid="json-tree" key={mode.nonce} className="rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">
           <JsonNode k={null} v={parsed.value} path="$" depth={0} openDepth={mode.depth} query={query} hits={hits} />
         </ul>
       )}
@@ -201,7 +201,7 @@ function NbOut({ o }: { o: NbOutput }) {
   const shown = cut ? lines.slice(0, DETAILS.file.notebookOutputLines).join('\n') : lines.join('\n');
   return (
     <div>
-      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 font-mono text-code-inline', o.kind === 'error' || o.stream === 'stderr' ? 'text-error-foreground' : 'text-well-foreground')}>{shown}</pre>
+      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 type-code', o.kind === 'error' || o.stream === 'stderr' ? 'text-danger-text' : 'text-well-foreground')}>{shown}</pre>
       {lines.length > DETAILS.file.notebookOutputLines ? <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `Show ${(lines.length - DETAILS.file.notebookOutputLines).toLocaleString('en-US')} more lines`}</Button> : null}
     </div>
   );
@@ -219,7 +219,7 @@ export function NotebookPreview({ text }: { text: string }) {
           {c.type === 'markdown' ? <div className="text-sm"><Markdown text={c.source} /></div> : (
             <>
               <div className="flex min-w-0 gap-2">
-                <span aria-hidden className="w-10 shrink-0 pt-2 text-right font-mono text-xs text-muted-foreground tabular-nums">{c.type === 'code' ? `[${c.count ?? ' '}]` : ''}</span>
+                <span aria-hidden className="w-10 shrink-0 pt-2 text-right type-meta text-muted-foreground tabular-nums">{c.type === 'code' ? `[${c.count ?? ' '}]` : ''}</span>
                 <div className="min-w-0 flex-1"><CodeBlock code={c.source} lang={c.type === 'code' ? nb.language : 'text'} /></div>
               </div>
               {c.outputs.length > 0 ? <div className="ml-12 flex min-w-0 flex-col gap-1.5">{c.outputs.map((o, j) => <NbOut key={j} o={o} />)}</div> : null}

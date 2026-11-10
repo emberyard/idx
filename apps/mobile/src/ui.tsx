@@ -188,7 +188,7 @@ export function LargeHeader({ title, action, compact, quiet }: { title: string; 
     <View>
       <View style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.separator } : null]}>
         <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
-          maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</T>
+          maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</T>
         {action}
       </View>
       {quiet ? null : <ConnectionLine />}
@@ -233,8 +233,8 @@ export function btnColors(kind: Kind, c: Palette): { bg: string; fg: string } {
     case 'tinted': return { bg: c['accent-tint'], fg: c['foreground-strong'] };
     case 'plain': return { bg: 'transparent', fg: c['foreground-strong'] };
     case 'quiet': return { bg: 'transparent', fg: c['muted-foreground'] };
-    case 'danger': return { bg: c['error-surface'], fg: c['error-foreground'] };
-    case 'destructive': return { bg: c.error, fg: c['error-contrast'] };
+    case 'danger': return { bg: c['danger-surface'], fg: c['danger-text'] };
+    case 'destructive': return { bg: c['danger-solid'], fg: c['on-danger'] };
     default: return { bg: c.muted, fg: c['foreground-strong'] };
   }
 }
@@ -247,7 +247,7 @@ export function Chip({ label, on, onPress, testID, mark, mode }: { label: string
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
       style={({ pressed }) => [s.chip, { backgroundColor: on ? (m.bg ?? c['accent-tint']) : c.card, borderColor: m.border ?? (on ? c.accent : c.separator), borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
-      <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
+      <T style={[TYPE.subhead, MEDIUM, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
       {mode ? <ModeBars mode={mode} color={m.fg} /> : null}
     </Pressable>
   );
@@ -276,7 +276,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
             style={[s.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
-            <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
+            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -288,7 +288,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
+    <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-text'] : c['muted-foreground'] }]} accessibilityRole="header">
       {title}{count ? `  ${count}` : ''}
     </T>
   );
@@ -297,7 +297,7 @@ export function SectionTitle({ title, count, inset = true, tone }: { title: stri
 /** An inset grouped list. `tone="error"` is a red-edged group (a failure the reader should not miss). */
 export function Group({ children, tone, testID }: { children: ReactNode; tone?: 'needs' | 'error'; testID?: string }) {
   const { c } = useTheme();
-  const look = tone === 'error' ? { backgroundColor: c['error-surface'], borderColor: c.error, borderWidth: HAIRLINE } : { backgroundColor: c.card };
+  const look = tone === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c.danger, borderWidth: HAIRLINE } : { backgroundColor: c.card };
   return <View style={[s.group, look]} testID={testID} accessibilityLabel={tone === 'needs' ? 'needs' : undefined}>{children}</View>;
 }
 
@@ -311,8 +311,8 @@ export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines
   detailTone?: 'needs' | 'error' | 'new' | 'running' | undefined; detailLines?: number; detailMark?: string | undefined; flag?: string | undefined; strong?: boolean; first?: boolean; onPress: () => void; testID: string; accessory?: ReactNode;
 }) {
   const { c } = useTheme();
-  const dotColor = detailTone === 'needs' ? c['attn-needs'] : detailTone === 'error' ? c.error : detailTone === 'new' ? c['attn-new'] : detailTone === 'running' ? c['attn-running'] : null;
-  const detailColor = detailTone === 'error' ? c['error-foreground'] : detailTone === 'new' ? c['foreground-strong'] : c['muted-foreground'];
+  const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : detailTone === 'new' ? c.foreground : detailTone === 'running' ? c['muted-foreground'] : null;
+  const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'new' ? c['foreground-strong'] : c['muted-foreground'];
   return (
     <Pressable accessibilityRole="button" onPress={onPress} testID={testID} style={({ pressed }) => [s.row, pressed ? { backgroundColor: c.hover } : null]}>
       {!first ? <View style={[s.rowLine, { backgroundColor: c.separator }]} /> : null}
@@ -320,7 +320,7 @@ export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines
         <View style={s.rowTitle}>
           <T style={[TYPE.body, strong ? SEMIBOLD : MEDIUM, s.shrink, s.grow, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
           {flag ? <Tag text={flag} tone={detailTone === 'error' ? 'error' : 'needs'} /> : null}
-          {age ? <T style={[TYPE.footnote, s.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
+          {age ? <T style={[TYPE.footnote, TYPE.num, s.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
         </View>
         {eyebrow || (kind && !detail) ? (
           <View style={s.rowMeta}>
@@ -377,9 +377,8 @@ export function Tag({ text, tone = 'quiet', testID }: { text: string; tone?: 'qu
 }
 
 export function tagColors(tone: 'quiet' | 'needs' | 'error' | 'new' | 'danger', c: Palette): { bg: string; fg: string } {
-  if (tone === 'needs') return { bg: c['warning-surface'], fg: c['warning-foreground'] };
-  if (tone === 'danger') return { bg: c['danger-surface'], fg: c['danger-text'] };
-  if (tone === 'error') return { bg: c['error-surface'], fg: c['error-foreground'] };
+  if (tone === 'needs') return { bg: c['attn-surface'], fg: c['attn-text'] };
+  if (tone === 'error' || tone === 'danger') return { bg: c['danger-surface'], fg: c['danger-text'] };
   if (tone === 'new') return { bg: c['accent-tint'], fg: c['foreground-strong'] };
   return { bg: c.muted, fg: c['muted-foreground'] };
 }
@@ -457,9 +456,9 @@ export function UsageGlance({ text, percent, onPress }: { text: string; percent:
   return (
     <Pressable accessibilityRole="button" onPress={onPress} testID="usage-glance" style={({ pressed }) => [s.glance, { backgroundColor: c.card }, pressed ? { opacity: 0.8 } : null]}>
       <View style={[s.glanceTrack, { backgroundColor: c.muted }]}>
-        <View style={[s.glanceFill, { width: `${Math.min(100, Math.max(0, percent))}%`, backgroundColor: near ? c['attn-needs'] : c.accent }]} />
+        <View style={[s.glanceFill, { width: `${Math.min(100, Math.max(0, percent))}%`, backgroundColor: near ? c.attn : c.accent }]} />
       </View>
-      <T style={[TYPE.subhead, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
+      <T style={[TYPE.subhead, TYPE.num, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
       <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />
     </Pressable>
   );
@@ -511,9 +510,9 @@ export function ConnectionLine() {
     : since ? N.lastSeen(clock(since)) : A.offline;
   const bad = conn === 'unpaired';
   return (
-    <View style={[s.conn, { backgroundColor: bad ? c['error-surface'] : c.muted }]} testID={`conn-${conn}`} accessibilityRole="alert">
-      {conn === 'connecting' ? <ActivityIndicator size="small" color={c['muted-foreground']} /> : <View style={[s.dot, { backgroundColor: bad ? c.error : c['subtle-foreground'] }]} />}
-      <T style={[TYPE.footnote, s.shrink, { color: bad ? c['error-foreground'] : c.foreground }]}>{text}</T>
+    <View style={[s.conn, { backgroundColor: c.muted }]} testID={`conn-${conn}`} accessibilityRole="alert">
+      {conn === 'connecting' ? <ActivityIndicator size="small" color={c['muted-foreground']} /> : <View style={[s.dot, { backgroundColor: c['subtle-foreground'] }]} />}
+      <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]}>{text}</T>
     </View>
   );
 }
@@ -531,17 +530,17 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
   const name = host?.label ? host.label.replace(/:\d+$/, '') : M.fallbackName;
   const online = conn === 'online';
   const removed = conn === 'unpaired';
-  const dot = online ? c.success : removed ? c.error : conn === 'connecting' ? c['attn-running'] : c['subtle-foreground'];
+  const dot = online ? c.ok : conn === 'connecting' ? c['muted-foreground'] : c['subtle-foreground'];
   const state = online ? M.connected : removed ? M.removed : conn === 'connecting' ? M.connecting : since ? `${M.offline} · ${M.lastSeen(clock(since))}` : M.offline;
   const lists = online ? null : homeAt ? M.listsFrom(clock(homeAt)) : removed ? null : M.noLists;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={[name, state, lists].filter(Boolean).join(', ')} accessibilityHint={M.openSettings} onPress={onOpen} testID={`mac-card-${conn}`}
-      style={({ pressed }) => [s.mac, { backgroundColor: removed ? c['error-surface'] : c.card, borderColor: removed ? c.error : c.separator }, pressed ? { opacity: 0.85 } : null]}>
+      style={({ pressed }) => [s.mac, { backgroundColor: c.card, borderColor: c.separator }, pressed ? { opacity: 0.85 } : null]}>
       <View style={s.macTop}>
         {conn === 'connecting' ? <ActivityIndicator size="small" color={c['muted-foreground']} /> : <View style={[s.macDot, { backgroundColor: dot }]} />}
         <View style={s.grow}>
           <T style={[TYPE.subhead, SEMIBOLD, { color: c['foreground-strong'] }]} numberOfLines={1}>{name}</T>
-          <T style={[TYPE.footnote, { color: removed ? c['error-foreground'] : c['muted-foreground'] }]} testID="mac-card-state">{state}</T>
+          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-state">{state}</T>
           {lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{lists}</T> : null}
         </View>
         {conn === 'offline' && homeAt !== null ? <Btn kind="plain" label={M.retry} onPress={onRetry} testID="mac-card-retry" /> : null}

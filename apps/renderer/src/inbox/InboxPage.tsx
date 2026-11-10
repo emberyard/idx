@@ -42,19 +42,19 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 function ColumnHead({ label, count, children }: { label: string; count: number; children?: ReactNode }) {
   return (
     <div className="sticky top-0 z-10 flex h-8 shrink-0 items-center gap-2 bg-background">
-      <h2 className="flex items-baseline gap-2 text-sm font-medium text-foreground">
-        {label}{count > 0 ? <span className="tabular-nums text-caption font-normal text-muted-foreground">{count}</span> : null}
+      <h2 className="flex items-baseline gap-2 card-title text-foreground">
+        {label}{count > 0 ? <span className="tabular-nums type-caption font-normal text-muted-foreground">{count}</span> : null}
       </h2>
       {children}
     </div>
   );
 }
 
-const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`inbox-empty-${id}`} className="pt-2 text-meta text-muted-foreground">{text}</p>;
+const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`inbox-empty-${id}`} className="pt-2 type-meta text-muted-foreground">{text}</p>;
 
 /** Working and Done today: one quiet group, rows on a shared 4 px hairline rhythm (card fill, one separator per boundary). */
 const GROUP = 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card';
-const MORE = 'h-8 w-full px-5 text-left text-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring-inset';
+const MORE = 'h-8 w-full px-5 text-left type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring-inset';
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -171,7 +171,7 @@ function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked,
       style={stacked ? undefined : calm ? { flex: `0 0 ${HOME_PAGE.calmColumnPx}px` } : { flex: HOME_PAGE.columnFlex.needs }}>
       <ColumnHead label={C.columns.needs} count={list.length}>
         <span className="ml-auto flex items-center gap-3">
-          {copied !== null ? <span role="status" className="text-caption text-muted-foreground">{copied ? C.copied : C.copyFailed}</span> : null}
+          {copied !== null ? <span role="status" className="type-caption text-muted-foreground">{copied ? C.copied : C.copyFailed}</span> : null}
           <AllowAllSafeButton />
         </span>
       </ColumnHead>
@@ -338,7 +338,7 @@ function Body({ width }: { width: number | null }) {
     <>
       {/* The counts line is for the stacked page only: with columns showing, each column head already carries its count. */}
       <h1 className="sr-only">{C.title}</h1>
-      <p data-testid="inbox-counts" aria-live="polite" className={columns === 1 ? 'px-page-gutter pt-3 text-meta text-muted-foreground' : 'sr-only'}>{counts}</p>
+      <p data-testid="inbox-counts" aria-live="polite" className={columns === 1 ? 'px-page-gutter pt-3 type-meta text-muted-foreground' : 'sr-only'}>{counts}</p>
       {columns === 3 ? (
         <div data-testid="inbox-columns" data-columns={3} className="flex min-h-0 flex-1 gap-6 px-page-gutter pt-3">{needs}{work}{finished}</div>
       ) : columns === 2 ? (

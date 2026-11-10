@@ -24,12 +24,12 @@ export function BrowserConsoleDrawer({ tab, onClose }: { tab: BrowserTab; onClos
       <div className="flex h-row-slim shrink-0 items-center gap-2 px-2 text-xs">
         <span className="font-medium">Console</span>
         <button type="button" aria-pressed={!onlyProblems} onClick={() => setOnlyProblems((v) => !v)}
-          className="rounded-sm px-1 text-muted-foreground transition-quick hover:bg-hover">{onlyProblems ? copy.filterShowAll : copy.filterShowProblems}</button>
+          className="rounded-sm px-1 text-muted-foreground transition-quick state-fill">{onlyProblems ? copy.filterShowAll : copy.filterShowProblems}</button>
         <div className="flex-1" />
         <Tooltip label={copy.clear}><IconButton label={copy.clear} size="xs" variant="ghost-muted" onClick={() => { void preload().browser.command(tab.id, { type: 'clearConsole' }); setEntries([]); }}><Trash2 /></IconButton></Tooltip>
         <Tooltip label={copy.close}><IconButton label={copy.close} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton></Tooltip>
       </div>
-      <ol className="min-h-0 flex-1 overflow-auto font-mono text-xs">
+      <ol className="min-h-0 flex-1 overflow-auto type-code">
         {tab.error ? (
           <li data-testid="console-load-error" className="flex gap-2 border-b border-border bg-error-surface px-2 py-1 text-error-foreground">
             <CircleAlert aria-label={copy.loadError} className="mt-px size-icon-sm shrink-0" />
@@ -38,7 +38,7 @@ export function BrowserConsoleDrawer({ tab, onClose }: { tab: BrowserTab; onClos
         ) : null}
         {shown.length === 0 && !tab.error ? <li className="px-2 py-1 font-sans text-xs text-muted-foreground">{tab.loadedAt ? copy.empty(clock(tab.loadedAt)) : copy.emptyNoLoad}</li> : shown.map((e, i) => (
           <li key={`${e.at}-${i}`} className={cn('flex gap-2 border-b border-border px-2 py-1',
-            e.level === 'error' && 'bg-error-surface text-error-foreground', e.level === 'warning' && 'bg-warning-surface text-warning-foreground')}>
+            e.level === 'error' && 'bg-danger-surface text-danger-text', e.level === 'warning' && 'bg-overlay-hover text-muted-foreground')}>
             {e.level === 'error' ? <CircleAlert aria-label="Error" className="mt-px size-icon-sm shrink-0" /> : e.level === 'warning' ? <TriangleAlert aria-label="Warning" className="mt-px size-icon-sm shrink-0" /> : <span className="size-icon-sm shrink-0" />}
             <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{e.message}</span>
             {e.source ? <span className="shrink-0 text-muted-foreground">{e.source.split('/').pop()}:{e.line}</span> : null}

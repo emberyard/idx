@@ -66,7 +66,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <>
           {/* ticket 382: the section header, the same style as every other section; the project is the row under it. */}
           {/* ticket 617: the header folds the project's chats (remembered); a right-click offers Move section up / down. */}
-          <h2 data-section-head className="flex h-control-sm items-center">
+          <h2 data-section-head className="flex h-control-sm items-center group-label">
             <button type="button" aria-expanded={fold.open} title={SIDEBAR_LAYOUT.copy.foldHint} onClick={() => fold.set(!fold.open)}
               className={cn('flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground', ROW_PAD)}>
               <span className={ICON_SLOT}><FoldChevron open={fold.open} className="text-sidebar-muted-foreground" /></span><SectionLabel label={SIDEBAR_NAV.copy.thisProject} />
@@ -107,7 +107,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {chats.length === 0 ? (
           <button type="button" data-new-chat-in={projectId} aria-label={SIDEBAR_NAV.copy.newChatNamed(name)} title={newChatTitle}
             onClick={() => void actions.newChatInProject(projectId)}
-            className={cn('flex h-control-xs items-center gap-2 rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? ROW_PAD_NESTED : ROW_PAD)}>
+            className={cn('flex h-control-xs items-center gap-2 rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? ROW_PAD_NESTED : ROW_PAD)}>
             <span className={ICON_SLOT}><Plus aria-hidden className="size-icon-status" /></span>{SIDEBAR_NAV.copy.noChatsNewChat}
           </button>
         ) : null}

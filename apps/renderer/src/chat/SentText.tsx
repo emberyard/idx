@@ -38,7 +38,7 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
         </button>
         <span className="opacity-0 transition-quick group-hover/paste:opacity-100 group-focus-within/paste:opacity-100"><CopyButton text={block.text} /></span>
       </div>
-      {open ? <pre id={panel} aria-label={`${name} text`} className="whitespace-pre-wrap wrap-anywhere border-t border-border p-2 font-mono text-code-inline text-foreground">{block.text}</pre> : null}
+      {open ? <pre id={panel} aria-label={`${name} text`} className="whitespace-pre-wrap wrap-anywhere border-t border-border p-2 type-code text-foreground">{block.text}</pre> : null}
     </div>
   );
 }

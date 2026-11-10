@@ -16,7 +16,7 @@ import { useLab } from '../store/labs';
 const C = TIME_LEDGER.copy;
 type Span = 'day' | 'week';
 
-const LANE_CLASS = { you: 'bg-primary', agents: 'bg-status-working', waits: 'bg-attn-needs' } as const;
+const LANE_CLASS = { you: 'bg-primary', agents: 'bg-foreground/60', waits: 'bg-muted-foreground/40' } as const;
 const LANES = ['you', 'agents', 'waits'] as const;
 const V = TIME_LEDGER.view;
 
@@ -61,7 +61,7 @@ export function TimeView() {
           <IconButton label={C.previous} size="sm" variant="ghost-muted" onClick={() => step(-1)}><ChevronLeft /></IconButton>
           <IconButton label={C.next} size="sm" variant="ghost-muted" disabled={isCurrent} onClick={() => step(1)}><ChevronRight /></IconButton>
         </div>
-        <h2 className="min-w-0 truncate text-sm font-medium" data-time-range title={title}>{title}</h2>
+        <h2 className="min-w-0 truncate card-title" data-time-range title={title}>{title}</h2>
         {!isCurrent ? <Button size="sm" variant="ghost" onClick={() => setAnchor(Date.now())}>{C.today}</Button> : null}
       </div>
       <AsyncBoundary status={data.status === 'loading' && data.data ? 'ready' : data.status} error={data.error} onRetry={data.retry} isEmpty={false} empty={null}
@@ -106,7 +106,7 @@ function Tile({ id, label, ms, hint, swatch }: { id: string; label: string; ms: 
         {swatch ? <span aria-hidden className={`size-2 shrink-0 rounded-full ${swatch}`} /> : null}
         <span className="truncate">{label}</span>
       </span>
-      <span className="text-lg font-semibold tabular-nums">{dur(ms)}</span>
+      <span className="type-stat">{dur(ms)}</span>
       <span className="line-clamp-2 text-xs text-muted-foreground" title={hint}>{hint}</span>
     </div>
   );
@@ -167,7 +167,7 @@ function Groups({ s }: { s: TimeSummary }) {
             <li key={p.key} className="flex flex-col gap-1">
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="min-w-0 truncate" title={projectName(p.projectId)}>{projectName(p.projectId)}</span>
-                <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{`${dur(p.focus)} · ${dur(p.agent)} · ${dur(p.wait)}`}</span>
+                <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{`${dur(p.focus)} · ${dur(p.agent)} · ${dur(p.wait)}`}</span>
               </div>
               <div aria-hidden className="flex h-1.5 overflow-hidden rounded-full bg-muted">
                 <span className={LANE_CLASS.you} style={{ width: share(p.focus / peak) }} />
@@ -209,4 +209,4 @@ function Table({ rows, name, id }: { rows: TimeGroupRow[]; name: (r: TimeGroupRo
 }
 
 const Th = ({ children }: { children: ReactNode }) => <th className="whitespace-nowrap px-2 py-1.5 text-right font-normal">{children}</th>;
-const Td = ({ ms }: { ms: number }) => <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono text-xs tabular-nums text-muted-foreground">{ms > 0 ? dur(ms) : '—'}</td>;
+const Td = ({ ms }: { ms: number }) => <td className="whitespace-nowrap px-2 py-1.5 text-right type-meta tabular-nums text-muted-foreground">{ms > 0 ? dur(ms) : '—'}</td>;

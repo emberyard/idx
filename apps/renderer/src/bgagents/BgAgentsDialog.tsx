@@ -25,7 +25,7 @@ function Row({ a, now, busy, asking, peeking, peekText, onAsk, onCancel, onStop,
 }) {
   const live = a.status === 'running' || a.status === 'waiting';
   return (
-    <li data-bg-agent={a.id} data-bg-status={a.status} className="flex flex-col gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-hover">
+    <li data-bg-agent={a.id} data-bg-status={a.status} className="flex flex-col gap-1 rounded-md px-2 py-1.5 text-sm state-fill">
       <div className="flex min-w-0 items-center gap-2">
         <Truncate text={a.name} className="min-w-0 flex-1 font-medium text-foreground" />
         <span className="shrink-0 text-xs text-muted-foreground" data-bg-started>{a.startedAt === null ? C.startedUnknown : C.startedAgo(formatAge(now - a.startedAt))}</span>
@@ -36,7 +36,7 @@ function Row({ a, now, busy, asking, peeking, peekText, onAsk, onCancel, onStop,
       </div>
       <Truncate text={a.lastLine ?? C.lastNone} data-bg-last className="block text-xs text-muted-foreground" />
       {asking ? <StopConfirm question={C.stopQuestion(a.name)} initialFocus="cancel" destructive onConfirm={onStop} onCancel={onCancel} /> : null}
-      {peeking && peekText !== null ? <pre data-bg-peek={a.id} className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-muted px-2 py-1.5 font-mono text-xs text-foreground">{peekText}</pre> : null}
+      {peeking && peekText !== null ? <pre data-bg-peek={a.id} className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-muted px-2 py-1.5 type-code text-foreground">{peekText}</pre> : null}
     </li>
   );
 }

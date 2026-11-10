@@ -31,7 +31,7 @@ export function UndoToast({ note, onUndo, testID }: { note: string | null; onUnd
   const { c } = useTheme();
   if (!note) return null;
   return (
-    <View style={[st.bar, { backgroundColor: c.card, borderColor: c['warning-border'] }]} accessibilityRole="alert" testID={testID}>
+    <View style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]} accessibilityRole="alert" testID={testID}>
       <T style={[TYPE.subhead, st.grow, { color: c.foreground }]}>{note}</T>
       <Btn kind="plain" label={V.undo} onPress={onUndo} testID={`${testID}-undo`} />
     </View>

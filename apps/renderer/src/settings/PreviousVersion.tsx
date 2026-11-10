@@ -81,7 +81,7 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
       <div data-testid="rollback-confirm" className="flex flex-col gap-3 p-4">
         {restore ? (
           <section aria-label={C.lostHeading} className="flex flex-col gap-1 rounded-lg border border-border bg-well p-3 text-sm text-well-foreground">
-            <h3 className="text-xs font-semibold">{C.lostHeading}</h3>
+            <h3 className="group-label">{C.lostHeading}</h3>
             {losses === null ? <p className="text-xs">…</p> : losses === 'failed' ? <p className="text-xs">{C.lostUnknown}</p> : (
               <ul data-testid="rollback-losses" className="flex flex-col gap-0.5 text-xs">
                 {losses.chatsStarted + losses.chatsWithNewMessages === 0 ? <li>{C.lostNothing}</li> : null}

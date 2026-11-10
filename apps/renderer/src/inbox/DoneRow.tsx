@@ -33,7 +33,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
   return (
     <li ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined}
       className={cn('group/row flex h-14 min-w-0 flex-col justify-center pr-4 pl-5 transition-quick hover:bg-overlay-hover', active && 'bg-overlay-selected')}>
-      <div className="flex min-w-0 items-center gap-2 leading-5">
+      <div className="flex min-w-0 items-center gap-2">
         <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? C.failed : 'Done'} /></span>
         <button type="button" data-testid="row-title" onClick={open} title={`${sessionLabel(session)}\n${placeOf(project)}`}
           className="flex min-w-0 items-center gap-2 text-left text-sm text-foreground focus-ring-inset">
@@ -41,9 +41,9 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
           <CliMark session={session} surface="panel" />
         </button>
         {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-2 shrink-0 rounded-full bg-foreground-strong" /> : null}
-        <time className="ml-auto shrink-0 text-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
+        <time className="ml-auto shrink-0 type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
       </div>
-      <div className="flex min-w-0 items-center gap-2 pl-6 text-meta leading-5 text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-2 pl-6 type-meta text-muted-foreground">
         {failed ? <span data-testid="row-failed" className="shrink-0 font-medium text-danger-text">{C.failed}</span> : null}
         <span data-testid="row-outcome" className="min-w-0 truncate" title={result.spokenSummary ?? undefined}>{said}</span>
         {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}

@@ -57,7 +57,7 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
     <div data-testid={idPrefix} data-start-failure data-kind={kind} role="alert" tabIndex={-1} onKeyDown={onKeyDown}
       className={cn('mx-auto flex w-full max-w-prose flex-col items-start gap-3 px-gutter py-6 text-left outline-none', className)}>
       <p className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
+        <TriangleAlert aria-hidden className="size-icon shrink-0 text-attn" />
         <span data-testid={`${idPrefix}-title`}>{cliName ? `${cliName}: ${info.title}` : info.title}</span>
       </p>
       <p data-testid={`${idPrefix}-reason`} className="text-xs text-muted-foreground">{info.reason}</p>

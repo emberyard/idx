@@ -1,3 +1,4 @@
+import { CircleAlert } from 'lucide-react';
 import { CONTEXT_CHANGES, CONTEXT_MAP } from '#config';
 import { useEffect, useState } from 'react';
 import type { ContextChangesView, ContextMap } from '../host/rpc';
@@ -42,7 +43,7 @@ export function ContextMapView({ sessionId, cliName, cli, reload }: { sessionId:
   }, [client, sessionId, reload, changesOn]);
 
   const since = changes ? <ContextChangesSection view={changes} cliName={cliName} variant="popover" /> : null;
-  if (error) return <p role="alert" className="text-xs text-warning-foreground">{error}</p>;
+  if (error) return <p role="alert" className="text-xs text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>;
   if (!map) return <p role="status" className="text-xs text-muted-foreground">{CONTEXT_MAP.loading}</p>;
   if (map.level !== 'breakdown') {
     return <div data-testid="context-map" data-level={map.level} className="flex flex-col gap-1 text-xs text-muted-foreground"><p>{CONTEXT_MAP.cli[cli].note}</p><p>{CONTEXT_MAP.breakdownNotReported(cliName)}</p>{since}</div>;
@@ -65,7 +66,7 @@ export function ContextMapView({ sessionId, cliName, cli, reload }: { sessionId:
                 <span className="shrink-0 tabular-nums text-muted-foreground">{`${formatTokens(s.tokens)} · ${pct(s.tokens)}%`}</span>
               </div>
               <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
-                <div className={cn('h-full rounded-full', quiet ? 'bg-muted-foreground/40' : 'bg-status-working')} style={{ width: `${pct(s.tokens)}%` }} />
+                <div className={cn('h-full rounded-full', quiet ? 'bg-muted-foreground/40' : 'bg-foreground/70')} style={{ width: `${pct(s.tokens)}%` }} />
               </div>
               {s.items && s.items.length > 0 ? (
                 <ul className="flex flex-col pl-2 text-xs text-muted-foreground">

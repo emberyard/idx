@@ -218,7 +218,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         </div>
         <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto px-3">
         {fallback ? <p role="status" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
-        {filtering && capped ? <p role="note" className="px-1.5 py-1 text-xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
+        {filtering && capped ? <p role="note" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
             skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}
@@ -252,7 +252,8 @@ export function FilesView({ projectId }: { projectId: string }) {
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!(overlay ?? tree.data) || (overlay ?? tree.data)!.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1.5 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
-          <FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
+          {/* ticket 1181 (1b-29): the list fades in where the skeleton rows were (same row height), so nothing pops in or shifts. */}
+          <div className="animate-reveal"><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} /></div>
         </AsyncBoundary>
         )}
         </div>
@@ -266,7 +267,7 @@ export function FilesView({ projectId }: { projectId: string }) {
               {previewOnly ? (
                 <div className="flex h-control items-center gap-1 border-b border-border px-2">
                   <IconButton label="Back to files" size="xs" variant="ghost-muted" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
-                  <TruncatePath path={selected} className="flex-1 font-mono text-xs text-muted-foreground" />
+                  <TruncatePath path={selected} className="flex-1 type-code text-muted-foreground" />
                 </div>
               ) : null}
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} /></div>}

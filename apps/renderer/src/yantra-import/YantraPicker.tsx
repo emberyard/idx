@@ -113,7 +113,7 @@ function Picker({ onDone }: { onDone(): void }) {
               const can = pickable(p);
               return (
                 <li key={p.path} data-yantra-row={p.path} className="border-b border-border last:border-b-0">
-                  <label className={can ? 'flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-hover' : 'flex items-center gap-3 px-4 py-2 opacity-60'}>
+                  <label className={can ? 'flex cursor-pointer items-center gap-3 px-4 py-2 state-fill' : 'flex items-center gap-3 px-4 py-2 opacity-60'}>
                     <input type="checkbox" className="accent-primary" disabled={!can} checked={can && picked.has(p.path)} onChange={() => toggle(p.path)} aria-label={p.name} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="flex min-w-0 items-center gap-2">
@@ -122,7 +122,7 @@ function Picker({ onDone }: { onDone(): void }) {
                         {p.missing ? <Badge tone="warning">{C.missing}</Badge> : null}
                         {p.inIdx ? <Badge tone="success">{C.already}</Badge> : null}
                       </span>
-                      <Truncate text={p.path} className="font-mono text-xs text-muted-foreground" />
+                      <Truncate text={p.path} className="type-code text-muted-foreground" />
                     </span>
                     {p.lastOpenedAt ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatAge(now - p.lastOpenedAt)}</span> : null}
                   </label>

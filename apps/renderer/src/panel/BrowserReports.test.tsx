@@ -88,7 +88,7 @@ describe('Browser panel Reports list (ticket 658)', () => {
     expect(screen.queryByTestId('report-changed')).toBeNull(); // the file is older than the load
     act(() => pushReports([{ ...REPORTS[0]!, mtime: NOW }, ...REPORTS.slice(1)]));
     const dot = await screen.findByTestId('report-changed');
-    expect(dot.querySelector('span')?.className).toContain('bg-info');
+    expect(dot.querySelector('span')?.className).toContain('bg-foreground');
     expect(dot.querySelector('span')?.className).not.toMatch(/warning|attn/);
     await userEvent.click(dot);
     expect(pm().browser.reloadTab).toHaveBeenCalledWith('r1');

@@ -40,7 +40,7 @@ function Section({ title, count, action, children, kind }: { title: string; coun
   return (
     <section data-open-now-section={kind} data-count={count} className="flex flex-col gap-1">
       <header className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-medium text-muted-foreground">{title} · {count}</h3>
+        <h3 className="group-label text-muted-foreground">{title} · {count}</h3>
         {action}
       </header>
       <ul className="flex flex-col">{children}</ul>
@@ -50,7 +50,7 @@ function Section({ title, count, action, children, kind }: { title: string; coun
 
 function Row({ icon, label, age, state, onGo, onClose, closeLabel, goLabel }: { icon: React.ReactNode; label: string; age: string; state?: string | null; onGo(): void; onClose?: (() => void) | undefined; closeLabel: string; goLabel: string }) {
   return (
-    <li className="flex items-center gap-2 rounded-md px-1 py-0.5 text-sm hover:bg-hover" data-open-now-row>
+    <li className="flex items-center gap-2 rounded-md px-1 py-0.5 text-sm state-fill" data-open-now-row>
       <span className="shrink-0 text-muted-foreground">{icon}</span>
       <button type="button" className="min-w-0 flex-1 truncate text-left" title={label} aria-label={`${goLabel}: ${label}`} onClick={onGo}>{label}</button>
       {state ? <span className="shrink-0 text-xs text-muted-foreground">{state}</span> : null}

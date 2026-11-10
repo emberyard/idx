@@ -43,7 +43,7 @@ export function useListFlip(ref: RefObject<HTMLElement | null>, shapeKey: string
     if (!moved || before.size === 0 || reduced()) return;
     const css = getComputedStyle(document.documentElement);
     const duration = Number.parseFloat(css.getPropertyValue('--idx-motion-base')) || 0;
-    const easing = css.getPropertyValue('--ease-standard').trim() || 'ease';
+    const easing = css.getPropertyValue('--ease-standard').trim() || 'linear';
     if (duration <= 0) return;
     for (const r of rows) {
       const was = before.get(r.dataset.session!);

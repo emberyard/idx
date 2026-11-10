@@ -168,7 +168,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     <div data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
         <Button data-testid="allow-all-safe" variant="secondary" size="sm" title={C.buttonHint} aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
-          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="text-caption tabular-nums">{count}</span>
+          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">{count}</span>
         </Button>
       ) : null}
       {phase === 'confirm' ? (
@@ -194,7 +194,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
                   <span className="text-muted-foreground">{i.project ? `${i.project} · ` : ''}</span>
                   <span className="text-foreground">{i.chat}</span>
                   <span className="text-muted-foreground"> · </span>
-                  <code className="font-mono text-xs text-foreground">{i.what}</code>
+                  <code className="type-code text-foreground">{i.what}</code>
                 </span>
               </li>
             ))}

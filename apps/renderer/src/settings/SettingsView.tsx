@@ -326,17 +326,16 @@ function DefaultEditor() {
 }
 
 function Permissions() {
-  const h = 'section-title';
   return (
     <>
       <Card>
         <TrustLevelRow />
         <ApprovalRows />
       </Card>
-      <section className="flex flex-col gap-2" data-settings-section="bypass-held"><h2 className={h}>{BYPASS_HELD.copy.section}</h2><BypassHeldList /></section>
-      <section className="flex flex-col gap-2"><h2 className={h}>Always allowed</h2><AllowRules /></section>
-      <section className="flex flex-col gap-2"><h2 className={h}>{QUIET_FILES.copy.section}</h2><FilesChanged /></section>
-      <section className="flex flex-col gap-2"><h2 className={h}>{PERMISSIONS.section}</h2><PermissionsCenter /></section>
+      <section className="flex flex-col gap-2" data-settings-section="bypass-held"><h2 className="section-title">{BYPASS_HELD.copy.section}</h2><BypassHeldList /></section>
+      <section className="flex flex-col gap-2"><h2 className="section-title">Always allowed</h2><AllowRules /></section>
+      <section className="flex flex-col gap-2"><h2 className="section-title">{QUIET_FILES.copy.section}</h2><FilesChanged /></section>
+      <section className="flex flex-col gap-2"><h2 className="section-title">{PERMISSIONS.section}</h2><PermissionsCenter /></section>
     </>
   );
 }
@@ -689,9 +688,9 @@ function DisplaySize() {
   );
 }
 
-/** ticket 712 / ticket 837: how the CLI marks draw: each CLI in its vendor's own colours (default) or monochrome. The words always name the CLI. */
+/** ticket 712 / ticket 837: how the CLI marks draw: monochrome (default, ticket 1172: a logo's colour never competes with a status) or each CLI in its vendor's own colours. The words always name the CLI. */
 function CliMarkStyle() {
-  const colour = usePrefs((p) => p.cliMarkColour !== false);
+  const colour = usePrefs((p) => p.cliMarkColour === true);
   const showModel = usePrefs((p) => p.showRowModel !== false);
   const update = usePrefs((p) => p.update);
   const C = CLI_MARK.copy;
@@ -699,14 +698,14 @@ function CliMarkStyle() {
     <section aria-label={C.section} className="flex flex-col gap-2">
       <h2 className="section-title">{C.section}</h2>
       <Card>
-        <Row label={C.colourLabel} description="Each CLI keeps its own colour.">
+        <Row label={C.colourLabel} description="Off by default, so a logo is never mistaken for a status.">
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
             <span data-cli-mark-preview className="flex items-center gap-1">
               {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => (
                 <CliMark key={a} agent={a} always surface="panel" />
               ))}
             </span>
-            <Segmented label={C.section} value={colour ? 'colour' : 'mono'} onValueChange={(v) => update({ cliMarkColour: v === 'colour' ? null : false })}
+            <Segmented label={C.section} value={colour ? 'colour' : 'mono'} onValueChange={(v) => update({ cliMarkColour: v === 'colour' ? true : null })}
               options={[{ value: 'mono', label: C.mono }, { value: 'colour', label: C.colour }]} />
           </div>
         </Row>
@@ -791,7 +790,7 @@ function GroupTabs({ section }: { section: keyof typeof BODY }) {
     const target = only.id === current ? group.id : only.id;
     const label = only.id === current ? group.label : only.label;
     return (
-      <button type="button" className="flex w-full items-center justify-between rounded-lg border border-border bg-card px-4 py-2 text-left text-sm text-foreground hover:bg-hover" onClick={() => actions.openSettings(target)}>
+      <button type="button" className="flex w-full items-center justify-between rounded-lg border border-border bg-card px-4 py-2 text-left text-sm text-foreground state-fill" onClick={() => actions.openSettings(target)}>
         <span>{label}</span>
         <ChevronRight className="size-icon-sm text-muted-foreground" aria-hidden />
       </button>

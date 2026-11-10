@@ -296,7 +296,7 @@ export function TimeLedgerCard() {
   );
 }
 
-const Value = ({ children }: { children: ReactNode }) => <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{children}</span>;
+const Value = ({ children }: { children: ReactNode }) => <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground">{children}</span>;
 
 /** Budgets (PERF.budgets) next to the latest and average measured values. */
 function Performance({ week, startupMs }: { week: MetricsWeek | null; startupMs: number | null }) {
@@ -314,7 +314,7 @@ function Performance({ week, startupMs }: { week: MetricsWeek | null; startupMs:
           <Row key={r.id} label={r.label} description={`${r.budget === null ? 'No budget (depends on the model)' : `Budget ${r.budget} ms`}${r.n ? ` · ${r.n} measured this week, average ${r.avg} ms` : ''}`} compact>
             <span className="flex items-center gap-2">
               {r.last === null ? <Value>not measured yet</Value> : <Value>{`${r.last} ms`}</Value>}
-              {r.budget !== null && r.last !== null ? <Badge tone={over ? 'warning' : 'success'}>{over ? 'Over' : 'OK'}</Badge> : null}
+              {r.budget !== null && r.last !== null ? <Badge tone={over ? 'neutral' : 'ok'}>{over ? 'Over' : 'OK'}</Badge> : null}
             </span>
           </Row>
         );
@@ -366,7 +366,7 @@ function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsTh
   const stat = (label: string, value: string, hint?: string) => (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-card px-3 py-2">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="text-lg font-semibold tabular-nums">{value}</span>
+      <span className="type-stat">{value}</span>
       {hint ? <span className="line-clamp-2 text-xs text-muted-foreground" title={hint}>{hint}</span> : null}
     </div>
   );
@@ -418,7 +418,7 @@ function ErrorRow({ e, memory }: { e: ErrorRecord; memory: FoldMemory }) {
   const fold = useFold(e.id, false, { memory });
   return (
     <li className="border-b border-border last:border-b-0">
-      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'items-start px-4 py-2 hover:bg-sidebar-row-hover')}>
+      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'items-start px-4 py-2 state-fill')}>
         <FoldChevron open={fold.open} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{e.message}</span>
@@ -426,7 +426,7 @@ function ErrorRow({ e, memory }: { e: ErrorRecord; memory: FoldMemory }) {
         </span>
       </button>
       {fold.open ? (
-        <pre {...fold.panelProps} aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 font-mono text-xs text-well-foreground">
+        <pre {...fold.panelProps} aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 type-code text-well-foreground">
           {[`version ${e.version}`, `first ${new Date(e.ts).toISOString()}`, ...Object.entries(e.context).map(([k, v]) => `${k} ${v}`), '', e.stack ?? '(no stack)'].join('\n')}
         </pre>
       ) : null}

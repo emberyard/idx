@@ -1,4 +1,5 @@
 import { CLI_BRIDGE } from '#config';
+import { TriangleAlert } from 'lucide-react';
 import { PROJECT_MEMORY } from '@idx/protocol/config-control';
 import type { CliBridgeChange, CliBridgeState, HostSettings } from '@idx/protocol/schemas';
 import { useState } from 'react';
@@ -63,7 +64,7 @@ export function CliBridge() {
             </Row>
             {groups.map((g) => (
               <Row key={g.id} label={g.label} compact
-                description={g.id === 'dangerous' ? <><span className="font-medium text-warning-foreground" data-cli-group-risk>{C.actsAsYou}</span> {g.help}</> : g.help}>
+                description={g.id === 'dangerous' ? <><span className="font-medium text-foreground" data-cli-group-risk><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.actsAsYou}</span> {g.help}</> : g.help}>
                 <Switch aria-label={g.label} data-cli-group={g.id} checked={g.on} onChange={(e) => { void flip(g, e.target.checked); }} />
               </Row>
             ))}
@@ -72,7 +73,7 @@ export function CliBridge() {
             <Row label={C.command} description={C.commandHelp}>
               <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
             </Row>
-            <div className="border-b border-border px-4 py-2"><code data-cli-bridge-command className="block break-all font-mono text-xs">{st.command}</code></div>
+            <div className="border-b border-border px-4 py-2"><code data-cli-bridge-command className="block break-all type-code">{st.command}</code></div>
             <Advanced id="cli-bridge-tools" label={`${C.toolsTitle} (${st.tools.length})`} hint={C.toolsHint}>
               {groups.map((g) => {
                 const tools = st.tools.filter((t) => t.group === g.id);

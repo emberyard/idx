@@ -7,7 +7,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouCount } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate, useEnterMotion } from '../ui';
+import { selectPanelFolded } from '../panel/PanelRail';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -35,12 +36,13 @@ export function SidebarToggle() {
 }
 
 /** ticket 1176 (W2): the docked sidebar's top band: the window buttons' inset, then the sidebar toggle and Back / Forward (28 px buttons, 4 px apart). */
-export function SidebarBand() {
+export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
   return (
     <div className="app-drag flex h-topbar shrink-0 items-center gap-1 pr-2">
       <div aria-hidden className="w-traffic-inset shrink-0" />
       <SidebarToggle />
-      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />
+      {/* A band that is sliding out must not own the Back / Forward slot: the header's own slot has taken it. */}
+      <span ref={exiting ? undefined : useHeaderSlot.getState().setNavEl} data-testid={exiting ? undefined : 'topbar-nav'} className="flex shrink-0 items-center" />
     </div>
   );
 }
@@ -63,6 +65,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const view = useIdx((s) => s.view);
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
+  // ticket 1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
+  const panelShown = useIdx((s) => s.rightPanel.open && !selectPanelFolded(s));
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -104,19 +108,13 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {sidebarShown ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
       {sidebarShown ? null : <SidebarToggle />}
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
-      {sidebarShown ? null : (
-        <Tooltip label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat + ', no project needed'} keys={keysFor('chat.new')}>
-          <Button size="sm" variant="ghost" aria-label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat} data-topbar-new-chat className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
-            <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
-          </Button>
-        </Tooltip>
-      )}
+      {sidebarShown ? null : <HeaderNewChat ownName={ownName} compact={compact} />}
       {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
       {/* Two or more open projects: the tab strip. One project: its name (a click opens the project switcher). */}
       {strip ? <div className="min-w-0 max-w-2/5 shrink">{strip}</div> : crumb ? (
         <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))} title={crumb.path}
           onClick={() => actions.setPaletteOpen(true, 'projects')}
-          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm leading-5 text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
+          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
           <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
           <Truncate text={projectLabel(crumb)} />
         </button>
@@ -124,7 +122,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 1176 (H8): one separator, in the tab mode too. */}
       {claimed && crumb ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
-      {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 text-base font-semibold text-foreground-strong">{TOP_BAR.viewTitle[view]}</span> : null}
+      {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
@@ -147,7 +145,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           )} />
       )}
       <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
-        <IconButton label="Toggle right panel" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.togglePanel()}>
+        <IconButton label="Toggle right panel" size="sm" variant="ghost-muted" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
           <PanelRight />
         </IconButton>
       </Tooltip>
@@ -164,9 +162,29 @@ function NeedsYouCount() {
   return (
     <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
       <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={`${NEEDS_YOU.count(n)}. ${inbox.label}`}
-        className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-needs-foreground" onClick={() => actions.openHome()}>
+        className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-text" onClick={() => actions.openHome()}>
         <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
-        <span className="tabular-nums">{NEEDS_YOU.count(n)}</span>
+        {/* ticket 1181 (1b-9): the label changes (1 needs you, 2 need you, 3 need you) without moving the pill's left edge: it is as wide as the widest, and the words cross-fade. */}
+        <span className="inline-grid tabular-nums">
+          <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
+          <span key={n} className="col-start-1 row-start-1 animate-fade-fast text-left">{NEEDS_YOU.count(n)}</span>
+        </span>
+      </Button>
+    </Tooltip>
+  );
+}
+
+/**
+ * ticket 456: the header's New chat button, shown only while the sidebar is hidden. ticket 1181 (1b-8): it fades in (fast 120, after the sidebar has started
+ * to leave) instead of popping in and pushing the tabs; the tabs slide with the rest of the header (useFlipOnChange in AppShell).
+ */
+function HeaderNewChat({ ownName, compact }: { ownName: string | null; compact: boolean }) {
+  const actions = useActions();
+  const enter = useEnterMotion('animate-header-in');
+  return (
+    <Tooltip label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat + ', no project needed'} keys={keysFor('chat.new')}>
+      <Button size="sm" variant="ghost" aria-label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat} data-topbar-new-chat className={cn('app-no-drag shrink-0 text-muted-foreground hover:text-foreground', enter)} onClick={() => void actions.newChat()}>
+        <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
       </Button>
     </Tooltip>
   );

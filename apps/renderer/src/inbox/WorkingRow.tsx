@@ -38,10 +38,10 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
         <Truncate text={sessionLabel(session)} className="min-w-0" />
         <CliMark session={session} surface="panel" />
       </button>
-      {step ? <span data-testid="row-step" className="min-w-0 flex-1 truncate text-meta text-muted-foreground" title={step}>{step}</span> : <span className="flex-1" />}
-      {quiet !== null ? <span data-testid="row-quiet" className={cn('shrink-0 text-caption tabular-nums', amber ? 'text-attn-text' : 'text-muted-foreground')}>{C.quiet(formatElapsed(quiet))}</span> : null}
+      {step ? <span data-testid="row-step" className="min-w-0 flex-1 truncate type-meta text-muted-foreground" title={step}>{step}</span> : <span className="flex-1" />}
+      {quiet !== null ? <span data-testid="row-quiet" className={cn('shrink-0 type-caption tabular-nums', amber ? 'text-attn-text' : 'text-muted-foreground')}>{C.quiet(formatElapsed(quiet))}</span> : null}
       <span className="relative flex shrink-0 items-center justify-end">
-        <span data-testid="row-elapsed" className="text-caption tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-stop]:focus-visible]/row:opacity-0" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>
+        <span data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-stop]:focus-visible]/row:opacity-0" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>
         <Tooltip label={C.stop} className="absolute right-0">
           <IconButton size="xs" label={C.stop} data-testid="row-stop" data-row-stop onClick={() => onStop(session.id)}
             className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><Square aria-hidden /></IconButton>

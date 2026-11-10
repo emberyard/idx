@@ -30,7 +30,7 @@ function ForkLinksRow({ sessionId, projectId, nonce }: { sessionId: string; proj
       {peers.map((x) => (
         <li key={`${x.dir}:${x.sessionId}`}>
           <button type="button" data-fork-link={x.dir} data-fork-peer={x.sessionId} onClick={() => open(x.sessionId)}
-            className="min-w-0 truncate text-left text-xs text-foreground underline decoration-muted-foreground/50 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title={x.label}>{x.label}</button>
+            className="min-w-0 truncate text-left text-xs text-foreground underline decoration-muted-foreground/50 hover:decoration-current focus-ring" title={x.label}>{x.label}</button>
         </li>
       ))}
     </ul>
@@ -83,7 +83,7 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
           <textarea aria-label={CHAT_MEMORY.copy.edit} autoFocus value={draft} rows={3} maxLength={CHAT_MEMORY.appendMaxChars}
             onChange={(ev) => setDraft(ev.target.value)}
             onKeyDown={(ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setEditing(false); setDraft(e.text); } }}
-            className="w-full rounded-lg border border-field-border bg-background px-2 py-1 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            className="w-full rounded-lg border border-field-border bg-background px-2 py-1 text-sm text-foreground focus-ring" />
         ) : (
           <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{e.text}</span>
         )}
@@ -153,7 +153,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
       <ForkLinksRow sessionId={sessionId} projectId={projectId} nonce={nonce} />
       <Segmented<Scope> label={CHAT_MEMORY.copy.title} value={scope} onValueChange={setScope}
         options={[{ value: 'chat', label: CHAT_MEMORY.copy.scopeChat }, { value: 'project', label: CHAT_MEMORY.copy.scopeProject }]} />
-      {error ? <p role="alert" className="text-xs text-warning-foreground">{error}</p> : null}
+      {error ? <p role="alert" className="text-xs text-danger-text">{error}</p> : null}
       {!error && !shown ? <p role="status" className="text-xs text-muted-foreground">{CHAT_MEMORY.copy.loading}</p> : null}
       {shown && shown.entries.length === 0 ? <p data-testid="memory-empty" className="text-xs text-muted-foreground">{scope === 'chat' ? CHAT_MEMORY.copy.empty : CHAT_MEMORY.copy.emptyProject}</p> : null}
       {shown ? CHAT_MEMORY.kinds.map((k) => {
@@ -161,7 +161,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
         if (list.length === 0) return null;
         return (
           <section key={k} data-memory-group={k} aria-label={CHAT_MEMORY.copy.kinds[k]} className="flex flex-col">
-            <h3 className="flex items-baseline justify-between gap-2 text-xs font-medium text-foreground">
+            <h3 className="flex items-baseline justify-between gap-2 group-label text-foreground">
               <span>{CHAT_MEMORY.copy.kinds[k]}</span>
               <span className="shrink-0 font-normal text-muted-foreground">{list.length}</span>
             </h3>

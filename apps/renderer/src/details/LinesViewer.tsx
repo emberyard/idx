@@ -75,14 +75,14 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
       </div>
       {filtering ? <p data-testid="output-matches" className="text-xs text-muted-foreground tabular-nums">{picked.length === 0 ? DETAILS.copy.noMatches : DETAILS.copy.matches(picked.length, lines.length)}</p> : null}
       {text === '' ? <p className="text-xs text-muted-foreground">{running ? DETAILS.copy.running : emptyText ?? DETAILS.copy.noOutput}</p> : (
-        <div data-testid="output-lines" data-wrap={wrap || undefined} className={cn('max-w-full rounded-md border border-well-border bg-well py-1.5 font-mono text-code-inline text-well-foreground', wrap ? '' : 'overflow-x-auto')}>
+        <div data-testid="output-lines" data-wrap={wrap || undefined} className={cn('max-w-full rounded-md border border-well-border bg-well py-1.5 type-code text-well-foreground', wrap ? '' : 'overflow-x-auto')}>
           {shown.map((r, i) => {
             if (r.kind === 'frames') {
               const open = frames.has(r.lines[0]!.no);
               return (
                 <div key={`f${r.lines[0]!.no}`}>
                   <button type="button" data-frames aria-expanded={open} onClick={() => setFrames((s) => { const n = new Set(s); if (open) n.delete(r.lines[0]!.no); else n.add(r.lines[0]!.no); return n; })}
-                    className="flex w-full items-center gap-3 px-2 py-0.5 text-left text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    className="flex w-full items-center gap-3 px-2 py-0.5 text-left text-muted-foreground state-fill hover:text-foreground focus-ring">
                     <span className="w-10 shrink-0 text-right text-muted-foreground tabular-nums select-none">{r.lines[0]!.no}</span>
                     <span>{open ? 'Hide' : 'Show'} {DETAILS.copy.frames(r.lines.length)}</span>
                   </button>

@@ -42,12 +42,12 @@ function Row({ f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { f: Fou
   const unsaved = f.card.unsaved ? `${PROJECT_CARDS.copy.unsaved}: ${unsavedWhy(f.card).join('; ')}` : '';
   const [menu, setMenu] = useState(false);
   return (
-    <div role="row" data-found-row={f.path} data-found-state={f.state} className="group flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-quick hover:bg-hover">
+    <div role="row" data-found-row={f.path} data-found-state={f.state} className="group flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-quick state-fill">
       <span className={COL.folder}>
         <span className="flex min-w-0 items-center gap-1">
           {f.worktrees.length > 0 ? (
             <button type="button" data-found-toggle={f.path} aria-expanded={open} aria-label={`${C.worktrees(f.worktrees.length)}: ${name}`} onClick={toggle}
-              className="flex size-icon shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              className="flex size-icon shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-ring">
               {open ? <ChevronDown className="size-icon-status" /> : <ChevronRight className="size-icon-status" />}
             </button>
           ) : null}
@@ -155,7 +155,7 @@ export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }
         ) : null}
         <Button size="xs" variant="outline" data-found-scan disabled={s.running} onClick={() => void run(() => client.call('found.scan', {}))}>{s.running ? <Loader /> : <RefreshCw aria-hidden />}{C.scanNow}</Button>
       </div>
-      {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-warning-foreground">{C.partial}</p> : null}
+      {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-muted-foreground">{C.partial}</p> : null}
       {res.cap !== null ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.limited(res.cap)}</p> : null}
       {res.folders.length === 0 ? (
         <p role="status" data-found-empty className="px-4 py-6 text-sm text-muted-foreground">{s.running || s.finishedAt === null ? '' : C.empty}</p>

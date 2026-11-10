@@ -68,7 +68,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
     <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
       disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
       className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
+        phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-foreground', className)}>
       <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
     </button>
   );
@@ -350,7 +350,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-sm min-w-12 max-w-full items-center rounded-md px-1 text-foreground transition-quick', inBar ? 'text-base font-semibold leading-5' : 'font-medium leading-5', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-sm min-w-12 max-w-full items-center rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
             </button>

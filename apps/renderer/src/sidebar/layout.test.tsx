@@ -35,7 +35,7 @@ describe('sidebar layout (ticket 617)', () => {
     renderWithIdx(<Sidebar />, { state });
     const row = document.querySelector('[data-chat-row="a"]')!;
     expect(row.querySelectorAll('[data-cli-mark]')).toHaveLength(1);
-    expect(row.querySelector('button')!.getAttribute('title')).toMatch(/Fix login · .*Grok/);
+    expect(row.querySelector('button')!.getAttribute('aria-description')).toMatch(/Fix login · .*Grok/);
   });
 
   it('right-click a section header: Hide this hides it; Settings shows it again; Reset restores every default', async () => {

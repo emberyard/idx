@@ -31,7 +31,7 @@ export function Row({ label, description, compact = false, wide = false, childre
   return (
     // ticket 935: `data-setting-label` is what Settings search and ⌘K find the row by (settingsIndex.ts).
     <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row data-setting-label={label}
-      className={cn('flex gap-6 border-b border-border/70 px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-12 py-2',
+      className={cn('group/sw flex gap-6 border-b border-border/70 px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-12 py-2',
         stack ? 'flex-col items-start gap-2' : 'flex-wrap items-center gap-y-2')}>
       {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
       <div className={cn(stack ? 'w-full min-w-0' : 'min-w-row-label-min flex-1')}>
@@ -64,7 +64,7 @@ export function Advanced({ id, label, hint, children }: { id: string; label?: st
         <ChevronRight aria-hidden className={cn('mt-0.5 size-icon-sm transition-quick', open && 'rotate-90')} />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span>{label ?? SIMPLER.copy.advanced}</span>
-          <span className="text-xs font-normal leading-snug">{hint ?? SIMPLER.copy.advancedHint}</span>
+          <span className="text-xs font-normal">{hint ?? SIMPLER.copy.advancedHint}</span>
         </span>
       </button>
       {open ? <div data-advanced-rows={id} className="border-t border-border">{children}</div> : null}

@@ -50,7 +50,7 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
         <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
         <input type="search" aria-controls={count > 0 ? listId : undefined} aria-activedescendant={count > 0 ? activeDomId : undefined} aria-autocomplete="list" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={query} autoFocus={autoFocus}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
-          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-ring" />
       </label>
       <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{count}</span>
       <Segmented label={`Sort ${label}`} value={sort} onValueChange={setSort} options={SORTS.map((o) => ({ value: o.id, label: o.label }))} />
@@ -85,7 +85,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
   const current = useIdx((s) => s.activeProjectId === i.project.id && where === 'here');
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-tab-active">
+      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center">
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -98,7 +98,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
         <span title={i.project.path} className="min-w-0 truncate text-xs text-muted-foreground">{shortPath(i.project.path)}</span>
       </button>
       <span className="hidden shrink-0 flex-col items-end gap-0.5 text-xs tabular-nums @md:flex">
-        <span className={cn(i.status === 'waiting' ? 'text-warning-foreground' : 'text-muted-foreground')}>
+        <span className={cn(i.status === 'waiting' ? 'text-attn-text' : 'text-muted-foreground')}>
           {where === 'elsewhere' ? GLOSSARY.window.elsewhere : current || where === 'here' ? GLOSSARY.window.here : i.status === 'idle' ? '' : statusText(i)}
         </span>
         <span className="text-muted-foreground">{i.chats === 1 ? '1 chat' : `${i.chats} chats`} · {formatAge(now - i.lastAt)}</span>
@@ -209,7 +209,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
   };
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-tab-active">
+      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} /></span>
       <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">
@@ -379,7 +379,7 @@ export function ChatsPage() {
         <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
           <IconButton label={ACTION_COPY.backToChats} size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
         </Tooltip>
-        <h1 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+        <h1 className="flex min-w-0 items-center gap-2 card-title text-foreground">
           {project ? <PlaceIcon project={project} className="size-icon shrink-0 text-muted-foreground" /> : null}
           <Truncate text={title} />
           <span className="font-normal text-muted-foreground">· All chats</span>

@@ -27,29 +27,30 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
  *  - `danger`  red   (h 22): stop and read. A mode that never asks (Bypass), High risk, a failed chat, an error, a destructive action, a meter at 100%.
  *  - `attn`    amber (h 54-68): waits on YOU. Needs you (approval, question, plan), a limit you must act on, a meter at warn. Nothing else.
  *  - `ok`      green (h 152): done, allowed, saved.
- *  - `focus`   steel blue (h 240): where you are (focus ring, selection, links on the phone, a checked tick). Never a status.
+ *  - `focus`   steel blue (h 240): where you are (focus ring, selection, links on the phone, a checked tick). Never a status. `focus-text` is the
+ *    same hue as readable text (links; 4.5:1 on the page).
  * Working, idle, stopped, queued, info and warnings that need no action have NO hue: ink, a shape and a word. Each hue comes as a fill/glyph
  * (`x`), text (`x-text`, 4.5:1 on its own surface) and a tint (`x-surface`). `danger-solid` + `on-danger` is the one solid red (destructive
  * button, hold-to-allow). `overlay-hover/-pressed/-selected` are translucent state fills that read on any surface.
  * The old names (`error*`, `warning*`, `success*`, `status-approval/-done/-error`, `attn-needs*`, `attn-error*`, `hover`, `tab-active`,
  * `sidebar-row-hover/-active`) are ALIASES of the new tokens (`ROLE_ALIASES`): the same value, so lanes M, S and Y can move components over
- * and delete the alias. `DEPRECATED_ROLES` are the old tokens that keep their old value until lane S removes the last use.
+ * and delete the alias. IDX-1172 (lane S) deleted `status-input`, `status-plan`, `info*`, `attn-new` and the Working hue outright.
  */
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
   'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
   'hover', 'message', 'border', 'input', 'field-border', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
-  'warning', 'warning-foreground', 'warning-surface', 'warning-border', 'info', 'info-foreground', 'info-surface',
+  'warning', 'warning-foreground', 'warning-surface', 'warning-border',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
   'sidebar-row-hover', 'sidebar-row-active', 'sidebar-guide',
   'tab-active', 'project-icon',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
-  'status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error', 'status-idle',
-  'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-new', 'attn-running',
+  'status-working', 'status-approval', 'status-done', 'status-error', 'status-idle',
+  'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-running',
   'danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger',
   'attn', 'attn-text', 'attn-surface', 'attn-border',
-  'ok', 'ok-text', 'ok-surface', 'focus',
+  'ok', 'ok-text', 'ok-surface', 'focus', 'focus-text',
   'overlay-hover', 'overlay-pressed', 'overlay-selected',
   'well', 'well-foreground', 'well-muted', 'well-border', 'well-raised',
   'diff-add', 'diff-add-surface', 'diff-del', 'diff-del-surface',
@@ -133,16 +134,17 @@ export const ROLE_ALIASES = {
   'status-approval': 'attn', 'attn-needs': 'attn', 'attn-needs-foreground': 'attn-text',
   success: 'ok', 'success-foreground': 'ok-text', 'success-surface': 'ok-surface', 'status-done': 'ok',
   ring: 'focus',
+  // IDX-1172: Working has NO hue. The old role survives only as ink, for lane M's ChatSettings meter; delete it with that file's last use.
+  'status-working': 'muted-foreground',
   hover: 'overlay-hover', 'tab-active': 'overlay-selected', 'sidebar-row-hover': 'overlay-hover', 'sidebar-row-active': 'overlay-selected',
 } as const satisfies Partial<Record<string, string>>;
 export type AliasedRole = keyof typeof ROLE_ALIASES;
 
 /**
- * Old roles that are NOT aliases of a new token: they keep their old value for now because components still paint with them and their
- * meaning is being removed (lane S): Working blue / teal, the question square, the plan diamond, info blue, and the phone's "new reply" ink.
- * No new code may use them (class guard); each goes when its last file moves.
+ * Old roles that are NOT aliases of a new token and still keep their own value: none. IDX-1172 removed the last ones (the Working hue, the
+ * question square, the plan diamond, info blue, the phone's "new reply" ink). Kept as an empty list so the tests that read it stay honest.
  */
-export const DEPRECATED_ROLES = ['status-working', 'status-input', 'status-plan', 'info', 'info-foreground', 'info-surface', 'attn-new'] as const;
+export const DEPRECATED_ROLES = [] as const;
 
 /** Writes every alias from its target (call after a theme table has been built or overridden). */
 export function applyAliases<T extends Record<string, string>>(table: T): T {
@@ -158,7 +160,7 @@ const meaning = {
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
-    focus: oklch(0.72, 0.07, FOCUS_HUE),
+    focus: oklch(0.72, 0.07, FOCUS_HUE), 'focus-text': oklch(0.78, 0.07, FOCUS_HUE),
     /* Warm white over any surface: hover 6%, pressed 11%, selected 16%: hover >= 1.10, pressed >= 1.16, selected >= 1.45 against the surface, on sidebar, window, card and popover. */
     'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.11), 'overlay-selected': oklch(0.95, 0.01, NH, 0.16),
   },
@@ -167,7 +169,7 @@ const meaning = {
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
     attn: oklch(0.58, 0.15, 56), 'attn-text': oklch(0.48, 0.12, 55), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 50),
     ok: oklch(0.54, 0.11, 152), 'ok-text': oklch(0.46, 0.12, 152), 'ok-surface': tint('ok', 9),
-    focus: oklch(0.55, 0.075, FOCUS_HUE),
+    focus: oklch(0.55, 0.075, FOCUS_HUE), 'focus-text': oklch(0.5, 0.075, FOCUS_HUE),
     /* Warm ink over any surface: hover 6.5%, pressed 9%, selected 13%: hover >= 1.06, selected >= 1.25 against the surface. */
     'overlay-hover': oklch(0.3, 0.02, NH, 0.065), 'overlay-pressed': oklch(0.3, 0.02, NH, 0.09), 'overlay-selected': oklch(0.3, 0.02, NH, 0.13),
   },
@@ -199,13 +201,10 @@ const light: Table = {
      row are `overlay-selected` now: IDX-1170.) */
   'sidebar-guide': n(0.3, 0.02, 0.13), 'project-icon': n(0.5, 0.02),
   'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
-  /* Deprecated, old values kept until lane S moves the last component (DEPRECATED_ROLES). */
-  'status-working': oklch(0.55, 0.11, 215), 'status-input': oklch(0.5, 0.17, 255), 'status-plan': oklch(0.54, 0.09, 180),
-  info: oklch(0.58, 0.14, 240), 'info-foreground': oklch(0.48, 0.14, 245), 'info-surface': tint('info', 8),
   /* Idle is a grey dot: .56 clears 3:1 on the light sidebar and its selected row (.66 measured 2.63; spec .58 gave 2.98 on the selected row). */
   'status-idle': n(0.56, 0.01),
   /* Ink, not hue: a new reply is ink, running is grey (shape carries it). */
-  'attn-new': n(0.2, 0.0075), 'attn-running': n(0.66, 0.01),
+  'attn-running': n(0.66, 0.01),
   /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
   well: n(0.99, 0.004),
   ...onWellLight,
@@ -233,10 +232,8 @@ const dark: Table = {
   'sidebar-border': n(0.95, 0.01, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
-  'status-working': oklch(0.78, 0.11, 205), 'status-input': oklch(0.7, 0.14, 255), 'status-plan': oklch(0.78, 0.08, 175),
-  info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
   'status-idle': n(0.6, 0.01),
-  'attn-new': n(0.975, 0.006), 'attn-running': n(0.6, 0.01),
+  'attn-running': n(0.6, 0.01),
   well: n(0.12),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
@@ -270,8 +267,8 @@ export const font = {
  * - `read` 15/24: conversation text (answers, the user bubble, the message box), one size so you write at the size you read.
  * - `title-card` 16/22 (500), `title-section` 17/24 (600), `title-page` 22/28 (600), `stat` 22/28 (600, tabular): the titles and the big number.
  * - `code` 13/20 and `code-inline` 13/18: mono.
- * Old keys (same values, kept until lane Y moves the last use; `TYPE_ALIASES` names the target): `3xs`, `2xs` = caption, `xs` = meta, `sm` = ui,
- * `prose`, `prompt` = read (the new look still sets these two to 14/23 in look.ts until lane Y adopts `read`), `base` 16/24, `lg` 18/26, `xl` 22/30.
+ * Old keys (same values, kept so a size class still resolves; `TYPE_ALIASES` names the target): `3xs`, `2xs` = caption, `xs` = meta, `sm` = ui,
+ * `prose`, `prompt` = read, `base` 16/24, `lg` 18/26, `xl` 22/30.
  */
 export const text = {
   caption: ['12px', '16px'],
@@ -282,6 +279,8 @@ export const text = {
   'title-section': ['17px', '24px'],
   'title-page': ['22px', '28px'],
   stat: ['22px', '28px'],
+  /* The h1 of an answer (IDX-1173): h2 is `title-section`, h3 and h4 are `read` (they step down by weight). */
+  'md-h1': ['20px', '28px'],
   /* Old keys. */
   '3xs': ['12px', '16px'],
   '2xs': ['12px', '16px'],
@@ -315,6 +314,13 @@ export const typeRoles = {
   caption: { text: 'caption', weight: '500', tracking: '0.01em', numerals: 'tabular', wrap: 'never wraps' },
   code: { text: 'code', weight: '400', tracking: '0', numerals: 'tabular', wrap: 'blocks scroll' },
   stat: { text: 'stat', weight: '600', tracking: '-0.01em', numerals: 'tabular', wrap: 'one line' },
+  /* IDX-1173: a button / a header cell are the UI and meta steps at 500; the answer headings step down h1 > h2 > h3 by size, then by weight. */
+  button: { text: 'ui', weight: '500', tracking: '0', numerals: 'tabular', wrap: 'one line' },
+  header: { text: 'meta', weight: '500', tracking: '0', numerals: 'tabular', wrap: '1 line + ellipsis' },
+  'md-h1': { text: 'md-h1', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h2': { text: 'title-section', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h3': { text: 'read', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h4': { text: 'read', weight: '500', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
 } as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600'; tracking: string; numerals: 'tabular' | 'proportional'; wrap: string }>;
 
 /**
@@ -336,12 +342,12 @@ export const titles = {
 export const ios = {
   /**
    * Round 2 (4 Nov): nothing under 13 pt. `caption` (badges, tab labels) was 12; it is now the footnote size with a tighter line,
-   * and `title2` fills the gap between a card title and the screen title. `code` is 13 so a 40-character command line fits a small iPhone.
+   * `code` is 13 so a 40-character command line fits a small iPhone.
    */
   text: {
-    largeTitle: ['34px', '41px'], title: ['28px', '34px'], title2: ['22px', '28px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
+    largeTitle: ['34px', '41px'], title: ['28px', '34px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
     prose: ['17px', '25px'],
-    callout: ['16px', '21px'], subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['13px', '16px'], code: ['13px', '19px'],
+    subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['13px', '16px'], code: ['13px', '19px'],
   },
   weight: { bold: '700', semibold: '600', medium: '500', regular: '400' },
   /** The monospaced face for code (SF Mono is not exposed to apps by name; Menlo ships with iOS). */
@@ -374,6 +380,25 @@ export const ios = {
  * Nested: inner = outer minus padding. `2xl`, `3xl` and `code` are legacy aliases: `code` is `lg`; `2xl` / `3xl` stay at their old size ONLY for the phone
  * web app (apps/phone/src/styles.css) until polish lane P5 moves it; the desktop renderer uses none of them (scripts/lint/spacing-radius.mjs).
  */
+
+/**
+ * IDX-1173: the phone's type roles (spec §3.3), the same roles as the desktop with the phone's values. The phone web app's CSS and the native
+ * app's `TYPE` both name `step` from `ios.text`, so one table says what each role is on a phone. Weights are 400, 500, 600, and 700 only on the
+ * large title (the iOS convention; the phone web's large title is the 28 `title` step, the native root tabs use 34 `largeTitle`). `numerals` is tabular for every role that carries a number; reading text stays proportional.
+ */
+export const phoneType = {
+  'large-title': { step: 'title', weight: '700', numerals: 'proportional' },
+  'screen-title': { step: 'headline', weight: '600', numerals: 'proportional' },
+  section: { step: 'subhead', weight: '600', numerals: 'proportional' },
+  'row-title': { step: 'body', weight: '400', numerals: 'proportional' },
+  'row-title-unread': { step: 'body', weight: '600', numerals: 'proportional' },
+  body: { step: 'prose', weight: '400', numerals: 'proportional' },
+  meta: { step: 'subhead', weight: '400', numerals: 'tabular' },
+  caption: { step: 'caption', weight: '600', numerals: 'tabular' },
+  code: { step: 'code', weight: '400', numerals: 'tabular' },
+  button: { step: 'body', weight: '600', numerals: 'tabular' },
+} as const satisfies Record<string, { step: keyof typeof ios.text; weight: '400' | '500' | '600' | '700'; numerals: 'tabular' | 'proportional' }>;
+
 export const radius = {
   xs: '4px', sm: '6px', md: '8px', control: '8px', lg: '12px', xl: '16px', full: '9999px',
   '2xl': '18px', '3xl': '22px', code: '12px',
@@ -388,7 +413,7 @@ export const size = {
   control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '32px', 'input-sm': '28px',
   /** One indent step of a tree (sidebar chats under a project, files under a folder). */
   'tree-indent': '24px',
-  'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px', 'kbd-sm': '16px',
+  'menu-item': '28px', 'menu-min': '200px', badge: '18px', pill: '22px', kbd: '20px', 'kbd-sm': '16px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
   'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px', 'icon-lg': '20px',
@@ -511,13 +536,16 @@ export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number
  * - `base` 180ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill.
  * - `slow` 240ms: big surfaces entering. Right panel, terminal drawer, sidebar, pop-out placeholders, a new message.
  * - `exit` 120ms: anything leaving is quicker than it came (the eye already knows what it was).
+ * - `enter-delay` 60ms: a control that arrives beside a moving surface waits this long, so the surface leaves first.
+ * - `attention` 1200ms: a one-shot "look here" (a waiting chat's edge flash, a found setting's tint). Nothing else is that slow except the loops.
+ * Desktop has no press scale: a pressed control is a fill step (`overlay-pressed`), never a size or opacity change (IDX-1181).
  * Curves (see `ease`): `out` for things arriving, `in` for leaving, `standard` for in-place state, `drawer` for
  * surfaces sliding from an edge. Distances: `rise` is how far a message/toast travels, `shift` a panel or drawer.
  * `stream-fade` is opacity only (a streaming reply's new block), so streamed text never moves.
  */
 export const motion = {
-  fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms',
-  'press-scale': '0.97', 'popup-scale': '0.98', rise: '4px', shift: '12px',
+  fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms', attention: '1200ms', 'enter-delay': '60ms',
+  'popup-scale': '0.98', rise: '4px', shift: '12px',
   'pulse-period': '2000ms', 'skeleton-period': '2400ms',
   // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
   // loader uses (sidebar rows, and every loader under reduced motion). Stepped timing (`steps()`) was dropped: a mark that jumps a sixth of a

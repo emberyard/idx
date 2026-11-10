@@ -226,7 +226,7 @@ export function ProjectStrip() {
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
-              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-2 rounded-control pl-2 text-sm font-medium leading-5 transition-quick',
+              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-2 rounded-control pl-2 text-sm font-medium transition-quick',
               // ticket 611: every tab has the same box. The menu button and the close button live in a reserved end slot (the item's right padding),
               // positioned over it, so a tab never changes width or moves its neighbours when it takes or loses focus.
               id === activeId ? 'pr-2 text-foreground-strong' : 'pr-2 text-muted-foreground hover:text-foreground',
@@ -239,7 +239,7 @@ export function ProjectStrip() {
             <TabModeMark projectId={id} />
             {/* ticket 1160: a dot, not a count badge; the number is in its name and hover text. */}
             {(needsYou.get(id) ?? 0) > 0 ? (
-              <span role="img" aria-label={NEEDS_YOU.count(needsYou.get(id) ?? 0)} title={NEEDS_YOU.count(needsYou.get(id) ?? 0)} data-glyph="needs-you-count" data-needs-you-count={needsYou.get(id)} className="size-2 shrink-0 rounded-full bg-attn-needs-foreground" />
+              <span role="img" aria-label={NEEDS_YOU.count(needsYou.get(id) ?? 0)} title={NEEDS_YOU.count(needsYou.get(id) ?? 0)} data-glyph="needs-you-count" data-needs-you-count={needsYou.get(id)} className="size-2 shrink-0 rounded-full bg-attn" />
             ) : null}
             {(needsYou.get(id) ?? 0) > 0 ? null : <RollupDot rollup={rollupFor(byProject, [id])} />}
           </button>
@@ -279,7 +279,7 @@ export function ProjectStrip() {
             <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
               style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
               onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
-              className={cn('absolute right-0 top-1/2 inline-flex shrink-0 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground [&_svg]:size-icon-sm',
+              className={cn('absolute right-0 top-1/2 inline-flex shrink-0 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-quick state-fill hover:text-foreground [&_svg]:size-icon-sm',
                 'invisible group-hover/tab:visible group-focus-within/tab:visible focus-visible:visible')}>
               <X aria-hidden />
             </button>

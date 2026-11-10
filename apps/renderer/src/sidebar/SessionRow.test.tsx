@@ -96,12 +96,12 @@ describe('SessionRow (IDX-15)', () => {
     row({ status: 'error' });
     expect(screen.getByRole('img', { name: 'Error' })).toHaveAttribute('data-glyph', 'error');
   });
-  it('IDX-789: a working row uses the working colour at full contrast', () => {
+  it('IDX-789: a working row loader is ink (no hue), at full contrast', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
     renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
     });
-    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-status-working');
+    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-foreground/70');
   });
   it('IDX-942: a working row whose CLI is running keeps its breathing mark; one whose CLI is not running stands still (no mark moving for hours)', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
@@ -148,7 +148,7 @@ describe('SessionRow (IDX-15)', () => {
   it('a non-default session keeps the mode badge; the model is hover text, not a second line', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
     expect(b.querySelector('[data-preview]')).toBeNull();
-    expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
     expect(b.querySelector('[data-mode-badge]')).toHaveTextContent('Plan only');
   });
   it("reads the project's remembered model from prefs", () => {
@@ -158,11 +158,11 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('re-renders when a new model is picked for the project (no other state change)', () => {
     const b = row({ model: 'fam-b' });
-    expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
     act(() => rememberModel('p1', 'fam-b'));
-    expect(b.querySelector('button')!.getAttribute('title') ?? '').toContain('Fam B 4.6');
+    expect(b.querySelector('button')!.getAttribute('aria-description') ?? '').toContain('Fam B 4.6');
     act(() => rememberModel('p1', 'fam-a'));
-    expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
   });
 });
 
@@ -171,7 +171,7 @@ describe('ticket 422: a chat cut off by a restart', () => {
     const b = row({ restartInterrupt: { at: 1, was: 'working' } });
     // ticket 1159: no ring any more; the reason lives in the row's hover text.
     expect(b.querySelector('[data-glyph]')).toBeNull();
-    expect(b.querySelector('button')).toHaveAttribute('title', expect.stringContaining('Interrupted by restart'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Interrupted by restart'));
   });
   it('a chat that was not interrupted keeps its normal glyph', () => {
     row({});

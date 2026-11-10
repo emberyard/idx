@@ -88,7 +88,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
       </ul>
       {expanded ? (
         <section id={PREVIEW_ID} aria-label={`${expanded.name} preview`} className="rounded-lg border border-border bg-muted">
-          <pre className="max-h-composer-max overflow-auto whitespace-pre p-2 font-mono text-xs text-foreground">{expanded.text}</pre>
+          <pre className="max-h-composer-max overflow-auto whitespace-pre p-2 type-code text-foreground">{expanded.text}</pre>
           <div className="flex justify-end gap-1 border-t border-border p-1">
             <Button size="xs" variant="ghost-muted" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
               onClick={() => { void navigator.clipboard?.writeText(expanded.text).then(() => setCopied(true), () => setCopied(false)); }}>
