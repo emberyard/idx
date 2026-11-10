@@ -156,6 +156,9 @@ describe('IDX-746 P2 A. the current phone against the last releases\' Macs', () 
 function decoderProblems(snap: ProtocolSnapshot, cur: ProtocolSnapshot): string[] {
   const bad: string[] = [];
   const allowed = new Set(KNOWN_STRICT_PHONE_LIMITS.filter((k) => k.phone === snap.version).map((k) => k.where));
+  // IDX-1166: every phone older than the release that adds the review_comments and agent_note message parts skips those parts
+  // (the real decoder drops only the part, the message and its text stay: packages/protocol/test/review-ship.test.ts proves it).
+  if (compareVersions(snap.version, NEW_PARTS_SINCE) < 0) allowed.add('session.messages');
   for (const m of snap.phoneMethods) {
     const now = cur.methods[m];
     if (!now || allowed.has(m)) continue;
@@ -228,6 +231,9 @@ describe('IDX-746 P2 the contract tests can fail', () => {
     c.stop();
   });
 });
+
+/** IDX-1166: the first release whose Mac may send `review_comments` and `agent_note` message parts (same as the `review.ship` feature). */
+const NEW_PARTS_SINCE = '0.1.82';
 
 /**
  * Releases whose phone decodes enums strictly (no open enums before the handshake release, IDX-746 R3) cannot read a value added after

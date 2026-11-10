@@ -49,6 +49,8 @@ export const PHONE_COMPAT = {
     { id: 'hello.v1', since: '0.1.60', methods: ['host.hello'] },
     // Usage, Labs and the Projects/Search screens arrived after 0.1.59. An older Mac must not be called; the phone answers NotSupported.
     { id: 'phone.screens', since: '0.1.60', methods: ['account.usage', 'account.models', 'phone.usage', 'labs.get', 'project.cards', 'session.search', 'search.status'] },
+    // IDX-1166: the PR chip, the read-only card and Send failure to agent. An older Mac does not list these; the phone shows no PR chip and says so.
+    { id: 'review.ship', since: '0.1.82', methods: ['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',
@@ -142,6 +144,7 @@ export const DEPRECATIONS: readonly Deprecation[] = [];
  */
 export const ADDITIVE_OUTPUT_UNIONS: readonly { key: string; note: string }[] = [
   { key: 'event:session.event.payload.event', note: 'Next-step chips add a next_steps session event. An older phone skips that one event.' },
+  { key: 'session.messages.result.messages[].parts[]', note: 'IDX-1166 adds review_comments and agent_note message parts. An older phone skips the part and still shows the message text.' },
 ];
 
 /** IDX-746 P2: the recorded-snapshot contract (plan §6): how many past releases are replayed, where the files live, how big a sample run is. */

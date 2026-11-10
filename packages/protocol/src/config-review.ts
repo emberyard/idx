@@ -1,0 +1,515 @@
+/**
+ * IDX-1166 (wave 5, lane A): review and ship from the chat. The words, numbers and rules of the turn-end card, the Changes view, line
+ * comments, the Commit and Ship sheets and checks coming back into the chat. One file, so desktop and both phone apps show the same text
+ * and every lane reads the same numbers. Its own file, not config.ts, so other work on config does not collide with it.
+ * Browser-safe: no node built-ins.
+ *
+ * Nothing here changes an existing default: permission modes, Bypass's held list and trust levels stay where they are (`config.ts`,
+ * `config-bypass.ts`); this file only reads them.
+ *
+ * The risk words are the approval card's own (`APPROVAL_FLOW.copy.risk`: "Low risk", "Medium risk", "High risk").
+ */
+
+import { BYPASS_HELD } from './config-bypass.js';
+import { APPROVAL_FLOW, SERIOUS_APPROVAL } from './config-approval-card.js';
+import { APPROVALS, DIFFS, SNAPSHOTS } from './config.js';
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Risk of every action in the wave (spec section 7). Data, in one place; the matching test copies the spec table.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/** `none` = changes nothing outside IDX (Accept). Low = one press and an Undo; Medium = press, see the whole command, press again; High = Review, then hold. */
+export type ShipRisk = 'none' | 'low' | 'medium' | 'high';
+
+export type ShipActionId =
+  | 'accept' | 'revert-hunk' | 'revert-file' | 'revert-untracked' | 'undo-turn' | 'create-branch' | 'commit' | 'push' | 'open-pr'
+  | 'rerun-checks' | 'send-failure' | 'send-comments' | 'agent-push-held';
+
+/**
+ * `never` = no ask (one press does it); `always` = asks every time; `on-escalation` = the sheet is the review and an extra ask appears
+ * only when the risk is above Low (Commit); `from-third` = asks from the third send on (Send failure to agent).
+ */
+export type ShipAsks = 'never' | 'always' | 'on-escalation' | 'from-third';
+
+export interface ShipActionRow {
+  /** The action as the spec's table names it. */
+  action: string;
+  /** The level when nothing makes it worse. */
+  risk: ShipRisk;
+  /** The spec's words for the level, including what raises it. */
+  riskText: string;
+  asks: ShipAsks;
+  /** The spec's words for "Asks". */
+  asksText: string;
+  confirmationShows: string;
+  undo: string;
+  mustNever: string;
+}
+
+export type ShipEscalation = 'protected-branch' | 'secret-finding' | 'public-repo' | 'third-send';
+/** What raises a level: the first matching escalation of the action wins when it is higher than the base. */
+export type ShipContext = Partial<Record<ShipEscalation, boolean>> & { sendNumber?: number };
+
+const ROWS: Readonly<Record<ShipActionId, ShipActionRow>> = {
+  accept: {
+    action: 'Accept / unaccept', risk: 'none', riskText: 'none', asks: 'never', asksText: 'no', confirmationShows: 'n/a', undo: 'toggle',
+    mustNever: 'touch git or files',
+  },
+  'revert-hunk': {
+    action: 'Revert hunk', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no (press = done)', confirmationShows: 'toast with the file and change number',
+    undo: '"Undo revert" (host restores the bytes it replaced, only while the file still equals what the revert wrote)',
+    mustNever: 'write when the region changed since; revert while Whitespace is hidden',
+  },
+  'revert-file': {
+    action: 'Revert file', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no', confirmationShows: 'toast', undo: 'same',
+    mustNever: 'delete a file the turn did not create; touch files outside the chat\'s folder (`relativeIn`)',
+  },
+  'revert-untracked': {
+    action: 'Revert untracked file (Since last commit)', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes',
+    confirmationShows: 'path + "This file is not in git; it will be deleted"',
+    undo: 'snapshot before (`snapshotBefore \'before-revert\'`) + Undo revert', mustNever: 'delete without the pre-revert snapshot succeeding',
+  },
+  'undo-turn': {
+    action: 'Undo turn', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes', confirmationShows: 'per-file plan (existing `SnapshotRestore` preview)',
+    undo: '"Undo the undo" (existing)', mustNever: 'run while the chat works (`SNAPSHOTS.copy.working`)',
+  },
+  'create-branch': {
+    action: 'Create branch', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no (part of the commit sheet)', confirmationShows: 'branch name in the sheet',
+    undo: '`git branch -m` back before push; the branch itself stays', mustNever: 'switch branches in a folder where another chat is working',
+  },
+  commit: {
+    action: 'Commit', risk: 'low', riskText: 'Low (Medium on a protected branch)', asks: 'on-escalation', asksText: 'sheet is the review; Medium confirms again',
+    confirmationShows: 'files, message, branch',
+    undo: '"Undo commit" (`git reset --soft HEAD~1`, only while HEAD is that sha and it is not pushed)',
+    mustNever: 'commit unticked files; use `-a`, `--amend`, `--no-verify`; commit a secret finding without the High hold',
+  },
+  push: {
+    action: 'Push', risk: 'medium', riskText: 'Medium (inside Push and open PR)', asks: 'always', asksText: 'yes',
+    confirmationShows: 'remote URL, repo + visibility, exact command, commit list',
+    undo: 'none from IDX (say so: "Pushes cannot be undone from IDX")',
+    mustNever: '`--force`, `--force-with-lease`, `+refspec`, `--delete`, `--mirror`, `--tags`; push to a protected branch',
+  },
+  'open-pr': {
+    action: 'Open PR', risk: 'medium', riskText: 'Medium; High if the repo is public', asks: 'always', asksText: 'yes',
+    confirmationShows: 'title, body, base, head, draft, repo, exact command',
+    undo: '"Close PR" link in the toast opens the PR in the browser (IDX does not close it)',
+    mustNever: 'sign in; use `--dry-run` (it may push); open without the owner\'s press',
+  },
+  'rerun-checks': {
+    action: 'Re-run failed checks', risk: 'medium', riskText: 'Medium (spends CI minutes)', asks: 'always', asksText: 'yes',
+    confirmationShows: '`gh run rerun <id> --failed` + "uses GitHub Actions minutes"', undo: 'none', mustNever: 're-run on a timer',
+  },
+  'send-failure': {
+    action: 'Send failure to agent', risk: 'low', riskText: 'Low (Medium from the 3rd)', asks: 'from-third', asksText: '3rd+', confirmationShows: 'the report text (fold)',
+    undo: 'the message can be withdrawn while queued (existing)',
+    mustNever: 'send without a press; let the agent push during the fix turn without the owner\'s Allow',
+  },
+  'send-comments': {
+    action: 'Send review comments', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no', confirmationShows: 'the pending list is the review',
+    undo: 'withdraw while queued (existing)', mustNever: 'send drafts on their own',
+  },
+  // Section 6.5 #2: not an owner action. The agent's own push or PR write, held while a fix from a failed check runs, in every mode including Bypass.
+  'agent-push-held': {
+    action: 'Agent push or pull request write during a fix turn', risk: 'high', riskText: 'High (held in every mode, including Bypass)', asks: 'always', asksText: 'yes',
+    confirmationShows: 'the command, with the reason "You asked to review fixes before they are pushed"',
+    undo: 'the Allow on the card still works', mustNever: 'run unasked while the flag is set',
+  },
+};
+
+const ORDER: Readonly<Record<ShipRisk, number>> = { none: 0, low: 1, medium: 2, high: 3 };
+const maxRisk = (a: ShipRisk, b: ShipRisk): ShipRisk => (ORDER[b] > ORDER[a] ? b : a);
+
+export interface ShipDecision {
+  risk: ShipRisk;
+  /** The owner is asked before it runs (beyond the sheet, for Commit). */
+  asks: boolean;
+  /** High: Review, then hold `REVIEW.holdMs` before the Allow works. */
+  hold: boolean;
+  /** The word of the approval card ("Medium risk"); empty for `none`. */
+  word: string;
+}
+
+/** What raises each action above its base level (a context flag that is absent or false raises nothing). */
+const ESCALATIONS: Readonly<Partial<Record<ShipActionId, Readonly<Partial<Record<ShipEscalation, ShipRisk>>>>>> = {
+  commit: { 'protected-branch': 'medium', 'secret-finding': 'high' },
+  'open-pr': { 'public-repo': 'high' },
+  'send-failure': { 'third-send': 'medium' },
+};
+
+/** Sends of a fix to the agent for one PR; the button asks first from this one on ("The agent has tried 3 times on this PR."). */
+const THIRD_SEND = 3;
+
+/**
+ * The risk and friction of one action in one situation. Owner actions are never softened by Bypass (Decision 13), so no permission mode
+ * is an input. A secret finding on a commit is High with the hold, whatever the branch.
+ */
+export function shipDecision(action: ShipActionId, ctx: ShipContext = {}): ShipDecision {
+  const row = ROWS[action];
+  const sendNumber = ctx.sendNumber ?? 0;
+  const flags: ShipContext = { ...ctx, 'third-send': ctx['third-send'] === true || (action === 'send-failure' && sendNumber >= THIRD_SEND) };
+  let risk = row.risk;
+  for (const [flag, level] of Object.entries(ESCALATIONS[action] ?? {}) as [ShipEscalation, ShipRisk][]) if (flags[flag] === true) risk = maxRisk(risk, level);
+  const asks = row.asks === 'always' ? true : row.asks === 'never' ? false : ORDER[risk] > ORDER[row.risk];
+  return { risk, asks, hold: risk === 'high', word: risk === 'none' ? '' : APPROVAL_FLOW.copy.risk[risk] };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The closed list of git and gh commands IDX itself may run (spec section 7 "Checks behind the table"), as data. The pure matcher that
+// reads it is `ship-allow.ts`; the host wraps it as `assertShipGitAllowed` and every git or gh command goes through it.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+export const SHIP_ALLOW = {
+  git: {
+    /** Read-only verbs (one argument shape each is checked by the matcher; flags that write or run programs are refused). */
+    read: ['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files', 'check-attr', 'merge-base'] as readonly string[],
+    /** Read verbs may not carry these (they write a file, run a configured program, or read outside the repository). */
+    readRefused: ['--output', '--ext-diff', '--no-index', '--open-files-in-pager', '--exec', '-O'] as readonly string[],
+    /** `symbolic-ref [--short] [-q] <name>` and `remote get-url <name>`: reads only. */
+    symbolicRefFlags: ['--short', '-q', '--quiet'] as readonly string[],
+    /** `apply` flags: a patch from stdin (`-`) onto the working tree only. Never `--cached`, `--index`, `-3`. */
+    applyFlags: ['--check', '-R', '--reverse'] as readonly string[],
+    /** The write shapes, written the way they are run. `<paths>` / `<name>` / `<branch>` are filled and checked by the matcher. */
+    writes: {
+      add: 'add -- <paths>',
+      commit: 'commit -F - --only -- <paths>',
+      switchNew: 'switch -c <name>',
+      branchRename: 'branch -m <new> | branch -m <old> <new> (unpushed only)',
+      push: 'push -u origin <branch>',
+      undoCommit: 'reset --soft HEAD~1 (only from undoCommit, with the sha check)',
+    },
+    /** Environment of every git command IDX runs. Literal pathspecs so a file named `[id].tsx` or `*.md` is that file, never a pattern. */
+    env: { GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C', GIT_LITERAL_PATHSPECS: '1' } as Readonly<Record<string, string>>,
+    /** A branch or path word: no leading `-` or `+`, no `:` (a refspec), no `..`, no spaces or control characters. */
+    branchPattern: /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/,
+    branchMaxChars: 200,
+  },
+  gh: {
+    repoViewFields: ['nameWithOwner', 'visibility', 'defaultBranchRef', 'url'] as readonly string[],
+    prViewFields: ['number', 'state', 'statusCheckRollup', 'url', 'isDraft', 'title', 'headRefName', 'baseRefName', 'headRefOid', 'mergedAt', 'closedAt'] as readonly string[],
+    prChecksFields: ['name', 'state', 'bucket', 'link', 'workflow', 'startedAt', 'completedAt'] as readonly string[],
+    /** `pr create` flags: each once, in any order. `--body-file` is always `-` (the body comes on stdin). Never `--dry-run`, `--web`, `--fill*`. */
+    prCreateFlags: ['--base', '--head', '--title', '--body-file', '--draft'] as readonly string[],
+    shapes: {
+      repoView: 'repo view --json <fields>',
+      prView: 'pr view [<number>] --json <fields>',
+      prChecks: 'pr checks [<number>] --json <fields>',
+      prCreate: 'pr create --base <b> --head <h> --title <t> --body-file - [--draft]',
+      runViewFailed: 'run view <id> --log-failed',
+      runRerunFailed: 'run rerun <id> --failed',
+    },
+    /** Same switches as `links-service.ts` `defaultRunGh`: never prompt, page or check for updates. IDX never starts a sign-in. */
+    env: { GH_PROMPT_DISABLED: '1', GH_PAGER: 'cat', NO_COLOR: '1', GH_NO_UPDATE_NOTIFIER: '1', GH_SPINNER_DISABLED: '1' } as Readonly<Record<string, string>>,
+    /** Sub-commands that could sign in or change credentials: named only so the refusal can say why. They are refused like everything not listed. */
+    credentialCommands: ['auth', 'config', 'secret', 'ssh-key', 'gpg-key', 'token', 'api', 'extension', 'alias'] as readonly string[],
+  },
+  /** git sub-commands that rewrite history or reach credentials: named only so the refusal can say why. Refused like everything not listed. */
+  gitHistoryVerbs: ['rebase', 'filter-branch', 'filter-repo', 'replace', 'reflog', 'gc', 'prune', 'update-ref', 'cherry-pick', 'revert', 'merge', 'pull', 'fetch', 'clean', 'checkout', 'restore', 'stash', 'tag'] as readonly string[],
+  gitCredentialVerbs: ['credential', 'config', 'remote', 'submodule'] as readonly string[],
+} as const;
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Secret check before a commit (spec section 7). `secret-scan.ts` reads these; the seed list lives here so it can be extended in one place.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+export interface SecretPattern { id: string; label: string; /** RegExp source. Flags are in `flags`. */ re: string; flags: string }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/** Numbers the word builders need; `REVIEW` re-exports them where lanes read them. */
+const LIMITS = { maxQuotedLines: 6, bodyTurnsMax: 8, prWhatMax: 8, prFilesMax: 30, subjectMax: 72, errorChars: 300 } as const;
+const AGENT_NOTE = {
+  head: 'Note from IDX: since your last turn the owner reverted some of your changes.',
+  tail: 'Re-read these files before editing them again.',
+} as const;
+
+interface CommentForText { path: string; line: number; endLine: number; removed?: boolean; quoted: readonly string[]; text: string }
+const commentsHead = (n: number): string => `Review comments on your changes (${n}). Address each one, then reply with what you changed for each number.`;
+const commentItem = (n: number, c: CommentForText): string => {
+  const range = c.endLine > c.line ? `lines ${c.line}-${c.endLine}` : `line ${c.line}`;
+  const quoted = c.quoted.length > LIMITS.maxQuotedLines ? [...c.quoted.slice(0, LIMITS.maxQuotedLines), '…'] : [...c.quoted];
+  const indent = (s: string): string => s.split('\n').map((l) => `   ${l}`).join('\n');
+  return `${n}. ${c.path}, ${range}${c.removed === true ? ' (removed lines)' : ''}:\n${[...quoted.map((q) => `> ${q}`), c.text].map(indent).join('\n')}`;
+};
+
+/** Rows of the turn-end card and the Changes view that the host and the windows read the same way. */
+export const REVIEW = {
+  /** Section 7: every action's risk, ask and undo, as data. */
+  safety: ROWS,
+  /** The order the table is read in (the spec's, with the held agent push last). */
+  safetyOrder: ['accept', 'revert-hunk', 'revert-file', 'revert-untracked', 'undo-turn', 'create-branch', 'commit', 'push', 'open-pr', 'rerun-checks', 'send-failure', 'send-comments', 'agent-push-held'] as readonly ShipActionId[],
+  /** Owner actions ask the same in every permission mode (Decision 13): Bypass changes nothing here. */
+  bypassChangesOwnerActions: false,
+  /** High risk: Review, then hold this long before the Allow works (same as the approval card). */
+  holdMs: SERIOUS_APPROVAL.holdMs,
+  /** The button asks first from this send of a fix to the agent (for one PR). */
+  askFromSend: THIRD_SEND,
+  /** Reason on the held card of the agent's own push or PR write during a fix turn, in every mode including Bypass. */
+  shipHoldReason: 'You asked to review fixes before they are pushed',
+  /** Section 6.5 #2: the commands held while a fix runs. Matched by the host with `splitCommand`. */
+  shipHold: { git: ['push'] as readonly string[], gh: ['pr create', 'pr edit', 'pr merge', 'pr ready'] as readonly string[], category: 'always-ask' as const, level: 'serious' as const },
+
+  allow: SHIP_ALLOW,
+
+  /** Decision 17 / section 5.2: protected = these (Bypass's own list plus `dev` and `release/*`) plus the remote's default branch. A chat copy's `idx/…` branch never is. */
+  protectedBranches: [...BYPASS_HELD.protectedBranches, 'dev', 'release/*'] as readonly string[],
+  chatCopyBranchPrefix: 'idx/',
+  /** Section 2: a change above either number is a "Large change" and Review opens with files folded. */
+  largeFiles: 20,
+  largeLines: 1500,
+  /** Section 3: a text file over this many changed lines shows its first `firstLinesShown` and "Show all". */
+  maxLinesShown: 5000,
+  firstLinesShown: 500,
+  /** Unchanged runs over this many lines fold. */
+  foldUnchangedOver: 8,
+  /** Panel width at which the file list becomes a left column and Split is the default; below `unifiedBelow` Split is disabled. */
+  splitAt: 1100,
+  unifiedBelow: 1000,
+  /** Window width below which Changes opens as an overlay; the docked width at the owner's size; overlay width. */
+  overlayBelow: 1920,
+  dockedWidth: 760,
+  overlayWidth: { maxPx: 900, vw: 92 },
+  /** Changes refreshes at most this often while the turn runs and the view is visible. */
+  refreshMs: 5000,
+  /** Generated files fold by default (names, directories and globs) or when `git check-attr linguist-generated` says so. */
+  generated: ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'Cargo.lock', 'poetry.lock', '*.min.js', '*.map', 'dist/', 'build/', '__snapshots__/', '*.snap'] as readonly string[],
+  /** A shell step of the chat counts as a "check run in the chat" when its command matches (rules only, no model). */
+  checkCommands: 'test|typecheck|lint|check|build',
+  /** Per-turn copies and the shadow store keep their own limits; these are re-exported so lanes read one place. */
+  maxFilesPerTurn: DIFFS.maxFilesPerTurn,
+  maxTurnsPerSession: DIFFS.maxTurnsPerSession,
+  maxFileBytes: DIFFS.maxFileBytes,
+  snapshotRetentionDays: SNAPSHOTS.retentionDays,
+  /** Revert undo copies kept per chat. */
+  undoCopiesPerChat: 20,
+
+  /** Line comments (section 4). */
+  comments: { maxQuotedLines: LIMITS.maxQuotedLines, maxRangeLines: 200, textMaxChars: 4000, maxPerChat: 200 },
+  /** Commit and pull request drafts (section 5). */
+  commit: { subjectMax: LIMITS.subjectMax, bodyTurnsMax: LIMITS.bodyTurnsMax, prWhatMax: LIMITS.prWhatMax, prFilesMax: LIMITS.prFilesMax, newBranchSlugMax: 40, hookOutputLines: 40 },
+
+  /** Checks back into the chat (section 6). */
+  checks: {
+    /** While any check is pending and the chat is visible in a window; otherwise `idlePollMs`. PR state with no check pending uses `JIRA_LINKS.gh.pollMs`. */
+    pollMs: 30_000,
+    idlePollMs: 120_000,
+    /** Stop polling this long after the last push. */
+    stopAfterMs: 6 * 60 * 60_000,
+    /** At most this many PRs polled at once (oldest-pushed dropped first). */
+    maxPolled: 20,
+    /** Lines of each failing check's log, and the total across checks. */
+    logLines: 120,
+    logChars: 6000,
+    /** `gh` failing this many times in a row stops the polling ("Checks unavailable: <reason>"). */
+    failuresBeforeStop: 3,
+    /** First characters of gh's own error shown when a write fails. */
+    errorChars: LIMITS.errorChars,
+    /** `gh pr checks --json` fields. */
+    fields: 'name,state,bucket,link,workflow,startedAt,completedAt',
+  },
+
+  /** Secret check seed list (section 7); each finding shows file, line and the match masked. */
+  secretPatterns: [
+    { id: 'private-key', label: 'Private key', re: '-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----', flags: '' },
+    { id: 'aws-access-key', label: 'AWS access key id', re: '\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b', flags: '' },
+    { id: 'github-token', label: 'GitHub token', re: '\\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})', flags: '' },
+    { id: 'slack-token', label: 'Slack token', re: '\\bxox[abprs]-[A-Za-z0-9-]{10,}', flags: '' },
+    { id: 'api-key', label: 'API key', re: '\\bsk-[A-Za-z0-9_-]{20,}', flags: '' },
+    // `api_key = "…"`, `"password": "…"`, `secretToken: '…'`: a name that starts with api, secret, token or password and a quoted value of 16 or more characters.
+    { id: 'assigned-secret', label: 'Secret assigned in code', re: '\\b(?:api|secret|token|password)[\\w-]*["\']?\\s*[:=]\\s*["\'][^"\'\\s]{16,}["\']', flags: 'i' },
+  ] as readonly SecretPattern[],
+  /** Files that are never exempt by name even when the content looks harmless: `APPROVALS.secretNames` plus `.env` and `.env.*`; `!` entries of `SNAPSHOTS.defaultExcludes` are the exceptions. */
+  secretNames: APPROVALS.secretNames,
+  secretExceptions: SNAPSHOTS.defaultExcludes.filter((e) => e.startsWith('!')).map((e) => e.slice(1)) as readonly string[],
+
+  /** Words. Plain, and the same on the desktop and both phone apps. Builders return the exact text the spec shows. */
+  copy: {
+    // ---- shared ----
+    tabLabel: 'Changes',
+    review: 'Review',
+    undo: 'Undo',
+    notNow: APPROVAL_FLOW.copy.notNow,
+    risk: APPROVAL_FLOW.copy.risk,
+    // ---- 2. the turn-end card ----
+    card: {
+      files: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed`,
+      large: 'Large change',
+      partlyReverted: (n: number, reverted: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed · ${reverted} reverted`,
+      revertedWord: 'Reverted',
+      undone: (n: number): string => `Undone · ${n} ${n === 1 ? 'file' : 'files'} put back`,
+      unknownEdits: 'This CLI did not report file edits',
+      showUncommitted: 'Show uncommitted changes',
+      uncommitted: (branch: string): string => `Uncommitted on ${branch}`,
+      committed: (sha: string, branch: string): string => `Committed ${sha} on ${branch}`,
+      undoCommit: 'Undo commit',
+      pushed: (remoteBranch: string): string => `Pushed to ${remoteBranch}`,
+      prRunning: (n: number, done: number, total: number): string => `PR #${n} · Checks running ${done} of ${total}`,
+      prPassing: (n: number): string => `PR #${n} · Checks passed`,
+      prFailing: (n: number, failing: number, names: readonly string[]): string => `PR #${n} · ${failing} ${failing === 1 ? 'check' : 'checks'} failing${names.length > 0 ? `: ${names.join(', ')}` : ''}`,
+      prMerged: (n: number): string => `PR #${n} merged`,
+      prClosed: (n: number): string => `PR #${n} closed`,
+      commit: 'Commit…',
+      pushAndOpenPr: 'Push and open PR…',
+      openPullRequest: 'Open pull request…',
+      openPr: 'Open PR',
+      sendFailure: 'Send failure to agent',
+      rerunFailed: 'Re-run failed',
+      undoTheUndo: SNAPSHOTS.copy.undo,
+      undoWorking: SNAPSHOTS.copy.working,
+      moreFiles: 'more files',
+    },
+    // ---- the hover words of the PR chip (header, sidebar, Inbox, phone) ----
+    chip: {
+      running: (done: number, total: number): string => `Checks running ${done} of ${total}`,
+      passed: 'Checks passed',
+      failing: (n: number): string => `${n} ${n === 1 ? 'check' : 'checks'} failing`,
+      /** The short word beside "#894" where there is room (Inbox Done row, phone). */
+      short: { running: 'Checks running', passed: 'Checks passed', failing: 'Checks failing', none: 'No checks' },
+      letAgentPush: 'Let the agent push',
+    },
+    // ---- 3. the Changes view ----
+    scope: { turn: 'This turn', commit: 'Since last commit', chat: 'Whole chat' },
+    scopeLatestTurn: 'Latest turn',
+    scopeTurnPick: (n: number, files: number): string => `Turn ${n} · ${files} ${files === 1 ? 'file' : 'files'}`,
+    scopeDisabled: { notGit: 'Not a git repository', snapshotsOff: 'Turn snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },
+    chatReadOnly: 'Read only: revert in This turn or Since last commit',
+    notFromChat: 'Not from this chat',
+    notReviewed: (n: number): string => `Not reviewed (${n} ${n === 1 ? 'change' : 'changes'})`,
+    untracked: 'Untracked',
+    status: {
+      added: { letter: 'A', word: 'Added' }, modified: { letter: 'M', word: 'Modified' }, deleted: { letter: 'D', word: 'Deleted' }, renamed: { letter: 'R', word: 'Renamed' },
+    } as Readonly<Record<'added' | 'modified' | 'deleted' | 'renamed', { letter: string; word: string }>>,
+    renamedFrom: (oldPath: string, path: string): string => `${oldPath} → ${path}`,
+    split: 'Split', unified: 'Unified', wrap: 'Wrap', whitespace: 'Whitespace',
+    tooNarrow: 'Too narrow for side by side',
+    foldGenerated: 'Fold generated', collapseAll: 'Collapse all', openInEditor: 'Open in editor',
+    accept: 'Accept', acceptFile: 'Accept file', accepted: 'Accepted', unaccept: 'Unaccept',
+    revert: 'Revert', revertFile: 'Revert file', reverted: 'Reverted',
+    revertToast: (change: number, file: string): string => `Reverted change ${change} in ${file}`,
+    undoRevert: 'Undo revert',
+    needWhitespace: 'Show whitespace to revert',
+    revertRefused: 'Changed since this turn. Revert it in Since last commit, or by hand.',
+    showInSinceLastCommit: 'Show in Since last commit',
+    untrackedRevert: 'This file is not in git; it will be deleted',
+    unchangedLines: (n: number): string => `${n} unchanged lines`,
+    binary: (before: string, after: string): string => `Binary file · ${before} → ${after}`,
+    tooLarge: (size: string): string => `Too large to show (${size})`,
+    showAllLines: (n: number): string => `Show all ${n.toLocaleString('en-US')} lines`,
+    generatedRow: (add: number, del: number): string => `Generated · +${add.toLocaleString('en-US')} −${del.toLocaleString('en-US')} · Show`,
+    emptyChat: 'No changes in this chat yet',
+    emptyTurn: 'Nothing changed in this turn',
+    nothingToCommit: 'Nothing to commit',
+    upToDate: (branch: string): string => `Up to date with origin/${branch}`,
+    commitsNotPushed: (n: number): string => `${n} ${n === 1 ? 'commit' : 'commits'} not pushed`,
+    turnRunning: 'Turn running: changes so far',
+    // ---- 4. line comments ----
+    commentPlaceholder: 'Comment for the agent',
+    commentAdd: 'Add',
+    discardComment: 'Discard comment?',
+    commentsReady: (n: number): string => `${n} ${n === 1 ? 'comment' : 'comments'} ready`,
+    discard: 'Discard',
+    sendToAgent: 'Send to agent',
+    sendNow: APPROVAL_FLOW.copy.sendNow,
+    sentAgo: (age: string): string => `Sent ${age}`,
+    outdated: 'Outdated',
+    resolve: 'Resolve', reopen: 'Reopen', delete: 'Delete',
+    showResolved: (n: number): string => `Show resolved (${n})`,
+    reviewCommentsBubble: (n: number): string => `Review comments (${n})`,
+    toldTheAgent: (n: number): string => `Told the agent: ${n} ${n === 1 ? 'file' : 'files'} reverted`,
+    /** 4.3: the first sentence of the message the agent receives. */
+    commentsHead,
+    /**
+     * 4.3: one numbered item. `quoted` = the exact line text of the commented lines (quoted up to `comments.maxQuotedLines`, then "> …");
+     * `removed` = the comment is on the old side. Single line: "line 12", a range: "lines 20-24".
+     */
+    commentItem,
+    /** 4.3: the whole message: head, a blank line, the items separated by blank lines. */
+    commentsMessage: (items: readonly CommentForText[]): string => `${commentsHead(items.length)}\n\n${items.map((c, i) => commentItem(i + 1, c)).join('\n\n')}`,
+    // ---- 4.4 the note after a revert or undo ----
+    agentNote: {
+      head: AGENT_NOTE.head,
+      file: (path: string, turn: number): string => `${path}: whole file put back to before turn ${turn}.`,
+      hunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back (lines ${from}-${to}).`,
+      tail: AGENT_NOTE.tail,
+      /** The note, a blank line, then the owner's own message. */
+      build: (entries: readonly string[], message: string): string => `${AGENT_NOTE.head} ${entries.join(' ')} ${AGENT_NOTE.tail}\n\n${message}`,
+    },
+    // ---- 5. commit and pull request ----
+    sheet: {
+      branchCopy: (name: string): string => `On ${name} (chat copy)`,
+      branchProtected: (name: string): string => `On ${name}: protected`,
+      branchPlain: (name: string): string => `On ${name}`,
+      newBranch: 'Commit to a new branch',
+      commitOn: (name: string): string => `Commit on ${name}`,
+      tickAll: 'Tick all',
+      onlyThisChat: 'Only this chat\'s files',
+      commitN: (n: number): string => `Commit ${n} ${n === 1 ? 'file' : 'files'}`,
+      confirmOnProtected: (name: string): string => `Commit on ${name}?`,
+      secretsTitle: 'Possible secrets in these files',
+      secretLine: (path: string, line: number | null, kind: string, match: string): string => `${path}${line === null ? '' : `:${line}`} · ${kind} · ${match}`,
+      messageSubject: 'Subject',
+      messageBody: 'Message',
+      subjectCount: (n: number, max: number): string => `${n}/${max}`,
+      otherWriter: (chat: string): string => `${chat} is working in this folder. Wait for it, or start this work in a chat copy.`,
+      committed: (sha: string, branch: string): string => `Committed ${sha} on ${branch}`,
+      hookFailed: 'A git hook stopped the commit. Nothing was committed.',
+      noIdentity: 'Git has no name and email for this folder. Set them with git config, then commit.',
+      renameBranch: 'Rename branch',
+      pushCannotUndo: 'Pushes cannot be undone from IDX',
+    },
+    ship: {
+      push: 'Push and open PR',
+      openPr: 'Open PR',
+      sends: (repo: string): string => `This sends to ${repo} on GitHub:`,
+      allowThis: 'Allow this?',
+      draft: 'Open as draft',
+      public: 'public',
+      private: 'private',
+      noKey: 'No ticket key',
+      keyHint: 'This repository\'s PR titles need a key, like IDX-123',
+      openWithoutKey: 'Open without a key',
+      rejected: 'The remote branch has commits this one does not. Pull and merge by hand, then push again.',
+      closePr: 'Close PR',
+      ghMissing: 'gh is not installed',
+      ghSignedOut: 'gh is not signed in: run gh auth login in a terminal',
+      /** The first `checks.errorChars` characters of gh's own error. */
+      ghError: (message: string): string => message.slice(0, LIMITS.errorChars),
+      /** The PR body (5.6). Files: the first `commit.prFilesMax`, then "and n more". */
+      body: (b: { title: string; what: readonly string[]; files: readonly { path: string; add: number; del: number }[]; add: number; del: number; checks: readonly string[] }): string => {
+        const shown = b.files.slice(0, LIMITS.prFilesMax);
+        const rest = b.files.length - shown.length;
+        return [
+          b.title, '', 'What changed', ...b.what.slice(0, LIMITS.prWhatMax).map((w) => `- ${w}`), '',
+          `Files: ${b.files.length} (+${b.add} −${b.del})`, ...shown.map((f) => `- ${f.path} +${f.add} −${f.del}`), ...(rest > 0 ? [`- and ${rest} more`] : []), '',
+          `Checks run in the chat: ${b.checks.length > 0 ? b.checks.join(', ') : 'none recorded'}`, `Chat: ${b.title} (IDX)`,
+        ].join('\n');
+      },
+      /** The commit subject (5.3): `<KEY> <chat title>`, trimmed to 72 with "…". */
+      subject: (title: string, key: string | null): string => {
+        const s = key === null ? title : `${key} ${title}`;
+        return s.length > LIMITS.subjectMax ? `${s.slice(0, LIMITS.subjectMax - 1)}…` : s;
+      },
+      /** The commit body (5.3): one line per turn (max 8), a blank line, then the file totals. */
+      commitBody: (turns: readonly string[], files: number, add: number, del: number): string => `${turns.slice(0, LIMITS.bodyTurnsMax).join('\n')}${turns.length > 0 ? '\n\n' : ''}Files: ${files} (+${add} −${del})`,
+    },
+    // ---- 6. checks back into the chat ----
+    checksList: { open: 'Open', failingFirst: 'Failing first', unavailable: (reason: string): string => `Checks unavailable: ${reason}` },
+    notify: (n: number, failing: number): string => `PR #${n}: ${failing} ${failing === 1 ? 'check' : 'checks'} failing`,
+    rerun: { confirm: (id: string): string => `gh run rerun ${id} --failed`, cost: 'This uses GitHub Actions minutes' },
+    thirdSend: (n: number): string => `The agent has tried ${n} times on this PR. Send again?`,
+    fixSent: (ago: string): string => `Fix sent ${ago} ago · waiting for the agent`,
+    whatAgentGets: 'What the agent gets',
+    /** 6.4: exactly what the agent is told. `logs` = the last lines of each failing check's log (already capped by the host). */
+    failureReport: (r: { number: number; title: string; branch: string; sha: string; total: number; failed: readonly { name: string; state: string; link: string; log?: string }[] }): string => {
+      const items = r.failed.map((c, i) => `${i + 1}. ${c.name}: ${c.state}. ${c.link}${c.log !== undefined && c.log !== '' ? `\n   Last lines of the log:\n${c.log.split('\n').map((l) => `   ${l}`).join('\n')}` : ''}`);
+      return [
+        `The pull request checks failed. PR #${r.number} "${r.title}", branch ${r.branch}, commit ${r.sha}.`, '',
+        `Failed checks (${r.failed.length} of ${r.total}):`, ...items, '',
+        'Fix the cause on this branch and run the same check locally if you can. Do not push and do not change the pull request: stop when the fix is ready and say what you changed. The owner will review and push.',
+      ].join('\n');
+    },
+    // ---- 9. phone ----
+    phone: { fromTheMac: 'Commit and push from the Mac' },
+  },
+} as const;
+
+export type ShipRiskWord = (typeof REVIEW.copy.risk)[keyof typeof REVIEW.copy.risk];
