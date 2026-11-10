@@ -19,6 +19,7 @@ const state = {
     a: makeSession({ id: 'a', projectId: 'p1', title: 'Plan the pricing page', status: 'idle', lastActivityAt: now - 5 * 60_000, lastEventAt: now - 50 * 60_000 }),
     b: makeSession({ id: 'b', projectId: 'p1', title: 'Pricing copy review', status: 'needs_you', lastActivityAt: now - 2 * 3_600_000 }),
     c: makeSession({ id: 'c', projectId: 'p2', title: 'Pricing for the API tier', status: 'idle', lastActivityAt: now - 3 * 86_400_000 }),
+    e: makeSession({ id: 'e', projectId: 'p1', title: 'Pricing sheet draft', status: 'idle', lastActivityAt: now - 3 * 3_600_000 }),
     d: makeSession({ id: 'd', projectId: 'p2', title: 'Long export finished', preview: 'Export everything to CSV in the background.', status: 'idle' }),
   },
 };
@@ -59,14 +60,16 @@ describe('ticket 935: clean chat rows', () => {
     // "Long export finished" does not match "pricing" through its preview's scattered letters
     expect(screen.queryByRole('option', { name: /Long export finished/ })).toBeNull();
     const billing = await screen.findByRole('group', { name: 'Chats in billing-api' });
-    expect(within(billing).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('Pricing copy review'), expect.stringContaining('Plan the pricing page')]);
+    expect(within(billing).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('Pricing sheet draft'), expect.stringContaining('Plan the pricing page')]);
+    // IDX-1163: a chat that waits on you is listed once, in the Needs you section above, not again under its project
+    expect(within(billing).queryByRole('option', { name: /Pricing copy review/ })).toBeNull();
     // a project with one match does not get a heading of its own; its row names the project instead
     const lone = screen.getByRole('option', { name: /Pricing for the API tier/ });
     expect(lone.closest('[role=group]')).toHaveAttribute('aria-label', 'Chats');
     expect(lone).toHaveTextContent('stenograph');
-    // no status mark on an idle chat; Needs you keeps its mark
+    // no status mark on an idle chat; the Needs you section keeps its mark
     expect(within(screen.getByRole('option', { name: /Plan the pricing page/ })).queryByRole('img', { name: /Nothing running|Finished/ })).toBeNull();
-    expect(within(screen.getByRole('option', { name: /Pricing copy review/ })).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
+    expect(within(within(screen.getByRole('group', { name: 'Needs you' })).getByRole('option', { name: /Pricing copy review/ })).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
     // the age is the sidebar's: last activity, its short form
     expect(screen.getByRole('option', { name: /Plan the pricing page/ }).querySelector('[data-option-meta]')).toHaveTextContent(formatAge(5 * 60_000));
   });

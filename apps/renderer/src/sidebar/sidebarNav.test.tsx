@@ -31,16 +31,16 @@ describe('IDX-755 sidebar section names', () => {
 
 describe('IDX-295 sidebar sections', () => {
   it('no Needs you section while nothing waits', () => {
-    renderWithIdx(<Sidebar />, { state: { ...state, attention: [] } });
+    renderWithIdx(<Sidebar />, { state: { ...state, attention: [], sessions: { ...sessions, c: { ...sessions.c, status: 'idle' } } } });
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
   it('Needs you (any project) comes first, then This project, then Chats (IDX-564) when there is one, then Open projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
-    // ticket 879: an empty No project fold is not drawn.
-    expect(names).toEqual(['this-project', 'other-projects']);
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
+    expect(names).toEqual(['needs-you', 'this-project', 'other-projects']);
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Hero copy')).toBeInTheDocument();
   });
 
   it('This project shows the project in front with pinned chats first and New chat; it is not repeated in Other projects', () => {
@@ -75,7 +75,8 @@ describe('IDX-295 sidebar sections', () => {
   it('a project window has This project (its chats) and Needs you, and no Other projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, dedicatedProjectId: 'p1', windowProjectIds: ['p1'], attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: now })] } });
     expect(screen.getByRole('region', { name: 'This project' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    // IDX-1163: the count is the same in every window, so a project window shows the pinned group too.
+    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Open projects' })).toBeNull();
   });
 

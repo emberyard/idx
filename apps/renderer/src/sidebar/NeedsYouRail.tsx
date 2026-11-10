@@ -1,41 +1,35 @@
-import { ATTENTION_STATE, LAYOUT, LIST_CAPS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
+import { LIST_CAPS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
 import { X } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
-import { needsYouList, type NeedsYouEntry } from '../store/attention';
-import { useMediaQuery } from '../lib/useMediaQuery';
-import { useNow } from '../lib/useNow';
-import { useActions, useIdx } from '../store/context';
-import { placeOf } from '../store/selectors';
-import type { WaitCause } from '../store/needsYou';
-import { useWaitingChats } from '../store/useWaiting';
+import { useMemo } from 'react';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
-import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
-import { lookOf } from '../ui/attentionVisual';
-import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
-import { VirtualList } from '../ui/VirtualList';
+import { useNow } from '../lib/useNow';
+import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
+import { useActions, useIdx } from '../store/context';
+import { placeOf, sessionLabel } from '../store/selectors';
+import type { WaitCause } from '../store/needsYou';
+import { Badge, type GlyphKind, IconButton, Truncate, useEnterMotion } from '../ui';
 import { CliMark } from '../ui/CliMark';
-import { Age, SectionLabel } from './marks';
+import { Age, ChatMark, SectionLabel } from './marks';
 
-/** The rail holds only what waits on you (ticket 410: the one selector's list, one row per chat); finished sessions live in the sidebar's chat lists. */
+/** The state mark of a waiting chat when it has no request with a verdict. The label is the plain cause. */
 const GLYPH: Record<WaitCause, { kind: GlyphKind; label: string }> = {
   permission: { kind: 'approval', label: 'Permission request' },
   question: { kind: 'input', label: 'Question' },
   error: { kind: 'error', label: 'Error' },
 };
 
-
 /**
- * ticket 295 NEEDS YOU: every chat waiting on you (approval, question, error) in every project and every quick chat, oldest first,
- * each row opens that chat. Only there when something waits. (The chat also keeps its own dot in its project's list.)
+ * ticket 1163 NEEDS YOU group: pinned at the top of the sidebar's scroll area, above This project, only while a chat waits. It reads the ONE list
+ * (`useNeedsYouList`, store/attention.ts), so its rows are exactly the chats the header count, the palette section, the Inbox, the project tabs,
+ * the window title and the Dock badge count. Every waiting chat in every project and every no-project chat is a row, oldest first (never capped:
+ * past a dozen rows the group scrolls inside itself). A row is the chat's state mark, its title and how long it has waited; a click opens the chat.
  */
 export function NeedsYouRail() {
-  const waiting = useWaitingChats();
-  // ticket 822: the single Needs you list is the waiting chats only; every row has a request, a question or an error to act on.
-  const items = useMemo(() => needsYouList(waiting), [waiting]);
-  // Nothing waiting = nothing rendered. The rail drops in (token motion) when the first item arrives, never at launch
-  // or when Settings ▸ back re-mounts it (ticket 61 gate).
+  const items = useNeedsYouList();
+  // Nothing waiting = nothing rendered. The group drops in (token motion) when the first item arrives, never at launch
+  // or when Settings and back re-mounts it (ticket 61 gate).
   if (items.length === 0) return null;
   return <RailList items={items} />;
 }
@@ -47,84 +41,53 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   const liveKnown = useIdx((s) => s.liveKnown);
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
+  // Past a dozen rows the group scrolls inside itself (never capped).
+  const maxRows = LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one;
   const enter = useEnterMotion('rail-in');
-  // ticket 426: a wide window gives each row a second line (project, Stopped), like a chat row; narrower, those words go to the hover text.
-  const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
-  const rowH = wide ? NEEDS_YOU.rowPx.two : NEEDS_YOU.rowPx.one;
   // ticket 76: one open rule for every list (focus the window that has it, else here / a new window).
   const open = (a: NeedsYouEntry) => void actions.openChat(a.projectId, a.sessionId);
-  const titleOf = useCallback((a: NeedsYouEntry) => a.waiting.attention?.summary ?? a.session.title ?? NEEDS_YOU.cause[a.waiting.cause], []);
-  const text = useCallback((a: NeedsYouEntry) => `${titleOf(a)} ${placeOf(projects[a.projectId])}`, [titleOf, projects]);
-  // ticket 76: hundreds waiting = the first few, "Show all N", and a filter; expanded, the rail scrolls in a fixed window.
-  const list = useCappedList(items, { cap: LIST_CAPS.railRows, text });
-  const row = (a: NeedsYouEntry) => {
-    const g = GLYPH[a.waiting.cause];
-    // ticket 591: a request's chat takes the shape of its most serious request (the label stays "Permission request"); no verdict = the plain approval shape.
-    const worst = a.waiting.cause === 'permission' ? worstRisk(a.waiting.requests) : null;
-    const kind = worst ? glyphOfRisk(worst) : g.kind;
-    const title = titleOf(a);
-    // ticket 371: a request whose chat is not running is not live: it says so, and opening it offers Resume and send answer.
-    const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.waiting.cause) : null;
-    const place = placeOf(projects[a.projectId]);
-    // ticket 755: this list is the one place that says what a blocked chat needs (Approve, Answer, Error); its row elsewhere is only a dot.
-    const need = ATTENTION_STATE.reasons[a.reason].word;
-    // A stopped chat's label already says what waits ("question waiting"), so the word is not said twice.
-    const meta = ` · ${stopped ? `${stopped} · ` : `${need} · `}${place}`;
-    const full = `${title}${meta}`;
-    return (
-      // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
-      <div data-needs-row={a.sessionId} data-needs-reason={a.reason} className="group relative flex items-center rounded-md transition-quick hover:bg-sidebar-row-hover" style={{ height: rowH }}>
-        <button type="button" onClick={() => open(a)} title={wide ? undefined : full} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-px rounded-md py-1 pl-2.5 pr-2 text-left">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="sr-only"><StatusGlyph kind={kind} label={g.label} /></span>
-            <Truncate text={full} className="relative flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined}>
-              {title}
-              {wide ? null : <span className="sr-only">{meta}</span>}
-            </Truncate>
-            <CliMark session={sessions[a.sessionId]} />
-            <span className="shrink-0 pr-6 text-xs text-sidebar-subtle-foreground"><Age at={a.since} now={now} what="Waiting since" /></span>
-          </span>
-          {wide ? (
-            <span data-preview className="flex min-w-0">
-              <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-muted-foreground">
-                {stopped ? <span className="text-warning-foreground">{stopped} · </span> : <><span data-needs-word className={lookOf({ state: 'needs_you', reason: a.reason }).text}>{need}</span>{' · '}</>}
-                {place}
-              </Truncate>
-            </span>
-          ) : null}
-        </button>
-        {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. A chat with a request pending
-            is answered, not dismissed (dismissing would change nothing: the request still waits). */}
-        {a.waiting.requests.length === 0 ? <IconButton
-          label={`Dismiss ${sessions[a.sessionId]?.title ?? title}`}
-          size="xs"
-          variant="ghost-muted"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-          onClick={() => void actions.dismissAttention(a.sessionId)}
-        >
-          <X />
-        </IconButton> : null}
-      </div>
-    );
-  };
   return (
-    <section aria-label={SIDEBAR_NAV.copy.needsYou} data-sidebar-section="needs-you" className={cn('mx-2 mt-2 flex flex-col gap-0.5 border-b border-sidebar-border pb-2', enter)}>
-      {/* ticket 382: the header lines up with every other section's (chevron slot, then the label). */}
+    <section aria-label={SIDEBAR_NAV.copy.needsYou} data-testid="needs-you-group" data-sidebar-section="needs-you" data-count={items.length}
+      className={cn('sticky top-0 z-10 -mx-2 mb-3 flex flex-col gap-0.5 border-b border-sidebar-border bg-sidebar px-2 pb-2', enter)}>
       <div className="flex h-control-sm items-center gap-1.5 pl-1.5 pr-2">
-        <span aria-hidden className="size-icon shrink-0" />
         <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
-        {items.length > 1 ? <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge> : <span className="sr-only">{SIDEBAR_NAV.copy.needsYouRow(items.length)}</span>}
+        <Badge tone="warning"><span aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)}>{items.length}</span></Badge>
       </div>
-      {list.filterable && list.expanded ? <ListFilter label={NEEDS_YOU.filterChats} value={list.query} onChange={list.setQuery} className="mx-1" /> : null}
-      {list.expanded ? (
-        <div className="flex min-h-0 flex-col" style={{ maxHeight: LIST_CAPS.railExpandedRows * rowH }}>
-          <VirtualList label={NEEDS_YOU.chats} items={list.shown} rowPx={rowH} virtualizeOver={LIST_CAPS.railExpandedRows}
-            getKey={(a) => a.sessionId} renderRow={row} />
-        </div>
-      ) : (
-        list.shown.map((a) => <div key={a.sessionId}>{row(a)}</div>)
-      )}
-      <ShowAllButton list={list} noun="waiting" />
+      <div className="flex min-h-0 flex-col gap-px overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>
+        {items.map((a) => {
+          const title = sessionLabel(a.session);
+          // ticket 591: a request's chat takes the shape of its most serious request; with no verdict it keeps the plain approval shape.
+          const worst = a.waiting.cause === 'permission' ? worstRisk(a.waiting.requests) : null;
+          const g = GLYPH[a.waiting.cause];
+          const kind = worst ? glyphOfRisk(worst) : g.kind;
+          // ticket 371: a request whose chat is not running is not live: it says so (hover text), and opening it offers Resume and send answer.
+          const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.waiting.cause) : null;
+          const what = a.waiting.attention?.summary ?? NEEDS_YOU.cause[a.waiting.cause];
+          const hover = [what, stopped, placeOf(projects[a.projectId])].filter(Boolean).join(' · ');
+          return (
+            <div key={a.sessionId} data-needs-row={a.sessionId} data-needs-reason={a.reason} className="group relative flex min-h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
+              <button type="button" onClick={() => open(a)} title={hover} aria-label={`${title}. ${hover}`}
+                className="flex h-full min-h-row-slim min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-2.5 pr-2 text-left">
+                <ChatMark kind={kind} label={g.label} />
+                <Truncate text={title} className="min-w-0 flex-1 text-sm text-sidebar-foreground" data-stopped={stopped ? '' : undefined} />
+                <CliMark session={sessions[a.sessionId]} />
+                <span className="shrink-0 pr-6 text-xs text-sidebar-subtle-foreground"><Age at={a.since} now={now} what="Waiting since" /></span>
+              </button>
+              {/* Hover reveal is opacity-only (design language section 8); keyboard focus reveals it too. A chat with a request pending
+                  is answered, not dismissed (dismissing would change nothing: the request still waits). */}
+              {a.waiting.requests.length === 0 ? <IconButton
+                label={`Dismiss ${title}`}
+                size="xs"
+                variant="ghost-muted"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                onClick={() => void actions.dismissAttention(a.sessionId)}
+              >
+                <X />
+              </IconButton> : null}
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

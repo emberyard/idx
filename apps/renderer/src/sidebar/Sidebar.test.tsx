@@ -59,14 +59,16 @@ describe('Sidebar nightly line (IDX-1113)', () => {
 });
 
 describe('Sidebar (ticket 66): project-first', () => {
-  it('New chat, Home (ticket 727) and Projects first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
-    renderWithIdx(<Sidebar />, { state: { ...base, attention: [] } });
+  it('New chat, Inbox (IDX-1163) and Projects first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
+    renderWithIdx(<Sidebar />, { state: { ...base, attention: [], sessions: { ...base.sessions, c: { ...base.sessions.c!, status: 'idle' } } } });
     expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
     const projectsBtn = screen.getByRole('button', { name: /^Projects/ });
     expect(projectsBtn).not.toHaveAttribute('aria-current');
     // ticket 817: no count on the Projects entry (it read as the count of the list below it).
     expect(projectsBtn.textContent).not.toMatch(/Projects \d/);
-    expect(screen.getByRole('button', { name: /^Home/ })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: /^Inbox/ })).not.toHaveAttribute('aria-current');
+    // IDX-1163: Home and Board are one Inbox row now.
+    expect(screen.queryByRole('button', { name: /^(Home|Board)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
     const list = screen.getByRole('list', { name: 'Open projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
@@ -176,7 +178,8 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
     expect(screen.getByRole('button', { name: /^No project/ })).not.toHaveTextContent('waiting');
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    // IDX-1163: still listed once in its own list; the pinned Needs you group repeats it by design (one list for the count).
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('button')[0]).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'No project' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'))).toEqual(['c5']);
   });
 

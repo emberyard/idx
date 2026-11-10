@@ -35,7 +35,7 @@ describe('Dock menu (IDX-159)', () => {
     const items = rows.slice(0, rows.findIndex((r) => r.kind === 'separator'));
     expect(items[0]).toEqual({ kind: 'heading', label: 'Needs you (8)' });
     expect(items).toHaveLength(1 + DOCK_MENU.waitingMax + 1);
-    expect(items.at(-1)).toMatchObject({ label: 'All that need you…', action: { type: 'command', command: 'go-projects' } });
+    expect(items.at(-1)).toMatchObject({ label: 'All that need you…', action: { type: 'command', command: 'go-inbox' } });
     expect(labels(buildDockMenu({ waiting: wait(DOCK_MENU.waitingMax), projects: [], yantra: false }))).not.toContain('All that need you…');
   });
 

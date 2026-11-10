@@ -64,7 +64,12 @@ describe('buildAppMenuTemplate', () => {
     run('Cmd+Plus'); run('Cmd+='); run('Cmd+-'); run('Cmd+Shift+0');
     expect(sent).toEqual(['display-bigger', 'display-bigger', 'display-smaller', 'display-reset']);
   });
-  it('Go › Projects ⌘0 sends go-projects (IDX-25, ⌘0 since IDX-66; ⌘⇧H stays a renderer key), first in the Go menu', () => {
+  it('Go › Inbox ⌘⇧I sends go-inbox (IDX-1163)', () => {
+    const { sent, run } = setup();
+    run('Cmd+Shift+I');
+    expect(sent).toEqual(['go-inbox']);
+  });
+  it('Go › Projects ⌘0 sends go-projects (IDX-25, ⌘0 since IDX-66; ⌘⇧H stays a renderer key), second in the Go menu after Inbox (IDX-1163)', () => {
     const { sent, items, run } = setup();
     run('Cmd+0');
     expect(sent).toEqual(['go-projects']);
@@ -72,7 +77,8 @@ describe('buildAppMenuTemplate', () => {
     // Actual Size moved off ⌘0.
     expect(items.find((i) => i.label === 'Actual Size')?.accelerator).toBe('Cmd+Shift+0');
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
-    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Projects');
+    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Inbox');
+    expect((go?.submenu as MenuItemConstructorOptions[])[1]?.label).toBe('Projects');
   });
   it('IDX-53: ⌘W is File › Close (closes what has focus); ⌘⇧W stays Close Window', () => {
     const { sent, items, run } = setup();

@@ -1,0 +1,11 @@
+{
+  "headline": "One number for what needs you: a pinned list in the sidebar, a count in the header and a first section in the search palette, all the same chats.",
+  "new": [
+    "Chats that need you are pinned at the top of the sidebar, shown as a count in the header (click it to open the Inbox) and listed first in the command palette. They always agree.",
+    "The sidebar has one Inbox row with the count, in place of Home and Board; Go > Inbox and Cmd+Shift+I open it, and typing board, home or cockpit in the palette still finds it.",
+    "The Dock menu's All that need you opens the Inbox."
+  ],
+  "removed": [
+    "The Watch list in the sidebar, the approvals column beside chat columns and the Needs you button in a column header: the pinned list, the header count and the Inbox carry their job."
+  ]
+}
