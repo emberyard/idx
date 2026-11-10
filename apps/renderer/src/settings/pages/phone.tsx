@@ -1,13 +1,9 @@
 import { PhoneSettings } from '../PhoneSettings';
-import { Section, Sections } from '../row';
-import { PhoneAccessDefaultRow } from './legacyRows';
 
-/** Phone (ticket 1165, L0): today's page, plus "Phone access for new chats" (it was on General). Lane L2 merges pairing into Phone access; lane L1 moves the alerts. */
+/**
+ * Phone (ticket 1165): Phone access (pairing merged in) · Paired phones · New chats · Advanced ▸ Tailscale setup. The per-phone alert rows still sit under
+ * each paired phone (they move to Notifications with lane L1; their component is untouched).
+ */
 export function Phone() {
-  return (
-    <Sections>
-      <PhoneSettings />
-      <Section name="New chats"><PhoneAccessDefaultRow /></Section>
-    </Sections>
-  );
+  return <PhoneSettings />;
 }

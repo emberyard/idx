@@ -1,17 +1,12 @@
 import { CLI_PATH, GROK_CLI, GROK_CONTEXT, GROK_START, grokContextWindow } from '#config';
-import { productName } from '../lib/productName';
-import { useState } from 'react';
 import type { GrokCheck } from '../host/rpc';
-import { errorMessage, useAsync } from '../lib/useAsync';
+import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { agentChoiceOf } from '../store/profiles';
 import { grokEffortChoices, rememberGrokModels } from '../store/grokStart';
-import { effortLabel } from '../composer/ChatOptionsPickers';
-import { usePrefs } from '../theme/prefs';
-import { ChevronDown } from 'lucide-react';
-import { Button, DropdownMenu, Input, Switch, toast } from '../ui';
-import { Row } from './parts';
-import { CliPathField } from './CliPathField';
+import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import type { CliSpec } from './CliPathField';
+import { type Encoding, SelectRow, SwitchRow } from './row';
 
 const SOURCE: Record<NonNullable<GrokCheck['source']>, string> = {
   setting: 'this setting', env: GROK_CLI.envPath, 'login-shell': 'your shell PATH', common: 'a standard install location',
@@ -24,75 +19,29 @@ export function grokStatusLine(c: GrokCheck): string {
   return `Grok ${c.version ?? ''} at ${c.path ?? ''} (from ${c.source ? SOURCE[c.source] : 'auto-detect'}) · ${AUTH[c.auth]}`;
 }
 
-/**
- * ticket 458: Settings ▸ General ▸ Grok, the sibling of the Gemini CLI path. Empty = find it automatically. Detect fills in what the
- * app finds on its own. The check only runs `grok --version` and looks for the saved login file (never opens it).
- */
-export function GrokCliPath() {
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), []);
-  const [nonce, setNonce] = useState(0);
-  const check = useAsync(() => client.call('grok.check', {}), [nonce]);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [detecting, setDetecting] = useState(false);
-  const saved = settings.data?.grokPath ?? '';
-  const value = draft ?? saved;
-  const save = async (path: string) => {
-    const next = path.trim();
-    if (next !== saved) {
-      await client.call('settings.set', { grokPath: next }).then(settings.retry, (e: unknown) => {
-        toast({ title: "Setting wasn't saved", description: errorMessage(e), tone: 'error' });
-      });
-    }
-    setDraft(null);
-    setNonce((n) => n + 1);
-  };
-  const detect = async () => {
-    setDetecting(true);
-    try {
-      const found = await client.call('grok.check', { ignoreSetting: true });
-      if (found.found && found.path) await save(found.path);
-      else toast({ title: GROK_CLI.notFoundMessage, description: `Looked in ${found.tried.length} places.`, tone: 'warning' });
-    } catch (e) {
-      toast({ title: "Couldn't detect Grok", description: errorMessage(e), tone: 'error' });
-    } finally {
-      setDetecting(false);
-    }
-  };
-  const c = check.data;
-  return (
-    <CliPathField label="Grok" description={`The ${GROK_CLI.binaryName} command ${productName()} runs for Grok chats. Leave empty to find it automatically. ${GROK_CLI.privacyNote}`}
-      inputLabel="Grok path" placeholder="Automatic" maxLength={GROK_CLI.pathMaxLength} value={value}
-      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
-      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
-      statusTestId="grok-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
-      status={check.status === 'loading' && !c ? 'Checking…' : c ? grokStatusLine(c) : check.error ?? ''} />
-  );
-}
+/** ticket 458, ticket 1165: the Grok card's path line. Empty = find it automatically. The check only runs `grok --version` and looks for the saved login file (never opens it). */
+export const GROK_SPEC: CliSpec<GrokCheck> = {
+  id: 'grok', pathKey: 'grokPath', maxLength: GROK_CLI.pathMaxLength, statusTestId: 'grok-path-status',
+  check: (client, p) => client.call('grok.check', p ?? {}), statusLine: grokStatusLine,
+  notFound: GROK_CLI.notFoundMessage, detectFailed: "Couldn't detect Grok",
+};
 
-/** Ticket 458: whether Grok chats also load the user's Claude Code MCP servers, skills and hooks. Off by default (lean). */
+/** Ticket 458: whether Grok chats also load the user's Claude Code MCP servers, skills and hooks. Off by default (lean). Behind the Grok card's More. */
 export function GrokClaudeSetupRow() {
   const client = useClient();
   const installed = useAsync(() => client.call('grok.check', {}), []);
-  const settings = useAsync(() => client.call('settings.get', {}), []);
   // Absent on this Mac: the path row already says so. These choices apply once it is installed.
   if (installed.data && !installed.data.found) return null;
-  const on = settings.data?.grokUseClaudeSetup === true;
-  return (
-    <Row label={GROK_CLI.claudeSetupLabel} description={GROK_CLI.claudeSetupHint}>
-      <Switch aria-label={GROK_CLI.claudeSetupLabel} checked={on} disabled={settings.status !== 'ready'}
-        onChange={(e) => {
-          void client.call('settings.set', { grokUseClaudeSetup: e.target.checked }).then(settings.retry, (err: unknown) => {
-            toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });
-          });
-        }} />
-    </Row>
-  );
+  return <SwitchRow k="grokUseClaudeSetup" more={GROK_CLI.claudeSetupHint} />;
 }
 
+const MODEL: Encoding<string> = { read: (raw) => (typeof raw === 'string' ? raw : ''), write: (v) => (v === '' ? null : v), default: '' };
+const WINDOW: Encoding<string> = { read: (raw) => String(grokContextWindow(raw as number | null | undefined)), write: (v) => Number(v), default: String(grokContextWindow(DEFAULT_PREFS.grokContextWindow)) };
+
 /**
- * ticket 499: Settings ▸ General ▸ the model and effort a new Grok chat starts on. The lists are what Grok reported on its last run in this
- * app (it lists them only once it has run; nothing is started to ask). A project can pin its own from the project menu.
+ * ticket 499, ticket 1165: the model and effort a new Grok chat starts on, and its context window (behind the Grok card's More). The lists are what Grok reported
+ * on its last run in this app (it lists them only once it has run; nothing is started to ask). A project can pin its own from the project menu.
+ * The write is the one it always was: `grokStart` as a whole, `grokContextWindow` as a number.
  */
 export function GrokStartRows() {
   const client = useClient();
@@ -108,37 +57,17 @@ export function GrokStartRows() {
   }, [grokId]);
   const list = models.data ?? [];
   const model = prefs.grokStart.model;
-  const modelName = model === null ? GROK_START.cliDefault : list.find((m) => m.value === model)?.displayName ?? model;
   const levels = grokEffortChoices(list, model);
-  const effort = prefs.grokStart.effort;
   const set = (change: Partial<typeof prefs.grokStart>) => prefs.update({ grokStart: { ...prefs.grokStart, ...change } });
   if (installed.data && !installed.data.found) return null;
   return (
     <>
-      <Row label={GROK_START.modelLabel} description={list.length === 0 ? GROK_START.notListed : GROK_START.hint}>
-        <DropdownMenu label={GROK_START.modelLabel} align="end"
-          entries={[
-            { kind: 'item', id: 'default', label: GROK_START.cliDefault, checked: model === null, onSelect: () => set({ model: null }) },
-            ...list.map((m) => ({ kind: 'item' as const, id: m.value, label: m.displayName, ...(m.description ? { description: m.description } : {}), checked: m.value === model, onSelect: () => set({ model: m.value }) })),
-          ]}
-          trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_START.modelLabel}: ${modelName}`}>{modelName}<ChevronDown /></Button>} />
-      </Row>
-      {levels.length === 0 ? null : <Row label={GROK_START.effortLabel}>
-        <DropdownMenu label={GROK_START.effortLabel} align="end"
-          entries={[
-            { kind: 'item', id: 'default', label: GROK_START.cliDefault, checked: effort === null, onSelect: () => set({ effort: null }) },
-            ...levels.map((l) => ({ kind: 'item' as const, id: l.id, label: l.label, description: l.help, checked: l.id === effort, onSelect: () => set({ effort: l.id }) })),
-          ]}
-          trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_START.effortLabel}: ${effort === null ? GROK_START.cliDefault : effortLabel(effort)}`}>{effort === null ? GROK_START.cliDefault : effortLabel(effort)}<ChevronDown /></Button>} />
-      </Row>}
-      <Row label={GROK_CONTEXT.settingLabel} description={GROK_CONTEXT.hint}>
-        <DropdownMenu label={GROK_CONTEXT.settingLabel} align="end"
-          entries={GROK_CONTEXT.windows.map((w) => ({
-            kind: 'item' as const, id: String(w), label: GROK_CONTEXT.labels[w], checked: grokContextWindow(prefs.grokContextWindow) === w,
-            onSelect: () => prefs.update({ grokContextWindow: w }),
-          }))}
-          trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_CONTEXT.settingLabel}: ${GROK_CONTEXT.labels[grokContextWindow(prefs.grokContextWindow)]}`}>{GROK_CONTEXT.labels[grokContextWindow(prefs.grokContextWindow)]}<ChevronDown /></Button>} />
-      </Row>
+      <SelectRow<string> k="grokStart.model" enc={MODEL} more={list.length === 0 ? GROK_START.notListed : GROK_START.hint}
+        options={[{ value: '', label: GROK_START.cliDefault }, ...list.map((m) => ({ value: m.value, label: m.displayName }))]} onChange={(v) => set({ model: v === '' ? null : v })} />
+      <SelectRow<string> k="grokStart.effort" enc={MODEL}
+        options={[{ value: '', label: GROK_START.cliDefault }, ...levels.map((l) => ({ value: l.id, label: l.label }))]} onChange={(v) => set({ effort: v === '' ? null : v as typeof prefs.grokStart.effort })} />
+      <SelectRow<string> k="grokContextWindow" enc={WINDOW} more={GROK_CONTEXT.hint}
+        options={GROK_CONTEXT.windows.map((w) => ({ value: String(w), label: GROK_CONTEXT.labels[w] }))} onChange={(v) => prefs.update({ grokContextWindow: Number(v) as typeof prefs.grokContextWindow })} />
     </>
   );
 }

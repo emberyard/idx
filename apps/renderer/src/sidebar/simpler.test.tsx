@@ -207,7 +207,7 @@ describe('Settings sections', () => {
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'about' } });
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     const { unmount } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'diagnostics' } });
-    expect(screen.getByTestId('time-open')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument(); // the time card left the page (Diagnostics.test asserts it), so the heading says it rendered
     unmount();
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'profiles' } });
     expect(screen.queryAllByRole('tab')).toHaveLength(0);

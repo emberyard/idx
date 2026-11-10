@@ -4,11 +4,11 @@ import { useFirstRunPending } from '../setup/FirstRunSetup';
 import { create } from 'zustand';
 import { PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
 import { preload, type PermissionState } from '../host/preload';
-import { errorMessage, useAsync } from '../lib/useAsync';
+import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Badge, type BadgeTone, Button, Dialog, Switch, toast } from '../ui';
-import { Row } from './parts';
+import { Badge, type BadgeTone, Button, Dialog, toast } from '../ui';
+import { SwitchRow, useHomeValue, type HomeValue } from './row';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
 const TONE: Record<PermissionStatus, BadgeTone> = { granted: 'ok', denied: 'neutral', 'not-asked': 'neutral', unknown: 'neutral' };
@@ -116,7 +116,7 @@ export function PermissionsCenter({ guard = true }: { guard?: boolean } = {}) {
         <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{PERMISSIONS.buttons.recheck}</Button>
         {loaded && steps.length === 0 ? <span className="text-xs text-muted-foreground">Nothing left to set up.</span> : null}
       </div>
-      {guard ? <AutomationGuardRow /> : null}
+      {guard ? <div className="rounded-lg border border-border bg-card"><AutomationGuardRow /></div> : null}
       {(['recommended', 'optional', 'never'] as const).map((g) => <Group key={g} group={g} />)}
       <SetupFlow open={setup} onClose={() => setSetup(false)} />
     </div>
@@ -125,17 +125,17 @@ export function PermissionsCenter({ guard = true }: { guard?: boolean } = {}) {
 
 // ---- Automation guard ----
 
+/** The Trust page's "Let agents control other Mac apps" switch (host `agentsControlMacApps`, off by default). It renders no other permission UI. */
 export function AutomationGuardRow() {
   const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), [client]);
+  const home = useHomeValue<boolean>('agentsControlMacApps');
   // ticket 434: the box shows what was just chosen. The click does not bubble to the label (that second activation
   // toggled the box again and both events reported "on", so the off save never stuck). Saves run in order: a slow
   // "on" cannot be written after "off".
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const on = chosen ?? settings.data?.agentsControlMacApps ?? false;
+  const on = chosen ?? Boolean(home.value);
   const chain = useRef(Promise.resolve());
   const desired = useRef<boolean | null>(null);
-  const G = PERMISSIONS.automationGuard;
   const save = (next: boolean): void => {
     desired.current = next;
     setChosen(next);
@@ -148,7 +148,6 @@ export function AutomationGuardRow() {
         } catch (err: unknown) {
           if (desired.current === null) {
             setChosen(null);
-            settings.retry();
             toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });
           }
           return;
@@ -156,15 +155,8 @@ export function AutomationGuardRow() {
       }
     });
   };
-  return (
-    <div className="rounded-lg border border-border bg-card" data-automation-guard>
-      <Row label={G.label} description={G.help}>
-        <Switch aria-label={G.label} checked={on} disabled={settings.data === null}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => save(e.target.checked)} />
-      </Row>
-    </div>
-  );
+  const model: HomeValue<boolean> = { value: on, default: false, changed: on, ready: home.ready, set: save, reset: () => save(false) };
+  return <div data-automation-guard><SwitchRow k="agentsControlMacApps" model={model} onChange={save} /></div>;
 }
 
 // ---- "Set up all recommended" ----

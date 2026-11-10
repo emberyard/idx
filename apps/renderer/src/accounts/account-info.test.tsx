@@ -114,7 +114,8 @@ describe('ticket 282 in Settings ▸ Accounts', () => {
 
   it('Info opens the panel with the plain rows; the identity is masked until shown; the note is saved on leaving the field', async () => {
     const { user, client } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Info Main' }));
+    await user.click(await screen.findByRole('button', { name: 'Main: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Info/ }));
     const panel = await screen.findByTestId('account-info');
     await waitFor(() => expect(panel).toHaveTextContent('Claude Code 2.1.295'));
     expect(within(panel).getByTestId('info-identity')).toHaveTextContent('mar…@northwind.example');
