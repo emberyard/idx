@@ -20,6 +20,10 @@ describe('APPROVAL_RISK', () => {
     for (const l of APPROVAL_LEVELS) expect(Object.keys(STATUS_HINTS)).toContain(APPROVAL_RISK[l].glyph);
     expect(APPROVAL_RISK.caution.glyph).toBe('approval');
   });
+  it('IDX-1163: the middle level reads "Medium risk" everywhere, as the phone does', () => {
+    expect(APPROVAL_RISK.caution.label).toBe('Medium risk');
+    expect(APPROVAL_RISK.caution.hint.startsWith('Medium risk')).toBe(true);
+  });
   it('the reason line is "<label>: <why>"', () => {
     expect(approvalRiskLine('serious', 'Deletes the whole project folder')).toBe('High risk: Deletes the whole project folder');
   });

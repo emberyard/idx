@@ -30,6 +30,12 @@ describe('entities', () => {
     expect(Session.safeParse({ ...session, status: 'busy' }).success).toBe(false);
   });
 
+  it('IDX-1163: turnStartedAt is optional (an older host sends none) and a number when present', () => {
+    expect(Session.safeParse(session).success).toBe(true);
+    expect(Session.parse({ ...session, status: 'working', turnStartedAt: 5 }).turnStartedAt).toBe(5);
+    expect(Session.safeParse({ ...session, turnStartedAt: 'now' }).success).toBe(false);
+  });
+
   it('discriminates every Part variant', () => {
     const parts = [
       { type: 'text', text: 'hi' },
