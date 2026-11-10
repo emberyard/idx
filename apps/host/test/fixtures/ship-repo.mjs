@@ -1,7 +1,7 @@
 // IDX-1166 lane C: the scratch repository every ship test and live check uses. Nothing here ever talks to a network or to the real GitHub.
 //   <scratch>/repo         git init, branch main, 2 commits, `.gitattributes` with one `linguist-generated` file, an untracked `.env` and an untracked `notes.txt`
 //   <scratch>/remote.git   a LOCAL bare repository; `origin` = file://<scratch>/remote.git; origin/HEAD -> main
-//   <scratch>/bin/gh       a tiny wrapper that runs scripts/live/fake-gh.mjs with FAKE_GH_DIR=<scratch> (put it in the host as the gh program)
+//   <scratch>/bin/gh       a tiny wrapper that runs apps/host/test/fixtures/fake-gh.mjs with FAKE_GH_DIR=<scratch> (put it in the host as the gh program)
 //   <scratch>/gh-state.json, <scratch>/gh-calls.jsonl   the fake gh's answers and the record of every call it got
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -36,11 +36,13 @@ export function makeShipRepo(opts = {}) {
   writeFileSync(join(repo, 'src', 'b.txt'), 'alpha\nbeta\n');
   writeFileSync(join(repo, 'gen', 'out.js'), '// generated\n');
   writeFileSync(join(repo, '.gitattributes'), 'gen/out.js linguist-generated\n');
+  // The setup commits carry their own author, so a repository left with no name and email of its own (`identity: false`) can still be made.
+  const commit = (message) => git(['-c', 'user.name=Ship Fixture', '-c', 'user.email=ship@example.com', 'commit', '-q', '-m', message]);
   git(['add', '.']);
-  git(['commit', '-q', '-m', 'First commit']);
+  commit('First commit');
   writeFileSync(join(repo, 'README.md'), '# Ship fixture\n\nA scratch repository.\n');
   git(['add', '.']);
-  git(['commit', '-q', '-m', 'Second commit']);
+  commit('Second commit');
   git(['init', '-q', '--bare', '-b', 'main', remote], scratch);
   git(['remote', 'add', 'origin', `file://${remote}`]);
   git(['push', '-q', '-u', 'origin', 'main']);
@@ -53,7 +55,7 @@ export function makeShipRepo(opts = {}) {
   const bin = join(scratch, 'bin');
   mkdirSync(bin, { recursive: true });
   const ghBinary = join(bin, 'gh');
-  writeFileSync(ghBinary, `#!/bin/sh\nFAKE_GH_DIR='${scratch}' exec '${process.execPath}' '${join(here, '..', 'fake-gh.mjs')}' "$@"\n`);
+  writeFileSync(ghBinary, `#!/bin/sh\nFAKE_GH_DIR='${scratch}' exec '${process.execPath}' '${join(here, 'fake-gh.mjs')}' "$@"\n`);
   chmodSync(ghBinary, 0o755);
   const statePath = join(scratch, 'gh-state.json');
   const callsPath = join(scratch, 'gh-calls.jsonl');

@@ -545,7 +545,22 @@ export const SHIP_HOST = {
   /** The `gh` the host runs: `JIRA_LINKS.gh.binary`, unless the host runs with a scratch data folder (under the OS temp folder) and this variable names a fake. */
   ghBinaryEnv: 'IDX_GH_BINARY',
   /** Time limits (ms) and output caps (bytes). A push can take a while; reads must not. */
-  limits: { gitMs: 30_000, pushMs: 120_000, ghReadMs: 8_000, ghWriteMs: 60_000, logMs: 30_000, outputBytes: 4_000_000, scanBytes: 1_000_000, stderrBytes: 64_000 },
+  limits: {
+    gitMs: 30_000, pushMs: 120_000, ghReadMs: 8_000, ghWriteMs: 60_000, logMs: 30_000, outputBytes: 4_000_000, scanBytes: 1_000_000, stderrBytes: 64_000,
+    /** A file whose first bytes hold a NUL is binary (not read as text by the secret check). */
+    binaryProbeBytes: 8000,
+    /** The shas of its own commits kept per chat. */
+    keptCommits: 50,
+    /** Output caps of the small reads: a count of commits, the commits of a plan, a numstat. */
+    countBytes: 100_000, logBytes: 200_000, statBytes: 1_000_000,
+    /** `git diff -- <paths>` is run in groups of this many paths. */
+    pathsPerDiff: 200,
+    /** Messages of a chat read for the turn lines and the commands. */
+    messagesRead: 3000,
+    /** A command shown in the PR body is cut to this many characters. */
+    commandChars: 80,
+    msPerSecond: 1000,
+  },
   /** The branch name tried when a checks run link names no run (nothing to fetch). */
   runLink: /\/actions\/runs\/([0-9]{1,18})(?:\/|$|\?)/,
   /** Words for refusals. Plain; the first thing a person reads when a ship step cannot run. Nothing has changed when one of these is shown. */

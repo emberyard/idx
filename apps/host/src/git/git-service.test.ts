@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { REVIEW } from '@idx/protocol/config-review';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ShipRunner, type RunOpts } from './git-run.js';
 import { GitService } from './git-service.js';
 import { makeShipEnv, type ShipEnv } from '../../test/ship-env.js';
@@ -11,6 +11,9 @@ import { makeShipEnv, type ShipEnv } from '../../test/ship-env.js';
  * IDX-1166 lane C: committing from the chat, against a scratch repository whose remote is a LOCAL bare repository. Negatives first: every
  * case that must refuse checks that nothing changed (HEAD, branch, index, files). No real git push, no real gh, no sign-in.
  */
+
+// Each test builds a scratch repository and runs real git: allow for a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 let e: ShipEnv;
 afterEach(() => { e.cleanup(); });

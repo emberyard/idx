@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { makeShipRepo, type ShipRepo } from '../../../scripts/live/fixtures/ship-repo.mjs';
+import { makeShipRepo, type ShipRepo } from './fixtures/ship-repo.mjs';
 import { GitService } from '../src/git/git-service.js';
 import { PlanBook } from '../src/git/plan-book.js';
 import { ShipRunner, type RunCall } from '../src/git/git-run.js';
@@ -11,7 +11,7 @@ import type { FakeDriver } from '../src/sessions/fake-driver.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 /**
- * IDX-1166 lane C: a chat over the scratch repository of `scripts/live/fixtures/ship-repo.mjs` (a LOCAL bare remote, a FAKE gh), the real
+ * IDX-1166 lane C: a chat over the scratch repository of `apps/host/test/fixtures/ship-repo.mjs` (a LOCAL bare remote, a FAKE gh), the real
  * session service with a fake driver, and the real ship services. Nothing here reaches a network or the real GitHub.
  */
 

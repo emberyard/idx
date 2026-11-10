@@ -5,7 +5,7 @@ import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { makeShipRepo, type ShipRepo } from '../../../scripts/live/fixtures/ship-repo.mjs';
+import { makeShipRepo, type ShipRepo } from './fixtures/ship-repo.mjs';
 import { ghBinaryFor } from '../src/git/git-run.js';
 import { startHost, type RunningHost } from '../src/start-host.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';

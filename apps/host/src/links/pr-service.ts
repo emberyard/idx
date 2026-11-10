@@ -159,16 +159,16 @@ export class PrService {
     const baseRef = `refs/remotes/origin/${base}`;
     const haveBase = (await this.d.runner.git(repo.folder, ['rev-parse', '--verify', '-q', baseRef])).code === 0;
     const range = haveBase ? [`${baseRef}..HEAD`] : ['-n', '20', 'HEAD'];
-    const log = await this.d.runner.git(repo.folder, ['log', '--format=%h%x00%s', ...range], { maxBytes: 200_000 });
+    const log = await this.d.runner.git(repo.folder, ['log', '--format=%h%x00%s', ...range], { maxBytes: SHIP_HOST.limits.logBytes });
     const commits = log.stdout.split('\n').filter((l) => l !== '').slice(0, 100).map((l) => { const [sha, subject] = l.split('\0'); return { sha: sha ?? '', subject: subject ?? '' }; });
     const lastSubject = commits[0]?.subject ?? s.title;
 
     const key = ticketKeyFor(s, this.d.host.jiraKey(sessionId), head);
     const title = key !== null && !lastSubject.startsWith(key) ? `${key} ${lastSubject}` : lastSubject;
-    const stat = await this.d.runner.git(repo.folder, ['diff', '--numstat', '--no-renames', '--no-ext-diff', '--no-textconv', ...(haveBase ? [`${baseRef}...HEAD`] : ['HEAD~1', 'HEAD'])], { maxBytes: 1_000_000 });
+    const stat = await this.d.runner.git(repo.folder, ['diff', '--numstat', '--no-renames', '--no-ext-diff', '--no-textconv', ...(haveBase ? [`${baseRef}...HEAD`] : ['HEAD~1', 'HEAD'])], { maxBytes: SHIP_HOST.limits.statBytes });
     const files = stat.stdout.split('\n').map((l) => /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
       .map((m) => ({ path: m[3]!, add: m[1] === '-' ? 0 : Number(m[1]), del: m[2] === '-' ? 0 : Number(m[2]) }));
-    const ran = [...new Set(this.d.host.commands(sessionId).filter((c) => new RegExp(`\\b(?:${REVIEW.checkCommands})\\b`).test(c)).map((c) => c.trim().split('\n')[0]!.slice(0, 80)))].slice(0, 6);
+    const ran = [...new Set(this.d.host.commands(sessionId).filter((c) => new RegExp(`\\b(?:${REVIEW.checkCommands})\\b`).test(c)).map((c) => c.trim().split('\n')[0]!.slice(0, SHIP_HOST.limits.commandChars)))].slice(0, 6);
     const body = REVIEW.copy.ship.body({
       title: s.title, what: this.d.host.turns(sessionId).map((t) => t.line).slice(-REVIEW.commit.prWhatMax), files,
       add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), checks: ran,

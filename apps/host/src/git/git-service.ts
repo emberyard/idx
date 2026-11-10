@@ -23,9 +23,7 @@ import type { ShipStore } from './ship-store.js';
 
 interface CommitPlanData { paths: ReadonlySet<string>; untracked: ReadonlySet<string> }
 
-const BINARY_PROBE = 8000;
 const SHA_RE = /^[0-9a-f]{7,64}$/;
-const MAX_KEPT_COMMITS = 50;
 
 export interface GitServiceDeps {
   db: Db;
@@ -65,7 +63,7 @@ export class GitService {
     const up = await r.git(repo.folder, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
     const upstream = up.code === 0 && up.stdout.trim() !== '' ? up.stdout.trim() : null;
     const count = async (args: string[]): Promise<number> => {
-      const o = await r.git(repo.folder, ['log', '--format=%H', ...args], { maxBytes: 100_000 });
+      const o = await r.git(repo.folder, ['log', '--format=%H', ...args], { maxBytes: SHIP_HOST.limits.countBytes });
       return o.code === 0 ? o.stdout.split('\n').filter((l) => l !== '').length : 0;
     };
     const ahead = repo.head === null ? 0 : upstream !== null ? await count(['@{u}..HEAD']) : await count(['HEAD', '--not', '--remotes']);
@@ -129,7 +127,7 @@ export class GitService {
     if (repo.head === null) return 0;
     const r = await this.d.runner.git(repo.folder, ['log', '-1', '--format=%ct']);
     const n = Number(r.stdout.trim());
-    return r.code === 0 && Number.isFinite(n) ? n * 1000 : 0;
+    return r.code === 0 && Number.isFinite(n) ? n * SHIP_HOST.limits.msPerSecond : 0;
   }
 
   private lineCount(repo: Repo, rel: string): { add: number; del: number } {
@@ -138,7 +136,7 @@ export class GitService {
       const st = lstatSync(abs);
       if (!st.isFile() || st.size > SHIP_HOST.limits.scanBytes) return { add: 0, del: 0 };
       const b = readFileSync(abs);
-      if (b.subarray(0, BINARY_PROBE).includes(0)) return { add: 0, del: 0 };
+      if (b.subarray(0, SHIP_HOST.limits.binaryProbeBytes).includes(0)) return { add: 0, del: 0 };
       const text = b.toString('utf8');
       return { add: text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0), del: 0 };
     } catch { return { add: 0, del: 0 }; }
@@ -174,8 +172,8 @@ export class GitService {
       if (e.kind === 'untracked' || repo.head === null) fromDisk.push(e.path); else tracked.push(e.path);
     }
     let patch = '';
-    for (let i = 0; i < tracked.length; i += 200) {
-      const r = await this.d.runner.git(repo.folder, ['diff', 'HEAD', '--relative', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--', ...tracked.slice(i, i + 200)], { maxBytes: SHIP_HOST.limits.outputBytes });
+    for (let i = 0; i < tracked.length; i += SHIP_HOST.limits.pathsPerDiff) {
+      const r = await this.d.runner.git(repo.folder, ['diff', 'HEAD', '--relative', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--', ...tracked.slice(i, i + SHIP_HOST.limits.pathsPerDiff)], { maxBytes: SHIP_HOST.limits.outputBytes });
       if (r.code !== 0) throw new Error('git diff failed');
       if (Buffer.byteLength(r.stdout) >= SHIP_HOST.limits.outputBytes) throw new Error('the changes are too large to read');
       patch += r.stdout;
@@ -187,7 +185,7 @@ export class GitService {
       if (!st.isFile()) continue;
       if (st.size > SHIP_HOST.limits.scanBytes) { findings.push({ path: rel, line: null, kind: SHIP_HOST.copy.couldNotCheck, match: '' }); continue; }
       const b = readFileSync(abs);
-      if (b.subarray(0, BINARY_PROBE).includes(0)) continue;
+      if (b.subarray(0, SHIP_HOST.limits.binaryProbeBytes).includes(0)) continue;
       const lines = b.toString('utf8').split('\n');
       if (lines.at(-1) === '') lines.pop();
       patch += `diff --git a/${rel} b/${rel}\nnew file mode 100644\n--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join('\n')}\n`;
@@ -257,7 +255,7 @@ export class GitService {
     const sha = head.stdout.trim();
     const landed = p.newBranch ?? branch;
     const row = this.d.store.get(p.sessionId);
-    this.d.store.set(p.sessionId, { branch: landed, lastSha: sha, commits: [...(row?.commits ?? []), sha].slice(-MAX_KEPT_COMMITS) });
+    this.d.store.set(p.sessionId, { branch: landed, lastSha: sha, commits: [...(row?.commits ?? []), sha].slice(-SHIP_HOST.limits.keptCommits) });
     this.d.plans.consume(p.sessionId, 'commit');
     this.d.log(`ship: committed ${sha.slice(0, 7)} on ${landed} for ${p.sessionId} (${paths.length} files)`);
     return { sha, branch: landed };

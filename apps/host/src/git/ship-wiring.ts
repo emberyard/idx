@@ -1,3 +1,4 @@
+import { SHIP_HOST } from '@idx/protocol/config-review';
 import { sentences, spokenSummary } from '@idx/protocol/spoken';
 import type { Message, Session } from '@idx/protocol/schemas';
 import type { ReviewMark } from '@idx/protocol/schemas';
@@ -55,7 +56,6 @@ export interface ShipWiringDeps {
   focused: (sessionId: string) => boolean;
 }
 
-const MESSAGES = 3000;
 
 export function buildShipHost(d: ShipWiringDeps): ShipHost {
   return {
@@ -65,8 +65,8 @@ export function buildShipHost(d: ShipWiringDeps): ShipHost {
     },
     chatFiles: (id, cwd) => d.sessions.review.chatFiles(id, cwd),
     accepted: (id) => d.sessions.review.store.accepted(id),
-    turns: (id) => turnLines(d.sessions.messages(id, { limit: MESSAGES }).messages),
-    commands: (id) => commandsOf(d.sessions.messages(id, { limit: MESSAGES }).messages),
+    turns: (id) => turnLines(d.sessions.messages(id, { limit: SHIP_HOST.limits.messagesRead }).messages),
+    commands: (id) => commandsOf(d.sessions.messages(id, { limit: SHIP_HOST.limits.messagesRead }).messages),
     otherWriter: (id, cwd) => {
       for (const o of d.sessions.list()) {
         if (o.id === id || o.status !== 'working') continue;

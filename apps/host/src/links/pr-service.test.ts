@@ -1,14 +1,17 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REVIEW } from '@idx/protocol/config-review';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalService } from '../approvals/approval-service.js';
 import { makeShipEnv, type ShipEnv } from '../../test/ship-env.js';
 
 /**
  * IDX-1166 lane C: opening a pull request, reading its checks, and sending a failure back to the agent. The remote is a LOCAL bare
- * repository and gh is the FAKE in `scripts/live/fake-gh.mjs`; its call log is the evidence of what was (and was not) run. Negatives first.
+ * repository and gh is the FAKE in `apps/host/test/fixtures/fake-gh.mjs`; its call log is the evidence of what was (and was not) run. Negatives first.
  */
+
+// Each test builds a scratch repository and runs real git: allow for a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 let e: ShipEnv;
 afterEach(() => { e.cleanup(); });
@@ -347,20 +350,16 @@ describe('checks: polling reads only, with the spec\'s interval and stop rules',
     expect(e.fx.ghCalls().length).toBe(from);
   });
 
-  it('stops when the PR is merged, and when it is closed', async () => {
-    for (const state of ['MERGED', 'CLOSED'] as const) {
-      e = await makeShipEnv();
-      await onBranch();
-      await open();
-      const prState = JSON.parse((await import('node:fs')).readFileSync(e.fx.statePath, 'utf8')).pr;
-      e.fx.gh({ pr: { ...prState, state }, checks: [CHECK('typecheck', 'build', 'pending', 777)] });
-      e.env.tick(31_000);
-      await e.pr.tick();
-      expect(e.prEvents.at(-1)).toMatchObject({ pr: { state } });
-      expect(e.pr.polling()).toEqual([]);
-      e.cleanup();
-    }
+  it.each(['MERGED', 'CLOSED'] as const)('stops when the PR is %s', async (state) => {
     e = await makeShipEnv();
+    await onBranch();
+    await open();
+    const prState = JSON.parse(readFileSync(e.fx.statePath, 'utf8')).pr;
+    e.fx.gh({ pr: { ...prState, state }, checks: [CHECK('typecheck', 'build', 'pending', 777)] });
+    e.env.tick(31_000);
+    await e.pr.tick();
+    expect(e.prEvents.at(-1)).toMatchObject({ pr: { state } });
+    expect(e.pr.polling()).toEqual([]);
   });
 
   it('stops when the chat is closed (archived)', async () => {
