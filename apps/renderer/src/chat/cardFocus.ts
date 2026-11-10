@@ -10,18 +10,18 @@ import { APPROVALS } from '#config';
 /** True when no control has focus (the page body), or focus is already inside a card. */
 export function focusIsIdle(doc: Document = document): boolean {
   const a = doc.activeElement;
-  return a === null || a === doc.body || a === doc.documentElement || (a instanceof HTMLElement && a.closest('[data-permission-card]') !== null);
+  return a === null || a === doc.body || a === doc.documentElement || (a instanceof HTMLElement && a.closest('[data-permission-card],[data-ship-card]') !== null);
 }
 
 /** Focus the card around `inner` (not a button) only when nothing else has focus. */
 export function focusCardIfIdle(inner: HTMLElement | null | undefined): void {
   if (!inner || !focusIsIdle()) return;
-  inner.closest<HTMLElement>('[data-permission-card]')?.focus({ focusVisible: false, preventScroll: true });
+  inner.closest<HTMLElement>('[data-permission-card],[data-ship-card]')?.focus({ focusVisible: false, preventScroll: true });
 }
 
 /** The user deliberately closed something inside the card (a reason box): put focus back on the card, not on a button. */
 export function refocusCard(inner: HTMLElement | null | undefined): void {
-  inner?.closest<HTMLElement>('[data-permission-card]')?.focus({ focusVisible: false });
+  inner?.closest<HTMLElement>('[data-permission-card],[data-ship-card]')?.focus({ focusVisible: false });
 }
 
 /**

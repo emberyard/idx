@@ -16,6 +16,8 @@ export interface ChatMenuExtras {
   more?: MenuEntry[];
   /** Sidebar: Move to top / up / down. */
   order?: MenuEntry[];
+  /** ticket 1166: Commit… and Open pull request… (`shipMenuEntries`), after the frequent rows. */
+  ship?: MenuEntry[];
   /** Rows only one list has (a chat with no project: Move to a project…), above the end group. */
   extra?: MenuEntry[];
 }
@@ -39,6 +41,7 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
     ...pick('openColumn'),
     sep('sep-column'),
     ...pick('rename', 'pin', 'putAway', 'bringBack', 'comeBack', 'clearComeBack', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'markHandled', 'fork', 'forkTo', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
+    ...(x.ship && x.ship.length > 0 ? [sep('sep-ship'), ...x.ship] : []),
     sep('sep-groups'),
     { kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined },
     ...(x.order && x.order.length > 0 ? [sep('sep-move'), ...x.order] : []),

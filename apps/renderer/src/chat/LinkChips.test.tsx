@@ -15,8 +15,8 @@ const labRow = (state: LabRow['state']): LabRow => ({ id: JIRA_LINKS.labId, name
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); open.mockClear(); });
 
 function Probe() {
-  const { ticket, pr } = useChatLinks('s1');
-  return <LinkChips ticket={ticket} pr={pr} />;
+  const { ticket, pr, checks } = useChatLinks('s1');
+  return <LinkChips ticket={ticket} pr={pr} checks={checks} sessionId="s1" />;
 }
 const state = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } };
 const pr = { number: 42, state: 'OPEN' as const, checks: 'failing' as const, draft: false, url: 'https://github.com/o/r/pull/42' };
@@ -25,16 +25,20 @@ const ticket = { key: 'IDX-123', url: 'https://t.example.net/browse/IDX-123', su
 describe('Ticket chip and PR beside the chat (IDX-726 / IDX-627)', () => {
   it('shows the ticket key and the PR with its check state in words; each opens in the browser', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
-    const { user } = renderWithIdx(<Probe />, { client: createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr }), state });
+    const { user, store } = renderWithIdx(<Probe />, { client: createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr }), state });
     const t = await screen.findByRole('button', { name: /IDX-123/ });
     expect(t).toHaveTextContent('IDX-123');
-    const p = await screen.findByRole('button', { name: /Pull request #42/ });
-    expect(p).toHaveTextContent('PR #42');
-    expect(p).toHaveTextContent('failing');
+    const p = await screen.findByRole('button', { name: /PR #42/ });
+    expect(p).toHaveTextContent('#42');
+    expect(p).toHaveTextContent('Checks failing'); // the word, with a cross beside it: never colour alone
+    expect(p).toHaveAttribute('data-glyph', 'fail');
     expect(p).toHaveAttribute('data-pr-checks', 'failing');
     await user.click(t);
+    expect(open.mock.calls).toEqual([[ticket.url]]);
+    // ticket 1166: the PR chip opens Changes with the checks unfolded (the Changes view's ship bar shows them), it no longer leaves for the browser.
     await user.click(p);
-    expect(open.mock.calls).toEqual([[ticket.url], [pr.url]]);
+    expect(open.mock.calls).toEqual([[ticket.url]]);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
   });
 
   it('shows nothing when there is no tag and no PR (gh missing or signed out answers null)', async () => {

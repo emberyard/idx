@@ -29,6 +29,7 @@ import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { LabelChips } from './LabelChips';
 import { LinkChips, useChatLinks } from './LinkChips';
+import { shipMenuEntries } from '../ship/shipMenu';
 import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
@@ -293,6 +294,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     // left this menu (the composer's Chat settings has them).
     const chatMenu = buildChatMenu(acts, {
       inFront: true,
+      ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
       markdown: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools),
       // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
       copy: terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined }] : [],
@@ -372,7 +374,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           wrapping header, never inside the one-line title row (ticket 817), where a narrow window squeezed it until its segments spilled out. */}
       {/* While a chat is blocked on you the header has one status. A finished reply keeps the meter. Context stays on the composer ring and in the chat menu. */}
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
-      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
+      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} checks={links.checks} sessionId={sessionId ?? undefined} className={cn('max-w-1/3', noDrag)} /> : null}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.

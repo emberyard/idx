@@ -42,7 +42,7 @@ export type TimelineItem =
   | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
   | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
-  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
+  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot' }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
@@ -209,7 +209,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
       // The work row carries the count. The files card is always the list under the turn.
       const row = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
       if (row && !multi) { row.fileCount = part.files.length; if (part.diff === true) row.diffMessageId = messageId; }
-      items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
+      items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true, ...(part.source ? { source: part.source } : {}) });
     }
   });
   // ticket 402: a finished turn with steps ends with its summary (what failed, what still runs; the files are the card above, ticket 577), from the turn's own data.

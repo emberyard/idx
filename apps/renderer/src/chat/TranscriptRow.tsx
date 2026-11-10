@@ -1,4 +1,5 @@
-import { CHAT_SYNC, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, GripVertical, Rewind } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -35,7 +36,7 @@ import type { Message } from '../host/rpc';
 import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
 import { SentCalls } from './SentFiles';
-import { FilesChangedCard } from './FilesChangedCard';
+import { TurnEndCard } from './TurnEndCard';
 import { WorkRow } from './WorkRow';
 import { formatDuration, plural } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -287,12 +288,12 @@ function RepairedDivider({ item, sessionId }: { item: Extract<TimelineItem, { ki
   );
 }
 
-/** ticket 227: "Rewind to here" beside a prompt, shown on hover or keyboard focus; it sits left of the bubble, never over its text. */
+/** ticket 227 / 1166: "Restore to here" (it was "Rewind to here"; same Rewind panel, this prompt preselected) beside a prompt, shown on hover or keyboard focus; it sits left of the bubble, never over its text. */
 function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: string }) {
   return (
     // ticket 326: the Tooltip's own wrapper is what is placed beside the bubble (absolute), so the tooltip anchors to the button, not to a zero-size span.
-    <Tooltip label={REWIND.copy.tooltip} className="absolute right-full top-1/2 mr-1 -translate-y-1/2">
-      <IconButton label={REWIND.copy.menuItem} size="sm" variant="ghost-muted" data-testid="rewind-here"
+    <Tooltip label={SHIP_UI.restoreHereTip} className="absolute right-full top-1/2 mr-1 -translate-y-1/2">
+      <IconButton label={SHIP_UI.restoreHere} size="sm" variant="ghost-muted" data-testid="rewind-here"
         className="opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
         onClick={() => useRewind.getState().open(sessionId, promptId)}>
         <Rewind aria-hidden className="size-icon-sm" />
@@ -372,7 +373,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'text':
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} />;
     case 'files':
-      return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
+      return <TurnEndCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} source={item.source} unknownEdits={item.files.length === 0} enter={enter} />;
     case 'summary':
       return <SummaryRow id={item.id} summary={item.summary} />;
     case 'agent':
