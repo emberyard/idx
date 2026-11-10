@@ -150,7 +150,11 @@ jobs:
           fi
           # A package with no typecheck or build script must not fail the lane.
           pnpm -r --if-present "${build_args[@]}" typecheck
-          pnpm -r --if-present "${build_args[@]}" build
+          # IDX-1154: build each selected package together with what it depends on ("name..."). A dependent such as
+          # @idx/adapter-gemini needs @idx/salvage-pty built first; without this a tokens-only change failed here.
+          with_deps=()
+          for a in "${build_args[@]}"; do if [ "$a" = --filter ]; then with_deps+=("$a"); else with_deps+=("$a..."); fi; done
+          pnpm -r --if-present "${with_deps[@]}" build
           pnpm -r --if-present "${args[@]}" test
 
   # IDX-1113: promotion into main. The full gate already ran. This job is the cheap release checks
@@ -265,6 +269,25 @@ jobs:
       # Desktop tests mock or type-import electron only; nothing opens a display, so no xvfb.
       - name: Test renderer (shard ${{ matrix.shard }}/4)
         run: pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4
+
+  # IDX-1154: look-and-wording checks (scripts/ci/appearance-checks.json). They run and report on every full-lane pull request, but
+  # `gate` does not need this job, so a red result here never blocks a merge. Read it as a to-do list after a visual change.
+  appearance:
+    needs: [changes]
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Look-and-wording checks (not blocking)
+        run: pnpm test:appearance
 
   # The required status check. Stays named "gate" (branch protection). Passes only in one of three exact shapes:
   #   full lane (or `changes` did not succeed, e.g. a push to main): check and every renderer shard succeeded, the fast job did not run.

@@ -1,0 +1,6 @@
+{
+  "headline": "Small fixes.",
+  "behind": [
+    "Checks that only judge how the app looks or is worded now run in their own job and no longer block a merge or a release."
+  ]
+}
