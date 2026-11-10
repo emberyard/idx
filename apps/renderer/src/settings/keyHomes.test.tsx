@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { HostSettings } from '@idx/protocol/schemas';
 import { describe, expect, it } from 'vitest';
 import { SETTING_HOMES } from '#config';
@@ -8,6 +8,7 @@ import { renderWithIdx } from '../test/render';
 import { preload } from '../host/preload';
 import type { SettingsSection } from '../store/store';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import { ProjectsPage } from '../projects/ProjectsPage';
 import { SettingsView } from './SettingsView';
 import { useLabsStore } from '../store/labs';
 import { CLI_BRIDGE } from '#config';
@@ -107,4 +108,33 @@ describe('IDX-1165: every key is reachable from exactly one place (ratchet)', ()
     const found = await rendered();
     for (const [key, home] of Object.entries(SETTING_HOMES)) if (home.kind !== 'setting') expect(found.has(key), key).toBe(false);
   }, 90_000);
+});
+
+describe('IDX-1165 (lane L4): autoContinueByProject is reachable from exactly one place, the Projects row menu', () => {
+  const state = { recentLoad: { status: 'ready' as const, error: null }, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' }) } };
+  it('its home is the project menu, and the menu has the three choices once', async () => {
+    expect(SETTING_HOMES.autoContinueByProject).toMatchObject({ kind: 'place', place: 'project-menu' });
+    const { user } = renderWithIdx(<ProjectsPage />, { state });
+    await user.click(await screen.findByRole('button', { name: 'Project actions: idx' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^After a restart/ }));
+    for (const name of [/Follow the setting/, /Continue where it stopped/, /Don't continue/]) expect(await screen.findAllByRole('menuitemcheckbox', { name })).toHaveLength(1);
+  });
+  it('each choice makes the same settings.set call, with the same value, as the old General row: Continue = true, Don\'t = false, Follow removes the key', async () => {
+    let stored: Record<string, boolean> = { other: true };
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, autoContinueByProject: stored }) as never, 'settings.set': (p: { autoContinueByProject?: Record<string, boolean> }) => { stored = p.autoContinueByProject ?? stored; return { sandboxCleanupDays: 0 } as never; } } as never);
+    const { user } = renderWithIdx(<ProjectsPage />, { state, client });
+    const choose = async (name: RegExp) => {
+      await user.click(await screen.findByRole('button', { name: 'Project actions: idx' }));
+      await user.click(await screen.findByRole('menuitem', { name: /^After a restart/ }));
+      await user.click(await screen.findByRole('menuitemcheckbox', { name }));
+    };
+    const lastSet = () => client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params;
+    await choose(/Continue where it stopped/);
+    await waitFor(() => expect(lastSet()).toEqual({ autoContinueByProject: { other: true, p1: true } }));
+    await choose(/Don't continue/);
+    await waitFor(() => expect(lastSet()).toEqual({ autoContinueByProject: { other: true, p1: false } }));
+    await choose(/Follow the setting/);
+    await waitFor(() => expect(lastSet()).toEqual({ autoContinueByProject: { other: true } })); // {} = Follow: the key is removed, never written as a value
+    expect(within(document.body).queryAllByText(/After a restart/).length).toBeLessThanOrEqual(1);
+  });
 });
