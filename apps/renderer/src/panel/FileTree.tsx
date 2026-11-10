@@ -27,7 +27,7 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
     <>
       {list.slice(0, shown).map(render)}
       {left > 0 ? (
-        <li role="none"><button type="button" tabIndex={-1} data-show-more style={pad} className="h-control-xs w-full rounded-sm text-left text-xs text-muted-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        <li role="none"><button type="button" tabIndex={-1} data-show-more style={pad} className="h-control-xs w-full rounded-sm text-left text-xs text-muted-foreground state-fill focus-ring-inset"
           onClick={(e) => {
             const btn = e.currentTarget;
             const tree = btn.closest('[role="tree"]');

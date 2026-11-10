@@ -64,7 +64,7 @@ function SnoozeLine({ sessionId, pad }: { sessionId: string; pad: string }) {
     <div data-snooze-line={sessionId} className={cn('flex items-center gap-2 pr-2 pb-0.5 text-xs text-sidebar-muted-foreground', pad)}>
       <span className="min-w-0 flex-1 truncate">{wakeWords(z.wakeAt, Date.now())}</span>
       <button type="button" data-snooze-wake={sessionId} onClick={() => ops.wake(sessionId)}
-        className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring">{SNOOZE.copy.wakeNow}</button>
+        className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick state-fill focus-ring-inset">{SNOOZE.copy.wakeNow}</button>
     </div>
   );
 }
@@ -78,7 +78,7 @@ function PutAwayLine({ sessionId, pad }: { sessionId: string; pad: string }) {
     <div data-put-away-line={sessionId} className={cn('flex items-center gap-2 pr-2 pb-0.5 text-xs text-sidebar-muted-foreground', pad)}>
       <span className="min-w-0 flex-1 truncate" title={when}>{when}</span>
       <button type="button" data-put-away-back={sessionId} onClick={() => ops.bringBack(sessionId)}
-        className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring">{PUT_AWAY.copy.back}</button>
+        className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick state-fill focus-ring-inset">{PUT_AWAY.copy.back}</button>
     </div>
   );
 }
@@ -101,14 +101,14 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
       <>
         {moreCount > 0 ? (
           <button type="button" data-see-more-chats={projectId ?? 'quick'} onClick={() => setExtra(extra + CHAT_LIST.pageSize)}
-            className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-ring-inset', pad)}>
+            className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset', pad)}>
             {C.seeMore(Math.min(CHAT_LIST.pageSize, moreCount))}
           </button>
         ) : null}
         {away.length > 0 ? (
           <>
             <button type="button" data-put-away-chats={projectId ?? 'quick'} aria-expanded={snoozedOpen} title={PUT_AWAY.copy.rowHint} onClick={() => setSnoozedOpen(!snoozedOpen)}
-              className={cn('flex items-center gap-2 self-start rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-ring-inset', iconPad)}>
+              className={cn('flex items-center gap-2 self-start rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset', iconPad)}>
               <span className={ICON_SLOT}><ChevronRight aria-hidden className={cn('size-icon-status transition-quick', snoozedOpen && 'rotate-90')} /></span>
               {PUT_AWAY.copy.row(away.length)}
             </button>

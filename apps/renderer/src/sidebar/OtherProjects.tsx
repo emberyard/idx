@@ -113,7 +113,7 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
       {rows.map((r) => (
         <button key={r.projectId} type="button" data-closed-running-row={r.projectId} onClick={() => void actions.openChat(r.projectId, r.sessionId)}
           title={`${projectLabel(projects[r.projectId]!)} is closed; ${r.n === 1 ? 'a chat is' : `${r.n} chats are`} still working. Click to reopen it.`}
-          className={cn('flex h-control-sm items-center gap-2 rounded-md pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', ROW_PAD)}>
+          className={cn('flex h-control-sm items-center gap-2 rounded-md pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground', ROW_PAD)}>
           <span className={ICON_SLOT}><PlaceIcon project={projects[r.projectId]!} className="size-icon" /></span>
           <Truncate text={projectLabel(projects[r.projectId]!)} className="min-w-0 flex-1" />
           <StatusGlyph kind="running" label="Working" />

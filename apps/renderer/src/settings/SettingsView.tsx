@@ -790,7 +790,7 @@ function GroupTabs({ section }: { section: keyof typeof BODY }) {
     const target = only.id === current ? group.id : only.id;
     const label = only.id === current ? group.label : only.label;
     return (
-      <button type="button" className="flex w-full items-center justify-between rounded-lg border border-border bg-card px-4 py-2 text-left text-sm text-foreground hover:bg-hover" onClick={() => actions.openSettings(target)}>
+      <button type="button" className="flex w-full items-center justify-between rounded-lg border border-border bg-card px-4 py-2 text-left text-sm text-foreground state-fill" onClick={() => actions.openSettings(target)}>
         <span>{label}</span>
         <ChevronRight className="size-icon-sm text-muted-foreground" aria-hidden />
       </button>

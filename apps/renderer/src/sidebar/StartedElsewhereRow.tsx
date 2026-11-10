@@ -34,7 +34,7 @@ export function StartedElsewhereRow({ projectId, nested }: { projectId: string; 
   if (!allowed || count === 0) return null;
   return (
     <button type="button" data-started-elsewhere={projectId} title={OUTSIDE_CHATS.copy.rowHint} onClick={() => actions.openImport(projectId)}
-      className={cn('flex items-center gap-2 self-start rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-ring-inset', nested ? ROW_PAD_NESTED : ROW_PAD)}>
+      className={cn('flex items-center gap-2 self-start rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset', nested ? ROW_PAD_NESTED : ROW_PAD)}>
       <span className={ICON_SLOT}><SquareTerminal aria-hidden className="size-icon-status" /></span>
       {OUTSIDE_CHATS.copy.row(count)}
     </button>

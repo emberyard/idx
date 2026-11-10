@@ -86,7 +86,7 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
           <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-control', selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
             <button type="button" role="tab" id={`details-tab-${itemKey(ref)}`} aria-selected={selected} title={pinned ? label : `${label}\n${DETAILS.copy.previewHint}`} tabIndex={selected ? 0 : -1}
               onClick={() => detailsMemory.activate(chat, ref)} onDoubleClick={() => detailsMemory.pin(chat, ref)}
-              className="idx-tab flex h-control-xs min-w-0 items-center gap-1.5 rounded-control pl-2 pr-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              className="idx-tab flex h-control-xs min-w-0 items-center gap-1.5 rounded-control pl-2 pr-1 text-xs focus-ring">
               <Icon aria-hidden className="size-icon-sm shrink-0" />
               <span className="min-w-0 truncate">{label}</span>
               {pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-control border border-border px-1 text-xs text-muted-foreground">{DETAILS.copy.previewMarker}</span>}
@@ -259,7 +259,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
             <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
           </Tooltip>
         ) : null}
-        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate card-title focus-visible:outline-none">
+        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate card-title focus-ring">
           {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : null /* ticket 631: nothing open: the panel body says so once */}
         </h2>
         {same.length > 1 ? (

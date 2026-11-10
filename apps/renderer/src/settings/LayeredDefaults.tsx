@@ -67,7 +67,7 @@ function ItemCard({ item, onSave }: { item: LayeredItemView; onSave: (text: stri
         {editing ? (
           <div className="flex flex-col gap-2">
             <textarea aria-label={`${C.edit}: ${item.title}`} rows={5} maxLength={LAYERED_DEFAULTS.textMaxChars} value={draft} onChange={(e) => setDraft(e.target.value)}
-              className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 type-code text-foreground shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 type-code text-foreground shadow-none focus-ring" />
             <div className="flex gap-2">
               <Button size="xs" onClick={() => { void onSave(draft).then(() => setEditing(false)); }}>{C.save}</Button>
               <Button size="xs" variant="ghost" onClick={() => setEditing(false)}>{C.cancel}</Button>

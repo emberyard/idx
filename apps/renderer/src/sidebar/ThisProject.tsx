@@ -107,7 +107,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {chats.length === 0 ? (
           <button type="button" data-new-chat-in={projectId} aria-label={SIDEBAR_NAV.copy.newChatNamed(name)} title={newChatTitle}
             onClick={() => void actions.newChatInProject(projectId)}
-            className={cn('flex h-control-xs items-center gap-2 rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? ROW_PAD_NESTED : ROW_PAD)}>
+            className={cn('flex h-control-xs items-center gap-2 rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? ROW_PAD_NESTED : ROW_PAD)}>
             <span className={ICON_SLOT}><Plus aria-hidden className="size-icon-status" /></span>{SIDEBAR_NAV.copy.noChatsNewChat}
           </button>
         ) : null}

@@ -37,7 +37,7 @@ export function SettingsSearch({ query, onQuery }: { query: string; onQuery: (q:
   const typing = query.trim().length > 0;
   return (
     <div className="flex min-h-0 flex-col gap-1">
-      <div className="flex h-control items-center gap-2 rounded-md border border-sidebar-border bg-background/40 px-2 focus-within:border-ring">
+      <div className="flex h-control items-center gap-2 rounded-control border border-field-border bg-background/40 px-2 transition-quick hover:border-foreground/40 focus-ring-within">
         <Search aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
         <input ref={input} type="search" aria-label={C.boxLabel} placeholder={C.boxPlaceholder} value={query}
           role="combobox" aria-expanded={typing} aria-controls={LIST_ID} aria-autocomplete="list"
@@ -46,7 +46,7 @@ export function SettingsSearch({ query, onQuery }: { query: string; onQuery: (q:
           className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-sidebar-muted-foreground [&::-webkit-search-cancel-button]:hidden" />
         {query ? (
           <button type="button" aria-label={C.clear} onClick={() => { onQuery(''); setChosen(null); input.current?.focus(); }}
-            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground focus-ring">
             <X aria-hidden className="size-icon-sm" />
           </button>
         ) : null}

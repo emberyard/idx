@@ -37,7 +37,7 @@ export function SubagentLine({ row, session, now, surface = 'sidebar', onOpen, i
   );
   const cls = cn('flex min-w-0 max-w-full flex-col gap-px overflow-hidden rounded-md py-1 pr-2 text-left', indent);
   return onOpen ? (
-    <button type="button" data-sub-row={row.key} data-sub-state-id={row.state} onClick={onOpen} className={cn(cls, 'w-full transition-quick hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}>{body}</button>
+    <button type="button" data-sub-row={row.key} data-sub-state-id={row.state} onClick={onOpen} className={cn(cls, 'w-full transition-quick state-fill focus-ring-inset')}>{body}</button>
   ) : (
     <div data-sub-row={row.key} data-sub-state-id={row.state} className={cls}>{body}</div>
   );

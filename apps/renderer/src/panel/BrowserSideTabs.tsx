@@ -39,9 +39,9 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
             <div key={t.id} data-side-tab={t.id} data-active={t.active ? '' : undefined} title={t.error?.url ?? t.url}
               onContextMenu={(e) => { e.preventDefault(); onMenu(e, t.id); }}
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(t); } }}
-              className={cn('group flex min-h-control-sm items-center gap-1 rounded-md pr-0.5 text-xs', t.active ? 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
+              className={cn('group flex min-h-control-sm items-center gap-1 rounded-md pr-0.5 text-xs', t.active ? 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]' : 'text-muted-foreground state-fill hover:text-foreground')}>
               <button type="button" role="tab" id={`side-tab-${t.id}`} aria-selected={t.active} tabIndex={t.active ? 0 : -1} data-tab-id={t.id} onClick={() => onSelect(t.id)}
-                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-1.5 text-left focus-ring-inset">
                 <TabIcon tab={t} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{label}</span>
@@ -56,7 +56,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
       </div>
       <div className="border-t border-border p-1.5">
         <Tooltip label={bar.newTab} keys={keysFor('session.new')}>
-          <button type="button" onClick={onNew} className="flex h-control-xs w-full items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-hover hover:text-foreground">
+          <button type="button" onClick={onNew} className="flex h-control-xs w-full items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground state-fill hover:text-foreground">
             <Plus aria-hidden className="size-icon-sm" />{bar.newTab}
           </button>
         </Tooltip>

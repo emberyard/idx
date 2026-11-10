@@ -82,7 +82,7 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
               return (
                 <div key={`f${r.lines[0]!.no}`}>
                   <button type="button" data-frames aria-expanded={open} onClick={() => setFrames((s) => { const n = new Set(s); if (open) n.delete(r.lines[0]!.no); else n.add(r.lines[0]!.no); return n; })}
-                    className="flex w-full items-center gap-3 px-2 py-0.5 text-left text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    className="flex w-full items-center gap-3 px-2 py-0.5 text-left text-muted-foreground state-fill hover:text-foreground focus-ring">
                     <span className="w-10 shrink-0 text-right text-muted-foreground tabular-nums select-none">{r.lines[0]!.no}</span>
                     <span>{open ? 'Hide' : 'Show'} {DETAILS.copy.frames(r.lines.length)}</span>
                   </button>

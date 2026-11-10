@@ -34,7 +34,7 @@ export function TurnList() {
   return (
     <section aria-label={heading} data-sidebar-section="turn-list" data-turn-list={filter} className="flex flex-col gap-px">
       <h2 className={cn('flex h-control-sm items-center gap-2 pl-1 group-label')}><span aria-hidden className={ICON_SLOT} /><SectionLabel label={heading} count={groups.reduce((n, [, g]) => n + g.length, 0)} />
-        <button type="button" onClick={() => set('all')} className="ml-auto rounded-md px-1.5 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{TURN.filter.clear}</button>
+        <button type="button" onClick={() => set('all')} className="ml-auto rounded-md px-1.5 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset">{TURN.filter.clear}</button>
       </h2>
       {groups.length === 0 ? <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>{TURN.filter.empty[filter]}</p> : null}
       {groups.map(([projectId, rows]) => (

@@ -12,7 +12,7 @@ import { type LessonDraft, useLessonsUi } from './lessonsUi';
 
 const C = LESSONS.copy;
 const L = LESSONS.limits;
-const field = 'w-full rounded-lg border border-field-border bg-background px-2.5 py-1.5 text-sm text-foreground shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const field = 'w-full rounded-lg border border-field-border bg-background px-2.5 py-1.5 text-sm text-foreground shadow-none focus-ring';
 
 /** ticket 522: mounted once in the app. Both dialogs exist only while Labs ▸ Lessons is on. */
 export function Lessons() {

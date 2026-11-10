@@ -155,7 +155,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           <button
             type="button"
             disabled={startingOver}
-            className="h-control-xs shrink-0 rounded-control border border-border px-2 text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground"
+            className="h-control-xs shrink-0 rounded-control border border-border px-2 text-foreground state-fill focus-ring disabled:text-muted-foreground"
             onClick={() => {
               setStartingOver(true)
               void (recoveryRef.current?.startOver() ?? Promise.reject(new Error('no recovery')))
@@ -181,7 +181,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           <button
             type="button"
             disabled={rerunning}
-            className="h-control rounded-control px-2 text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground"
+            className="h-control rounded-control px-2 text-foreground state-fill focus-ring disabled:text-muted-foreground"
             onClick={() => {
               setRerunning(true)
               registry.rerun(terminalId).then(() => setRestored(undefined), (e: unknown) => { setRerunning(false); setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }) })
@@ -192,7 +192,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           <button
             type="button"
             aria-label="Dismiss"
-            className="h-control px-2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-control px-2 text-muted-foreground hover:text-foreground focus-ring"
             onClick={() => setRestored(undefined)}
           >
             ×

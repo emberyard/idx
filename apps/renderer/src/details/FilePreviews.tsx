@@ -83,7 +83,7 @@ export function CsvPreview({ text, name }: { text: string; name: string }) {
                 return (
                   <th key={c} aria-sort={state === 'asc' ? 'ascending' : state === 'desc' ? 'descending' : 'none'} className="sticky top-0 z-10 border-b border-well-border bg-muted p-0 font-medium">
                     <button type="button" aria-label={C.sortBy(head[c] || `Column ${c + 1}`)} onClick={() => toggle(c)}
-                      className="flex w-full items-center gap-1 px-2 py-1 text-left hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      className="flex w-full items-center gap-1 px-2 py-1 text-left state-fill focus-ring">
                       <span className="truncate">{head[c] || `Column ${c + 1}`}</span>
                       {state === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm shrink-0" /> : state === 'desc' ? <ArrowDown aria-hidden className="size-icon-sm shrink-0" /> : null}
                     </button>
@@ -94,7 +94,7 @@ export function CsvPreview({ text, name }: { text: string; name: string }) {
           </thead>
           <tbody>
             {shown.map((r, i) => (
-              <tr key={i} className="hover:bg-hover">
+              <tr key={i} className="state-fill">
                 <td className="border-b border-well-border/60 px-2 py-0.5 text-right text-muted-foreground tabular-nums">{i + 1}</td>
                 {Array.from({ length: cols }, (_, c) => <td key={c} title={r[c]} className="max-w-details-cell truncate border-b border-well-border/60 px-2 py-0.5">{r[c] ?? ''}</td>)}
               </tr>
@@ -141,7 +141,7 @@ function JsonNode({ k, v, path, depth, openDepth, query, hits }: { k: string | n
       <div className="group/row flex min-w-0 items-start gap-1 py-0.5">
         {container ? (
           <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${path}`} onClick={() => setOpen(!open)}
-            className="mt-0.5 grid size-icon shrink-0 place-items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            className="mt-0.5 grid size-icon shrink-0 place-items-center rounded-sm text-muted-foreground hover:text-foreground focus-ring">
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', isOpen && 'rotate-90')} />
           </button>
         ) : <span aria-hidden className="size-icon shrink-0" />}

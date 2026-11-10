@@ -75,7 +75,7 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
         <span data-strip-tail className="flex shrink-0">
           <button ref={(el) => { trigger.current = el; }} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={T.allTabsLabel} data-all-tabs
             title={T.allTabsLabel} onClick={() => onOpenChange(!open)}
-            className="flex h-control-xs shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground">
+            className="flex h-control-xs shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-quick state-fill hover:text-foreground">
             {T.allTabs(tabs.length)}<ChevronDown aria-hidden className="size-icon-sm" />
           </button>
         </span>

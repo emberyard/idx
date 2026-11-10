@@ -24,7 +24,7 @@ export function BrowserConsoleDrawer({ tab, onClose }: { tab: BrowserTab; onClos
       <div className="flex h-row-slim shrink-0 items-center gap-2 px-2 text-xs">
         <span className="font-medium">Console</span>
         <button type="button" aria-pressed={!onlyProblems} onClick={() => setOnlyProblems((v) => !v)}
-          className="rounded-sm px-1 text-muted-foreground transition-quick hover:bg-hover">{onlyProblems ? copy.filterShowAll : copy.filterShowProblems}</button>
+          className="rounded-sm px-1 text-muted-foreground transition-quick state-fill">{onlyProblems ? copy.filterShowAll : copy.filterShowProblems}</button>
         <div className="flex-1" />
         <Tooltip label={copy.clear}><IconButton label={copy.clear} size="xs" variant="ghost-muted" onClick={() => { void preload().browser.command(tab.id, { type: 'clearConsole' }); setEntries([]); }}><Trash2 /></IconButton></Tooltip>
         <Tooltip label={copy.close}><IconButton label={copy.close} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton></Tooltip>

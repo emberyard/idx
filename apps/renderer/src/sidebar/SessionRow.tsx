@@ -195,12 +195,13 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const hoverText = [fullName, stateWord, smartHover, cliName, modelBit ?? '', ...meta, stoppedHint].filter(Boolean).join(' \u00b7 ');
   return (
     // ticket 1176 (overlap): the row is the button plus its trailing meta side by side (a wrapping flex row); the hover actions overlay the meta, never the button.
-    <div ref={rowBtn} className={cn('group relative flex flex-wrap items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
+    <div ref={rowBtn} className={cn('group relative flex flex-wrap items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active shadow-none' : 'state-fill')} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
       <button
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
-        title={slim ? undefined : hoverText}
+        // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
+        aria-description={slim ? undefined : hoverText}
         // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
         onDoubleClick={() => setRenaming(true)}
         // ticket 66: drag the chat out of the window to open it in its own window.
