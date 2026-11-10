@@ -1,0 +1,121 @@
+import { APPROVALS } from '#config';
+import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { useCallback, useRef, useState } from 'react';
+import type { Permission, PermissionAnswerExtra } from '../host/rpc';
+import { useStoppedChat } from '../chat/stoppedAsk';
+import { useActions, useIdxStore } from '../store/context';
+import { cancelUndo, clearFailed, type PendingDecision, type Sender, sendAnswer, sendPendingNow, startUndo, usePending } from './pending';
+import { riskTier, type RiskTier } from './riskWord';
+
+/**
+ * ticket 1163: the one answer flow behind every approval card. Friction scales with risk (the phone's rule):
+ *   Low    press -> "Allowing in 5 s" (Undo / Send now) -> sent
+ *   Medium press -> the whole command and "Allow this?" -> press again -> sent
+ *   High   press -> Review (the whole command, in red) -> HOLD 1.2 s -> sent. A press can never allow a High request.
+ * Deny, and Always allow (never for High), are sent at once. `holdDone` is the ONLY way a High request is allowed and is called
+ * only by the Hold button.
+ */
+export type FlowState = 'idle' | 'confirm' | 'review' | 'undo' | 'sent' | 'failed';
+export type PressHow = 'pointer' | 'key';
+
+export interface AnswerFlow {
+  state: FlowState;
+  tier: RiskTier;
+  /** What was pressed (while `undo` / `sent`). */
+  decision: PendingDecision | null;
+  press(decision: PendingDecision, extra?: PermissionAnswerExtra, how?: PressHow): void;
+  /** The Hold button finished its hold (High risk). Ignored unless Review is open. */
+  holdDone(): void;
+  undo(): void;
+  sendNow(): void;
+  /** Close an open confirm or review (Not now, Esc). Never answers. */
+  cancel(): void;
+  error: string | null;
+  /** A plain sentence the card shows (an Undo that came too late). */
+  note: string | null;
+  /** Whole seconds left in the Undo window. */
+  secondsLeft(now: number): number;
+}
+
+export function useAnswerFlow(permission: Permission): AnswerFlow {
+  const actions = useActions();
+  const store = useIdxStore();
+  const { id, sessionId } = permission;
+  const entry = usePending((s) => s.entries[id]);
+  const { stopped } = useStoppedChat(sessionId);
+  const tier = riskTier(permission);
+  const [local, setLocal] = useState<'idle' | 'confirm' | 'review'>('idle');
+  const [lateNote, setLateNote] = useState<string | null>(null);
+  const stage = useRef(0);
+
+  const sender = (decision: PendingDecision, extra?: PermissionAnswerExtra): Sender => ({
+    run: () => actions.answerPermission(sessionId, id, decision, extra),
+    stillPending: () => (store.getState().permissions[sessionId] ?? []).some((p) => p.id === id),
+    // A stopped chat resumes on this answer; the request may stay until it re-asks, so it is not checked.
+    check: !stopped,
+  });
+
+  const state: FlowState = entry ? entry.state : local;
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
+  const localRef = useRef(local);
+  localRef.current = local;
+  const stoppedRef = useRef(stopped);
+  stoppedRef.current = stopped;
+
+  const go = useCallback((s: 'idle' | 'confirm' | 'review') => { stage.current = Date.now(); localRef.current = s; setLocal(s); }, []);
+
+  const press = (decision: PendingDecision, extra?: PermissionAnswerExtra, how: PressHow = 'pointer'): void => {
+    const cur = entryRef.current;
+    const reArmed = how === 'pointer' || Date.now() - stage.current >= APPROVALS.armMs;
+    if (cur?.state === 'undo') { if (decision === 'allow' && reArmed) sendPendingNow(id); return; }
+    if (cur?.state === 'sent') return;
+    if (cur?.state === 'failed') clearFailed(id);
+    setLateNote(null);
+    if (decision === 'deny') { sendAnswer(id, sessionId, 'deny', sender('deny', extra)); return; }
+    if (decision === 'always') {
+      if (tier === 'high') return;
+      sendAnswer(id, sessionId, 'always', sender('always', extra));
+      return;
+    }
+    // decision === 'allow'
+    if (tier === 'high') { if (localRef.current !== 'review') go('review'); return; }
+    if (tier === 'medium') {
+      if (localRef.current !== 'confirm') { go('confirm'); return; }
+      if (!reArmed) return;
+      sendAnswer(id, sessionId, 'allow', sender('allow', extra));
+      return;
+    }
+    // Low risk. A stopped chat resumes on the answer, so it is not held back: the click already says what it does.
+    if (stoppedRef.current) { sendAnswer(id, sessionId, 'allow', sender('allow', extra)); return; }
+    stage.current = Date.now();
+    startUndo(id, sessionId, sender('allow', extra));
+  };
+
+  const holdDone = (): void => {
+    if (tier !== 'high' || localRef.current !== 'review') return;
+    const cur = entryRef.current;
+    if (cur && cur.state !== 'failed') return;
+    sendAnswer(id, sessionId, 'allow', sender('allow'));
+  };
+
+  const undo = (): void => {
+    const r = cancelUndo(id);
+    if (r === 'too-late') setLateNote(APPROVAL_FLOW.copy.tooLate);
+    else if (r === 'cancelled') { setLateNote(null); go('idle'); }
+  };
+
+  return {
+    state,
+    tier,
+    decision: entry?.decision ?? null,
+    press,
+    holdDone,
+    undo,
+    sendNow: () => sendPendingNow(id),
+    cancel: () => { if (localRef.current !== 'idle') go('idle'); },
+    error: entry?.error ?? null,
+    note: lateNote,
+    secondsLeft: (now) => (entry?.state === 'undo' ? Math.max(0, Math.ceil((entry.until - now) / APPROVALS.secondMs)) : 0),
+  };
+}
