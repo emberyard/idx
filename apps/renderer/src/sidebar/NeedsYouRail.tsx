@@ -53,7 +53,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
       {/* ticket 1176 (SB6, SB7): no band and no rule; an empty 24 px chevron slot puts the label on the label column; the count is amber text in the age column (the title already says Needs you, so no chip). */}
       <div className={cn('flex h-control-sm items-center gap-2', ROW_PAD)}>
         <span aria-hidden className={ICON_SLOT} />
-        <h2 className="flex flex-1 items-center gap-1.5"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
+        <h2 className="flex flex-1 items-center gap-1.5 group-label"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
         <span data-section-count aria-label={SIDEBAR_NAV.copy.needsYouRow(items.length)} className="pr-2 text-xs tabular-nums text-attn-text">{items.length}</span>
       </div>
       <div className="flex min-h-0 flex-col gap-px overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>

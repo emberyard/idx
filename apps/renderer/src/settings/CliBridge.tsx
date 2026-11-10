@@ -73,7 +73,7 @@ export function CliBridge() {
             <Row label={C.command} description={C.commandHelp}>
               <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
             </Row>
-            <div className="border-b border-border px-4 py-2"><code data-cli-bridge-command className="block break-all font-mono text-xs">{st.command}</code></div>
+            <div className="border-b border-border px-4 py-2"><code data-cli-bridge-command className="block break-all type-code">{st.command}</code></div>
             <Advanced id="cli-bridge-tools" label={`${C.toolsTitle} (${st.tools.length})`} hint={C.toolsHint}>
               {groups.map((g) => {
                 const tools = st.tools.filter((t) => t.group === g.id);

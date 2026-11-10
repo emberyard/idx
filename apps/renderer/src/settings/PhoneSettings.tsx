@@ -190,7 +190,7 @@ export function PhoneSettings() {
             <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
               <PairingQr matrix={pairing.qr} label={C.pairTitle} />
               <div className="flex min-w-0 flex-col gap-2">
-                <p className="font-mono text-2xl font-semibold tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
                 {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
                 <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
                 <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
@@ -208,7 +208,7 @@ export function PhoneSettings() {
           {s.tailscale.serving ? null : (
             <div className="flex flex-col gap-2 px-4 py-3 text-sm">
               <div className="flex items-center gap-2">
-                <code data-testid="phone-serve-command" className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono text-xs whitespace-nowrap">{s.tailscale.serveCommand}</code>
+                <code data-testid="phone-serve-command" className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted px-2 py-1 type-code whitespace-nowrap">{s.tailscale.serveCommand}</code>
                 <Button size="sm" variant="outline" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
               </div>
               <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">

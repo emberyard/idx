@@ -267,8 +267,8 @@ export const font = {
  * - `read` 15/24: conversation text (answers, the user bubble, the message box), one size so you write at the size you read.
  * - `title-card` 16/22 (500), `title-section` 17/24 (600), `title-page` 22/28 (600), `stat` 22/28 (600, tabular): the titles and the big number.
  * - `code` 13/20 and `code-inline` 13/18: mono.
- * Old keys (same values, kept until lane Y moves the last use; `TYPE_ALIASES` names the target): `3xs`, `2xs` = caption, `xs` = meta, `sm` = ui,
- * `prose`, `prompt` = read (the new look still sets these two to 14/23 in look.ts until lane Y adopts `read`), `base` 16/24, `lg` 18/26, `xl` 22/30.
+ * Old keys (same values, kept so a size class still resolves; `TYPE_ALIASES` names the target): `3xs`, `2xs` = caption, `xs` = meta, `sm` = ui,
+ * `prose`, `prompt` = read, `base` 16/24, `lg` 18/26, `xl` 22/30.
  */
 export const text = {
   caption: ['12px', '16px'],
@@ -279,6 +279,8 @@ export const text = {
   'title-section': ['17px', '24px'],
   'title-page': ['22px', '28px'],
   stat: ['22px', '28px'],
+  /* The h1 of an answer (IDX-1173): h2 is `title-section`, h3 and h4 are `read` (they step down by weight). */
+  'md-h1': ['20px', '28px'],
   /* Old keys. */
   '3xs': ['12px', '16px'],
   '2xs': ['12px', '16px'],
@@ -312,6 +314,13 @@ export const typeRoles = {
   caption: { text: 'caption', weight: '500', tracking: '0.01em', numerals: 'tabular', wrap: 'never wraps' },
   code: { text: 'code', weight: '400', tracking: '0', numerals: 'tabular', wrap: 'blocks scroll' },
   stat: { text: 'stat', weight: '600', tracking: '-0.01em', numerals: 'tabular', wrap: 'one line' },
+  /* IDX-1173: a button / a header cell are the UI and meta steps at 500; the answer headings step down h1 > h2 > h3 by size, then by weight. */
+  button: { text: 'ui', weight: '500', tracking: '0', numerals: 'tabular', wrap: 'one line' },
+  header: { text: 'meta', weight: '500', tracking: '0', numerals: 'tabular', wrap: '1 line + ellipsis' },
+  'md-h1': { text: 'md-h1', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h2': { text: 'title-section', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h3': { text: 'read', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h4': { text: 'read', weight: '500', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
 } as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600'; tracking: string; numerals: 'tabular' | 'proportional'; wrap: string }>;
 
 /**
@@ -333,12 +342,12 @@ export const titles = {
 export const ios = {
   /**
    * Round 2 (4 Nov): nothing under 13 pt. `caption` (badges, tab labels) was 12; it is now the footnote size with a tighter line,
-   * and `title2` fills the gap between a card title and the screen title. `code` is 13 so a 40-character command line fits a small iPhone.
+   * `code` is 13 so a 40-character command line fits a small iPhone.
    */
   text: {
-    largeTitle: ['34px', '41px'], title: ['28px', '34px'], title2: ['22px', '28px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
+    largeTitle: ['34px', '41px'], title: ['28px', '34px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
     prose: ['17px', '25px'],
-    callout: ['16px', '21px'], subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['13px', '16px'], code: ['13px', '19px'],
+    subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['13px', '16px'], code: ['13px', '19px'],
   },
   weight: { bold: '700', semibold: '600', medium: '500', regular: '400' },
   /** The monospaced face for code (SF Mono is not exposed to apps by name; Menlo ships with iOS). */
@@ -371,6 +380,25 @@ export const ios = {
  * Nested: inner = outer minus padding. `2xl`, `3xl` and `code` are legacy aliases: `code` is `lg`; `2xl` / `3xl` stay at their old size ONLY for the phone
  * web app (apps/phone/src/styles.css) until polish lane P5 moves it; the desktop renderer uses none of them (scripts/lint/spacing-radius.mjs).
  */
+
+/**
+ * IDX-1173: the phone's type roles (spec §3.3), the same roles as the desktop with the phone's values. The phone web app's CSS and the native
+ * app's `TYPE` both name `step` from `ios.text`, so one table says what each role is on a phone. Weights are 400, 500, 600, and 700 only on the
+ * large title (the iOS convention; the phone web's large title is the 28 `title` step, the native root tabs use 34 `largeTitle`). `numerals` is tabular for every role that carries a number; reading text stays proportional.
+ */
+export const phoneType = {
+  'large-title': { step: 'title', weight: '700', numerals: 'proportional' },
+  'screen-title': { step: 'headline', weight: '600', numerals: 'proportional' },
+  section: { step: 'subhead', weight: '600', numerals: 'proportional' },
+  'row-title': { step: 'body', weight: '400', numerals: 'proportional' },
+  'row-title-unread': { step: 'body', weight: '600', numerals: 'proportional' },
+  body: { step: 'prose', weight: '400', numerals: 'proportional' },
+  meta: { step: 'subhead', weight: '400', numerals: 'tabular' },
+  caption: { step: 'caption', weight: '600', numerals: 'tabular' },
+  code: { step: 'code', weight: '400', numerals: 'tabular' },
+  button: { step: 'body', weight: '600', numerals: 'tabular' },
+} as const satisfies Record<string, { step: keyof typeof ios.text; weight: '400' | '500' | '600' | '700'; numerals: 'tabular' | 'proportional' }>;
+
 export const radius = {
   xs: '4px', sm: '6px', md: '8px', control: '8px', lg: '12px', xl: '16px', full: '9999px',
   '2xl': '18px', '3xl': '22px', code: '12px',

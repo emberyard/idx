@@ -266,7 +266,7 @@ export function FilesView({ projectId }: { projectId: string }) {
               {previewOnly ? (
                 <div className="flex h-control items-center gap-1 border-b border-border px-2">
                   <IconButton label="Back to files" size="xs" variant="ghost-muted" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
-                  <TruncatePath path={selected} className="flex-1 font-mono text-xs text-muted-foreground" />
+                  <TruncatePath path={selected} className="flex-1 type-code text-muted-foreground" />
                 </div>
               ) : null}
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} /></div>}

@@ -99,15 +99,10 @@ export const fontV2 = {
 } as const;
 
 /**
- * Type (B revised): Inter 14/23 for prose and the message box, 14 for UI, JetBrains Mono 13 for code. Nothing under 12 px
- * (the old 11 px `3xs` meta goes to 12; the plan's 11.5 mono meta is rounded up to keep the P-C gate "text >= 12 px").
- * Only the entries that change are listed; the rest stay as `text`.
+ * Type: the new look has no type scale of its own any more (IDX-1173): both looks use `text` in tokens.ts, where conversation text is `read` 15/24
+ * (answers, the user bubble and the message box). Kept as an empty table so a look can override a step again.
  */
-export const textV2: Partial<Record<keyof typeof text, readonly [string, string]>> = {
-  '3xs': ['12px', '16px'],
-  prose: ['14px', '23px'],
-  prompt: ['14px', '23px'],
-};
+export const textV2: Partial<Record<keyof typeof text, readonly [string, string]>> = {};
 
 /** Spacing (B revised): the 4 px grid is kept; the sidebar is 248 px. The chat lane and row heights move with their phases (P-A, P-D). */
 export const sizeV2: Partial<Record<keyof typeof size, string>> = {

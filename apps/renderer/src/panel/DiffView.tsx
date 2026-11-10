@@ -108,7 +108,7 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert, picked
       {open && file.kind !== undefined && file.kind !== 'text' ? (
         <p {...fold.panelProps} className="px-3 pb-2 text-xs text-muted-foreground">{file.kind === 'binary' ? 'Binary file' : 'Too large to diff'}</p>
       ) : open ? (
-        <div {...fold.panelProps} className="overflow-x-auto bg-well font-mono text-code-inline text-well-foreground">
+        <div {...fold.panelProps} className="overflow-x-auto bg-well type-code text-well-foreground">
           {hunks.map((h, i) => (
             <div key={h.header}>
               <div className="flex items-center pr-1">

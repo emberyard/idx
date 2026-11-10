@@ -171,7 +171,7 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
         <div className="mt-2 flex flex-col gap-1">
           <p className="text-xs text-muted-foreground">{copy.urlHost}: <strong data-elicitation-host className="font-semibold text-foreground">{u.host}</strong></p>
           {/* The full address, as text only: it is not a link, so nothing can open it by accident. */}
-          <p data-elicitation-url className="rounded-md bg-well px-3 py-2 font-mono text-code-inline wrap-anywhere text-well-foreground">
+          <p data-elicitation-url className="rounded-md bg-well px-3 py-2 type-code wrap-anywhere text-well-foreground">
             {rest[0]}<mark className="bg-transparent font-semibold text-foreground">{u.host}</mark>{rest.slice(1).join(u.host)}
           </p>
           {u.unusual ? <p role="alert" className="text-xs text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{copy.urlWarnIdn}</p> : null}

@@ -29,7 +29,7 @@ export function BrowserConsoleDrawer({ tab, onClose }: { tab: BrowserTab; onClos
         <Tooltip label={copy.clear}><IconButton label={copy.clear} size="xs" variant="ghost-muted" onClick={() => { void preload().browser.command(tab.id, { type: 'clearConsole' }); setEntries([]); }}><Trash2 /></IconButton></Tooltip>
         <Tooltip label={copy.close}><IconButton label={copy.close} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton></Tooltip>
       </div>
-      <ol className="min-h-0 flex-1 overflow-auto font-mono text-xs">
+      <ol className="min-h-0 flex-1 overflow-auto type-code">
         {tab.error ? (
           <li data-testid="console-load-error" className="flex gap-2 border-b border-border bg-error-surface px-2 py-1 text-error-foreground">
             <CircleAlert aria-label={copy.loadError} className="mt-px size-icon-sm shrink-0" />

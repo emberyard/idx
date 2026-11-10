@@ -109,7 +109,7 @@ function FilePreview({ file }: { file: IntelFilePlan }) {
       </header>
       {file.reason ? <p className="px-3 py-2 text-xs text-muted-foreground">{file.reason}</p> : null}
       {file.removed.length + file.added.length === 0 ? (file.reason ? null : <p className="px-3 py-2 text-xs text-muted-foreground">{U.noDiff}</p>) : (
-        <pre className="overflow-auto px-3 py-2 font-mono text-xs">
+        <pre className="overflow-auto px-3 py-2 type-code">
           {file.removed.map((l, i) => <div key={`r${i}`} data-diff="removed" className="text-danger-text">{`- ${l}`}</div>)}
           {file.added.map((l, i) => <div key={`a${i}`} data-diff="added" className="text-ok-text">{`+ ${l}`}</div>)}
         </pre>

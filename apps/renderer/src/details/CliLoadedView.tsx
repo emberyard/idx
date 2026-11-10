@@ -82,7 +82,7 @@ export function CliLoadedView({ sessionId }: { sessionId: string }) {
         if (!g) return null;
         return (
           <section key={k} data-loaded-group={k} data-status={g.status} aria-label={CLI_LOADED.labels[k]} className="flex flex-col">
-            <h3 className="flex items-baseline justify-between gap-2 text-xs font-medium text-foreground">
+            <h3 className="flex items-baseline justify-between gap-2 group-label text-foreground">
               <span>{CLI_LOADED.labels[k]}</span>
               {g.status === 'listed' && g.items.length > 0 ? <span className="shrink-0 font-normal text-muted-foreground">{CLI_LOADED.count(g.items.length + (g.more ?? 0))}</span> : null}
             </h3>

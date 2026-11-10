@@ -216,7 +216,7 @@ function StatusAnswer({ wait, now, sessionId }: { wait: QueueWait; now: number; 
   ];
   return (
     <section data-status-answer aria-label={c.title} className="flex w-full max-w-bubble-max flex-col gap-1.5 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-      <h3 className="font-medium text-foreground">{c.title}</h3>
+      <h3 className="card-title">{c.title}</h3>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 tabular-nums">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">

@@ -39,7 +39,7 @@ export function CliPathField({
             <p role="status" data-testid={statusTestId} data-found="false" className="sr-only">{status}</p>
           ) : (
             <Input aria-label={inputLabel} placeholder={placeholder} spellCheck={false} maxLength={maxLength}
-              className="min-w-0 flex-1 font-mono text-xs" disabled={disabled} value={value}
+              className="min-w-0 flex-1 type-code" disabled={disabled} value={value}
               onChange={(e) => onChange(e.target.value)} onBlur={() => { onBlur(); if (!value) setEditing(false); }}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
           )}

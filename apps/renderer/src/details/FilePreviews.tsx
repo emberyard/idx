@@ -180,7 +180,7 @@ export function JsonPreview({ text }: { text: string }) {
         <Button size="xs" variant="ghost-muted" onClick={() => setMode({ depth: 0, nonce: mode.nonce + 1 })}>{C.collapseAll}</Button>
       </div>
       {hits !== null && hits.size === 0 ? <p data-testid="json-none" className="text-xs text-muted-foreground">{C.jsonEmpty}</p> : (
-        <ul data-testid="json-tree" key={mode.nonce} className="rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">
+        <ul data-testid="json-tree" key={mode.nonce} className="rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">
           <JsonNode k={null} v={parsed.value} path="$" depth={0} openDepth={mode.depth} query={query} hits={hits} />
         </ul>
       )}
@@ -201,7 +201,7 @@ function NbOut({ o }: { o: NbOutput }) {
   const shown = cut ? lines.slice(0, DETAILS.file.notebookOutputLines).join('\n') : lines.join('\n');
   return (
     <div>
-      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 font-mono text-code-inline', o.kind === 'error' || o.stream === 'stderr' ? 'text-danger-text' : 'text-well-foreground')}>{shown}</pre>
+      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 type-code', o.kind === 'error' || o.stream === 'stderr' ? 'text-danger-text' : 'text-well-foreground')}>{shown}</pre>
       {lines.length > DETAILS.file.notebookOutputLines ? <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `Show ${(lines.length - DETAILS.file.notebookOutputLines).toLocaleString('en-US')} more lines`}</Button> : null}
     </div>
   );
@@ -219,7 +219,7 @@ export function NotebookPreview({ text }: { text: string }) {
           {c.type === 'markdown' ? <div className="text-sm"><Markdown text={c.source} /></div> : (
             <>
               <div className="flex min-w-0 gap-2">
-                <span aria-hidden className="w-10 shrink-0 pt-2 text-right font-mono text-xs text-muted-foreground tabular-nums">{c.type === 'code' ? `[${c.count ?? ' '}]` : ''}</span>
+                <span aria-hidden className="w-10 shrink-0 pt-2 text-right type-meta text-muted-foreground tabular-nums">{c.type === 'code' ? `[${c.count ?? ' '}]` : ''}</span>
                 <div className="min-w-0 flex-1"><CodeBlock code={c.source} lang={c.type === 'code' ? nb.language : 'text'} /></div>
               </div>
               {c.outputs.length > 0 ? <div className="ml-12 flex min-w-0 flex-col gap-1.5">{c.outputs.map((o, j) => <NbOut key={j} o={o} />)}</div> : null}

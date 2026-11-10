@@ -77,16 +77,16 @@ const style = (k: Style, weight?: keyof typeof ios.weight): TextStyle => ({
 export const TYPE = {
   largeTitle: style('largeTitle', 'bold'),
   title: style('title', 'bold'),
-  title2: style('title2', 'bold'),
   title3: style('title3', 'semibold'),
   headline: style('headline', 'semibold'),
   body: style('body'),
   prose: style('prose'),
-  callout: style('callout'),
   subhead: style('subhead'),
   footnote: style('footnote'),
   caption: style('caption'),
   code: { ...style('code'), fontFamily: Platform.OS === 'ios' ? ios.mono : 'monospace' },
+  /** IDX-1173: figures that sit in a column or change while you watch (ages, counts, percents, costs, timers) keep a fixed width: add this to their style. */
+  num: { fontVariant: ['tabular-nums'] },
 } as const satisfies Record<string, TextStyle>;
 export const SEMIBOLD: TextStyle = { fontWeight: ios.weight.semibold };
 export const MEDIUM: TextStyle = { fontWeight: ios.weight.medium };

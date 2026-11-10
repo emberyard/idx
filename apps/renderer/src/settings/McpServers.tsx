@@ -81,7 +81,7 @@ export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: stri
             </div>
             <p className="text-xs text-muted-foreground">{MCP.statusHelp[s.status] ?? ''}</p>
             {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
-              ? <p className="truncate font-mono text-code-inline text-muted-foreground" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+              ? <p className="truncate type-code-inline text-muted-foreground" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
           </li>
         );
       })}
