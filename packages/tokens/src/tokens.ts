@@ -303,6 +303,12 @@ export const size = {
    * needs it (code, tables, diffs, step cards) while sentences stop at about 95 characters: at 4K Auto had them run to about 190.
    */
   'prose-measure': '80ch',
+  /**
+   * IDX-1161: the one reading measure. Prose, tables and code share one left and right edge, 760 px of content (about 90 characters of 16 px
+   * text), at every window size where it fits; a column narrower than that fills it. Never narrower than 600 where the window allows.
+   * Styles alias it as `--chat-measure`, the variable the message box is sized from.
+   */
+  'chat-measure': '760px',
   chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '0.65rem',
   /**
    * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code

@@ -3072,6 +3072,8 @@ export const RENDERER = {
   toolOutputMaxChars: 100_000,
   /** Inline Edit/Write diffs show this many lines before "Show more". */
   toolDiffPreviewLines: 16,
+  /** IDX-1161: a new file's diff (a Write) shows this many lines, then "Open in panel" instead of "Show more". */
+  newFileDiffPreviewLines: 6,
   /** Above this many lines of old+new text an Edit diff is not computed inline (LCS cost); it shows sizes instead. */
   toolDiffMaxLines: 2000,
   /** A finished step shorter than this shows no clock. "0.0s" beside a command that did not take time is noise. */
@@ -11181,6 +11183,8 @@ export const DETAILS = {
     kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File' } as Readonly<Record<string, string>>,
     /** ticket 261: the long-output chip in a tool step and the viewer's controls. */
     openOutput: 'Open full output',
+    /** IDX-1161: the end of a new file's short preview in a chat. */
+    openInPanel: 'Open in panel',
     /** ticket 944: a markdown result (a web page, an MCP tool's text) opens formatted; this shows the plain lines with search and save. */
     rawText: 'Show plain text',
     formatted: 'Show formatted',

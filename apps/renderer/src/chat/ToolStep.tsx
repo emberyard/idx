@@ -24,6 +24,7 @@ import { useFoldDefault } from './detailLevel';
 import { followToolDefault, useFollow } from './follow';
 import { isHookDenied, parseHookDenial } from './hookBlock';
 import { OpenChip, useMaybeChat } from '../details/OpenChip';
+import type { ItemRef } from '../details/itemRef';
 import { refOfCall } from '../details/itemKinds';
 import { outputFacts } from '../details/outputFacts';
 
@@ -132,7 +133,7 @@ export function isEditSentence(name: string, input: unknown): boolean {
 }
 
 /** An Edit / MultiEdit / Write as red/green rows (the Diff panel's tints), trimmed to the changes, with "Show more". */
-export function EditDiff({ name, input }: { name: string; input: unknown }) {
+export function EditDiff({ name, input, panel }: { name: string; input: unknown; /** ticket 1161: where a new file's diff continues; the preview ends in an "Open in panel" button instead of "Show more". */ panel?: ItemRef | null }) {
   const [full, setFull] = useState(false);
   const lines = useMemo(() => editLines(name, input), [name, input]);
   if (lines === null) return <KeyValueView input={input} />;
@@ -148,14 +149,22 @@ export function EditDiff({ name, input }: { name: string; input: unknown }) {
       </p>
     );
   }
-  const shown = full ? lines : lines.slice(0, tuned('toolDiffLines'));
+  // ticket 1161: a new file (a Write) is all additions, so a long one is a slab. It shows a short preview and the rest opens in the panel.
+  const inChat = useMaybeChat() !== null;
+  const newFile = (name === 'Write' || name === 'NotebookEdit') && panel != null && inChat;
+  const shown = full ? lines : lines.slice(0, newFile ? RENDERER.newFileDiffPreviewLines : tuned('toolDiffLines'));
   const hidden = lines.length - shown.length;
   return (
-    <div data-edit-diff className="min-w-0">
+    <div data-edit-diff data-new-file={newFile || undefined} className="min-w-0">
       <div className="overflow-x-auto overflow-y-hidden rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
         <UnifiedLines lines={shown} numbers={false} />
       </div>
-      {hidden > 0 || full ? (
+      {newFile && hidden > 0 && panel ? (
+        <div className="mt-1 flex items-center gap-2">
+          <OpenChip item={panel} label={DETAILS.copy.openInPanel}><PanelRight aria-hidden />{DETAILS.copy.openInPanel}</OpenChip>
+          <span className="text-xs text-muted-foreground">{plural(hidden, 'more line', 'more lines')}</span>
+        </div>
+      ) : hidden > 0 || full ? (
         <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
           {full ? FOLDS.copy.showFewer : `Show ${plural(hidden, 'more line', 'more lines')}`}
         </Button>
@@ -206,8 +215,8 @@ function StepFact({ call }: { call: ToolCall }) {
   }
   if (EDIT_TOOLS.includes(name)) {
     const lines = editLines(name, input);
-    // The sentence already shows the two lines. +1 −1 beside it says the same thing again.
-    if (!lines || isEditSentence(name, input)) return null;
+    // ticket 1161: every edit states its size in the header (+N −M); the lines themselves wait behind the click.
+    if (!lines) return null;
     const { add, del } = diffCounts(lines);
     return (
       <span data-counts className="shrink-0 text-xs tabular-nums">
@@ -284,7 +293,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
       </div>
     );
   }
-  if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2">{isEditSentence(name, input) ? null : <EditDiff name={name} input={input} />}{err ? result : null}</div>;
+  if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} panel={refOfCall(call)} />{err ? result : null}</div>;
   if (name === 'Read') return result ?? (call.images && call.images.length > 0 ? null : <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>);
   if (name === 'WebSearch') {
     const links = searchLinks(output).slice(0, RENDERER.toolSearchLinksShown);
@@ -384,8 +393,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // The default follows the live status (a step that fails while streaming opens itself); the user's click wins from then on and is
   // remembered per chat under the tool_use id (the same id the detail panel uses).
   const failedStep = status === 'error' && !unrun && !blocked;
-  const sentence = EDIT_TOOLS.includes(call.name) && isEditSentence(call.name, call.input);
-  const levelOpen = useFoldDefault('tool', { failed: failedStep, edit: EDIT_TOOLS.includes(call.name) && !sentence });
+  // ticket 1161: one line per step (verb, target, +N −M). An edit's lines, even a two-line one, wait behind the click (they open by default only at Everything).
+  const levelOpen = useFoldDefault('tool', { failed: failedStep });
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
   const open = fold.open;
@@ -398,8 +407,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   const shownFile = filePath ? fileParts(rel(filePath), CHANGED_FILES.elide) : null;
-  const sentenceLines = sentence ? editLines(call.name, call.input) : null;
-  const headClass = cn(FOLD_HEADER, 'w-auto flex-1 gap-2 rounded-md px-1 py-1', SOFT, !sentence && 'hover:text-foreground');
+  const headClass = cn(FOLD_HEADER, 'w-auto flex-1 gap-2 rounded-md px-1 py-1', SOFT, 'hover:text-foreground');
   const head = (
     <>
       <FoldChevron open={open} />
@@ -407,15 +415,6 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
         {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span className="text-subtle-foreground">{`  ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
       </span>
-      {sentenceLines ? (
-        <span data-edit-sentence className="min-w-0 truncate font-mono text-code-inline">
-          {sentenceLines.map((l, i) => (
-            <span key={i} data-kind={l.kind} style={{ color: l.kind === 'add' ? 'var(--idx-diff-add)' : 'var(--idx-diff-del)' }}>
-              {i > 0 ? '  ' : ''}{l.kind === 'add' ? '+' : '−'}{l.text}
-            </span>
-          ))}
-        </span>
-      ) : null}
       <span className="flex-1" />
       <StepFact call={call} />
       {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
@@ -423,7 +422,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {status === 'running' ? (
         <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
       ) : null}
-      {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
+      {/* ticket 1161: a step's own duration is not part of the line; it shows on hover or focus (the turn's total stays on the Worked line). */}
+      {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums invisible group-hover/step:visible group-focus-within/step:visible">{formatElapsed(elapsed)}</span> : null}
     </>
   );
   return (
@@ -435,7 +435,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       </div>
       {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
       <ToolImages call={call} />
-      {open && !sentence ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
+      {open ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
     </div>
   );
 }

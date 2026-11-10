@@ -47,7 +47,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const sendingOut = useHasOutgoing(sessionId ?? '');
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
-  const windowKind = useIdx((s) => s.windowKind);
   const width = useReadingWidth();
   const { level } = useChatDetailLevel(sessionId);
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
@@ -233,7 +232,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
           </button>
         </div>
       ) : null}
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pr-8 pb-8 pt-6 [overflow-anchor:none]', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
@@ -245,8 +244,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
                 : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
             </div>
           ))}
-          {/* Same follow state as the open work fold, so this line stays off while that fold already names the step. */}
-          <LiveStatusLine sessionId={sessionId} items={items} besideClock={windowKind !== 'view'} />
+          {/* ticket 1161: the live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
+          <LiveStatusLine sessionId={sessionId} items={items} />
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}

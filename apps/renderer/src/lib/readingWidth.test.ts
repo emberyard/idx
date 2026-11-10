@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_WIDTH } from '#config';
+import { size } from '@idx/tokens';
 import { usePrefs } from '../theme/prefs';
 
 vi.mock('../host/preload', () => ({ preload: () => ({ windowId: 'w1' }) }));
@@ -7,25 +8,22 @@ const { READING_WIDTH, autoReadingWidth, clearChatWidth, currentChatWidth, cycle
 
 beforeEach(() => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }));
 
-describe('Auto reading column by window width (IDX-406)', () => {
-  it('laptop widths are unchanged: the floor to Medium (736 to 960 px)', () => {
-    // Sidebar default is 256, so 62% of the 1440 column sits on the 736 floor.
-    expect(autoReadingWidth(1440).cssPx).toBe(736);
-    expect(autoReadingWidth(1920).cssPx).toBeGreaterThan(1000);
-    expect(autoReadingWidth(1920).cssPx).toBeLessThan(1200);
+describe('Auto reading column by window width (ticket 1161)', () => {
+  const measure = Number.parseFloat(size['chat-measure']);
+  const gutters = 2 * Number.parseFloat(size.gutter);
+  it('is the one measure plus the gutters wherever the window has room for it', () => {
+    for (const w of [1440, 1920, 2560, 3840, 5120]) expect(autoReadingWidth(w).cssPx).toBe(measure + gutters);
   });
-  it('a 2560 window (Display size Comfortable) reaches the cap', () => {
-    expect(autoReadingWidth(2560).cssPx).toBe(1152);
-  });
-  // ticket 926 (coordinator decision, reverses the IDX-406 "at least 50% of a 4K screen" rule): the column stops at 1.5x the prose line so
-  // code, tables, cards, bubbles and the message box share one edge with the sentences; a 4K window's extra width is for the panel and columns.
-  it('3840 and 5120 stop at the 1152 px cap (1.5x the prose line)', () => {
-    for (const w of [3840, 5120]) expect(autoReadingWidth(w).cssPx).toBe(1152);
-    expect(autoReadingWidth(3840).share).toBeLessThan(0.5);
+  it('fills the column of a narrow window (never below 600 of content on the smallest laptop)', () => {
+    expect(autoReadingWidth(1024).cssPx).toBeGreaterThanOrEqual(600 + gutters);
+    expect(autoReadingWidth(1024).cssPx).toBeLessThanOrEqual(measure + gutters);
   });
   it('never narrower as the window grows', () => {
-    const at = [1440, 1920, 2560, 3840, 5120].map((w) => autoReadingWidth(w).cssPx);
+    const at = [1024, 1440, 1920, 2560, 3840, 5120].map((w) => autoReadingWidth(w).cssPx);
     expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+  it('the measure is 760 CSS pixels (styles.css aliases it as --chat-measure)', () => {
+    expect(measure).toBe(760);
   });
 });
 
