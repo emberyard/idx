@@ -26,7 +26,7 @@
   --animate-toast-in: idx-toast-in var(--idx-motion-base) var(--ease-out) backwards;
   --animate-toast-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
   --animate-panel-in: idx-panel-in var(--idx-motion-panel) var(--ease-drawer) backwards;
-  --animate-panel-out: idx-panel-out var(--idx-motion-exit) var(--ease-in) forwards; /* IDX-1178 RP4 */
+  --animate-panel-out: idx-panel-out var(--idx-motion-exit) var(--ease-in) forwards; /* ticket 1178 RP4 */
   --animate-sidebar-in: idx-sidebar-in var(--idx-motion-panel) var(--ease-drawer) backwards;
   --animate-drawer-in: idx-drawer-in var(--idx-motion-panel) var(--ease-drawer) backwards;
   --animate-message-in: idx-message-in var(--idx-motion-slow) var(--ease-out) backwards;
@@ -544,7 +544,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 
 /* ticket 1178 (polish P7): a list whose scrollbar thumb is drawn only while it scrolls or the pointer is over it, inset 4 px from the edge. */
 @utility scroll-reveal {
-  &::-webkit-scrollbar { width: calc(var(--idx-size-scrollbar) + 4px); }
-  &::-webkit-scrollbar-thumb { background-color: transparent; border-right: 4px solid transparent; background-clip: padding-box; }
+  &::-webkit-scrollbar { width: calc(var(--idx-size-scrollbar) + var(--idx-size-spacing)); }
+  &::-webkit-scrollbar-thumb { background-color: transparent; border-right: var(--idx-size-spacing) solid transparent; background-clip: padding-box; }
   &:hover::-webkit-scrollbar-thumb, &[data-scrolling]::-webkit-scrollbar-thumb { background-color: var(--idx-scrollbar-thumb); }
 }

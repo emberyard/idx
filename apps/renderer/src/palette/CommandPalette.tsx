@@ -447,7 +447,7 @@ export function CommandPalette() {
   const [nudge, setNudge] = useState(0);
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
-  // IDX-1178 P6/P7: rows fade out at a scroll edge instead of being cut, and the scrollbar thumb shows only while the list is scrolled or hovered.
+  // ticket 1178 P6/P7: rows fade out at a scroll edge instead of being cut, and the scrollbar thumb shows only while the list is scrolled or hovered.
   const listBox = useRef<HTMLDivElement>(null);
   const [fade, setFade] = useState<'start' | 'end' | 'both' | undefined>(undefined);
   const scrollTimer = useRef<number | undefined>(undefined);
@@ -461,9 +461,9 @@ export function CommandPalette() {
     if (!scrolled) return;
     el.setAttribute('data-scrolling', '');
     window.clearTimeout(scrollTimer.current);
-    scrollTimer.current = window.setTimeout(() => el.removeAttribute('data-scrolling'), 900);
+    scrollTimer.current = window.setTimeout(() => el.removeAttribute('data-scrolling'), RENDERER.paletteScrollbarMs);
   };
-  useEffect(() => { if (open) { const t = window.setTimeout(() => measureFade(), 60); return () => window.clearTimeout(t); } return undefined; }, [open, results.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { const t = window.setTimeout(() => measureFade(), RENDERER.paletteMeasureMs); return () => window.clearTimeout(t); } return undefined; }, [open, results.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
   const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' | 'column' = 'default') => {
     const it = results.find((r) => r.id === id);

@@ -14,7 +14,7 @@ export interface DialogProps {
   hideTitle?: boolean;
   description?: string;
   placement?: 'center' | 'top';
-  /** IDX-1178 (polish P8): false = no scrim; the layer separates by fill, border and shadow, and a click outside still closes it (the palette). */
+  /** ticket 1178 (polish P8): false = no scrim; the layer separates by fill, border and shadow, and a click outside still closes it (the palette). */
   dim?: boolean;
   className?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;

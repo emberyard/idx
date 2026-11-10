@@ -21,7 +21,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const panelFolded = useIdx(selectPanelFolded);
   const panelOpen = useIdx((s) => s.rightPanel.open) && !panelFolded;
   const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);
-  // IDX-1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
+  // ticket 1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
   const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel);
   const sizes = useIdx((s) => s.sizes);
   const actions = useActions();

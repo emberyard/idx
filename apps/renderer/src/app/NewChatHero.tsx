@@ -29,7 +29,7 @@ export function EmptyCliAction() {
 export function NewChatHero({ project }: { project: Project | undefined }) {
   const chatId = useChatSessionId();
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
-  // IDX-1178 E1: a draft says what to do and where; an existing blank chat keeps its own line.
+  // ticket 1178 E1: a draft says what to do and where; an existing blank chat keeps its own line.
   if (!existing) return <NewChatHeading project={project} as="h1" />;
   return (
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">

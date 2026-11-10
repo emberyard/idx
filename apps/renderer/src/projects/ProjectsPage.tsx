@@ -157,7 +157,7 @@ function ProjectsTable() {
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} count={list.length} autoFocus />
       {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : list.length === 0 ? (
         infos.length === 0 ? (
-          // IDX-1178 E1: first launch. One centred block with the two ways to start, instead of one grey line in a big empty card.
+          // ticket 1178 E1: first launch. One centred block with the two ways to start, instead of one grey line in a big empty card.
           <EmptyState variant="page" icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} description={PROJECTS_PAGE.emptyHint}
             action={<div className="flex items-center gap-2" data-testid="projects-empty-actions">
               <Button size="sm" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>

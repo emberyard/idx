@@ -65,7 +65,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   surface?: CliMarkSurface;
   /** ticket 793: the chat header says the CLI's name. Lists keep the two-letter mark. */
   words?: boolean;
-  /** IDX-1178 (polish P3): just the 14 px brand glyph, no box (⌘K rows). */
+  /** ticket 1178 (polish P3): just the 14 px brand glyph, no box (⌘K rows). */
   bare?: boolean;
 }) {
   const profiles = useIdx((s) => s.profiles);

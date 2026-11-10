@@ -145,7 +145,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const openMenu: RowMenu = (path, el) => { menuAnchor.current = el; setMenuPath(path); };
   const menuAbs = menuPath ? joinPath(root, menuPath) : '';
 
-  // IDX-1178 RP3: the empty preview offers the first Markdown file at the root (README first) as its one next action.
+  // ticket 1178 RP3: the empty preview offers the first Markdown file at the root (README first) as its one next action.
   const readme = useMemo(() => {
     const files = (overlay ?? tree.data ?? []).filter((n) => n.kind === 'file' && /\.(md|markdown)$/i.test(n.name));
     return (files.find((n) => /^readme/i.test(n.name)) ?? files[0])?.path ?? null;

@@ -3051,6 +3051,9 @@ export const TAB_WARM = {
 } as const;
 
 export const RENDERER = {
+  /** ticket 1178 (polish P6/P7): the ⌘K list keeps its scrollbar thumb this long after a scroll, and measures its edges this long after opening. */
+  paletteScrollbarMs: 900,
+  paletteMeasureMs: 60,
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
   /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */

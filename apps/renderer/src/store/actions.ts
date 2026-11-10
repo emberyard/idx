@@ -350,7 +350,7 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
   return out;
 }
 
-/** IDX-1178: the tab a closed panel opens on (see `togglePanel`). */
+/** ticket 1178: the tab a closed panel opens on (see `togglePanel`). */
 function openingTab(s: IdxState): PanelTab {
   if (selectChatHasChanges(s)) return 'diff';
   return s.rightPanel.tab === 'diff' ? 'files' : s.rightPanel.tab;
@@ -2139,7 +2139,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openFileInPanel: (projectId, path, line) => set((st) => ({
       rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
     })),
-    // IDX-1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
+    // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
     // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).
     togglePanel: () => set((s) => (s.rightPanel.open
       ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }

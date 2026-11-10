@@ -447,7 +447,7 @@ export function browseProjects(infos: readonly ProjectInfo[], filter: string, so
     : (a, b) => b.lastAt - a.lastAt || byName(a, b));
 }
 
-/** IDX-1178: true when the chat in front has a turn the host can diff (its files-changed part is marked `diff: true`). */
+/** ticket 1178: true when the chat in front has a turn the host can diff (its files-changed part is marked `diff: true`). */
 export function selectChatHasChanges(s: IdxState): boolean {
   const id = selectActiveSessionId(s);
   const messages = id ? s.messages[id] : undefined;
