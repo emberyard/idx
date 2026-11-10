@@ -136,7 +136,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
 
       <ShipConfirm id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
         label={plan.pushed ? S.openPr : S.push} disabled={blocked !== null || renamed} describeError={describeShipError}
-        consequence={isPublic ? SHIP_UI.publicWarn(plan.repo) : S.sends(plan.repo)}
+        {...(isPublic ? { consequence: SHIP_UI.publicWarn(plan.repo) } : {})}
         detail={(
           <div className="flex flex-col gap-2 text-sm">
             <p data-testid="ship-sends">{S.sends(plan.repo)}</p>

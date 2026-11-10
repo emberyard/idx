@@ -1,7 +1,7 @@
 import { CHANGED_FILES, FILE_OPEN, SNAPSHOTS } from '#config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { FileDiff, PanelRight } from 'lucide-react';
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { OpenChip } from '../details/OpenChip';
 import { fileMenu } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
@@ -111,6 +111,9 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   const ship = useShipState(sessionId, { ask: latest });
   const barOnScreen = useHasShipBar(sessionId);
   const [undoOpen, setUndoOpen] = useState(false);
+  // A sheet opened from the menu, the palette or the header is not left below the fold.
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ship.ui.sheet !== null) sheetRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, [ship.ui.sheet]);
 
   const add = files.reduce((n, f) => n + f.add, 0);
   const del = files.reduce((n, f) => n + f.del, 0);
@@ -205,13 +208,13 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
         </div>
       ) : null}
       {latest ? (
-        <div className="px-3 empty:hidden">
+        <div className="px-3 pb-2 empty:hidden">
           {failing ? <div className="pb-2"><WhatAgentGets sessionId={sessionId} /></div> : null}
           <FixStatus sessionId={sessionId} sentAt={ship.ui.fixSentAt} held={ship.review?.shipHold === true} />
         </div>
       ) : null}
       {undoOpen ? <div className="px-3 pb-3"><UndoTurn sessionId={sessionId} messageId={messageId} onClose={() => setUndoOpen(false)} /></div> : null}
-      {latest && !barOnScreen ? <div className="px-3 pb-3 empty:hidden"><ShipSheets sessionId={sessionId} fixSends={ship.review?.fixSends ?? 0} runIds={runIds} /></div> : null}
+      {latest && !barOnScreen ? <div ref={sheetRef} className="px-3 pb-3 empty:hidden"><ShipSheets sessionId={sessionId} fixSends={ship.review?.fixSends ?? 0} runIds={runIds} /></div> : null}
     </section>
   );
 }

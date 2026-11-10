@@ -160,7 +160,6 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
         consequence={findings.length > 0 ? findings.map((f) => S.secretLine(f.path, f.line, f.kind, f.match)).join('\n') : S.branchProtected(plan.branch.name)}
         detail={(
           <div className="flex flex-col gap-1 text-sm">
-            <p>{findings.length > 0 ? S.secretsTitle : S.commitOn(targetBranch)}</p>
             <ul data-testid="ship-detail-files" className="type-code text-muted-foreground">{chosen.map((f) => <li key={f.path}>{letter(f)} {f.path}</li>)}</ul>
             <p className="type-code text-foreground">{subject}</p>
           </div>

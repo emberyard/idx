@@ -2,6 +2,7 @@ import { SNAPSHOTS } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
+import { projectRelative } from '../chat/paths';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { changedReason } from '../rewind/SnapshotRestore';
 import { useClient, useIdx } from '../store/context';
@@ -19,6 +20,7 @@ const C = SNAPSHOTS.copy;
 export function UndoTurn({ sessionId, messageId, onClose }: { sessionId: string; messageId: string; onClose: () => void }) {
   const client = useClient();
   const working = useIdx((s) => { const st = s.sessions[sessionId]?.status; return st === 'working' || st === 'needs_you'; });
+  const root = useIdx((s) => s.projects[s.sessions[sessionId]?.projectId ?? s.activeProjectId ?? '']?.path ?? '');
   const plan = useAsync(() => client.call('session.snapshotPlan', { sessionId, messageId }), [client, sessionId, messageId]);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const p = plan.data;
@@ -50,7 +52,7 @@ export function UndoTurn({ sessionId, messageId, onClose }: { sessionId: string;
             <li key={f.path} data-testid="undo-file" data-status={f.status} className="flex min-w-0 flex-col">
               <div className="flex h-row-slim min-w-0 items-center gap-2">
                 {f.status === 'ready' ? <Check checked={!off} onChange={() => toggle(f.path)} aria-label={`${C.keep}: ${f.path}`} data-testid="undo-pick" /> : <span aria-hidden className="size-control-xs shrink-0" />}
-                <span className={cn('min-w-0 flex-1 truncate', f.status === 'changed' && 'text-muted-foreground')} title={f.path}>{f.path}</span>
+                <span className={cn('min-w-0 flex-1 truncate', f.status === 'changed' && 'text-muted-foreground')} title={f.path}>{projectRelative(root, f.path)}</span>
                 <span className="shrink-0 font-sans text-muted-foreground">{off ? C.leave : C.effects[f.effect]}</span>
               </div>
               {reason ? <p data-testid="undo-reason" className="pl-8 font-sans text-muted-foreground">{reason}</p> : null}

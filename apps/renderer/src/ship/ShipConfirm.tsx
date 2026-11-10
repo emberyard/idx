@@ -51,7 +51,7 @@ export function ShipConfirm(p: ShipConfirmProps) {
   const rowState: 'idle' | 'confirm' | 'review' = open ? flow.state as 'confirm' | 'review' : 'idle';
   const notNow = (): void => { flow.cancel(); p.onNotNow(); refocusCard(ref.current); };
   const row = (
-    <AnswerRow tier={tier} state={rowState} allowLabel={open && flow.state === 'confirm' ? APPROVAL_FLOW.copy.allow : p.label} armed={armed} disabled={busy} allowDisabled={p.disabled === true}
+    <AnswerRow tier={tier} state={rowState} allowLabel={p.label} armed={armed} disabled={busy} allowDisabled={p.disabled === true}
       {...(p.notNowLabel ? { notNowLabel: p.notNowLabel } : {})}
       onAllow={(how) => flow.press(how)} onNotNow={notNow} onHoldDone={flow.holdDone} />
   );

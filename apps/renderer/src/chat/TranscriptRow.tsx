@@ -371,7 +371,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'text':
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} />;
     case 'files':
-      return <TurnEndCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} source={item.source} enter={enter} />;
+      return <TurnEndCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} source={item.source} unknownEdits={item.files.length === 0} enter={enter} />;
     case 'summary':
       return <SummaryRow id={item.id} summary={item.summary} />;
     case 'agent':
