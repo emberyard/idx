@@ -272,6 +272,7 @@ export function registerCoreHandlers(
     if (!s.usage) throw new RpcError(RpcErrorCode.Conflict, 'The usage ledger is not available');
     return s.usage.exportActivity(p);
   });
+  server.handle('schedule.list', () => ({ items: s.sessions.scheduleList() }));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).

@@ -3016,6 +3016,20 @@ export class SessionService {
     return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0);
   }
 
+  /** ticket 1165: every waiting scheduled job across the running chats (the Activity page's Scheduled list), soonest first. A chat that fails to read is skipped. */
+  scheduleList(): Array<{ sessionId: string; projectId: string; job: ReturnType<typeof scheduledJobs>[number] }> {
+    const now = this.deps.now();
+    const out: Array<{ sessionId: string; projectId: string; job: ReturnType<typeof scheduledJobs>[number] }> = [];
+    for (const id of this.live.keys()) {
+      try {
+        const s = this.store.getSession(id);
+        if (!s) continue;
+        for (const job of scheduledJobs(this.store.scheduleMessages(id), now, this.liveSince.get(id) ?? 0)) out.push({ sessionId: id, projectId: s.projectId, job });
+      } catch { /* one unreadable chat must not hide the others */ }
+    }
+    return out.sort((x, y) => (x.job.nextAt ?? Infinity) - (y.job.nextAt ?? Infinity));
+  }
+
   private touch(id: string): void { this.lastUsed.set(id, this.deps.now()); }
 
   /** IDX-232: what the windows were last told about each chat's CLI (see `emitLive`). */

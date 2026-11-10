@@ -26,9 +26,9 @@ function range(): { from: number; to: number } {
  * background jobs that survive restarts, needs-you response times (Mac vs phone), releases and updates, and the share of each day measured.
  * One fetch for all five; times and ids only.
  */
-export function HistoryCards() {
+export function HistoryCards({ range: wanted }: { range?: { from: number; to: number } } = {}) {
   const client = useClient();
-  const r = useMemo(range, []);
+  const r = useMemo(() => wanted ?? range(), [wanted?.from, wanted?.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = useAsync(() => client.call('time.insights', r), [client, r.from, r.to]);
   return (
     <AsyncBoundary status={data.status} error={data.error} onRetry={data.retry} isEmpty={false} empty={null} skeleton={<SkeletonList rows={2} label={C.turnsTitle} />} errorTitle={C.turnsTitle}>

@@ -19,6 +19,7 @@ import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { useAnswered } from './answered';
 import { DoneRow } from './DoneRow';
+import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
 import { columnsFor, doneRows, listed, needsKind, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
@@ -372,6 +373,7 @@ export function InboxPage() {
   return (
     <SidebarHold.Provider value={hold}>
       <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 w-full flex-col">
+        <InboxLimitsLine />
         <Body width={width} />
       </section>
     </SidebarHold.Provider>

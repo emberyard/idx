@@ -275,6 +275,13 @@ const HostHelloResult = z.object({
   phoneLatest: z.string().nullable().default(null),
 });
 
+/** ticket 1165: one waiting scheduled job and the chat that holds it (`scheduledJobs` in `scheduled.ts` works the list out). */
+export const ScheduledJobWire = z.object({
+  key: z.string(), kind: z.enum(['cron', 'wakeup']), jobId: z.string().nullable(), prompt: z.string(), recurring: z.boolean(), cron: z.string().nullable(), createdAt: z.number(), nextAt: z.number().nullable(),
+});
+export const ScheduleListResult = z.object({ items: z.array(z.object({ sessionId: z.string(), projectId: z.string(), job: ScheduledJobWire })) });
+export type ScheduleListResult = z.infer<typeof ScheduleListResult>;
+
 export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
   'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
@@ -1064,6 +1071,8 @@ export const methods = {
   'usage.activity': { params: ActivityQuery, result: ActivityResult },
   /** IDX-972: the same rows (no row limit) written as CSV or JSON to the Downloads folder; the first lines say the filter and what the numbers cover. */
   'usage.activityExport': { params: ActivityExportParams, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
+  /** ticket 1165 (wave 4): the jobs (/loop, CronCreate, ScheduleWakeup) waiting in the running chats' CLIs, soonest first. Read from each chat's own tool calls; nothing is guessed. */
+  'schedule.list': { params: Empty, result: ScheduleListResult },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },
   /** IDX-732: "Where did my time go" for [from, to) (local day or week from the renderer): totals, groups, per-day swimlanes, gaps by cause. */
