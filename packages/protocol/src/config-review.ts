@@ -519,6 +519,12 @@ export type ShipRiskWord = (typeof REVIEW.copy.risk)[keyof typeof REVIEW.copy.ri
  * `REVIEW.copy` does not already have. Same rule: plain words, here and nowhere else.
  */
 export const SHIP_UI = {
+  /** A second surface of the same chat opening in one window does not ask the host again within this time. */
+  askAgainMs: 5_000,
+  /** How often "Fix sent 4m ago" re-reads the clock. */
+  fixTickMs: 30_000,
+  /** A branch chip longer than this gives up its middle. */
+  branchChipChars: 28,
   commitSheet: 'Commit',
   shipSheet: 'Push and open PR',
   branch: 'Branch',

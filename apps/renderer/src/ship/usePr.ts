@@ -1,3 +1,4 @@
+import { SHIP_UI } from '@idx/protocol/config-review';
 import type { PrCheck, PrInfo } from '@idx/protocol/schemas';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { HostClient } from '../host/rpc';
@@ -12,7 +13,7 @@ import { useClient } from '../store/context';
 export interface PrState { pr: PrInfo | null; checks: readonly PrCheck[]; loaded: boolean }
 const NONE: PrState = { pr: null, checks: [], loaded: false };
 /** A second surface of the same chat opening inside this window does not ask again. */
-const ASK_AGAIN_MS = 5000;
+const ASK_AGAIN_MS = SHIP_UI.askAgainMs;
 
 interface Store { cache: Readonly<Record<string, PrState>>; subs: Set<() => void>; askedAt: Map<string, number> }
 const stores = new WeakMap<HostClient, Store>();

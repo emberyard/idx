@@ -8,7 +8,7 @@ import { ChecksList } from './ChecksList';
 import { registerShipBar, setChecksOpen } from './shipStore';
 
 /** A branch name that is too long gives up its middle, never its end ("feat/ABC-12-…-helper"). */
-export function middle(text: string, max = 28): string {
+export function middle(text: string, max: number = SHIP_UI.branchChipChars): string {
   if (text.length <= max) return text;
   const tail = Math.ceil((max - 1) / 2.5);
   return `${text.slice(0, max - 1 - tail)}…${text.slice(-tail)}`;

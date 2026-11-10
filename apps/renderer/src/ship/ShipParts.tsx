@@ -14,6 +14,7 @@ import { useGitStatus, useReview } from './useShip';
 import { usePr } from './usePr';
 
 const C = REVIEW.copy;
+const RUNNING: readonly string[] = ['working', 'needs_you'];
 
 /** Everything the ship row, the ship bar and the header read about where a chat's work is. */
 export function useShipState(sessionId: string, opts: { ask?: boolean } = {}) {
@@ -142,8 +143,8 @@ export function FixStatus({ sessionId, sentAt, held }: { sessionId: string; sent
   const client = useClient();
   const status = useIdx((s) => s.sessions[sessionId]?.status);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { observeFixTurn(sessionId, status === 'working' || status === 'needs_you'); }, [sessionId, status]);
-  useEffect(() => { if (sentAt === null) return; const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t); }, [sentAt]);
+  useEffect(() => { observeFixTurn(sessionId, status !== undefined && RUNNING.includes(status)); }, [sessionId, status]);
+  useEffect(() => { if (sentAt === null) return; const t = window.setInterval(() => setNow(Date.now()), SHIP_UI.fixTickMs); return () => window.clearInterval(t); }, [sentAt]);
   if (sentAt === null && !held) return null;
   return (
     <div data-testid="fix-status" className="flex min-w-0 flex-col gap-0.5 type-meta text-muted-foreground">

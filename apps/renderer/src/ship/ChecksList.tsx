@@ -1,3 +1,4 @@
+import { UNITS } from '#config';
 import { SHIP_UI, REVIEW } from '@idx/protocol/config-review';
 import type { PrCheck } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
@@ -8,7 +9,7 @@ const rank = { fail: 0, cancel: 1, pending: 2, pass: 3, skipping: 4 } as const;
 
 function seconds(c: PrCheck): number | null {
   if (!c.startedAt || !c.completedAt) return null;
-  const s = (Date.parse(c.completedAt) - Date.parse(c.startedAt)) / 1000;
+  const s = (Date.parse(c.completedAt) - Date.parse(c.startedAt)) / UNITS.secondMs;
   return Number.isFinite(s) && s >= 0 ? Math.round(s) : null;
 }
 
