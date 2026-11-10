@@ -4,8 +4,9 @@ import { cn } from '../lib/cn';
 import { useIdxOr } from '../store/context';
 
 /** ticket 1158: the chat's state for the header pill, from the host's status. An idle chat shows no pill. */
+const BY_STATUS: Readonly<Record<string, ChatPillState>> = { working: 'working', needs_you: 'needs_you', error: 'error', done: 'done' };
 export function pillState(status: string | undefined): ChatPillState | null {
-  return status === 'working' ? 'working' : status === 'needs_you' ? 'needs_you' : status === 'error' ? 'error' : status === 'done' ? 'done' : null;
+  return status !== undefined ? BY_STATUS[status] ?? null : null;
 }
 
 const TONE: Record<ChatPillState, string> = {
