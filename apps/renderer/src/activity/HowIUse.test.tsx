@@ -1,14 +1,15 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { USAGE_TIMELINE, TIME_LEDGER } from '#config';
+import { TIME_LEDGER, USAGE_TIMELINE } from '#config';
+import { productName } from '../lib/productName';
 import type { LabsSnapshot } from '@idx/protocol/schemas';
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 import type { TimeSummary } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
-import { ActivityPage } from '../activity/ActivityPage';
+import { ActivityPage } from './ActivityPage';
 import { noteFeature, setFeatureSink } from '../usage/featureEvents';
 
 const C = USAGE_TIMELINE.copy;
@@ -35,19 +36,21 @@ const host = (t: UsageTimeline) => createFakeHost({ 'usage.timeline': () => t, '
 const timeState = { state: { view: 'activity' as const } };
 
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); setFeatureSink(null); });
+const openHow = async (): Promise<void> => { await userEvent.click(await screen.findByRole('button', { name: USAGE_TIMELINE.copy.section(productName()) })); };
 const setLab = (state: 'off' | 'on') => act(() => useLabsStore.setState({ snapshot: { features: [labRow(state)] }, load: 'ready' }));
 
 describe('How I use <product> (ticket 540)', () => {
   it('is on the page even when a snapshot says the Labs switch is Off', async () => {
     setLab('off');
     renderWithIdx(<ActivityPage />, { ...timeState, client: host(timeline()) });
-    await screen.findByRole('heading', { name: TIME_LEDGER.copy.viewTitle });
+    await openHow();
     await waitFor(() => expect(document.querySelector('[data-how-i-use]')).not.toBeNull());
   });
 
   it('draws the heatmap, coverage counts, hurdles and wins when it is on', async () => {
     setLab('on');
     renderWithIdx(<ActivityPage />, { ...timeState, client: host(timeline()) });
+    await openHow();
     await waitFor(() => expect(document.querySelector('[data-how-heatmap]')).not.toBeNull());
     expect(document.querySelector('[data-heat-cell="1-10"]')?.getAttribute('data-ms')).toBe(String(30 * MIN));
     expect(document.querySelector('[data-heat-cell="0-3"]')?.getAttribute('data-ms')).toBe('0');
@@ -62,6 +65,7 @@ describe('How I use <product> (ticket 540)', () => {
   it('keeps never-opened features folded until asked, and says so plainly', async () => {
     setLab('on');
     renderWithIdx(<ActivityPage />, { ...timeState, client: host(timeline()) });
+    await openHow();
     await waitFor(() => expect(document.querySelector('[data-how-coverage]')).not.toBeNull());
     expect(document.querySelector('[data-coverage-row="panel.browser"]')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: C.showNever(1) }));
@@ -71,6 +75,7 @@ describe('How I use <product> (ticket 540)', () => {
   it('nothing counted yet: says counting starts with the switch, no invented figures', async () => {
     setLab('on');
     renderWithIdx(<ActivityPage />, { ...timeState, client: host(timeline({ since: null, hurdles: [], wins: { count: 0, examples: [] }, projects: [], clis: [], surfaces: [], heat: Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0)) })) });
+    await openHow();
     await waitFor(() => expect(document.querySelector('[data-how-since]')).not.toBeNull());
     expect(document.querySelector('[data-how-since]')?.textContent).toContain(C.notCountingYet);
     expect(screen.getByText(C.noneHurdles)).toBeInTheDocument();

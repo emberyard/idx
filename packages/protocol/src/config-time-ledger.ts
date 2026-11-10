@@ -31,7 +31,7 @@ export const TIME_LEDGER = {
   /** `time.summary` accepts at most this many days at once. */
   rangeMaxDays: 31,
   /** The view: hour ticks under the lanes, the thinnest mark (share of a day, so a 30 s span still shows), chats listed. */
-  view: { hourTicks: [0, 6, 12, 18, 24] as readonly number[], hoursPerDay: 24, minMark: 0.0015, chatRows: 15 },
+  view: { hourTicks: [0, 6, 12, 18, 24] as readonly number[], hoursPerDay: 24, minMark: 0.0015, chatRows: 15, /** Activity: up to this many days draw lanes; a longer range draws one bar per day. */ laneDaysMax: 8 },
   /** IDX-732 P3: Jira-style worklog suggestions. No token, no posting: Copy and Open ticket only. */
   worklog: {
     /** Most days of cards shown (a week = 7). */

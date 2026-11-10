@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { TIME_LEDGER, UNITS } from '#config';
+import { TIME_LEDGER, UNITS, USAGE_ACTIVITY } from '#config';
 import { ticketUrl, validTrackerBase, worklogSuggestion, type TimeTicketDay } from '@idx/protocol/time-ledger';
 import { preload } from '../host/preload';
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { ClipboardList } from 'lucide-react';
-import { Button, EmptyState, Input, toast } from '../ui';
+import { ClipboardList, Ellipsis } from 'lucide-react';
+import { Button, DropdownMenu, EmptyState, IconButton, Input, toast } from '../ui';
 import { Card } from './parts';
 
 const C = TIME_LEDGER.copy;
@@ -37,12 +37,12 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
   };
   return (
     <section className="flex min-w-0 flex-col gap-2" data-worklogs aria-label={C.worklogTitle}>
-      <h3 className="section-title">{C.worklogTitle}</h3>
-      <p className="text-xs text-muted-foreground">{C.worklogBlurb}</p>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-worklog-tracker>
-        <span>{C.trackerLabel}:</span>
-        <span className="min-w-0 truncate font-mono text-foreground" title={base}>{base || C.trackerNotSet}</span>
-        <Button size="sm" variant="ghost" onClick={() => setAsking({ open: null })}>{base ? C.trackerChange : C.trackerSave}</Button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-worklog-tracker data-setting-key="trackerBaseUrl">
+        <p className="type-meta text-muted-foreground">{C.worklogBlurb}</p>
+        <span className="flex-1" />
+        <span className="min-w-0 truncate type-meta text-muted-foreground" title={base}>{C.trackerLabel}: <span className="text-foreground">{base || C.trackerNotSet}</span></span>
+        <DropdownMenu label={C.worklogTitle} align="end" entries={[{ kind: 'item', id: 'address', label: `${USAGE_ACTIVITY.page.copy.time.ticketAddress}…`, onSelect: () => setAsking({ open: null }) }]}
+          trigger={(p) => <IconButton {...p} label={`${C.worklogTitle}: ${USAGE_ACTIVITY.page.copy.time.ticketAddress}`} size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
       </div>
       {asking ? <TrackerPrompt initial={base} onSave={(a) => save(a, asking.open)} onCancel={() => setAsking(null)} /> : null}
       {cards.length === 0 ? <div data-worklog-none><EmptyState compact icon={ClipboardList} title={C.worklogNone} /></div> : (

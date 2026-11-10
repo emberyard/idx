@@ -10136,6 +10136,8 @@ export const USAGE_BAR = {
     recheckOne: (name: string) => `Re-check ${name}`,
     rechecking: 'Checking…',
     panelTitle: 'Usage · all accounts',
+    /** ticket 1165: the last row of the footer popover. */
+    openActivity: 'Open Activity',
     notChecked: 'Not checked yet',
     reported: (time: string) => `Reported ${time}`,
     nextCheck: (time: string) => `next check ${time}`,
@@ -10367,14 +10369,11 @@ export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
  * shows up by itself: the chips come from the values it holds; only the display name below is optional.
  */
 export const USAGE_ACTIVITY = {
-  views: [
-    { id: 'today', label: 'Today', group: 'chat', range: 'today' },
-    { id: 'week', label: 'This week', group: 'day', range: 'week' },
-    { id: 'project', label: 'By project', group: 'project', range: null },
-    { id: 'cli', label: 'By CLI', group: 'cli', range: null },
-    { id: 'chat', label: 'By chat', group: 'chat', range: null },
+  /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
+  groups: [
+    { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'CLI' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' },
   ] as const,
-  defaultView: 'week' as 'today' | 'week' | 'project' | 'cli' | 'chat',
+  defaultGroup: 'chat' as 'chat' | 'cli' | 'account' | 'project' | 'model',
   ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
   defaultRange: 'week' as 'today' | 'week' | 'month' | 'custom',
   /** "Long turns" means a single turn at least this long. */
@@ -10391,6 +10390,76 @@ export const USAGE_ACTIVITY = {
   accentClis: ['gemini', 'grok', 'cursor', 'antigravity', 'kimi'] as readonly string[],
   statusNames: { idle: GLOSSARY.status.idle, working: 'Working', needs_you: 'Needs you', done: 'Finished', error: 'Error' } as Readonly<Record<string, string>>,
   exportFilePrefix: 'IDX-activity',
+  /** ticket 1165 (wave 4): the Activity page (`R/activity/`). Sizes, counts and every word of the new regions. */
+  page: {
+    /** A limit card is at least this wide (rem); the grid puts as many in a row as fit (4 at the owner's size). */
+    limitCardMinRem: 25,
+    limitsSkeletonCards: 2,
+    /** Breakdown: rows before "Show more", the step after it, and the fixed row height the virtual list needs. */
+    breakdownRows: 25, rowPx: 44, virtualizeOver: 60, tableMaxHeightRem: 36, timeTableRowPx: 32, timeTableMaxHeightRem: 20,
+    /** Bars: the tallest bar's height in the Daily chart (rem) and the widest bar (rem). */
+    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 8,
+    /** The names under a reached limit: this many, then "+n". */
+    pausedNames: 3,
+    /** Chats in these states count as stopped by a reached limit on their account. */
+    pausedStatuses: ['working', 'needs_you', 'error'] as readonly string[],
+    /** Scheduled prompt: characters in the one-line view (the hover has all of it). */
+    promptChars: 160,
+    /** Chats whose cost is listed under the headline when the range shows no chats yet. */
+    copy: {
+      title: 'Activity',
+      stepBack: 'Earlier period', stepForward: 'Later period', stepToday: 'Back to now',
+      refresh: 'Refresh',
+      more: 'More',
+      menu: { csv: 'Export activity as CSV', json: 'Export activity as JSON', ledger: 'Export usage ledger', timeCsv: 'Export time ledger as CSV', timeJson: 'Export time ledger as JSON', reads: 'What IDX reads' },
+      readsTitle: 'What IDX reads',
+      readsClose: 'Close',
+      readsSettings: 'Which CLIs IDX reads is set per CLI in Settings > Accounts & CLIs.',
+      limits: {
+        title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
+        none: 'No account reports plan limits yet.', failed: (why: string) => `Could not read: ${why}`, neverRead: 'Not read yet',
+        near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
+        resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
+        resetsIn: (left: string) => `resets in ${left}`, reachedLine: (left: string) => `Limit reached · resets in ${left}`, reachedNoReset: 'Limit reached · reset time not reported',
+        ahead: (n: number) => `Ahead of pace +${n}`,
+        paused: (names: string) => `Paused here: ${names}`, pausedNone: 'No chat is stopped by it right now.',
+        pausedMore: (n: number) => `+${n} more`,
+        spentToday: 'Spent today', spentMonth: 'This month', costNone: 'Not reported',
+        balance: 'Balance you typed', balanceLeft: 'Left', estimated: 'Estimated', spentSince: (usd: string) => `${usd} spent since`, setBalance: 'Set balance', clearBalance: 'Clear balance',
+        balanceInput: 'Balance in dollars', balanceSet: 'Set', balanceHelp: 'The balance you had when you started counting. IDX subtracts the cost the CLI reported since; use outside IDX is not known.',
+        noLimitClis: (names: string) => `${names} do not report plan limits.`,
+        noLimitOne: (name: string) => `${name} does not report plan limits.`,
+        cliMark: (cli: string) => cli,
+      },
+      cost: {
+        title: 'Cost', byCli: 'By CLI', daily: 'Daily', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
+        total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'turn' : 'turns'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
+        vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',
+        unpriced: (n: number) => (n === 1 ? '1 turn had no cost from the CLI.' : `${n.toLocaleString('en-US')} turns had no cost from the CLI.`),
+        noneReported: 'No turn in this range reported a cost.',
+        empty: 'Nothing recorded in this range.', recordingOff: 'Recording is off.', turnOn: 'Turn on', turnedOn: 'Recording is on', turnOnFailed: 'Could not turn recording on',
+        share: 'Share', chats: 'Chats', turnsCol: 'Turns', out: 'Output tokens', time: 'Time', cost: 'Cost', last: 'Last', name: 'Name',
+        showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`, showFewer: 'Show fewer', truncated: (n: number) => `${n.toLocaleString('en-US')} more rows are not shown. Export has all of them.`,
+        dayTip: (day: string, parts: string) => `${day}: ${parts}`, dayNone: 'cost not reported',
+        footNote: '* Some turns in this row had no cost from the CLI.',
+        openChat: (name: string) => `Open chat ${name}`, filterRow: (name: string) => `Filter by ${name}`,
+        chipRemove: (what: string) => `Remove filter ${what}`, bypass: 'Bypass only',
+      },
+      scheduled: {
+        title: 'Scheduled', count: (n: number) => `(${n})`, none: 'No scheduled tasks in running chats.', openChat: 'Open a running chat to see its tasks.',
+        repeats: 'Repeats', once: 'Once', wakeup: 'Wake-up', next: (when: string) => `next ${when}`, nextUnknown: 'next time not known',
+        cancel: 'Cancel', cancelAsk: 'Cancel this task?', cancelYes: 'Cancel task', cancelKeep: 'Keep', cancelHint: 'Asks the CLI to cancel this task with its own command.',
+        failed: (why: string) => `Could not read scheduled tasks: ${why}`, noProject: 'No project',
+      },
+      time: {
+        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Not measured',
+        empty: 'No time recorded in this range.', recordingOff: 'Recording is off.',
+        byProject: 'By project', byChat: 'By chat', byCli: 'By CLI', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
+        ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
+      },
+      go: { palette: 'Activity' },
+    },
+  },
   copy: {
     title: 'Activity',
     lead: 'Where the time and tokens went, from the chats you ran in the app. Work done in a terminal or another app is not counted here.',
@@ -10427,9 +10496,9 @@ export const USAGE_ACTIVITY = {
     noPrevious: 'Nothing recorded in the period before',
     daysTitle: 'Output tokens per day',
     daysEmpty: 'No days to show.',
-    colName: { day: 'Day', cli: 'CLI', project: 'Project', model: 'Model', chat: 'Chat' },
+    colName: { day: 'Day', cli: 'CLI', project: 'Project', model: 'Model', chat: 'Chat', account: 'Account' },
     colTurns: 'Turns', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last turn', colCli: 'CLI', colProject: 'Project', colState: 'State',
-    unknown: { day: 'Unknown day', cli: 'Unknown CLI', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat' },
+    unknown: { day: 'Unknown day', cli: 'Unknown CLI', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account' },
     loading: 'Loading…',
     failed: (why: string) => `Could not load activity: ${why}`,
     retry: 'Try again',
@@ -10458,7 +10527,7 @@ export const USAGE_ACTIVITY = {
     noCostPlan: 'not reported',
   },
 } as const;
-export type ActivityViewId = (typeof USAGE_ACTIVITY.views)[number]['id'];
+export type ActivityGroupId = (typeof USAGE_ACTIVITY.groups)[number]['id'];
 
 /**
  * IDX-521: signal vs noise. The host log writes one line for a message and then counts its repeats (`HEALTH.dedupe`); the Health
