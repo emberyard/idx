@@ -6,7 +6,7 @@ import { useClient, useIdx } from '../store/context';
 import { startOfLocalDay } from './inboxModel';
 
 /**
- * IDX-1163: Done today = `session.results` since local midnight (the host returns at most `PHONE_REMOTE.results.catchupMax`). Asked when the
+ * ticket 1163: Done today = `session.results` since local midnight (the host returns at most `PHONE_REMOTE.results.catchupMax`). Asked when the
  * page opens, again `HOME_PAGE.resultsDebounceMs` after any chat leaves Working (a turn just finished), and when the connection comes back.
  * One quiet failure keeps the last answer: an empty list is never invented.
  */

@@ -4,7 +4,7 @@ import { useClient, useIdxStore } from '../store/context';
 import type { NeedsYouEntry } from '../store/attention';
 
 /**
- * IDX-1163: a waiting chat whose request is not in the store yet (this window never opened the chat) would show a row with nothing to
+ * ticket 1163: a waiting chat whose request is not in the store yet (this window never opened the chat) would show a row with nothing to
  * answer. For each such chat ask the host for its newest page of ONE message (`session.messages`, limit 1) and merge only
  * `pendingPermissions` into `state.permissions`; messages are never touched, so this cannot disturb a transcript. At most
  * `HOME_PAGE.requestFetchMax` asks are in flight. Returns the chats already asked, so an empty answer reads as a terminal prompt

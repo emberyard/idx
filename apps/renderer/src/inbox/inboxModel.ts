@@ -11,7 +11,7 @@ import type { WaitingChat } from '../store/needsYou';
 import { activityAt, byActivity, isQuickChat } from '../store/selectors';
 
 /*
- * IDX-1163 Inbox (pure). What the page lists, from facts the window already holds: Needs you (the single list, store/needsYou.ts),
+ * ticket 1163 Inbox (pure). What the page lists, from facts the window already holds: Needs you (the single list, store/needsYou.ts),
  * Working (the chat's own status), Done today (`session.results` since local midnight) and the two closed folds (Unsaved work, My tickets,
  * moved here from Home). The clock and the host's answers are passed in; nothing here reads the store or the network.
  */

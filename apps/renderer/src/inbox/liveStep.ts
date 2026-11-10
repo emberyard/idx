@@ -11,7 +11,7 @@ const KEEP_MS = HOME_PAGE.liveStepKeepMs;
 const cache = new Map<string, { at: number; messages: unknown; text: string | null }>();
 
 /**
- * IDX-1163: the real live step of a working chat, only where the chat's messages are loaded in this window (the same `liveStatus()` the chat's
+ * ticket 1163: the real live step of a working chat, only where the chat's messages are loaded in this window (the same `liveStatus()` the chat's
  * own line reads); else what the host says it is doing that no message shows (compacting, retrying, a note); else null (the row says "Working").
  * Read from the store at tick time, never subscribed to, so a streamed word does not redraw the page.
  */

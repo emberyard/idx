@@ -289,7 +289,7 @@ function Body({ width }: { width: number | null }) {
 }
 
 /**
- * IDX-1163: the Inbox, where a main window lands and what the sidebar's Inbox row opens. Three groups, always in this order: Needs you
+ * ticket 1163: the Inbox, where a main window lands and what the sidebar's Inbox row opens. Three groups, always in this order: Needs you
  * (answerable in place), Working (one live line each), Done today (what happened, and a way into the changes). The page reads the store plus
  * two host calls and keeps no clock of its own per row. The view id is still `home`; `data-home-page` stays on the root (live scripts use it).
  */

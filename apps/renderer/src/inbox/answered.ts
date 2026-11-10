@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /**
- * IDX-1163: what the person just did to a row of Needs you, by chat id. The row keeps its height and says "Allowed" or "Denied" after the
+ * ticket 1163: what the person just did to a row of Needs you, by chat id. The row keeps its height and says "Allowed" or "Denied" after the
  * host has taken the answer, then leaves (`HOME_PAGE.answeredLingerMs`). Written from a capture-phase click on the row's answer buttons
  * (testids `approval-allow`, `approval-deny`, ...), so it works for any card inside the row and needs nothing from it.
  */
