@@ -81,6 +81,14 @@ export function useNeedsYouList(): NeedsYouEntry[] {
   return useMemo(() => needsYouList(waiting), [waiting]);
 }
 
+/**
+ * ticket 1163: how many chats need you. The ONE number: the sidebar group, its Inbox row, the header pill, the palette section, the project tabs, the
+ * window title and the Dock badge all read `useNeedsYouList()` or this, never a count of their own (guarded by `needsYouSites.test.ts`).
+ */
+export function useNeedsYouCount(): number {
+  return useNeedsYouList().length;
+}
+
 /** ticket 636: how many chats of each project need you (from the single list); a project with none is absent. */
 export function needsYouByProject(list: readonly Pick<NeedsYouEntry, 'projectId'>[]): Map<string, number> {
   const out = new Map<string, number>();

@@ -1,7 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { TASKS_CHIP } from '#config';
 import { describe, expect, it } from 'vitest';
-import { RailBody } from '../app/ApprovalsRail';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { nestUnder, RunningTray } from './ChatStatus';
@@ -32,12 +31,6 @@ describe('ticket 200: background tasks', () => {
     expect(list.map((r) => [r.task.taskId, r.nested])).toEqual([['x', false], ['p', false], ['c', true]]);
     // an unknown parent is no parent
     expect(nestUnder([task({ taskId: 'c', parentTaskId: 'gone' })]).map((r) => r.nested)).toEqual([false]);
-  });
-
-  it('the Needs-you rail says how many tasks run behind a working chat', () => {
-    const s = state([task(), task({ taskId: 'b', background: true }), task({ taskId: 'c', status: 'completed' })]);
-    renderWithIdx(<RailBody waiting={[]} working={[s.sessions.s1]} />, { state: s });
-    expect(screen.getByRole('button', { name: /Show/ })).toHaveTextContent('Working · 2 tasks running');
   });
 });
 

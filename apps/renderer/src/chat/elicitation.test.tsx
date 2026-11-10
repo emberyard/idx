@@ -4,7 +4,6 @@ import { ELICITATION } from '#config';
 import { makePermission } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { buildContent, fieldError, initialValues, parseSchema, urlParts } from './elicitationForm';
-import { RailBody } from '../app/ApprovalsRail';
 import { makeSession } from '../test/fixtures';
 import { PermissionCard } from './PermissionCard';
 
@@ -130,17 +129,5 @@ describe('ticket 234: the elicitation card', () => {
     const p = makePermission({ id: 'u2', sessionId: 's1', tool: ELICITATION.tool, input: {}, elicitation: { serverName: 'x', message: 'm', mode: 'url', url: 'javascript:alert(1)' } });
     renderWithIdx(<PermissionCard permission={p} active />);
     expect(screen.getByRole('button', { name: 'Open in my browser' })).toBeDisabled();
-  });
-});
-
-describe('ticket 234: in the Needs-you rail', () => {
-  it('an elicitation is listed with who asks, never with Allow once, and opens its chat to answer', () => {
-    const session = makeSession({ id: 's1', status: 'needs_you' });
-    renderWithIdx(<RailBody waiting={[{ session, sessionId: 's1', projectId: session.projectId, cause: 'question', since: 0, requests: [formPerm()], attention: undefined }]} working={[]} />, { state: { sessions: { s1: session } } });
-    const row = document.querySelector('[data-rail-request="el1"]') as HTMLElement;
-    expect(row).toHaveTextContent('github is asking for input');
-    expect(row).toHaveTextContent('Open an issue');
-    expect(within(row).queryByRole('button', { name: /Allow once/ })).toBeNull();
-    expect(within(row).getByRole('button', { name: 'Open chat to answer' })).toBeInTheDocument();
   });
 });

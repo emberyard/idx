@@ -189,6 +189,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
     {
       label: 'Go',
       submenu: [
+        sc('inbox.go'),
         sc('projects.go'),
         sc('attention.next'),
         sep,

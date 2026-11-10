@@ -77,7 +77,6 @@ import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
 import { ChatHeaderMeter } from './ChatHeaderMeter';
 import { CacheWarmChip } from './CacheWarmChip';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
-import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { agentOfSession } from '../ui/CliMark';
 import { buildChatMenu } from './chatMenu';
 import { useChatWidthEntries } from './ChatWidthMenu';
@@ -431,8 +430,6 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
       </span>
       {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}
-      {/* No room for the approvals rail: its list is a button in the focused column's header. */}
-      {multi && focused && scope && !scope.rail ? <NeedsYouSheet projectId={session.projectId} /> : null}
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}
       {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
       {handoff.dialog}
