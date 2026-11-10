@@ -7,6 +7,7 @@
  */
 
 import { PHONE_NATIVE } from './config-phone-native.js';
+import { PHONE_V2 } from './config-phone-v2.js';
 
 /** What one step of a command does. `unknown` = the card could not tell (never guessed up to "high risk"). */
 export type StepTag = 'read' | 'manage' | 'files' | 'network' | 'runs' | 'unknown' | 'spend' | 'delete';
@@ -160,5 +161,47 @@ export const APPROVAL_CARD = {
     alwaysHintGrok: 'For the rest of this chat; Grok may also remember it for this project',
     /** Shown when the chat is in Bypass and the CLI asked anyway (Grok keeps its own safety prompts, IDX-660 finding). */
     bypassNote: (agent: string) => `This chat is in Bypass, and ${agent} asked anyway.`,
+  },
+} as const;
+
+/**
+ * IDX-1163: the one answer flow of the approval card (desktop chat and Inbox row, same words as the phone). Friction scales with
+ * risk: Low = one press and a short Undo; Medium = press, see the whole command, press again; High = Review, then hold.
+ * Allow and Deny sit in two fixed slots, right-aligned: Deny, then Allow or Review (or Hold to allow) rightmost.
+ */
+export const APPROVAL_FLOW = {
+  /** Low risk: how long Allow waits before it is sent. Undo inside this time sends nothing. */
+  undoMs: PHONE_V2.undoMs,
+  /** After an answer is sent, how long the request may stay in the list before the card says it did not go through. */
+  confirmMs: 3000,
+  /** How long the quiet "Allowed" / "Denied" line stays if the request lingers. */
+  sentLineMs: 10_000,
+  copy: {
+    stateWord: PHONE_NATIVE.approval.needsYou,
+    allow: PHONE_V2.copy.approve,
+    deny: PHONE_V2.copy.deny,
+    risk: PHONE_V2.copy.risk,
+    confirmTitle: PHONE_V2.copy.confirmTitle,
+    notNow: PHONE_V2.copy.confirmCancel,
+    undo: PHONE_V2.copy.undo,
+    sendNow: 'Send now',
+    allowing: (s: number): string => `Allowing in ${s} s`,
+    /** Undo was pressed after the answer had already gone: nothing can be taken back, so it says so. */
+    tooLate: 'Too late to undo. It was already sent, so the command may have started.',
+    allowed: 'Allowed',
+    denied: 'Denied',
+    alwaysAllowed: 'Allowed, and remembered',
+    sending: 'Sending…',
+    failed: PHONE_V2.copy.approveFailed,
+    denyNote: 'Deny with a note…',
+    highNote: 'High risk always asks. It never offers "always allow".',
+    composerNote: 'Your message is sent after you answer',
+    next: PHONE_NATIVE.next.title,
+    nextLine: (title: string): string => `Next: ${title} needs you`,
+    more: (n: number): string => `+${n} more`,
+    open: PHONE_NATIVE.next.open,
+    /** Row form: the line before the command when the request is an edit. */
+    edit: 'Edit',
+    showAll: APPROVAL_CARD.copy.showAllLines,
   },
 } as const;
