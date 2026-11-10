@@ -523,7 +523,7 @@ export const REVIEW = {
       },
       /** The commit subject (5.3): `<KEY> <chat title>`, trimmed to 72 with "…". */
       subject: (title: string, key: string | null): string => {
-        const s = key === null ? title : `${key} ${title}`;
+        const s = key === null || title.toUpperCase().startsWith(key.toUpperCase()) ? title : `${key} ${title}`; // a title that already starts with the key is not given it twice
         return s.length > LIMITS.subjectMax ? `${s.slice(0, LIMITS.subjectMax - 1)}…` : s;
       },
       /** The commit body (5.3): one line per turn (max 8), a blank line, then the file totals. */
@@ -534,7 +534,7 @@ export const REVIEW = {
     notify: (n: number, failing: number): string => `PR #${n}: ${failing} ${failing === 1 ? 'check' : 'checks'} failing`,
     rerun: { confirm: (id: string): string => `gh run rerun ${id} --failed`, cost: 'This uses GitHub Actions minutes' },
     thirdSend: (n: number): string => `The agent has tried ${n} times on this PR. Send again?`,
-    fixSent: (ago: string): string => `Fix sent ${ago} ago · waiting for the agent`,
+    fixSent: (ago: string): string => `Fix sent ${ago === 'now' ? 'just now' : `${ago} ago`} · waiting for the agent`,
     whatAgentGets: 'What the agent gets',
     /** 6.4: exactly what the agent is told. `logs` = the last lines of each failing check's log (already capped by the host). */
     failureReport: (r: { number: number; title: string; branch: string; sha: string; total: number; failed: readonly { name: string; state: string; link: string; log?: string }[] }): string => {
