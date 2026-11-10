@@ -32,6 +32,14 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'syncCheck.run': { enabled: false, ranAt: null, findings: [], more: 0, notes: [], counts: { projects: 0, commits: 0, chats: 0 } },
   'found.list': { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } },
   'labs.get': { features: [] }, 'rollback.losses': { chatsStarted: 0, chatsWithNewMessages: 0, titles: [] },
+  // IDX-1166 (wave 5): fixtures for the review and ship methods, so the Changes view and the turn-end card run before the host lanes land.
+  // The shapes are the "not available yet" ones the spec allows: an empty scope with `unavailable`, no repository, no PR. Tests override per call.
+  'session.changes': { source: 'git', files: [], base: { label: '', at: null, sha: null }, chatFiles: [], truncated: false, unavailable: 'Not available yet' },
+  'review.get': { accepted: [], comments: [], note: null, fixSends: 0, shipHold: false },
+  'review.accept': {},
+  'git.status': { repo: false, branch: '', copy: false, protected: false, defaultBranch: null, upstream: null, ahead: 0, behind: 0, dirty: 0, lastCommit: null },
+  'git.commitPlan': { files: [], secrets: [], draft: { subject: '', body: '' }, branch: { name: '', protected: false, suggested: '' }, otherWriter: null, identity: true },
+  'git.undoCommit': {}, 'pr.checks': null, 'pr.failureReport': { text: '', failing: 0 }, 'pr.rerunFailed': {}, 'pr.shipHold': {},
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
 };
 
