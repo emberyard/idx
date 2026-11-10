@@ -1,0 +1,10 @@
+{
+  "headline": "Projects is now one place for every project, your old chats and the archive.",
+  "new": [
+    "Projects has three tabs: Projects, Past chats and Archived. The table shows how many chats need you and how many are working in each project.",
+    "Past chats lists every chat your CLIs saved on this Mac, newest first, and can resume most of them. Codex chats can be read, not resumed."
+  ],
+  "improved": [
+    "Add project opens a window with the folder picker and the folders found on this Mac. The Archive now lives in the Archived tab."
+  ]
+}

@@ -47,3 +47,32 @@ export function wordMarks(text: string, words: readonly string[], perWord: numbe
   }
   return merged;
 }
+
+/** The CLIs whose past chats can be opened as a chat here (Codex has no driver: its chats are read-only). Shared by the reader and the Projects page. */
+export const OUTSIDE_OPENABLE: ReadonlySet<string> = new Set(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity']);
+
+/** What Resume does for one past chat (the reader's "Open as a chat here" follows the same rules). */
+export type ResumePlan =
+  | { kind: 'open-held'; sessionId: string; projectId: string }
+  | { kind: 'import'; projectId: string }
+  | { kind: 'add-and-import'; folder: string }
+  | { kind: 'read-only' }
+  | { kind: 'none' };
+
+const trimSlash = (p: string): string => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+
+/** Held by a chat here: open that chat. Codex: read-only. A folder that is a project: import there. A folder that is not: add it, then import. Else nothing. */
+export function resumePlan(hit: { cli: RecallCliId; folder: string; held?: { sessionId: string; projectId: string } | undefined }, projectByFolder: ReadonlyMap<string, string>): ResumePlan {
+  if (hit.held) return { kind: 'open-held', sessionId: hit.held.sessionId, projectId: hit.held.projectId };
+  if (!OUTSIDE_OPENABLE.has(hit.cli)) return { kind: 'read-only' };
+  if (!hit.folder) return { kind: 'none' };
+  const id = projectByFolder.get(trimSlash(hit.folder));
+  return id ? { kind: 'import', projectId: id } : { kind: 'add-and-import', folder: hit.folder };
+}
+
+/** Folder path to project id for the listed (not archived) projects. */
+export function projectsByFolder(projects: Readonly<Record<string, { id: string; path: string; archived?: boolean | undefined }>>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const p of Object.values(projects)) if (!p.archived) out.set(trimSlash(p.path), p.id);
+  return out;
+}

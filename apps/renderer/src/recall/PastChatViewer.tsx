@@ -7,9 +7,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { Button, Dialog, DropdownMenu, type MenuEntry, toast } from '../ui';
 import { Marked } from '../ui/Listbox';
-import { closePastChat, folderName, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
-
-const OUTSIDE_OPENABLE = new Set(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity']);
+import { closePastChat, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
 
 /**
  * ticket 920: the read-only reader of a past chat (from ⌘K). Shows the messages around the hit with the words that found it marked; a message can

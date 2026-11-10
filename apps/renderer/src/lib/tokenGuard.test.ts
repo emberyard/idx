@@ -93,7 +93,6 @@ const DEPRECATED_BASELINE: Record<string, string> = {
   // selected overlay (polish lane P3).
   'panel/BrowserSideTabs.tsx': 'tab-active',
   'panel/BrowserTabPicker.tsx': 'tab-active',
-  'projects/ProjectsPage.tsx': 'tab-active',
 };
 /** Phone web (apps/phone/src, CSS var names). */
 const PHONE_BASELINE: Record<string, string> = {};

@@ -182,3 +182,44 @@ describe('IDX-920 line reader (fixed memory ceiling)', () => {
     expect(r2.offset).toBe(statSync(f).size);
   });
 });
+
+describe('IDX-1165 past chats list (recall.recent)', () => {
+  it('lists every chat newest first, paged by before + beforeId with no repeat and none skipped, and never writes to the CLI stores', async () => {
+    const { home, idx } = await setup();
+    const touched = snapshot(home);
+    const all = idx.recent({ limit: RECALL.recent.maxLimit });
+    expect(all.length).toBe((idx.db.prepare('SELECT COUNT(*) AS n FROM chats WHERE n > 0').get() as { n: number }).n);
+    expect(all.map((h) => h.updatedAt)).toEqual([...all.map((h) => h.updatedAt)].sort((a, b) => b - a));
+    const paged: string[] = [];
+    let last: { updatedAt: number; id: string } | undefined;
+    for (let i = 0; i < all.length; i++) {
+      const page = idx.recent({ limit: 4, ...(last ? { before: last.updatedAt, beforeId: last.id } : {}) });
+      if (page.length === 0) break;
+      paged.push(...page.map((h) => h.id));
+      last = page.at(-1);
+    }
+    expect(paged).toEqual(all.map((h) => h.id));
+    expect(new Set(paged).size).toBe(paged.length);
+    expect(snapshot(home)).toEqual(touched);
+  });
+
+  it('a time alone never repeats a chat (rows older than it only)', async () => {
+    const { idx } = await setup();
+    const first = idx.recent({ limit: 5 });
+    const next = idx.recent({ limit: 5, before: first.at(-1)!.updatedAt });
+    expect(next.every((h) => h.updatedAt < first.at(-1)!.updatedAt)).toBe(true);
+    expect(next.some((h) => first.some((f) => f.id === h.id))).toBe(false);
+  });
+
+  it('filters by tool, folder and own chats; a row carries no search marks', async () => {
+    const { idx } = await setup();
+    const codex = idx.recent({ cli: 'codex', limit: RECALL.recent.maxLimit });
+    expect(codex.length).toBe(3);
+    expect(codex.every((h) => h.cli === 'codex' && h.matches.length === 0 && h.hits === 0)).toBe(true);
+    const own = idx.recent({ ownOnly: true, limit: RECALL.recent.maxLimit });
+    expect(own.every((h) => !h.agent)).toBe(true);
+    expect(own.length).toBeLessThan(idx.recent({ limit: RECALL.recent.maxLimit }).length);
+    const folder = codex[0]!.folder;
+    if (folder) expect(idx.recent({ folder: folder.slice(1, -1).toUpperCase(), limit: RECALL.recent.maxLimit }).some((h) => h.id === codex[0]!.id)).toBe(true);
+  });
+});
