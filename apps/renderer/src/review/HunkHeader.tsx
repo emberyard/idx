@@ -1,0 +1,158 @@
+import { REVIEW } from '@idx/protocol/config-review';
+import { Check, ChevronDown, ChevronRight, Code, TriangleAlert, Undo2 } from 'lucide-react';
+import { cn } from '../lib/cn';
+import { Button, IconButton, Tooltip } from '../ui';
+import { useBody } from './ctx';
+import { VIEW } from './config';
+import { type FileModel, type HunkModel, revertKeyOf } from './flatten';
+
+const C = REVIEW.copy;
+
+/** A, M, D or R with its word on hover. Add and delete take the diff tones (content palette); the rest is quiet. */
+export function StatusLetter({ status }: { status: FileModel['status'] }) {
+  const s = C.status[status];
+  return (
+    <span title={s.word} aria-label={s.word} data-status={status}
+      className={cn('type-caption inline-grid size-icon shrink-0 place-items-center', status === 'added' ? 'text-success-foreground' : status === 'deleted' ? 'text-diff-del' : 'text-muted-foreground')}>
+      {s.letter}
+    </span>
+  );
+}
+
+/** +a −b, tabular. The sign carries the meaning; the tone is the diff's own. */
+export function Counts({ add, del }: { add: number; del: number }) {
+  return (
+    <span className="type-caption inline-flex shrink-0 gap-1.5 tabular-nums">
+      <span className="text-success-foreground">+{add}</span>
+      <span className="text-diff-del">−{del}</span>
+    </span>
+  );
+}
+
+/** The path as the transcript writes it: the name first and whole, the folder after it, dim. A renamed file reads `old → new`. */
+export function FileName({ fm }: { fm: FileModel }) {
+  const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
+  const dir = fm.path.slice(0, fm.path.lastIndexOf('/') + 1);
+  if (fm.file.oldPath) return <span data-path className="min-w-0 truncate type-code-inline" title={C.renamedFrom(fm.file.oldPath, fm.path)}>{C.renamedFrom(fm.file.oldPath, fm.path)}</span>;
+  return (
+    <span data-path className="flex min-w-0 items-baseline gap-2" title={fm.path}>
+      <span className="shrink-0 type-code-inline text-foreground">{name}</span>
+      {dir ? <span className="min-w-0 truncate type-meta text-subtle-foreground">{dir.replace(/\/$/, '')}</span> : null}
+    </span>
+  );
+}
+
+/** One slot of a header's action row. Fixed width, so labels change in place and nothing around them moves. */
+const slotFor = (compact: boolean): string => (compact ? '' : 'min-w-24 justify-start');
+const reveal = 'transition-quick opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100 data-[cursor]:opacity-100';
+
+export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: FileModel; collapsed: boolean; cursor: boolean; pinned?: boolean }) {
+  const b = useBody();
+  const accepted = b.isFileAccepted(fm);
+  const rev = b.reverted.get(fm.path);
+  const refused = b.refused.has(fm.path);
+  const textual = fm.kind === 'text';
+  const canAct = textual && !b.readOnly;
+  const notMine = b.scope === 'commit' && b.chatFiles.size > 0 && !b.chatFiles.has(fm.path);
+  const comments = b.fileCommentCount(fm.path);
+  const confirming = b.confirming === fm.path;
+  const compact = b.viewportW < VIEW.compactBelow;
+  const slot = slotFor(compact);
+  const lbl = (t: string): string | null => (compact ? null : t);
+  return (
+    <div data-testid="file-header" data-path-id={fm.path} data-cursor={cursor || undefined} data-accepted={accepted || undefined} data-pinned={pinned || undefined} data-target={b.targetPath === fm.path || undefined}
+      className={cn('group/head flex h-full min-w-0 items-center gap-2 border-b border-border bg-card pl-3 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
+      <button type="button" data-diff-header aria-expanded={!collapsed} aria-label={`${collapsed ? 'Open' : 'Fold'} ${fm.path}`} onClick={() => b.act.toggleFile(fm.path)}
+        className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-sm text-left focus-ring-inset">
+        {collapsed ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
+        <StatusLetter status={fm.status} />
+        <FileName fm={fm} />
+        {notMine ? <span data-testid="not-from-chat" className="type-caption shrink-0 text-subtle-foreground">{C.notFromChat}</span> : null}
+        {fm.generated ? <span className="type-caption shrink-0 text-subtle-foreground">Generated</span> : null}
+        {rev ? <span className="type-caption shrink-0 text-subtle-foreground">{C.reverted}</span> : null}
+        {comments > 0 ? <span data-testid="file-comments" className="type-caption shrink-0 tabular-nums text-muted-foreground">{comments}</span> : null}
+        {textual ? <Counts add={fm.file.add} del={fm.file.del} /> : null}
+      </button>
+      {confirming ? (
+        <span role="alertdialog" aria-label={C.untrackedRevert} data-testid="untracked-confirm" className="flex items-center gap-2 type-meta text-foreground">
+          <span>{C.untrackedRevert}</span>
+          <Button size="xs" variant="ghost" onClick={b.act.cancelConfirm}>{REVIEW.copy.notNow}</Button>
+          <Button size="xs" variant="outline" data-testid="untracked-delete" onClick={() => b.act.confirmRevertFile(fm)}>Delete file</Button>
+        </span>
+      ) : canAct ? (
+        <>
+          {refused ? <RefusedNote /> : null}
+          {rev ? (
+            rev.undoToken ? <Button size="xs" variant="ghost-muted" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+          ) : (
+            <Button size="xs" variant="ghost-muted" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(C.revertFile)}</Button>
+          )}
+          <Button size="xs" variant="ghost-muted" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
+            <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
+          </Button>
+        </>
+      ) : null}
+      <Tooltip label={REVIEW.copy.openInEditor}>
+        <IconButton label={`Open ${fm.path} in editor`} size="xs" variant="ghost-muted" onClick={() => b.act.openEditor(fm.path)}><Code /></IconButton>
+      </Tooltip>
+    </div>
+  );
+}
+
+/** The reason a revert wrote nothing, and the way on (spec 3: in the hunk header). */
+function RefusedNote() {
+  const b = useBody();
+  return (
+    <span role="alert" data-testid="revert-refused" className="flex min-w-0 items-center gap-2 type-meta text-foreground">
+      <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate" title={C.revertRefused}>{C.revertRefused}</span>
+      {b.scope === 'turn' ? <Button size="xs" variant="outline" data-testid="show-in-commit" className="shrink-0" onClick={b.act.showInCommit}>{C.showInSinceLastCommit}</Button> : null}
+    </span>
+  );
+}
+
+export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileModel; hunk: HunkModel; accepted: boolean; reverted: boolean; cursor: boolean }) {
+  const b = useBody();
+  const key = revertKeyOf(fm.path, hunk.hash);
+  const refused = b.refused.has(key);
+  const off = b.readOnly || fm.kind !== 'text';
+  const needWs = b.whitespaceHidden;
+  const disabledHint = needWs ? C.needWhitespace : undefined;
+  const label = `change ${hunk.index + 1} of ${fm.hunks.length}`;
+  const compact = b.viewportW < VIEW.compactBelow;
+  const slot = slotFor(compact);
+  const lbl = (t: string): string | null => (compact ? null : t);
+  return (
+    <div data-testid="hunk-header" data-hunk={hunk.hash} data-accepted={accepted || undefined} data-reverted={reverted || undefined} data-cursor={cursor || undefined}
+      className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>
+      <div style={{ width: b.viewportW }} className="sticky left-0 flex min-w-0 items-center gap-2 pr-2">
+        {refused ? <RefusedNote /> : (
+          <>
+            <span className="shrink-0 tabular-nums text-muted-foreground">{`Change ${hunk.index + 1} of ${fm.hunks.length}`}</span>
+            <span className="min-w-0 flex-1 truncate type-code-inline text-well-muted">{hunk.header}</span>
+            {reverted ? <span className="type-caption shrink-0 text-subtle-foreground">{C.reverted}</span> : null}
+          </>
+        )}
+        <span className="flex-1" />
+        {off ? null : (
+          <>
+            {reverted ? (
+              b.reverted.get(key)?.undoToken || b.reverted.get(fm.path)?.undoToken ? <Button size="xs" variant="ghost-muted" className={slot} data-testid="hunk-undo-revert" aria-label={`${C.undoRevert} ${label} in ${fm.path}`} onClick={() => b.act.undoRevert(b.reverted.has(key) ? key : fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+            ) : accepted ? (
+              <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+            ) : (
+              <Button size="xs" variant="ghost-muted" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
+                onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>
+            )}
+            {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : (
+              <Button size="xs" variant="ghost-muted" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} data-testid="hunk-accept"
+                aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} title={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
+                <Check />{lbl(accepted ? C.accepted : C.accept)}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

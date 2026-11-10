@@ -34,7 +34,7 @@ export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type ShellPart = Extract<Part, { type: 'shell' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true; /** ticket 1166: line comments this message carries (the text is what the agent got; the bubble shows the rows). */ reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; /** ticket 1166: the note put in front of this message after a revert (shown as a muted line above it). */ agentNote?: string }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
   /** Rows a CLI replay repeated are left out of the view (`hidden`), or shown as stored (`raw`); the divider offers the other view. */
@@ -338,7 +338,15 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli', ...(m.queuePosition !== undefined ? { queuePosition: m.queuePosition } : {}) } : {}),
     ...(m.delivered && !m.queued ? { delivered: true as const } : {}),
     ...(m.parts.some((p) => p.type === 'text' && p.via === 'phone') ? { via: 'phone' as const } : {}),
+    ...reviewParts(m),
   };
+}
+
+/** ticket 1166: the review comments and the agent note of a user message, when it has them. */
+function reviewParts(m: Message): { reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; agentNote?: string } {
+  const rc = m.parts.find((p) => p.type === 'review_comments');
+  const an = m.parts.find((p) => p.type === 'agent_note');
+  return { ...(rc?.type === 'review_comments' ? { reviewComments: rc.items } : {}), ...(an?.type === 'agent_note' ? { agentNote: an.text } : {}) };
 }
 
 /**

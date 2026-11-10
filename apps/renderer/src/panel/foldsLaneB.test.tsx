@@ -6,7 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { foldMemory, resetFoldMemoryForTests } from '../store/foldMemory';
-import { DiffView, diffFoldScope } from './DiffView';
+import { DiffView } from './DiffView';
 import { filesFoldScope } from './FileTree';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { SHORTCUTS, shortcutCollisions } from '#config';
@@ -104,48 +104,18 @@ const diffState = (n: number) => ({
 });
 const headers = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-diff-header]')];
 const headersReady = (n: number) => waitFor(() => expect(headers()).toHaveLength(n));
-const diffs = (n: number) => () => Array.from({ length: n }, (_, i) => ({ path: `f${i}.js`, patch, add: 1, del: 1 }));
+const changes = (n: number) => () => ({ source: 'turn' as const, files: Array.from({ length: n }, (_, i) => ({ path: `f${i}.js`, patch, add: 1, del: 1 })), base: { label: '', at: null, sha: null }, chatFiles: [], truncated: false });
 
-describe('ticket 250: Diff panel', () => {
-  it('file headers are the fold primitive (open by default); a close is remembered per project', async () => {
-    const client = createFakeHost({ 'session.diff': diffs(2) });
+describe('ticket 250: the changes view folds', () => {
+  it('file headers fold and open (open by default)', async () => {
+    const client = createFakeHost({ 'session.changes': changes(2) });
     const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state: diffState(2) });
     await headersReady(2);
     const head = headers()[0]!;
     expect(head).toHaveAttribute('aria-expanded', 'true');
-    expect(head.firstElementChild).toHaveAttribute('data-fold-chevron');
     await user.click(head);
     expect(head).toHaveAttribute('aria-expanded', 'false');
-    expect(foldMemory.get(diffFoldScope('p1'), 'f0.js')).toBe(false);
-  });
-  it('Expand all / Collapse all shows with 2+ files and acts on every file section', async () => {
-    const client = createFakeHost({ 'session.diff': diffs(3) });
-    const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state: diffState(3) });
-    await headersReady(3);
-    await user.click(screen.getByRole('button', { name: FOLDS.copy.collapseAllFiles }));
-    await waitFor(() => expect(headers().filter((b) => b.getAttribute('aria-expanded') === 'false')).toHaveLength(3));
-    expect(screen.queryAllByTestId('diff-row')).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: FOLDS.copy.expandAllFiles }));
-    await waitFor(() => expect(screen.getAllByTestId('diff-row')).toHaveLength(6));
-  });
-  it('one file: no toggle. Arrow keys move between headers; Right opens, Left closes', async () => {
-    const one = renderWithIdx(<DiffView projectId="p1" />, { client: createFakeHost({ 'session.diff': diffs(1) }), state: diffState(1) });
-    await headersReady(1);
-    expect(screen.queryByRole('button', { name: FOLDS.copy.collapseAllFiles })).toBeNull();
-    one.unmount();
-    const { user } = renderWithIdx(<DiffView projectId="p1" />, { client: createFakeHost({ 'session.diff': diffs(3) }), state: diffState(3) });
-    await headersReady(3);
-    act(() => headers()[0]!.focus());
-    await user.keyboard('{ArrowDown}');
-    expect(document.activeElement).toHaveTextContent('f1.js');
-    await user.keyboard('{End}');
-    expect(document.activeElement).toHaveTextContent('f2.js');
-    await user.keyboard('{ArrowLeft}');
-    expect(document.activeElement).toHaveAttribute('aria-expanded', 'false');
-    await user.keyboard('{ArrowRight}');
-    expect(document.activeElement).toHaveAttribute('aria-expanded', 'true');
-    await user.keyboard('{Home}');
-    expect(document.activeElement).toHaveTextContent('f0.js');
+    expect(screen.queryAllByTestId('diff-row')).toHaveLength(2);
   });
 });
 
@@ -163,7 +133,7 @@ describe('ticket 252: Expand all / Collapse all act on the focused list', () => 
     expect(runFoldAllInRegion(true, document.body)).toBe(false);
   });
   it('in the Diff list the same keys act on its files', async () => {
-    renderWithIdx(<DiffView projectId="p1" />, { client: createFakeHost({ 'session.diff': diffs(2) }), state: diffState(2) });
+    renderWithIdx(<DiffView projectId="p1" />, { client: createFakeHost({ 'session.changes': changes(2) }), state: diffState(2) });
     await headersReady(2);
     act(() => headers()[0]!.focus());
     expect(runFoldAllInRegion(false)).toBe(true);
