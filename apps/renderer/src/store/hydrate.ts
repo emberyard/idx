@@ -317,7 +317,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : [];
     // null on a window with projects = it was on Home: it restores to Home with its tabs.
     const activeProjectId = !me || me.activeProjectId === null ? null : windowProjectIds.includes(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
-    // IDX-1163: a main window opens on the Inbox (the restored tab stays selected in the sidebar). A project's own window and a pop-out keep opening on their chat.
+    // ticket 1163: a main window opens on the Inbox (the restored tab stays selected in the sidebar). A project's own window and a pop-out keep opening on their chat.
     const inboxLaunch = !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
     set({
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),
@@ -327,7 +327,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       profiles,
       windowProjectIds,
       activeProjectId,
-      // ticket 456 / ticket 727 / IDX-1163: a main window launches into the Inbox (Projects is one click or ⌘0 away); nothing persists a view.
+      // ticket 456 / ticket 727 / ticket 1163: a main window launches into the Inbox (Projects is one click or ⌘0 away); nothing persists a view.
       view: inboxLaunch ? 'home' : 'chat',
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),

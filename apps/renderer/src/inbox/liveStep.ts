@@ -1,3 +1,4 @@
+import { HOME_PAGE } from '@idx/protocol/config-home';
 import { LIVE_STATUS } from '#config';
 import type { IdxState } from '../store/store';
 import { buildTimeline } from '../chat/timeline';
@@ -6,7 +7,7 @@ import { lastSignal } from '../store/liveSignal';
 
 
 /** One answer per chat is kept for this long: building a timeline is not free and a working chat's words change a few times a minute. */
-const KEEP_MS = 3_000;
+const KEEP_MS = HOME_PAGE.liveStepKeepMs;
 const cache = new Map<string, { at: number; messages: unknown; text: string | null }>();
 
 /**

@@ -60,7 +60,7 @@ export function RowAnswer({ permission, active, lines }: { permission: Permissio
       <p data-testid="row-ask" className={cn('whitespace-pre-wrap break-words font-mono text-xs text-foreground', open || review ? '' : clamp)}>
         {text}{edit ? <span className="ml-2 text-muted-foreground">{`+${edit.add} −${edit.del}`}</span> : null}
       </p>
-      {text.split('\n').length > lines || text.length > lines * 96 ? (
+      {text.split('\n').length > lines || text.length > lines * HOME_PAGE.commandCharsPerLine ? (
         <button type="button" onClick={() => setOpen((v) => !v)} className="self-start text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{open ? 'Show less' : 'Show all'}</button>
       ) : null}
       {review ? <p data-serious-title className="text-sm font-medium text-error-foreground">{SERIOUS_APPROVAL.copy.title}</p> : null}
