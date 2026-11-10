@@ -198,7 +198,9 @@ export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim 
   const start = rows.length ? rowAt(offsets, top) : 0;
   const end = rows.length ? Math.min(rows.length, rowAt(offsets, scrollTop + view.h + VIEW.overscanPx) + 1) : 0;
   const first = rows.length ? rows[rowAt(offsets, scrollTop)] : undefined;
-  const pinned = first && 'fm' in first && first.t !== 'file' && scrollTop > VIEW.topSlackPx ? first.fm : undefined;
+  const headIdx = first && 'fm' in first ? flat.fileRow.get(first.fm.path) : undefined;
+  // The pinned header shows only once the file's own header has scrolled off, never over it.
+  const pinned = first && 'fm' in first && first.t !== 'file' && headIdx !== undefined && offsets[headIdx]! + rows[headIdx]!.h <= scrollTop ? first.fm : undefined;
 
   const curIdx = ctx.cursor === null ? -1 : rows.findIndex((r) => r.key === ctx.cursor);
   const move = (i: number): void => { const r = rows[i]; if (!r) return; ctx.act.setCursor(r.key); scrollToIndex(i, 'nearest'); };

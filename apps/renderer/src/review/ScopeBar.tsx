@@ -28,7 +28,7 @@ export interface ScopeBarProps {
 /** The 32 px bar: the scope switch with the turn picker inside "This turn", then the layout controls and the ⋯ menu. */
 export function ScopeBar(p: ScopeBarProps) {
   return (
-    <div data-testid="scope-bar" className="flex h-control shrink-0 items-center gap-2 overflow-x-auto border-b border-border px-2">
+    <div data-testid="scope-bar" className="flex min-h-control shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-2 py-0.5">
       <Segmented<ChangesScope> label="Changes scope" size="xs" value={p.scope} onValueChange={p.onScope}
         options={(['turn', 'commit', 'chat'] as const).map((s) => ({ value: s, label: C.scope[s], disabled: p.disabled[s] !== undefined, ...(p.disabled[s] ? { hint: p.disabled[s] } : {}) }))} />
       {p.scope === 'turn' && p.turns.length > 1 ? (
