@@ -9,6 +9,9 @@ import { PHONE_V2 } from './config-phone-v2.js';
 export const ALLOW_ALL_SAFE = {
   /** How long Allow all safe waits before it sends, so Undo can still stop it. The phone's Undo length, so both feel the same. */
   undoMs: PHONE_V2.undoMs,
+  /** How often the undo line refreshes its seconds, and how long a second is. */
+  tickMs: 250,
+  secondMs: 1000,
   copy: {
     button: (n: number): string => `Allow all safe (${n})`,
     buttonHint: 'Allow every waiting request the judge rated Low risk. You see the list first.',

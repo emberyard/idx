@@ -6,7 +6,7 @@ import { waitingChats } from '../store/needsYou';
 import type { IdxState } from '../store/store';
 
 /*
- * IDX-1163 lane D: what "Allow all safe" may allow. The rule is deliberately narrow (see ALLOW_ALL_SAFE in config-allow-all-safe.ts):
+ * Lane D: what "Allow all safe" may allow. The rule is deliberately narrow (see ALLOW_ALL_SAFE in config-allow-all-safe.ts):
  * a request is safe only when the host judge rated it `safe`. No rating is NOT safe. High never is.
  */
 

@@ -12,7 +12,7 @@ import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
 
 /*
- * IDX-1163 lane D: Allow all safe. One button, one confirmation that lists every request and its count, one undo line, then one
+ * Lane D: Allow all safe. One button, one confirmation that lists every request and its count, one undo line, then one
  * `session.answerPermission` per request, in parallel, each by its own id and chat.
  *
  * Safety rules kept here (the rule for "safe" itself is allowAllSafe.ts):
@@ -144,7 +144,7 @@ function start(client: HostClient, store: IdxStore): void {
 }
 
 const C = ALLOW_ALL_SAFE.copy;
-const secondsLeft = (deadline: number, now: number): number => Math.max(0, Math.ceil((deadline - now) / 1000));
+const secondsLeft = (deadline: number, now: number): number => Math.max(0, Math.ceil((deadline - now) / ALLOW_ALL_SAFE.secondMs));
 
 /** The "Allow all safe (N)" button for the Inbox top strip, with its confirmation, undo line and result line right under it. */
 export function AllowAllSafeButton({ className }: { className?: string }) {
@@ -156,7 +156,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
   useEffect(() => {
     if (phase !== 'undo') return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 250);
+    const t = setInterval(() => setNow(Date.now()), ALLOW_ALL_SAFE.tickMs);
     return () => clearInterval(t);
   }, [phase]);
 
