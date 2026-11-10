@@ -1,18 +1,33 @@
+import { ATTENTION } from '#config';
+import { EmailRows, EmailSendingRows } from '../EmailRows';
 import { ObserverSettings } from '../ObserverSettings';
-import { Section, Sections } from '../row';
-import { EmailRows } from '../EmailRows';
-import { NotifyRows } from './legacyRows';
+import { PhoneAlertRows } from '../PhoneAlerts';
+import { SpendRows } from '../SpendSettings';
+import { AdvancedFold, Section, Sections, SwitchRow, useHomeValue } from '../row';
+import { advancedCount } from './count';
 
 /**
- * Notifications (ticket 1165, L0): On this Mac · Watch alerts · Email, with today's rows. Spend alerts and Phone alerts arrive with lane L1 (the phone's alert rows are
- * still on the Phone page until then).
+ * Notifications (ticket 1165, L1): On this Mac · Watch alerts · Spend alerts · Email · Phone alerts, then one closed Advanced fold: Email sending.
+ * Every alert the app can send, and where it goes, in one place.
  */
 export function Notifications() {
+  const C = ATTENTION.copy;
+  const attention = useHomeValue<boolean>('notifyAttention');
+  const off = !attention.ready || !attention.value;
   return (
     <Sections>
-      <Section name="On this Mac"><NotifyRows /></Section>
-      <Section name="Watch alerts"><ObserverSettings only={['stuck', 'loop']} /></Section>
-      <Section name="Email" bare><EmailRows /></Section>
+      <Section name="On this Mac">
+        <SwitchRow k="notifyAttention" more={C.settingHelp} />
+        <SwitchRow k="notifyFinished" disabled={off} more={C.finishedHelp} />
+        <SwitchRow k="notifySound" disabled={off} more={C.soundHelp} />
+      </Section>
+      <Section name="Watch alerts"><ObserverSettings /></Section>
+      <Section name="Spend alerts"><SpendRows /></Section>
+      <Section name="Email"><EmailRows /></Section>
+      <Section name="Phone alerts"><PhoneAlertRows /></Section>
+      <AdvancedFold count={advancedCount('notifications')}>
+        <Section name="Email sending"><EmailSendingRows /></Section>
+      </AdvancedFold>
     </Sections>
   );
 }

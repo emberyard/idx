@@ -8,7 +8,9 @@ import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useClient, useIdx } from '../store/context';
-import { Button, IconButton, Switch, toast } from '../ui';
+import { Button, IconButton, toast } from '../ui';
+import { Section, SettingRow } from './row';
+import { DotSwitchRow } from './trustRows';
 
 /**
  * ticket 623 Quiet files. The app never edits Claude Code's or Gemini CLI's own files on its own: the host says what it would change
@@ -161,29 +163,7 @@ const labelOf = (e: OtherFileChange): string => {
   return e.kind === 'old-backup' ? C.oldBackupLabel(cli) : isImport(e) ? C.importMark(e.projectName ?? '') : C.trustMark(cli, e.projectName ?? '');
 };
 
-/** ticket 851: Ask before each change (default off: the trust question is answered quietly, listed below with Undo). Reset goes back to the default. */
-function AskFirstRow() {
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), [client]);
-  const on = settings.data?.quietFilesAskFirst ?? QUIET_FILES.askFirstDefault;
-  const save = (quietFilesAskFirst: boolean) => {
-    void client.call('settings.set', { quietFilesAskFirst }).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
-  };
-  return (
-    <div data-ask-first className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm">{C.askFirstLabel}</span>
-        <span className="text-xs text-muted-foreground">{C.askFirstHelp}</span>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {on !== QUIET_FILES.askFirstDefault ? <Button size="xs" variant="ghost-muted" data-action="reset-ask-first" onClick={() => save(QUIET_FILES.askFirstDefault)}>{C.askFirstReset}</Button> : null}
-        <Switch aria-label={C.askFirstLabel} checked={on} onChange={(e) => save(e.target.checked)} />
-      </div>
-    </div>
-  );
-}
-
-/** Settings > Files changed: every change the app made in another program's own file, newest first, each with Undo. */
+/** Settings ▸ Trust ▸ Files changed: every change the app made in another program's own file, newest first, each with Undo; the questions still open; Ask before each change. */
 export function FilesChanged() {
   const client = useClient();
   const list = useAsync(() => client.call('otherFiles.list', {}), [client]);
@@ -193,30 +173,30 @@ export function FilesChanged() {
       toast({ title: C.undoFailed, description: e instanceof Error ? e.message : String(e), tone: 'error' });
     });
   };
+  const note = (text: string) => <p className="px-4 py-3 type-ui text-muted-foreground">{text}</p>;
   return (
-    <div className="rounded-lg border border-border bg-card" data-files-changed>
-      <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{C.sectionHelp}</p>
-      <AskFirstRow />
-      <OpenAsks />
-      {list.status === 'loading' && entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{C.loading}</p> : null}
-      {list.status === 'ready' && entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{C.empty}</p> : null}
-      {list.status === 'error' ? <p className="px-4 py-3 text-sm text-muted-foreground">{C.readError}</p> : null}
-      <ul>
+    <Section name={C.section} more={C.sectionHelp}>
+      <div data-files-changed className="contents">
+        {/* ticket 851: Ask before each change (default off: the trust question is answered quietly, listed below with Undo). */}
+        <DotSwitchRow k="quietFilesAskFirst" more={C.askFirstHelp} attrs={{ 'data-ask-first': 'true' }} />
+        <OpenAsks />
+        {list.status === 'loading' && entries.length === 0 ? note(C.loading) : null}
+        {list.status === 'ready' && entries.length === 0 ? note(C.empty) : null}
+        {list.status === 'error' ? note(C.readError) : null}
         {entries.map((e) => (
-          <li key={e.id} data-file-change={e.id} className="flex items-start gap-3 border-b border-border px-4 py-2 last:border-b-0">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-sm">{labelOf(e)}</span>
-              <code className="truncate text-xs text-muted-foreground" title={e.file}>{e.file}</code>
-              <span className="text-xs text-muted-foreground">
-                {e.source === 'earlier' ? (e.kind === 'old-backup' ? C.oldBackup : C.earlier) : `${when(e.at)} · ${isImport(e) ? C.importLine : e.choice === 'always' ? C.always : C.once}`}
-              </span>
-            </div>
+          <SettingRow key={e.id} label={labelOf(e)} attrs={{ 'data-file-change': e.id, 'data-setting-item': e.id }}
+            legacyHelp={(
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <code className="truncate type-code" title={e.file}>{e.file}</code>
+                <span>{e.source === 'earlier' ? (e.kind === 'old-backup' ? C.oldBackup : C.earlier) : `${when(e.at)} · ${isImport(e) ? C.importLine : e.choice === 'always' ? C.always : C.once}`}</span>
+              </div>
+            )}>
             {e.undoneAt !== null
-              ? <span className="shrink-0 text-xs text-muted-foreground">{C.undone}</span>
+              ? <span className="shrink-0 type-meta text-muted-foreground">{C.undone}</span>
               : <Button size="sm" variant="outline" aria-label={`${C.undo}: ${labelOf(e)}`} onClick={() => undo(e.id)}>{C.undo}</Button>}
-          </li>
+          </SettingRow>
         ))}
-      </ul>
-    </div>
+      </div>
+    </Section>
   );
 }

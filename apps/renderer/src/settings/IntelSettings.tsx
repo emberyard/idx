@@ -1,11 +1,12 @@
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, EllipsisVertical } from 'lucide-react';
 import { INTEL_POINTERS } from '#config';
 import type { HostSettings, IntelFilePlan, IntelPreview, Project } from '@idx/protocol/schemas';
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Badge, Button, Dialog, DialogFooter, Switch, toast } from '../ui';
-import { Card, Row } from './parts';
+import { Badge, Button, Dialog, DialogFooter, DropdownMenu, IconButton, toast } from '../ui';
+import { KeySwitchRow } from './KeySwitchRow';
+import { Section, SettingRow } from './row';
 import { isImport, useOtherFileAsks } from './OtherFiles';
 
 const U = INTEL_POINTERS.ui;
@@ -36,27 +37,28 @@ export function IntelSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">{INTEL_POINTERS.intro}</p>
-      <Card>
-        <Row label={INTEL_POINTERS.masterLabel} description={INTEL_POINTERS.masterHelp}>
-          <Switch aria-label={INTEL_POINTERS.masterLabel} checked={enabled} disabled={!settings.data || busy}
-            onChange={(e) => void run(() => client.call('settings.set', { intelFilesEnabled: e.target.checked }), '')} />
-        </Row>
-        {!enabled || projects.length === 0 ? (!enabled ? null : <Row label={U.noProjects}><span /></Row>) : projects.map((p) => {
+    <>
+      <Section name="Context pointers" title="Context pointers" more={INTEL_POINTERS.intro}
+        menu={writtenCount > 0 ? [{ kind: 'item', id: 'turn-off-remove', label: U.resetButton, destructive: true, disabled: busy, onSelect: () => setResetting(true) }] : []}>
+        <KeySwitchRow k="intelFilesEnabled" checked={enabled} disabled={!settings.data || busy}
+          onChange={(v) => void run(() => client.call('settings.set', { intelFilesEnabled: v }), '')} />
+        {!enabled ? null : projects.length === 0 ? <SettingRow label={U.noProjects} /> : projects.map((p) => {
           const w = written[p.id];
           return (
-            <Row key={p.id} label={p.name} description={w ? (w.created ? U.writtenCreated : U.writtenAppended) : enabled ? U.notWritten : U.offHint}>
-              <div className="flex items-center gap-2" data-project-id={p.id}>
+            <div key={p.id} data-project-id={p.id} className="border-b border-border/70 last:border-b-0">
+              <SettingRow label={p.name} help={w ? (w.created ? U.writtenCreated : U.writtenAppended) : U.notWritten}>
                 {w ? <Badge tone="primary">{INTEL_POINTERS.file}</Badge> : null}
-                <Button size="sm" variant="outline" disabled={!enabled || busy} aria-label={`${U.previewButton}: ${p.name}`} onClick={() => void open(p)}>{U.previewButton}</Button>
-                {w ? <Button size="sm" variant="ghost-muted" disabled={busy} aria-label={`${U.removeButton}: ${p.name}`} onClick={() => setRemoving(p)}>{U.removeButton}</Button> : null}
-              </div>
-            </Row>
+                <Button size="sm" variant="outline" disabled={busy} aria-label={`${U.previewButton}: ${p.name}`} onClick={() => void open(p)}>{U.previewButton}</Button>
+                {w ? (
+                  <DropdownMenu label={`${p.name} menu`} align="end"
+                    entries={[{ kind: 'item', id: 'remove', label: U.removeButton, disabled: busy, onSelect: () => setRemoving(p) }]}
+                    trigger={(t) => <IconButton {...t} label={`${p.name}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+                ) : null}
+              </SettingRow>
+            </div>
           );
         })}
-      </Card>
-      {writtenCount > 0 ? <div><Button variant="outline" size="sm" disabled={busy} onClick={() => setResetting(true)}>{U.resetButton}</Button></div> : null}
+      </Section>
 
       <Dialog open={preview !== null} onOpenChange={(o) => { if (!o) setPreview(null); }} title={preview ? U.previewTitle(preview.project.name) : ''} description={U.previewIntro}>
         {preview ? (
@@ -83,7 +85,7 @@ export function IntelSettings() {
           <Button onClick={() => { setResetting(false); void run(async () => { await removeAndReport(undefined); await client.call('settings.set', { intelFilesEnabled: false }); }, U.removedDone); }}>{U.resetButton}</Button>
         </DialogFooter>
       </Dialog>
-    </div>
+    </>
   );
 
   /** Once pointers are in AGENTS.md, a project with a CLAUDE.md gets the question "Let Claude read AGENTS.md?" (nothing written yet). */

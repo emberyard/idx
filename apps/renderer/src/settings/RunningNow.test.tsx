@@ -8,9 +8,9 @@ const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
 describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
-  it('lists each CLI with chat, agent, memory and idle time; Stop frees one; the idle setting saves', async () => {
+  it('lists each CLI with chat, agent, memory and idle time; Stop frees one; the idle setting moved to General', async () => {
     let stopped: string | null = null;
-    let idle = 45;
+    const idle = 45;
     const client = createFakeHost({
       'processes.list': () => ({
         processes: [
@@ -22,7 +22,6 @@ describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
         budget: { automatic: idle === 45, pressure: 'normal', totalBytes: 192 * GB, availableBytes: 96 * GB, perChatBytes: 470 * MB, maxBytes: 22 * GB },
       }),
       'processes.stop': (p) => { stopped = p.sessionId; return { stopped: true }; },
-      'settings.set': (p) => { idle = p.chatIdleStopMinutes ?? idle; return { sandboxCleanupDays: 14, chatIdleStopMinutes: idle }; },
     });
     const { user } = renderWithIdx(<RunningNow />, { client });
     const panel = await screen.findByTestId('running-now');
@@ -33,12 +32,9 @@ describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
     expect(within(panel).getByText('Terminal tabs (3)')).toBeInTheDocument();
     expect(screen.getByTestId('running-total')).toHaveTextContent('870 MB');
     expect(within(panel).getByText('Up to 48 chats can stay live on this Mac (using about 22 GB of 192 GB). Idle chats stop after 45 min while memory is plentiful.')).toBeInTheDocument();
-    expect(within(panel).getByRole('radio', { name: 'Automatic (recommended)' })).toBeChecked();
+    expect(screen.queryByText('Stop idle chats after')).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Stop Fix the build' }));
     await waitFor(() => expect(stopped).toBe('s1'));
-    await user.click(screen.getByRole('radio', { name: '30 min' }));
-    await waitFor(() => expect(idle).toBe(30));
-    await user.click(screen.getByRole('radio', { name: 'Automatic (recommended)' }));
-    await waitFor(() => expect(idle).toBe(-1));
   });
 });

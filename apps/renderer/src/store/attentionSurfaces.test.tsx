@@ -81,25 +81,21 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     expect(result.current.map((e) => e.sessionId)).toEqual(['ask']);
   });
 
-  it('Settings: "Notify when a chat needs me" on, "Notify when a chat finishes" off by default; turning it on saves, Reset turns it off', async () => {
+  it('Settings: "Notify when a chat needs me" on, "Notify when a chat finishes" off by default; turning it on saves, the row reset turns it off', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
-    const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
+    const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; }, 'settings.reset': (p: { keys: string[] }) => { for (const k of p.keys) delete stored[k]; return stored; } } as never);
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { client, state: { view: 'settings', settingsSection: 'notifications' } });
     const needs = await screen.findByRole('switch', { name: 'Notify when a chat needs me' });
     const finished = await screen.findByRole('switch', { name: 'Notify when a chat finishes' });
     await waitFor(() => expect(finished).toBeEnabled());
     expect(needs).toBeChecked();
     expect(finished).not.toBeChecked();
-    expect(document.querySelector('[data-action=reset-notify-finished]')).toBeNull();
+    expect(document.querySelector('[data-setting-key="notifyFinished"] [data-changed-dot]')).toBeNull();
     await user.click(finished);
     expect(client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ notifyFinished: true });
-    const reset = await waitFor(() => {
-      const b = document.querySelector<HTMLButtonElement>('[data-action=reset-notify-finished]');
-      expect(b).toBeTruthy();
-      return b!;
-    });
-    await user.click(reset);
-    expect(client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ notifyFinished: false });
+    await waitFor(() => expect(document.querySelector('[data-setting-key="notifyFinished"] [data-changed-dot]')).not.toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Reset to default: Notify when a chat finishes' }));
+    expect(client.calls.filter((c) => c.method === 'settings.reset').at(-1)?.params).toEqual({ keys: ['notifyFinished'] });
   });
 });
 

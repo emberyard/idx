@@ -1,80 +1,82 @@
-import { OPEN_MODE, RECAP, resolveRecapMinutes, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, MODEL_MENU } from '#config';
-import { usePrefs } from '../../theme/prefs';
-import { Switch, Tabs } from '../../ui';
-import { BrowserSettings, PrefRow } from '../BrowserSettings';
-import { EndOfTurnSettings } from '../EndOfTurnSettings';
-import { FileOpenSettings, LinkSettings } from '../LinkSettings';
-import { Row } from '../parts';
-import { SmartTitleSettings } from '../SmartTitleSettings';
-import { TuningSettings } from '../TuningSettings';
-import { AdvancedFold, Section, Sections } from '../row';
+import { AGENT_ACTIVITY, CHAT_PROCESSES, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
+import { BrowserRows } from '../BrowserSettings';
+import { TurnSummaryRows } from '../EndOfTurnSettings';
+import { EditorRow, FileRows, LinkRows } from '../LinkSettings';
+import { SmartTitleRow } from '../SmartTitleSettings';
+import { TuningRows } from '../TuningSettings';
+import { type Choice, AdvancedFold, NumberRow, Section, Sections, SegmentedRow, SelectRow, SwitchRow, useHomeValue } from '../row';
 import { advancedCount } from './count';
-import { AgentProgressLines, AutoContinueRows, DefaultEditor, KeepAwakeRow, NewChatCli } from './legacyRows';
+import { nullableNumber, numberAsText } from './models';
 
 /**
- * General (ticket 1165, L0): what the old General and Chats pages held that is about how the app behaves day to day, in the sections of the new tree, with
- * today's rows. Lane L1 converts each to `S/row/*`. New chats · Chats · Links and files · This Mac · After a restart, then the Advanced fold.
+ * General (ticket 1165, L1): how the app behaves day to day. New chats · Chats · Links and files · This Mac · After a restart, then one closed Advanced fold:
+ * Terminals · Browser · Turn summary · Fine tuning · Sub-agent progress lines. Every row is a row component with its home key; a value that differs from its
+ * default shows a dot and a reset in the row's slot. The per-project restart choice lives in the project's menu (Projects), not here.
  */
+const CLIS: readonly Choice<(typeof NEW_CHAT_CLI.ids)[number]>[] = NEW_CHAT_CLI.ids.map((id) => ({ value: id, label: id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id] }));
+const SURFACES: readonly Choice<OpenModeId>[] = OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }));
+const AWAKE: readonly Choice<KeepAwakeMode>[] = KEEP_AWAKE.modes.map((m) => ({ value: m, label: KEEP_AWAKE.copy.modeLabels[m] }));
+const RECAP_MINUTES = nullableNumber(RECAP.idleMinutes);
+const RESUME = { read: (raw: unknown): 'resume' | 'ask' => (raw === false ? 'ask' : 'resume'), write: (v: 'resume' | 'ask') => v === 'resume', default: 'resume' as const };
+const RESUME_CHOICES: readonly Choice<'resume' | 'ask'>[] = [{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }];
+
+const idleLabel = (m: number): string => (m === CHAT_PROCESSES.idleStopAutomatic ? 'Automatic' : m === 0 ? 'Never' : m < UNITS.minutesPerHour ? `${m} min` : `${m / UNITS.minutesPerHour} h`);
+
+/** Stored -1 = Automatic (follows free memory), 0 = Never, else minutes. A stored value that is not in the list still shows. */
+function IdleStopRow() {
+  const stored = useHomeValue<number>('chatIdleStopMinutes').value;
+  const all = [CHAT_PROCESSES.idleStopAutomatic, ...CHAT_PROCESSES.idleStopMinutesChoices];
+  const ids = typeof stored === 'number' && !all.includes(stored) ? [...all, stored] : all;
+  return <SelectRow k="chatIdleStopMinutes" enc={numberAsText(CHAT_PROCESSES.idleStopAutomatic)} options={ids.map((m) => ({ value: String(m), label: idleLabel(m) }))} />;
+}
+
+function Terminals() {
+  const scroll = useHomeValue<number>('terminalScrollback').value;
+  const all: number[] = [...TERMINAL.scrollbackChoices];
+  const ids = typeof scroll === 'number' && !all.includes(scroll) ? [...all, scroll].sort((a, b) => a - b) : all;
+  return (
+    <>
+      <SelectRow k="terminalScrollback" enc={numberAsText(TERMINAL.scrollbackLines)} options={ids.map((n) => ({ value: String(n), label: n.toLocaleString('en-US') }))} more={TERMINAL.scrollbackCopy.description} />
+      <SwitchRow k="terminalCopyOnSelect" more={TERMINAL_COPY_ON_SELECT.description} />
+      <SwitchRow k="latestModelsFirst" more={MODEL_MENU.setting.description} />
+    </>
+  );
+}
+
 export function General() {
-  const prefs = usePrefs();
   const { min, max } = RECAP.limits;
+  const recapOn = useHomeValue<boolean>('recapOn').value;
   return (
     <Sections>
       <Section name="New chats">
-        <NewChatCli />
-        {/* ticket 115: a project can override this from its chat menu; ⌥⌘T always opens a terminal. */}
-        <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
-          <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
-            items={OPEN_MODE.ids.map((id) => ({ value: id, label: OPEN_MODE.labels[id] }))} />
-        </Row>
+        <SelectRow k="newChatCli" options={CLIS} more={NEW_CHAT_CLI.hint} />
+        <SelectRow<OpenModeId> k="chatSurface" options={SURFACES} more={OPEN_MODE.copy.settingsHint} />
       </Section>
       <Section name="Chats">
-        <SmartTitleSettings />
-        <Row label={RECAP.copy.settingLabel} description={RECAP.copy.settingHelp}>
-          <Switch aria-label={RECAP.copy.settingLabel} data-setting="recap" checked={prefs.recapOn} onChange={(e) => prefs.update({ recapOn: e.target.checked })} />
-        </Row>
-        {prefs.recapOn ? (
-          <PrefRow label={RECAP.copy.minutesLabel} help={RECAP.copy.minutesHelp} value={prefs.recapMinutes === null ? null : String(prefs.recapMinutes)} placeholder={String(RECAP.idleMinutes)}
-            invalid={RECAP.copy.invalid(min, max)} resetLabel={RECAP.copy.reset}
-            check={(v) => /^\d+$/.test(v.trim()) && resolveRecapMinutes(Number(v)) === Number(v)}
-            onCommit={(v) => prefs.update({ recapMinutes: v === '' || Number(v) === RECAP.idleMinutes ? null : Number(v) })} onReset={() => prefs.update({ recapMinutes: null })} />
-        ) : null}
-        <Row label={SUGGEST.copy.settingLabel} description={SUGGEST.copy.settingHelp}>
-          <Switch aria-label={SUGGEST.copy.settingLabel} data-setting="new-chat-suggest" checked={prefs.newChatSuggest} onChange={(e) => prefs.update({ newChatSuggest: e.target.checked })} />
-        </Row>
+        <SmartTitleRow />
+        <SwitchRow k="recapOn" />
+        {recapOn ? <NumberRow k="recapMinutes" enc={RECAP_MINUTES} unit="min" min={min} max={max} placeholder={String(RECAP.idleMinutes)} more={RECAP.copy.minutesHelp} /> : null}
+        <SwitchRow k="newChatSuggest" more={SUGGEST.copy.settingHelp} />
       </Section>
       <Section name="Links and files">
-        <LinkSettings />
-        <FileOpenSettings />
-        <DefaultEditor />
+        <LinkRows />
+        <FileRows />
+        <EditorRow />
       </Section>
       <Section name="This Mac">
-        <KeepAwakeRow />
+        <SelectRow<KeepAwakeMode> k="keepAwake" options={AWAKE} more={KEEP_AWAKE.copy.help} />
+        <IdleStopRow />
       </Section>
       <Section name="After a restart">
-        <Row label="Claude terminals after a restart" description="Resume each chat when its terminal is first shown, or offer Resume.">
-          <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
-            items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
-        </Row>
-        <AutoContinueRows />
+        <SegmentedRow<'resume' | 'ask'> k="autoResumeClaude" enc={RESUME} options={RESUME_CHOICES} />
+        <SwitchRow k="autoContinueInterrupted" more={RESTART_RESUME.setting.description} />
       </Section>
       <AdvancedFold count={advancedCount('general')}>
-        <Section name="Terminals">
-          <Row label={TERMINAL.scrollbackCopy.label} description={TERMINAL.scrollbackCopy.description}>
-            <Tabs label={TERMINAL.scrollbackCopy.label} value={String(prefs.terminalScrollback)} onValueChange={(v) => prefs.update({ terminalScrollback: Number(v) })}
-              items={TERMINAL.scrollbackChoices.map((n) => ({ value: String(n), label: n.toLocaleString('en-US') }))} />
-          </Row>
-          <Row label={TERMINAL_COPY_ON_SELECT.label} description={TERMINAL_COPY_ON_SELECT.description}>
-            <Switch aria-label={TERMINAL_COPY_ON_SELECT.label} checked={prefs.terminalCopyOnSelect} onChange={(e) => prefs.update({ terminalCopyOnSelect: e.target.checked })} />
-          </Row>
-          <Row label={MODEL_MENU.setting.label} description={MODEL_MENU.setting.description}>
-            <Switch aria-label={MODEL_MENU.setting.label} checked={prefs.latestModelsFirst} onChange={(e) => prefs.update({ latestModelsFirst: e.target.checked })} />
-          </Row>
-        </Section>
-        <Section name="Browser"><BrowserSettings /></Section>
-        <Section name="Turn summary"><EndOfTurnSettings /></Section>
-        <Section name="Fine tuning"><TuningSettings /></Section>
-        <Section name="Sub-agent progress lines"><AgentProgressLines /></Section>
+        <Section name="Terminals"><Terminals /></Section>
+        <Section name="Browser"><BrowserRows /></Section>
+        <Section name="Turn summary"><TurnSummaryRows /></Section>
+        <Section name="Fine tuning"><TuningRows /></Section>
+        <Section name="Sub-agent progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
       </AdvancedFold>
     </Sections>
   );

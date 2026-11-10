@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { HostSettings } from '@idx/protocol/schemas';
 import { describe, expect, it } from 'vitest';
 import { SETTING_HOMES } from '#config';
@@ -8,7 +8,10 @@ import { renderWithIdx } from '../test/render';
 import { preload } from '../host/preload';
 import type { SettingsSection } from '../store/store';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import { ProjectsPage } from '../projects/ProjectsPage';
 import { SettingsView } from './SettingsView';
+import { useLabsStore } from '../store/labs';
+import { CLI_BRIDGE } from '#config';
 
 /**
  * IDX-1165 (wave 4, section 8): every stored key has exactly ONE home, and is reachable from exactly one place in the interface.
@@ -21,21 +24,7 @@ const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'sho
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
 
 const UNCONVERTED: readonly string[] = [
-  'sandboxCleanupDays', 'claudePath', 'geminiPath', 'grokPath', 'cursorPath', 'kimiPath', 'opencodePath', 'dshPath', 'mcpReadTools', 'mcpReadChats', 'mcpWriteSettings',
-  'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'recallIndex', 'smartTitles', 'grokUseClaudeSetup', 'kimiEnabled', 'opencodeEnabled',
-  'readAgyUsage', 'readGrokUsage', 'readCursorUsage', 'phoneAccessDefault', 'chatIdleStopMinutes', 'approvalTimeoutSec', 'approvalAwayMinutes', 'approvalCautionWhenAway',
-  'quietFilesAskFirst', 'approvalBypassHeld', 'approvalBypassAllowed', 'approvalAlwaysAsk', 'bypassNoticeEmail', 'bypassNoticeKeyFile', 'emailDomain', 'emailSenders.alerts',
-  'emailSenders.activity', 'emailIncludeSaid', 'emailChatFinished', 'emailChatFailed', 'emailUsageLimit', 'emailRelease', 'tidyEmptyChats', 'dailyRealCliCheck',
-  'usageTracking', 'spendAlerts.dayUsd', 'spendAlerts.monthUsd', 'spendAlerts.chatUsd', 'spendAlerts.atMonthLimit', 'supervisorOff', 'supervisorLimits', 'notifyAttention',
-  'notifyFinished', 'notifySound', 'keepAwake', 'agentsControlMacApps', 'agentProgressSummaries', 'shellMode', 'composerVim', 'autoContinueInterrupted', 'workingRulesEnabled',
-  'workingRules', 'layeredDefaults', 'intelFilesEnabled', 'latestModelsFirst', 'newChatCli', 'grokStart.model', 'grokStart.effort', 'grokContextWindow', 'editor',
-  'chatSurface', 'autoResumeClaude', 'showShortcutHints', 'shortcutHintMode', 'rememberModeChoice', 'tuning.toastMs', 'tuning.toastErrorMs', 'tuning.toastMax',
-  'tuning.undoToastMs', 'tuning.archiveToastMs', 'tuning.tooltipDelayMs', 'tuning.toolOutputLines', 'tuning.toolDiffLines', 'tuning.promptHistory', 'tuning.paletteResults',
-  'stopWithSingleEsc', 'terminalScrollback', 'terminalCopyOnSelect', 'linkMode', 'fileOpen', 'openPins.file', 'linkSites', 'runShellEnabled', 'runShellConfirmAll',
-  'runShellOff', 'runShellCustom', 'browserSearch', 'browserStart', 'browserAttachErrors', 'endOfTurnSeconds', 'endOfTurnSteps', 'stuckJobMinutes', 'recapOn',
-  'recapMinutes', 'newChatSuggest', 'observer.stuck', 'observer.failing', 'mutedShortcuts', 'action:forgetCliMemory', 'action:resetShortcutHints', 'action:detectAll',
-  'action:resetSidebar', 'action:resetSavedKeys', 'action:refreshLoginShell', 'action:rebuildIndexes', 'action:backupNow', 'action:importYantra', 'action:removeAllData',
-  'action:unmuteHint',
+
 ];
 
 /** The verdict of each of the 253 options of the wave 4 spec, section 2 (S stays, M moves, O moves out to a place, R removed), by row number. */
@@ -49,7 +38,16 @@ const OPTION_VERDICTS =
 const rendered = async () => {
   const found = new Map<string, { page: string; n: number }[]>();
   for (const page of PAGES) {
-    const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) });
+    // Connections shows the CLI bridge switches only while its lab is on, so the check renders it on.
+    useLabsStore.setState({ snapshot: { features: [{ id: CLI_BRIDGE.labId, name: CLI_BRIDGE.copy.section, what: '', writes: '', since: '0.1.73', ships: 'off', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] } as never, load: 'ready' });
+    const group = (id: string, setting: string) => ({ id, setting, label: id, help: 'h', on: false, isDefault: true });
+    const client = createFakeHost({
+      'mcp.status': () => ({ sessionId: null, servers: [] }),
+      // Accounts & CLIs shows "Reset saved keys" only when the secret store is sealed or unusable.
+      'secrets.status': () => ({ state: 'unavailable', message: 'No keychain', sealed: true, keyRequested: false }) as never,
+      'mcp.state': () => ({ on: true, readTools: true, writeSettings: false, readChats: false, command: 'claude mcp add x', tools: [], later: [], allowed: [], changes: [],
+        groups: [group('read', 'mcpReadTools'), group('chatText', 'mcpReadChats'), group('settings', 'mcpWriteSettings'), group('chats', 'mcpControlChats'), group('dangerous', 'mcpDangerous')] }) as never,
+    });
     const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: page, projects: { p1: makeProject({ id: 'p1', name: 'demo' }) } } });
     await settle();
     for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
@@ -81,8 +79,8 @@ describe('IDX-1165: every key has one home', () => {
 
 describe('IDX-1165: every key is reachable from exactly one place (ratchet)', () => {
   it('a setting row carries its key once, on its own entry; the unconverted list only shrinks', async () => {
-    // A window that chose its own size shows the "use the size above here too" row.
-    usePrefs.getState().update({ displaySizeByWindow: { [preload().windowId]: 'large' } });
+    // A window that chose its own size shows the "use the size above here too" row; a site the person chose shows the sites list.
+    usePrefs.getState().update({ displaySizeByWindow: { [preload().windowId]: 'large' }, linkSites: { 'example.com': 'browser' } });
     const found = await rendered();
     const settings = Object.entries(SETTING_HOMES).flatMap(([k, h]) => (h.kind === 'setting' ? [[k, h] as const] : []));
     const problems: string[] = [];
@@ -96,10 +94,39 @@ describe('IDX-1165: every key is reachable from exactly one place (ratchet)', ()
     }
     for (const k of UNCONVERTED) if (SETTING_HOMES[k]?.kind !== 'setting') problems.push(`${k} is in UNCONVERTED but is not a setting home`);
     expect(problems).toEqual([]);
-    usePrefs.getState().update({ displaySizeByWindow: {} });
+    usePrefs.getState().update({ displaySizeByWindow: {}, linkSites: {} });
   }, 90_000);
   it('a place, a state and a retired key render no control in Settings', async () => {
     const found = await rendered();
     for (const [key, home] of Object.entries(SETTING_HOMES)) if (home.kind !== 'setting') expect(found.has(key), key).toBe(false);
   }, 90_000);
+});
+
+describe('IDX-1165 (lane L4): autoContinueByProject is reachable from exactly one place, the Projects row menu', () => {
+  const state = { recentLoad: { status: 'ready' as const, error: null }, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' }) } };
+  it('its home is the project menu, and the menu has the three choices once', async () => {
+    expect(SETTING_HOMES.autoContinueByProject).toMatchObject({ kind: 'place', place: 'project-menu' });
+    const { user } = renderWithIdx(<ProjectsPage />, { state });
+    await user.click(await screen.findByRole('button', { name: 'Project actions: idx' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^After a restart/ }));
+    for (const name of [/Follow the setting/, /Continue where it stopped/, /Don't continue/]) expect(await screen.findAllByRole('menuitemcheckbox', { name })).toHaveLength(1);
+  });
+  it('each choice makes the same settings.set call, with the same value, as the old General row: Continue = true, Don\'t = false, Follow removes the key', async () => {
+    let stored: Record<string, boolean> = { other: true };
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, autoContinueByProject: stored }) as never, 'settings.set': (p: { autoContinueByProject?: Record<string, boolean> }) => { stored = p.autoContinueByProject ?? stored; return { sandboxCleanupDays: 0 } as never; } } as never);
+    const { user } = renderWithIdx(<ProjectsPage />, { state, client });
+    const choose = async (name: RegExp) => {
+      await user.click(await screen.findByRole('button', { name: 'Project actions: idx' }));
+      await user.click(await screen.findByRole('menuitem', { name: /^After a restart/ }));
+      await user.click(await screen.findByRole('menuitemcheckbox', { name }));
+    };
+    const lastSet = () => client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params;
+    await choose(/Continue where it stopped/);
+    await waitFor(() => expect(lastSet()).toEqual({ autoContinueByProject: { other: true, p1: true } }));
+    await choose(/Don't continue/);
+    await waitFor(() => expect(lastSet()).toEqual({ autoContinueByProject: { other: true, p1: false } }));
+    await choose(/Follow the setting/);
+    await waitFor(() => expect(lastSet()).toEqual({ autoContinueByProject: { other: true } })); // {} = Follow: the key is removed, never written as a value
+    expect(within(document.body).queryAllByText(/After a restart/).length).toBeLessThanOrEqual(1);
+  });
 });

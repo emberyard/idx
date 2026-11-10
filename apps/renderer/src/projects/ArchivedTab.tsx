@@ -1,4 +1,4 @@
-import { ACTION_COPY, ARCHIVE_PAGE, DANGER_DIALOGS, LIST_CAPS, PRODUCT_NAME, RENDERER } from '#config';
+import { ACTION_COPY, ARCHIVE_PAGE, DANGER_DIALOGS, LIST_CAPS, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
 import { Archive as ArchiveIcon, ArrowDown, ArrowUp, Ellipsis, MessageSquare, Search } from 'lucide-react';
 import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { compactTime } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { useIdxStore } from '../store/context';
+import { useActions, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel } from '../store/selectors';
 import { AsyncBoundary, Button, Dialog, DialogFooter, EmptyState, IconButton, SkeletonList } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
@@ -31,7 +31,12 @@ const entryText = (e: ArchiveEntry) => `${e.title} ${e.where}`;
  * ticket 655: a chat row has no ⋯ and no Delete…: chats are never deleted, only archived.
  */
 export function ArchivedTab() {
-  const data = useArchive();
+  return <ArchivedTabView data={useArchive()} />;
+}
+
+/** The tab's body over archive data the page already loaded (it shows the count in its tab label from the same load). */
+export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> }) {
+  const actions = useActions();
   const ops = useArchiveOps();
   const now = useNow(RENDERER.ageTickMs);
   const store = useIdxStore();
@@ -60,7 +65,6 @@ export function ArchivedTab() {
     <div className="@container h-full min-h-0 w-full" data-testid="projects-archived">
       <section aria-label="Archive" data-archive-page
         className="flex h-full w-full min-h-0 flex-col gap-3 p-3">
-        <p className="px-1 text-xs text-muted-foreground">{ARCHIVE_PAGE.intro}</p>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md border border-field-border bg-background px-2">
             <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
@@ -78,6 +82,11 @@ export function ArchivedTab() {
             <Button size="sm" disabled={busy} onClick={() => void restore(chosen)}>Restore {chosen.length === 1 ? 'selected' : `${chosen.length} selected`}</Button>
           ) : null}
         </div>
+        <p className="px-1 text-xs text-muted-foreground" data-testid="projects-archive-rule">
+          {idleDays > 0 ? PROJECTS_PAGE.archivedRule(idleDays) : PROJECTS_PAGE.archivedRuleOff}{' \u00b7 '}
+          <button type="button" data-testid="projects-archive-rule-change" onClick={() => actions.openSettings('data', { reveal: { key: 'sandboxCleanupDays' } })}
+            className="rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-ring">{PROJECTS_PAGE.archivedRuleChange}</button>
+        </p>
         <div className="min-h-0 flex-1 overflow-auto">
           <AsyncBoundary status={data.status} error={data.error} onRetry={data.retry} errorTitle="The archive didn't load"
             isEmpty={all.length === 0} skeleton={<SkeletonList rows={3} label="Loading the archive" />}

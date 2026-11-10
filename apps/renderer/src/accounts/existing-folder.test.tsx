@@ -80,7 +80,8 @@ describe('ticket 281 Use an existing folder', () => {
   it('an existing account that has the older Keychain slot setting still shows it, under Advanced, with the plain note', async () => {
     const legacy = makeProfile({ id: 'old', label: 'Old', kind: 'claude-subscription', folder: '/h/.claude-old', folderOrigin: 'adopted', config: { configDir: '/h/.claude-old', secureStorageDir: '/h/.claude-o4v' } });
     const { user } = setup(() => OK, [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' }), legacy]);
-    await user.click(await screen.findByRole('button', { name: 'Edit Old' }));
+    await user.click(await screen.findByRole('button', { name: 'Old: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit…' }));
     expect(await screen.findByLabelText('Keychain slot (older setting)')).toHaveValue('/h/.claude-o4v');
   });
 });

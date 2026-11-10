@@ -1,0 +1,11 @@
+{
+  "headline": "Settings: General, Notifications, Keyboard, Data, Labs and About rebuilt, one line of help per row",
+  "improved": [
+    "General, Notifications, Keyboard, Data, Labs and About now use the same rows as Appearance: the label on the left, the control on the right, one line of help, and a longer explanation behind More.",
+    "Notifications now holds every alert in one place: this Mac, Watch alerts, Spend alerts, Email and each paired phone's alerts. Chat titles, recap and the chat-list rows moved to General and Appearance; the Esc and Vim keys moved to Keyboard.",
+    "Data gains Archive rules and Recorded activity. Labs is one line per feature. About is split into Version and updates, Install previous version, Links, Licence and Third-party notices."
+  ],
+  "fixed": [
+    "The many small Reset buttons are gone: a row you changed shows a dot, and a reset icon with Undo appears when you point at it."
+  ]
+}

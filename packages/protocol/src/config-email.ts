@@ -121,6 +121,7 @@ export const EMAIL = {
       senderLabel: { alerts: 'Alerts come from', activity: 'Activity comes from', releases: 'Releases come from' } as Readonly<Record<EmailPurpose, string>>,
       senderHelp: { alerts: 'Risky actions that cannot be taken back, failed chats, a usage limit reached.', activity: 'What Bypass ran, at most one email every 10 minutes.', releases: 'New versions.' } as Readonly<Record<EmailPurpose, string>>,
       reset: 'Reset',
+      invalidAddress: 'Enter an email address.',
       eventsTitle: 'Which emails to send',
       switches: {
         chatFinished: { label: 'A chat finished', help: 'After a chat you left running finishes. Not while IDX is in front, not for short chats, grouped when several finish together.' },
