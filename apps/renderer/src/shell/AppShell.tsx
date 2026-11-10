@@ -40,7 +40,8 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 814: the sidebar stays docked in tiles too (the board starts after it and `planGrid` takes fewer columns when narrower);
   // it never floats over a tile, so the focused tile's name and controls stay visible.
   // ticket 1181 (1b-7): the sidebar leaves with a slide (base 180, standard) instead of a cut; the column it leaves snaps to full width at once.
-  const sidebarWanted = wide && sidebarOpen;
+  // ticket 1165: no sidebar to show (Settings under LAYOUT.settingsTopNavBelow puts its list at the top of the page) = no docked column.
+  const sidebarWanted = wide && sidebarOpen && sidebar != null;
   const { mounted: sidebarMounted, closing: sidebarClosing } = usePresence(sidebarWanted, 'base');
   const sidebarDocked = wide && sidebarMounted;
   const sb = sidebarBounds();

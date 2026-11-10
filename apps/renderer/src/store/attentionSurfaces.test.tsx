@@ -84,7 +84,7 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
   it('Settings: "Notify when a chat needs me" on, "Notify when a chat finishes" off by default; turning it on saves, Reset turns it off', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { client, state: { view: 'settings' } });
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { client, state: { view: 'settings', settingsSection: 'notifications' } });
     const needs = await screen.findByRole('switch', { name: 'Notify when a chat needs me' });
     const finished = await screen.findByRole('switch', { name: 'Notify when a chat finishes' });
     await waitFor(() => expect(finished).toBeEnabled());

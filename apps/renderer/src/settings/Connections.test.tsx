@@ -19,8 +19,7 @@ describe('Settings ▸ Connections (audit Later)', () => {
     const { user } = renderWithIdx(ui, { client, state: {
       view: 'settings', activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) },
     } });
-    await user.click(screen.getByRole('button', { name: 'Accounts & CLIs' }));
-    await user.click(screen.getByRole('tab', { name: 'Connections' }));
+    await user.click(screen.getByRole('button', { name: 'Connections' }));
     expect(screen.getByRole('heading', { name: 'Connections' })).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'MCP servers' });
     const rows = list.querySelectorAll('li');

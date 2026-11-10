@@ -1,5 +1,7 @@
 import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
+import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
+import { useSettingReveal } from '../settings/reveal';
 import { openPageForChat } from '../openNow/helpers';
 import { finishedChats } from '../openNow/model';
 import { askPutAwayFinished, useOpenNow } from '../openNow/state';
@@ -32,7 +34,7 @@ import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickC
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
-import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
@@ -172,7 +174,7 @@ export interface Actions {
    * ticket 456 Projects (⌘0, ⌘⇧H, the launch page): the full-width table of every project and the chats with no project. Nothing is
    * in front, the strip keeps its tabs. A project's own window has no such page: it opens the project switcher.
    */
-  openProjects(): void;
+  openProjects(tab?: 'projects' | 'past' | 'archived'): void;
   /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
   openHome(): void;
   /** ticket 1045: the command board. Nothing in front, the tabs stay. */
@@ -306,9 +308,13 @@ export interface Actions {
   resize(part: ResizablePart, px: number): void;
   setResizing(resizing: boolean): void;
   openDiff(target: DiffTarget): void;
-  openSettings(section?: SettingsSection): void;
+  /** ticket 1165: any id, old or new (`SETTINGS_ROUTES`): Settings entries stay in Settings, 'usage' and 'time' open Activity, 'archive' opens Projects ▸ Archived. `reveal` scrolls a section or row into view. */
+  openSettings(section?: SettingsTarget, opts?: { reveal?: Reveal; query?: string }): void;
+  /** ticket 1165: back to the view Settings was opened from (the chat when there was none). */
   closeSettings(): void;
-  /** ticket 174: the in-window Archive page (sidebar ▸ Archived, ⌘K ▸ Show archived, the toast's View archived). */
+  /** ticket 1165: the Activity place; `region: 'time'` scrolls its Time region into view. */
+  openActivity(region?: 'time'): void;
+  /** ticket 1165: Projects ▸ Archived (the toast's View archived, the project menu, ⌘K ▸ Show archived). */
   openArchive(opts?: { query?: string }): void;
   /** ticket 174: archived chats in a project (for its menu). */
   archivedCount(projectId: string): number;
@@ -1080,14 +1086,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
-  const openProjects = (tab: 'projects' | 'noProject' = 'projects') => {
+  const openProjects = (tab: 'projects' | 'past' | 'archived' | 'noProject' = 'projects') => {
     // A popped-out window is one view. The Projects page cannot stay there (the view is put back in front).
     // The project switcher is what the Projects chord does in a project's own window.
     if (get().windowKind === 'view' || focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
     set((s) => ({
       activeProjectId: null,
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
-      view: 'projects', projectsTab: tab, paletteOpen: false,
+      view: 'projects', projectsTab: normalizeProjectsTab(tab), projectsLegacyTab: tab === 'noProject' ? 'noProject' : null, paletteOpen: false,
     }));
   };
 
@@ -1524,7 +1530,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           preload().closeThisWindow();
           break;
         case 'settings':
-          set({ view: 'chat' });
+          api.closeSettings();
           break;
         case 'panelTab': {
           const r = await closePanelTab(step.tab);
@@ -1830,7 +1836,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     mentionInComposer: (text) => set((s) => ({
       view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
     })),
-    openProjects: () => openProjects(),
+    openProjects: (tab) => openProjects(tab),
     openHome,
     // ticket 1163: the Board is gone; its old entry points (palette, links, scripts) land on the Inbox, which is the `home` view.
     openCockpit: () => openHome(),
@@ -2172,13 +2178,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),
     openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
-    openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
-    closeSettings: () => set({ view: 'chat' }),
+    openSettings(section, opts) {
+      const r = resolveSettingsTarget(section ?? get().settingsSection);
+      if (r.view === 'activity') { api.openActivity(r.region); return; }
+      if (r.view === 'projects') { api.openArchive(opts?.query ? { query: opts.query } : undefined); return; }
+      const reveal = opts?.reveal ?? r.reveal;
+      if (reveal) useSettingReveal.getState().showRoute(r.section, reveal);
+      set((s) => ({
+        view: 'settings', settingsSection: r.section, settingsSub: r.sub ?? null,
+        // Remember where Settings was opened from, once: moving between entries must not overwrite it.
+        settingsReturn: s.view === 'settings' ? s.settingsReturn : s.view,
+      }));
+    },
+    closeSettings: () => set((s) => ({ view: s.settingsReturn && s.settingsReturn !== 'settings' ? s.settingsReturn : 'chat', settingsReturn: null })),
+    openActivity: (region) => set((s) => ({ view: 'activity', activityRegion: region ?? null, paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
     archivedCount: (projectId) => get().archiveByProject[projectId] ?? 0,
     openArchive(opts) {
       // A chat still inside its Undo window is archived on the host now, so the page lists it.
       for (const id of [...pendingArchives.keys()]) void flushArchive(id);
-      set({ view: 'archive', paletteOpen: false, archiveQuery: opts?.query ?? '' });
+      set({ view: 'archive', projectsTab: 'archived', projectsLegacyTab: null, paletteOpen: false, archiveQuery: opts?.query ?? '' });
     },
     setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async newSandbox(opts) {

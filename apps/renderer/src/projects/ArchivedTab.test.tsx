@@ -4,7 +4,7 @@ import { Sidebar } from '../sidebar/Sidebar';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { ArchivePage } from './ArchivePage';
+import { ArchivedTab } from './ArchivedTab';
 
 function host() {
   const live = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' });
@@ -25,7 +25,7 @@ function host() {
 
 describe('ticket 174 Archive page', () => {
   it('lists one line per item with kind, project, when and why, and nothing live', async () => {
-    renderWithIdx(<ArchivePage />, { client: host(), state: { view: 'archive' } });
+    renderWithIdx(<ArchivedTab />, { client: host(), state: { view: 'archive' } });
     const table = await screen.findByRole('table', { name: 'Archived items' });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
@@ -39,7 +39,7 @@ describe('ticket 174 Archive page', () => {
   });
 
   it('sorts by a column header and flips on a second click', async () => {
-    const { user } = renderWithIdx(<ArchivePage />, { client: host(), state: { view: 'archive' } });
+    const { user } = renderWithIdx(<ArchivedTab />, { client: host(), state: { view: 'archive' } });
     await screen.findByRole('table', { name: 'Archived items' });
     const order = () => screen.getAllByRole('row').slice(1).map((r) => r.getAttribute('data-archive-row'));
     await user.click(screen.getByRole('button', { name: 'Name' }));
@@ -51,7 +51,7 @@ describe('ticket 174 Archive page', () => {
 
   it('searches, restores one item (back in the store), and restores several at once', async () => {
     const client = host();
-    const { user, store } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    const { user, store } = renderWithIdx(<ArchivedTab />, { client, state: { view: 'archive' } });
     await screen.findByRole('table', { name: 'Archived items' });
     await user.type(screen.getByRole('searchbox', { name: 'Search the archive' }), 'login');
     expect(screen.queryByText('old-site')).toBeNull();
@@ -67,7 +67,7 @@ describe('ticket 174 Archive page', () => {
 
   it('every row has Restore; ⋯ only on projects and sandboxes; Delete… lives in ⋯ and asks first', async () => {
     const client = host();
-    const { user } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    const { user } = renderWithIdx(<ArchivedTab />, { client, state: { view: 'archive' } });
     await screen.findByRole('table', { name: 'Archived items' });
     expect(screen.getAllByRole('button', { name: /^Restore / })).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: /^More for / }).map((b) => b.getAttribute('aria-label'))).toEqual(['More for Experiment', 'More for old-site']);
@@ -82,7 +82,7 @@ describe('ticket 174 Archive page', () => {
 
   it('IDX-655: a chat is never deleted: its row has Restore only, no ⋯ and no Delete…', async () => {
     const client = host();
-    renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    renderWithIdx(<ArchivedTab />, { client, state: { view: 'archive' } });
     const table = await screen.findByRole('table', { name: 'Archived items' });
     const chat = within(table).getAllByRole('row').find((r) => r.getAttribute('data-archive-row') === 'session:s1')!;
     expect(within(chat).getByRole('button', { name: 'Restore Fix the login bug' })).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('ticket 174 Archive page', () => {
       'session.list': () => [],
       'settings.get': () => ({ sandboxCleanupDays: 14, claudePath: '', phoneAccessDefault: 'follow-claude' }) as never,
     });
-    renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    renderWithIdx(<ArchivedTab />, { client, state: { view: 'archive' } });
     await screen.findByRole('table', { name: 'Archived items' });
     expect(screen.getByRole('button', { name: /^Restore / })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^More for / })).toBeNull();
@@ -113,16 +113,15 @@ describe('ticket 174 Archive page', () => {
       'settings.get': () => ({ sandboxCleanupDays: 14, claudePath: '', phoneAccessDefault: 'follow-claude' }) as never,
       'session.unarchive': (p) => { sessions = sessions.map((x) => (x.id === p.sessionId ? { ...x, archived: false, fromProject: undefined } : x)); return sessions[0]!; },
     });
-    const { user } = renderWithIdx(<ArchivePage />, { client, state: { view: 'archive' } });
+    const { user } = renderWithIdx(<ArchivedTab />, { client, state: { view: 'archive' } });
     expect(await screen.findByText('old-api · deleted project')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Restore Kept chat' }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.unarchive').map((c) => c.params)).toEqual([{ sessionId: 'k1' }]));
   });
 
-  it('the sidebar always shows Archived (N) and opens the page', async () => {
-    const { user, store } = renderWithIdx(<Sidebar />, { client: host() });
-    const entry = await screen.findByRole('button', { name: 'Archive (3)' });
-    await user.click(entry);
-    expect(store.getState().view).toBe('archive');
+  it('IDX-1165: the sidebar has no Archived entry any more, and still keeps the per-project archive counts', async () => {
+    const { store } = renderWithIdx(<Sidebar />, { client: host() });
+    await waitFor(() => expect(store.getState().archiveByProject).toEqual({ p1: 1 }));
+    expect(document.querySelector('[data-archived-entry]')).toBeNull();
   });
 });

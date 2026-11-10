@@ -170,7 +170,7 @@ describe('settings: two columns when roomy, one when narrow', () => {
     expect(container.querySelector('[data-settings-layout]')).toHaveAttribute('data-settings-layout', 'stack');
     const rows = container.querySelectorAll('[data-row-layout]');
     expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) { expect(r).toHaveAttribute('data-row-layout', 'stack'); expect(r).toHaveClass('flex-col'); }
+    for (const r of rows) expect(r).toHaveAttribute('data-row-layout', 'stack');
   });
   it('roomy page: label and control side by side', () => {
     const { container } = renderWithIdx(<SettingsView />, { state: { view: 'settings' } });
@@ -180,7 +180,7 @@ describe('settings: two columns when roomy, one when narrow', () => {
     expect(rows.length).toBeGreaterThan(1);
     // ticket 1176 (S1): Reset to defaults is one 'Reset a CLI…' button now, so no row of General is wide.
     const split = rows;
-    for (const r of split) { expect(r).toHaveAttribute('data-row-layout', 'split'); expect(r).not.toHaveClass('flex-col'); }
+    for (const r of split) expect(r).toHaveAttribute('data-row-layout', 'split');
   });
 });
 

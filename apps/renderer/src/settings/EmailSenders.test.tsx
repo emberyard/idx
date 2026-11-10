@@ -5,7 +5,9 @@ import { EMAIL, EMAIL_COLORS } from '@idx/protocol/config-email';
 import { colors, parseColor, rgbaToHex } from '@idx/tokens';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { BypassHeldList } from './BypassHeldList';
+import { BypassKinds } from './BypassKinds';
+import { EmailRows } from './EmailRows';
+const BypassHeldList = () => <><BypassKinds /><EmailRows /></>;
 
 const S = EMAIL.copy.settings;
 

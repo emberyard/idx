@@ -474,8 +474,8 @@ export const size = {
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
   palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
-  /** IDX-792: Settings stays a readable column on a 4K window. */
-  'settings-column': '840px',
+  /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: 760 at every window size (LAYOUT.settingsColumnWidth). */
+  'settings-column': '760px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
   scrollbar: '6px', 'composer-min': '24px', 'composer-max': '320px', attachment: '44px',
