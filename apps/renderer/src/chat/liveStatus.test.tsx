@@ -168,7 +168,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     expect(line().querySelector('[data-live-age]')?.textContent).toMatch(/^ · quiet \d+s$/);
     expect(line().textContent).not.toMatch(/\s{2}|·\s*·/);
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.stop })).toBeNull();
-    act(() => { vi.advanceTimersByTime(100_000); });
+    act(() => { vi.advanceTimersByTime(60_000); });
     expect(line().textContent).toMatch(/No activity for 1m \d+s/);
     expect(line()).toHaveAttribute('data-quiet', 'quiet');
     act(() => { screen.getByRole('button', { name: LIVE_STATUS.copy.stop }).click(); });
