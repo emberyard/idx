@@ -190,9 +190,9 @@ describe('type guard: desktop', () => {
     expect(css.slice(css.indexOf('@utility prose-idx'))).toContain('proportional-nums');
     for (const k of ['caption', 'meta', 'ui', 'code', 'stat', 'button', 'header'] as const) expect(typeRoles[k].numerals, k).toBe('tabular');
   });
-  it('code has one definition: type-code (block, command, value) and type-code-inline (inside a sentence, 0.9em)', () => {
+  it('code has one definition: type-code (block, command, value) and type-code-inline (inside a sentence, same 13 px)', () => {
     expect(utility('type-code')).toContain('--idx-font-mono');
-    expect(utility('type-code-inline')).toMatch(/font-size: max\(0\.9em, var\(--idx-floor\)\)/);
+    expect(utility('type-code-inline')).toMatch(/font-size: var\(--idx-text-code\)/);
     expect(files['../ui/InlineCode.tsx']).toContain('type-code-inline');
   });
 

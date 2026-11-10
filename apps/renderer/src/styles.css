@@ -333,10 +333,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   line-height: var(--idx-leading-code);
   font-weight: 400;
 }
-/* Inline code: the mono face at 0.9 of the text around it (never under the 12 px floor), on the line of the text around it. */
+/* Inline code: the mono face at the code size (13), on the line of the text around it. One code size, so a screen gains no extra size from it. */
 @utility type-code-inline {
   font-family: var(--idx-font-mono);
-  font-size: max(0.9em, var(--idx-floor));
+  font-size: var(--idx-text-code);
   line-height: inherit;
   font-weight: 400;
 }
