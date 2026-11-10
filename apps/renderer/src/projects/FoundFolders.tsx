@@ -11,7 +11,6 @@ import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
 import { Button, DropdownMenu, IconButton, Loader, Tooltip, toast, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
-import { FoundFoldersDetail } from '../settings/labExtras';
 import { aboutLine, metaLine, unsavedWhy } from './cards';
 import { shortPath } from '../browse/Browser';
 
@@ -42,7 +41,7 @@ function Row({ f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { f: Fou
   const unsaved = f.card.unsaved ? `${PROJECT_CARDS.copy.unsaved}: ${unsavedWhy(f.card).join('; ')}` : '';
   const [menu, setMenu] = useState(false);
   return (
-    <div role="row" data-found-row={f.path} data-found-state={f.state} className="group flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-quick state-fill">
+    <div role="row" data-testid="found-folder-row" data-found-row={f.path} data-found-state={f.state} className="group flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-quick state-fill">
       <span className={COL.folder}>
         <span className="flex min-w-0 items-center gap-1">
           {f.worktrees.length > 0 ? (
@@ -68,7 +67,7 @@ function Row({ f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { f: Fou
         {f.lastActivityAt === null ? PROJECT_CARDS.copy.never : `${PROJECT_CARDS.copy.states[f.state]} · ${formatAge(now - f.lastActivityAt)}`}
       </span>
       <div className={COL.actions}>
-        <Button size="xs" variant="outline" data-found-add={f.path} aria-label={`${C.addAsProject}: ${name}`} onClick={onAdd}><FolderPlus aria-hidden />{C.addAsProject}</Button>
+        <Button size="xs" variant="outline" data-found-add={f.path} aria-label={`${C.addAsProject}: ${name}`} onClick={onAdd}><FolderPlus aria-hidden />{C.add}</Button>
         <Button size="xs" variant="ghost" data-found-ignore={f.path} aria-label={`${C.ignore}: ${name}`} onClick={onIgnore}>{C.ignore}</Button>
         <Tooltip label={C.reveal}>
           <IconButton label={`${C.reveal}: ${name}`} size="xs" variant="ghost-muted" data-found-reveal={f.path} onClick={() => void preload().revealInFinder(f.path)}><FolderOpen /></IconButton>
@@ -181,7 +180,6 @@ export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }
           </div>
         </div>
       )}
-      <FoundFoldersDetail />
     </div>
   );
 }

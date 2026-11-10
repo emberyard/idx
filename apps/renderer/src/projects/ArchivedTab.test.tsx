@@ -88,7 +88,7 @@ describe('ticket 174 Archive page', () => {
     expect(within(chat).getByRole('button', { name: 'Restore Fix the login bug' })).toBeInTheDocument();
     expect(within(chat).queryByRole('button', { name: /^More for / })).toBeNull();
     expect(screen.queryByText(/Delete/)).toBeNull();
-    expect(screen.getByText(/Chats are never deleted/)).toBeInTheDocument();
+    expect(screen.getByTestId('projects-archive-rule')).toHaveTextContent('Archived after');
   });
 
   it('IDX-655: a quick chat (a chat with no project) has no ⋯ either', async () => {

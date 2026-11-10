@@ -97,6 +97,9 @@ export const RECALL = {
     maxWords: 12,
   },
 
+  /** IDX-1165: the Past chats list (no query): rows per page. */
+  recent: { defaultLimit: 50, maxLimit: 100 },
+
   read: {
     /** Characters of messages one read returns (a chat cannot pull months of history into its context at once). */
     maxChars: 8000,
@@ -151,6 +154,44 @@ export const RECALL = {
   /** CLI-added text that is not what anyone said (reminders, injected context), removed before indexing. */
   noiseTags: ['system-reminder', 'session_context', 'user_info', 'command-name', 'command-message', 'command-args', 'local-command-stdout', 'local-command-stderr',
     'local-command-caveat', 'environment_context', 'permissions instructions', 'app-context', 'user_instructions', 'task-notification', 'ide_opened_file', 'ide_selection'] as readonly string[],
+
+  /** IDX-1165: words of the Past chats tab on the Projects page. */
+  page: {
+    title: 'Past chats',
+    searchLabel: 'past chats',
+    allTools: 'All tools',
+    allProjects: 'All projects',
+    projectFilter: 'Project',
+    hideAgent: 'Hide agent runs',
+    started: (a: string, b: string) => `started ${a} \u00b7 last ${b}`,
+    inIdx: 'In IDX',
+    resume: 'Resume',
+    open: 'Open',
+    read: 'Read',
+    addAndResume: 'Add project and resume',
+    readOnly: 'Read only',
+    readOnlyWhy: (cli: string) => `${cli} chats can be read here, not resumed`,
+    copyResume: 'Copy resume command',
+    copiedResume: 'Resume command copied',
+    more: 'More',
+    empty: 'No past chats found.',
+    noMatch: (q: string) => `No past chat matches \u201c${q}\u201d.`,
+    off: 'Past chats are not indexed.',
+    turnOn: 'Turn on',
+    building: (n: number) => `Reading CLI stores\u2026 ${n.toLocaleString()} chats so far`,
+    unreadable: (names: string) => `Could not read: ${names}.`,
+    /** The search box waits this long after a keystroke; the index status is asked this often while it builds. */
+    debounceMs: 200,
+    /** Row height (px) and how often ages are redrawn. */
+    rowPx: 44,
+    clockMs: 60_000,
+    statusPollMs: 2000,
+    codexMark: 'Cx',
+    loadingMore: 'Loading more\u2026',
+    failed: 'Past chats did not load.',
+    retry: 'Try again',
+    resumeCommand: { codex: (id: string) => `codex resume ${id}` } as Readonly<Record<string, (id: string) => string>>,
+  },
 
   copy: {
     paletteGroup: 'Past chats',
