@@ -14,7 +14,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject } from '../store/selectors';
 import { Button, Kbd } from '../ui';
-import { AllowAllSafeButton, useAllowAllSafe } from './AllowAllSafeSlot';
+import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { useAnswered } from './answered';
 import { DoneRow } from './DoneRow';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
