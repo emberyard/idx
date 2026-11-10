@@ -267,7 +267,7 @@ function Body({ width }: { width: number | null }) {
   return (
     <>
       <header data-testid="inbox-strip" className="flex h-12 shrink-0 items-center gap-3 px-page-gutter">
-        <h1 className="card-title shrink-0 font-semibold">{C.title}</h1>
+        <h1 className="sr-only">{C.title}</h1>
         <p data-testid="inbox-counts" aria-live="polite" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {C.counts(needsList.length, working.length, doneList.length)}
           {copied !== null ? <span className="ml-3">{copied ? C.copied : C.copyFailed}</span> : null}

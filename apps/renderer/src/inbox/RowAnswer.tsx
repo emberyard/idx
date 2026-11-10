@@ -67,10 +67,10 @@ export function RowAnswer({ permission, active, lines }: { permission: Permissio
       <div data-permission-actions className="flex items-center justify-between gap-2">
         {note ? <span /> : <button type="button" onClick={() => setNote(true)} className="text-xs text-muted-foreground hover:text-foreground">{HOME_PAGE.copy.denyNote}</button>}
         <span className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" data-testid="approval-deny" onClick={guardKeyboard(armed, () => answer('deny'))}>Deny <Kbd keys={KEY_DENY} /></Button>
+          <Button size="sm" variant="secondary" data-testid="approval-deny" title={`Deny  ${KEY_DENY}`} onClick={guardKeyboard(armed, () => answer('deny'))}>Deny <Kbd keys={KEY_DENY} /></Button>
           {tier === 'high' ? (review ? <span data-testid="approval-hold"><HoldAllow armed={armed} onDone={() => answer('allow')} /></span> : (
-            <Button size="sm" variant="outline" data-testid="approval-review" className="border-error/70 text-error-foreground hover:bg-error-surface" onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <Kbd keys={KEY_ALLOW} /></Button>
-          )) : <Button size="sm" data-testid="approval-allow" onClick={guardKeyboard(armed, () => answer('allow'))}>Allow <Kbd keys={KEY_ALLOW} tone="on-primary" /></Button>}
+            <Button size="sm" variant="outline" data-testid="approval-review" title={`${SERIOUS_APPROVAL.copy.review}  ${KEY_ALLOW}`} className="border-error/70 text-error-foreground hover:bg-error-surface" onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <Kbd keys={KEY_ALLOW} /></Button>
+          )) : <Button size="sm" data-testid="approval-allow" title={`Allow  ${KEY_ALLOW}`} onClick={guardKeyboard(armed, () => answer('allow'))}>Allow <Kbd keys={KEY_ALLOW} tone="on-primary" /></Button>}
         </span>
       </div>
       {note ? (

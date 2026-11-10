@@ -22,7 +22,7 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
   const store = useIdxStore();
   const { session } = row;
   const project = useIdx((s) => s.projects[row.projectId]);
-  const step = liveStepOf(store.getState(), session.id, now) ?? C.working;
+  const step = liveStepOf(store.getState(), session.id, now);
   const quiet = narrow ? null : quietMs(lastSignal(session.id), now);
   const amber = quiet !== null && quiet >= HOME_PAGE.quietAmberMs;
   const elapsed = formatDuration(Math.max(0, now - row.startedAt));
@@ -37,7 +37,7 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
         <Truncate text={sessionLabel(session)} className="min-w-0" />
         <CliMark session={session} surface="panel" />
       </button>
-      <span data-testid="row-step" className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={step}>{step}</span>
+      {step ? <span data-testid="row-step" className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={step}>{step}</span> : <span className="flex-1" />}
       {quiet !== null ? <span data-testid="row-quiet" className={cn('shrink-0 text-xs tabular-nums', amber ? 'text-attn-needs-foreground' : 'text-muted-foreground')}>{C.quiet(formatDuration(quiet))}</span> : null}
       <span data-testid="row-elapsed" className="shrink-0 text-xs tabular-nums text-muted-foreground" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>
       <IconButton size="xs" label={C.stop} data-testid="row-stop" onClick={() => onStop(session.id)}

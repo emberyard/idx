@@ -29,7 +29,7 @@ function Chip({ word, tone, glyph }: { word: string; tone: 'calm' | 'medium' | '
   );
 }
 
-function Options({ permission, active }: { permission: Permission; active: boolean }) {
+function Options({ permission, active, onOpen }: { permission: Permission; active: boolean; onOpen(): void }) {
   const actions = useActions();
   const q = singleQuestion(permission);
   const armed = useArmed(permission.id);
@@ -55,7 +55,7 @@ function Options({ permission, active }: { permission: Permission; active: boole
       <ul className="flex flex-col gap-1">
         {options.map((o, i) => (
           <li key={o.label}>
-            <button type="button" data-testid="inbox-option" onClick={guardKeyboard(armed, () => send(o.label))}
+            <button type="button" data-testid="inbox-option" title={`${o.label}  ${i + 1}`} onClick={guardKeyboard(armed, () => send(o.label))}
               className="flex w-full min-w-0 items-baseline gap-2 rounded-control border border-input bg-popover px-2.5 py-1.5 text-left text-sm text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <Kbd keys={String(i + 1)} className="shrink-0" />
               <span className="shrink-0 font-medium">{o.label}</span>
@@ -65,7 +65,7 @@ function Options({ permission, active }: { permission: Permission; active: boole
         ))}
       </ul>
       <div className="flex items-center justify-end gap-2">
-        <Button size="sm" variant="secondary" data-testid="inbox-deny" onClick={guardKeyboard(armed, () => void actions.answerPermission(permission.sessionId, permission.id, 'deny'))}>Deny</Button>
+        <Button size="sm" variant="secondary" data-testid="inbox-open" onClick={onOpen}>{C.openChat}</Button>
       </div>
     </div>
   );
@@ -129,7 +129,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, lines
         <>
           <div className="flex items-center gap-2"><Chip word={PHONE_V2.copy.risk.question} tone="medium" glyph="answer" /></div>
           <p data-testid="row-ask" className="text-sm text-foreground">{q.question}</p>
-          <Options permission={request} active={active} />
+          <Options permission={request} active={active} onOpen={open} />
         </>
       ) : kind === 'loading' ? (
         <div data-testid="row-loading" role="status" aria-label={C.loadingRequest} className="flex flex-col gap-1.5"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-7 w-24 self-end" /></div>

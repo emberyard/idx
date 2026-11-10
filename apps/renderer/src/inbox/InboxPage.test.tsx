@@ -116,7 +116,7 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(peak).toBe(HOME_PAGE.requestFetchMax);
   });
 
-  it('a single question shows its options as buttons and answers with the chosen one; Deny stays in its slot', async () => {
+  it('a single question shows its options as buttons (no Deny) and answers with the chosen one; Open chat opens it', async () => {
     const q = makePermission({ id: 'pq', sessionId: 'a', tool: 'AskUserQuestion', isQuestion: true, ts: NOW - 3 * MIN, input: { questions: [{ question: 'Which port?', header: 'Port', multiSelect: false, options: [{ label: '3000', description: 'Default' }, { label: '8080', description: 'Alt' }] }] } });
     const answered = vi.fn(() => ({}));
     const { user } = seed({ sessions: [waiting('a', 3)], permissions: [q], attention: [item('a', 3, 'question')], handlers: { 'session.answerPermission': answered as never } });
@@ -125,6 +125,10 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(within(row).getByTestId('risk-chip')).toHaveTextContent('Question');
     const options = within(row).getAllByTestId('inbox-option');
     expect(options).toHaveLength(2);
+    expect(within(row).queryByTestId('inbox-deny')).toBeNull();
+    expect(within(row).queryByTestId('approval-deny')).toBeNull();
+    expect(within(row).getByTestId('inbox-open')).toBeInTheDocument();
+    expect(options[0]).toHaveAttribute('title', '3000  1');
     await arm();
     await user.click(options[1]!);
     expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', permissionId: 'pq', decision: 'allow', answers: { 'Which port?': '8080' } }));
@@ -234,10 +238,10 @@ describe('the Inbox page (IDX-1163)', () => {
     act(() => { store.setState({ activity: { w2: { kind: 'compacting' } } }); });
     const rows = screen.getAllByTestId('inbox-working-row');
     expect(rows.map((r) => r.getAttribute('data-session'))).toEqual(['w1', 'w2']);
-    expect(within(rows[0]!).getByTestId('row-step')).toHaveTextContent('Working');
+    expect(within(rows[0]!).queryByTestId('row-step')).toBeNull(); // no data: nothing after the title, never a filler word
     expect(within(rows[0]!).getByTestId('row-elapsed')).toHaveTextContent(/^2m/);
     // The step is read at the shared one-second tick, not subscribed to: it shows within a second.
-    await waitFor(() => expect(within(screen.getAllByTestId('inbox-working-row')[1]!).getByTestId('row-step')).not.toHaveTextContent(/^Working$/), { timeout: 3000 });
+    await waitFor(() => expect(within(screen.getAllByTestId('inbox-working-row')[1]!).getByTestId('row-step')).toHaveTextContent(/\S/), { timeout: 3000 });
     await user.click(within(rows[0]!).getByTestId('row-stop'));
     expect(release).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'w1' }));
   });
