@@ -661,7 +661,8 @@ exports[`toCss > is stable 1`] = `
   --idx-motion-exit: 120ms;
   --idx-motion-stream-fade: 240ms;
   --idx-motion-panel: 240ms;
-  --idx-motion-press-scale: 0.97;
+  --idx-motion-attention: 1200ms;
+  --idx-motion-enter-delay: 60ms;
   --idx-motion-popup-scale: 0.98;
   --idx-motion-rise: 4px;
   --idx-motion-shift: 12px;
