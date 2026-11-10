@@ -177,6 +177,9 @@ export function PhoneSettings() {
           </SettingRow>
         ) : (
           <>
+            <SettingRow label={C.enable}>
+              <Button size="sm" variant="outline" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
+            </SettingRow>
             <SettingRow label={C.lan} help={C.lanHelp}>
               <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
             </SettingRow>
@@ -201,9 +204,6 @@ export function PhoneSettings() {
                 <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
               </SettingRow>
             ) : null}
-            <SettingRow label={C.enable} help={C.enableHelp}>
-              <Button size="sm" variant="outline" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
-            </SettingRow>
           </>
         )}
       </Section>

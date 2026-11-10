@@ -27,7 +27,11 @@ export function ConfirmChange({ open, onOpenChange, title, body, confirm, onConf
 }
 
 /** One sentence ending in a full stop, as every help line does. */
-const sentence = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`);
+const COMMAND_FIRST = /^(npm|git|sudo|ollama)\b/;
+const sentence = (s: string): string => {
+  const end = /[.!?]$/.test(s) ? s : `${s}.`;
+  return COMMAND_FIRST.test(end) ? end : end.charAt(0).toUpperCase() + end.slice(1);
+};
 
 /**
  * ticket 916 (was ticket 739's held list): Settings ▸ Trust ▸ Bypass. Bypass never stops to ask: each risky kind runs and the person is told. Per kind: Tell me
@@ -56,11 +60,11 @@ export function BypassKinds() {
   const menu: MenuEntry[] = [{ kind: 'item', id: 'reset-held-all', label: C.resetAll, disabled: changedKinds.length === 0 || !host.ready, onSelect: () => setConfirmAll(true) }];
   return (
     <Section name={C.section} bare menu={menu} more={C.sectionHelp}>
-      <div data-bypass-held-list className="flex flex-col gap-4">
+      <div data-bypass-held-list className="flex flex-col gap-4 pt-2">
         <div data-setting-key="approvalBypassHeld" className="flex flex-col gap-4">
           {BYPASS_HELD.groups.map((g) => (
             <div key={g.id} data-bypass-group={g.id} className="flex flex-col gap-2">
-              <h3 className="px-1 group-label text-muted-foreground">{g.label}</h3>
+              <h3 className="group-label text-muted-foreground">{g.label}</h3>
               <div className="rounded-lg border border-border bg-card">
                 {g.kinds.map((k) => {
                   const row = BYPASS_HELD.categories[k];
@@ -90,11 +94,11 @@ export function BypassKinds() {
         ) : null}
         {true ? (
           <div data-setting-key="approvalBypassAllowed" className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="group-label text-muted-foreground">{C.learnedTitle}</h3>
               {rows.length > 0 ? <ForgetMenu onReset={() => setConfirmStop(true)} /> : null}
             </div>
-            {rows.length === 0 ? <p data-bypass-learned-empty className="px-1 type-meta text-muted-foreground">{C.learnedEmpty}</p> : (
+            {rows.length === 0 ? <p data-bypass-learned-empty className="type-meta text-muted-foreground">{C.learnedEmpty}</p> : (
               <div className="rounded-lg border border-border bg-card">
                 {rows.map(({ projectId, key }) => (
                   <SettingRow key={`${projectId}|${key}`} label={heldKeyLabel(key)} help={sentence(projects[projectId]?.name ?? projectId)} attrs={{ 'data-bypass-learned': key, 'data-setting-item': `${projectId}|${key}` }}>
