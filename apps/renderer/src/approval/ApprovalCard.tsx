@@ -10,7 +10,6 @@ import type { Permission } from '../host/rpc';
 import { CommandSteps } from '../chat/CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
-import { riskIcon } from '../chat/risk';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { mcpName, str, toolTitle } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
@@ -20,7 +19,8 @@ import { Button, Kbd } from '../ui';
 import { useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
 import { agentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
-import { riskHint, riskTier, riskWord, tierLevel, type RiskTier } from './riskWord';
+import { CardFrame, RiskChipView } from './CardFrame';
+import { riskHint, riskTier } from './riskWord';
 import { useAnswerFlow } from './useAnswerFlow';
 
 /**
@@ -42,22 +42,9 @@ export interface ApprovalCardProps {
 const SLOT = 'min-w-24';
 const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-focus-within/perm:opacity-100';
 
-const CHIP: Record<RiskTier, string> = {
-  low: 'bg-muted text-muted-foreground',
-  medium: 'bg-attn/15 text-attn-text',
-  high: 'bg-error-surface text-error-foreground',
-};
-
-/** The risk chip: shape (icon) plus word, never colour alone. */
+/** The risk chip: shape (icon) plus word, never colour alone (drawn by `CardFrame`'s `RiskChipView`). */
 export function RiskChip({ permission }: { permission: Permission }) {
-  const tier = riskTier(permission);
-  const Icon = riskIcon(tierLevel(tier));
-  return (
-    <span data-testid="approval-risk" data-risk-chip={tier} title={riskHint(permission)}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-xs px-1.5 type-caption font-medium tabular-nums', CHIP[tier])}>
-      <Icon aria-hidden className="size-icon-sm" />{riskWord(permission)}
-    </span>
-  );
+  return <RiskChipView tier={riskTier(permission)} hint={riskHint(permission)} />;
 }
 
 /** What the answer row says once the answer has gone. */
@@ -141,11 +128,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} /> : null;
 
   return (
-    <section ref={sectionRef} role="group" aria-label="Permission request" data-testid="approval-card" data-variant={variant} data-risk={tier} data-state={state}
-      data-permission-card={permission.sessionId} data-accent={high ? 'danger' : 'needs'} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})} tabIndex={-1}
-      className={cn('group/perm relative border-border bg-card outline-none focus-ring', variant === 'full' ? 'transcript-card p-4 pl-5' : 'rounded-lg border p-4 pl-5', enter && 'animate-message-in')}>
-      {/* The rail follows the corner: an inset shadow of the card's own shape, never a strip clipped by it. */}
-      <span aria-hidden data-accent-rail={high ? 'danger' : 'needs'} className={cn('accent-rail pointer-events-none absolute inset-0 rounded-[inherit]', high ? 'text-danger' : 'text-attn')} />
+    <CardFrame ref={sectionRef} tier={tier} variant={variant} enter={enter} aria-label="Permission request" data-testid="approval-card" data-state={state}
+      data-permission-card={permission.sessionId} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
       {variant === 'full' ? (
         <header className="flex min-h-5 items-center justify-between gap-2">
           <span data-testid="approval-state" className="text-xs font-medium text-muted-foreground">{APPROVAL_FLOW.copy.stateWord}</span>
@@ -223,7 +207,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
       {variant === 'full' ? <StoppedNote sessionId={permission.sessionId} /> : null}
       {variant === 'full' && !stopped && state !== 'sent' ? <AutoAllowNote at={permission.autoAllowAt} /> : null}
       {variant === 'full' && hasDraft && state !== 'sent' ? <p data-testid="approval-composer-note" className="mt-2 text-right text-xs text-muted-foreground">{APPROVAL_FLOW.copy.composerNote}</p> : null}
-    </section>
+    </CardFrame>
   );
 }
 

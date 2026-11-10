@@ -1,0 +1,154 @@
+import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
+import type { PrPlan } from '@idx/protocol/schemas';
+import { useState } from 'react';
+import { preload } from '../host/preload';
+import { cn } from '../lib/cn';
+import { errorMessage, useAsync } from '../lib/useAsync';
+import { useClient, useIdx } from '../store/context';
+import { Button, Check, Input, Skeleton, toast } from '../ui';
+import { SheetShell } from './CommitSheet';
+import { isProtectedBranch, shipCommands, titleHasKey } from './model';
+import { ShipConfirm } from './ShipConfirm';
+import { closeSheet, refreshShip } from './shipStore';
+import { setPr } from './usePr';
+
+const S = REVIEW.copy.ship;
+
+const lsGet = (k: string): string | null => { try { return window.localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k: string, v: string): void => { try { window.localStorage.setItem(k, v); } catch { /* private window */ } };
+
+/** gh's own words, mapped to the spec's: missing, signed out, a rejected push, else the first 300 characters. */
+export function describeShipError(e: unknown): string {
+  const m = errorMessage(e);
+  if (/not installed|ENOENT|command not found/i.test(m)) return S.ghMissing;
+  if (/not signed in|not logged in|gh auth login|authentication/i.test(m)) return S.ghSignedOut;
+  if (/rejected|non-fast-forward|fetch first|remote contains work/i.test(m)) return S.rejected;
+  return S.ghError(m);
+}
+
+/**
+ * ticket 1166 (lane E, spec section 5.4): the Ship sheet, from `pr.plan`. It shows exactly what leaves this Mac before anything does: the remote with
+ * its full address and visibility, the branch, the base, the commits, the title and the description. The answer row is the approval card's
+ * (`ShipConfirm`): the first press unfolds "This sends to <repo> on GitHub:" with the two exact commands, the second runs them; a public repository
+ * is High (Review, then hold). Force-push and a push to a protected branch are not offered: there is no control for either here.
+ * Nothing runs from Enter in the title field.
+ */
+export function ShipSheet({ sessionId }: { sessionId: string }) {
+  const client = useClient();
+  const plan = useAsync(() => client.call('pr.plan', { sessionId }), [client, sessionId]);
+  if (plan.status === 'error') return <SheetShell testid="ship-sheet" label={SHIP_UI.shipSheet}><p role="alert" className="text-sm text-error-foreground">{SHIP_UI.planFailed}: {plan.error}</p><Button size="sm" variant="secondary" onClick={plan.retry}>{SHIP_UI.retry}</Button></SheetShell>;
+  if (!plan.data) return <SheetShell testid="ship-sheet" label={SHIP_UI.shipSheet}><div aria-busy className="flex flex-col gap-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-2/3" /><p className="type-caption text-muted-foreground">{SHIP_UI.loading}</p></div></SheetShell>;
+  return <Body sessionId={sessionId} plan={plan.data} />;
+}
+
+function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
+  const client = useClient();
+  const projectId = useIdx((s) => s.sessions[sessionId]?.projectId ?? '');
+  const baseKey = `ship:base:${projectId}`;
+  const draftKey = `ship:draft:${projectId}`;
+  const remembered = lsGet(baseKey);
+  const [base, setBase] = useState(remembered !== null && plan.bases.includes(remembered) ? remembered : plan.base);
+  const [draft, setDraft] = useState(lsGet(draftKey) === null ? plan.draft : lsGet(draftKey) === '1');
+  const [head, setHead] = useState(plan.head);
+  const [title, setTitle] = useState(plan.key && !titleHasKey(plan.title) ? `${plan.key} ${plan.title}` : plan.title);
+  const [body, setBody] = useState(plan.body);
+  const [noKey, setNoKey] = useState(false);
+  const visibility = plan.visibility;
+  const isPublic = visibility === 'public';
+  const keyFound = plan.key !== null || titleHasKey(title);
+  const needKey = !keyFound && !noKey;
+  const protectedHead = isProtectedBranch(head, head === base ? head : null);
+  const blocked: string | null = protectedHead ? SHIP_UI.protectedHead(head) : title.trim() === '' ? SHIP_UI.title : plan.commits.length === 0 ? SHIP_UI.commitsNone : needKey ? SHIP_UI_KEY : null;
+  const commands = shipCommands({ head, base, title: title.trim(), draft, pushed: plan.pushed });
+  const renamed = head !== plan.head;
+  const [renameError, setRenameError] = useState<string | null>(null);
+
+  const create = async (): Promise<void> => {
+    const pr = await client.call('pr.create', { sessionId, base, title: title.trim(), body, draft, ...(noKey && !keyFound ? { allowNoKey: true } : {}) });
+    setPr(client, sessionId, pr);
+    lsSet(baseKey, base);
+    lsSet(draftKey, draft ? '1' : '0');
+    toast({ title: SHIP_UI.prOpened(pr.number), tone: 'success', ...(pr.url ? { action: { label: S.openPr, onClick: () => void preload().openExternal(pr.url!) } } : {}) });
+  };
+  const rename = async (): Promise<void> => {
+    setRenameError(null);
+    try { const r = await client.call('git.renameBranch', { sessionId, name: head.trim() }); setHead(r.branch); refreshShip(sessionId); } catch (e) { setRenameError(errorMessage(e)); }
+  };
+
+  return (
+    <SheetShell testid="ship-sheet" label={SHIP_UI.shipSheet}>
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <h3 className="card-title">{SHIP_UI.shipSheet}</h3>
+        <span data-testid="ship-repo" className="min-w-0 truncate text-sm text-muted-foreground">
+          {plan.repo} · <span data-testid="ship-visibility" data-visibility={visibility} className={cn(isPublic && 'font-medium text-error-foreground')}>{isPublic ? S.public : visibility === 'private' ? S.private : SHIP_UI.internalRepo}</span>
+        </span>
+      </div>
+      <dl className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">{SHIP_UI.remote}</dt>
+        <dd data-testid="ship-remote" className="min-w-0 truncate type-code" title={plan.url}>origin · {plan.url}</dd>
+        <dt className="text-muted-foreground">{SHIP_UI.head}</dt>
+        <dd className="flex min-w-0 items-center gap-2">
+          {plan.pushed ? <span data-testid="ship-head" className="min-w-0 truncate type-code">{head}</span> : (
+            <>
+              <Input size="sm" data-testid="ship-head" aria-label={SHIP_UI.head} value={head} className="min-w-0 flex-1 type-code" onChange={(e) => setHead(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+              {renamed ? <Button size="sm" variant="secondary" data-testid="ship-rename" onClick={() => void rename()}>{REVIEW.copy.sheet.renameBranch}</Button> : null}
+            </>
+          )}
+        </dd>
+        <dt className="text-muted-foreground">{SHIP_UI.base}</dt>
+        <dd>
+          <select data-testid="ship-base" aria-label={SHIP_UI.base} value={base} onChange={(e) => setBase(e.target.value)}
+            className="h-input-sm rounded-control border border-field-border bg-transparent px-2 type-code text-foreground focus-ring">
+            {(plan.bases.includes(base) ? plan.bases : [base, ...plan.bases]).map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+        </dd>
+      </dl>
+      {renameError ? <p role="alert" className="text-sm text-error-foreground">{renameError}</p> : null}
+
+      <div className="flex flex-col gap-1">
+        <span className="type-caption text-muted-foreground">{SHIP_UI.commits}</span>
+        {plan.commits.length === 0 ? <p data-testid="ship-no-commits" className="text-sm text-muted-foreground">{SHIP_UI.commitsNone}</p> : (
+          <ul data-testid="ship-commits" className="flex max-h-40 flex-col overflow-y-auto type-code">
+            {plan.commits.map((c) => <li key={c.sha} data-testid="ship-commit" className="flex h-row-slim min-w-0 gap-2"><span className="shrink-0 text-muted-foreground">{c.sha.slice(0, 7)}</span><span className="min-w-0 truncate">{c.subject}</span></li>)}
+          </ul>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`pr-title-${sessionId}`} className="flex items-center justify-between type-caption text-muted-foreground">
+          <span>{SHIP_UI.title}</span>
+          {needKey ? <span data-testid="ship-no-key" className="font-medium text-error-foreground">{S.noKey}</span> : null}
+        </label>
+        <Input id={`pr-title-${sessionId}`} data-testid="ship-title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+        {!keyFound ? (
+          <>
+            <p data-testid="ship-key-hint" className="type-caption text-muted-foreground">{S.keyHint}</p>
+            <label className="flex items-center gap-2 text-sm"><Check checked={noKey} onChange={(e) => setNoKey(e.target.checked)} data-testid="ship-allow-no-key" aria-label={S.openWithoutKey} /><span>{S.openWithoutKey}</span></label>
+          </>
+        ) : null}
+        <label htmlFor={`pr-body-${sessionId}`} className="mt-1 type-caption text-muted-foreground">{SHIP_UI.body}</label>
+        <textarea id={`pr-body-${sessionId}`} data-testid="ship-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)}
+          className="w-full resize-y rounded-control border border-field-border bg-transparent px-3 py-2 type-code text-foreground focus-ring" />
+        <label className="mt-1 flex items-center gap-2 text-sm"><Check checked={draft} onChange={(e) => setDraft(e.target.checked)} data-testid="ship-draft" aria-label={S.draft} /><span>{S.draft}</span></label>
+      </div>
+
+      {blocked ? <p data-testid="ship-blocked" role="status" className="text-sm text-muted-foreground">{blocked}</p> : null}
+
+      <ShipConfirm id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
+        label={plan.pushed ? S.openPr : S.push} disabled={blocked !== null || renamed} describeError={describeShipError}
+        consequence={isPublic ? SHIP_UI.publicWarn(plan.repo) : S.sends(plan.repo)}
+        detail={(
+          <div className="flex flex-col gap-2 text-sm">
+            <p data-testid="ship-sends">{S.sends(plan.repo)}</p>
+            <pre data-testid="ship-commands" className="overflow-x-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
+            {plan.pushed ? null : <p className="type-caption text-muted-foreground">{REVIEW.copy.sheet.pushCannotUndo}</p>}
+          </div>
+        )}
+        onConfirm={create} onNotNow={() => closeSheet(sessionId)} onDone={() => { closeSheet(sessionId); refreshShip(sessionId); }}>
+        <p className="mt-1 text-sm text-muted-foreground">{head} → {base} · {plan.repo}</p>
+      </ShipConfirm>
+    </SheetShell>
+  );
+}
+
+const SHIP_UI_KEY = `${S.noKey}. ${SHIP_UI.keyTitleHint}`;

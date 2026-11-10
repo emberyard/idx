@@ -1,0 +1,174 @@
+import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
+import type { CommitPlan, CommitPlanFile, SecretFinding } from '@idx/protocol/schemas';
+import { useMemo, useState } from 'react';
+import { cn } from '../lib/cn';
+import { errorMessage, useAsync } from '../lib/useAsync';
+import { useClient } from '../store/context';
+import { Button, Check, Input, Skeleton, toast } from '../ui';
+import { ShipConfirm } from './ShipConfirm';
+import { closeSheet, refreshShip, setCommitted } from './shipStore';
+import { branchSlug } from './model';
+
+const S = REVIEW.copy.sheet;
+
+/** A file row's tags, in the spec's words. */
+function Tags({ f }: { f: CommitPlanFile }) {
+  const t: string[] = [];
+  if (!f.fromChat) t.push(REVIEW.copy.notFromChat);
+  if (f.unreviewed > 0) t.push(REVIEW.copy.notReviewed(f.unreviewed));
+  if (f.untracked) t.push(REVIEW.copy.untracked);
+  return <>{t.map((x) => <span key={x} data-testid="commit-tag" className="shrink-0 rounded-xs bg-muted px-1.5 type-caption text-muted-foreground">{x}</span>)}</>;
+}
+
+const letter = (f: CommitPlanFile): string => REVIEW.copy.status[f.status].letter;
+
+/**
+ * ticket 1166 (lane E, spec section 5.1): the Commit sheet. It is the review: the branch, every changed file in the folder with a tick (only the files this
+ * chat changed start ticked; untracked files from elsewhere never do), the secret check, the message, then the answer row. The answer row is the
+ * approval card's (`ShipConfirm`): Low = one press; Medium (a protected branch) = confirm, press again; High (a secret finding) = Review, then hold.
+ * Nothing is committed from Enter in a field, and only the ticked paths are sent.
+ */
+export function CommitSheet({ sessionId }: { sessionId: string }) {
+  const client = useClient();
+  const plan = useAsync(() => client.call('git.commitPlan', { sessionId }), [client, sessionId]);
+  if (plan.status === 'error') return <SheetShell><p role="alert" className="text-sm text-error-foreground">{SHIP_UI.planFailed}: {plan.error}</p><Button size="sm" variant="secondary" onClick={plan.retry}>{SHIP_UI.retry}</Button></SheetShell>;
+  if (!plan.data) return <SheetShell><div aria-busy className="flex flex-col gap-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-2/3" /><p className="type-caption text-muted-foreground">{SHIP_UI.loading}</p></div></SheetShell>;
+  return <SheetBody sessionId={sessionId} plan={plan.data} />;
+}
+
+export function SheetShell({ children, testid = 'commit-sheet', label = SHIP_UI.commitSheet }: { children: React.ReactNode; testid?: string; label?: string }) {
+  return (
+    <section data-testid={testid} aria-label={label} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4">{children}</section>
+  );
+}
+
+function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan }) {
+  const client = useClient();
+  const initial = useMemo(() => new Set(plan.files.filter((f) => f.fromChat).map((f) => f.path)), [plan.files]);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(initial);
+  const protectedBranch = plan.branch.protected;
+  const suggested = plan.branch.suggested !== '' ? plan.branch.suggested : `${REVIEW.chatCopyBranchPrefix}${branchSlug(plan.draft.subject) || 'changes'}`;
+  // On a protected branch the default is a new branch; committing there anyway is the Medium path.
+  const [target, setTarget] = useState<'new' | 'here'>(protectedBranch ? 'new' : 'here');
+  const [newName, setNewName] = useState(suggested);
+  const [subject, setSubject] = useState(plan.draft.subject);
+  const [body, setBody] = useState(plan.draft.body);
+  const onProtected = protectedBranch && target === 'here';
+  const asNew = protectedBranch && target === 'new';
+  const findings: SecretFinding[] = plan.secrets.filter((f) => ticked.has(f.path));
+  const chosen = plan.files.filter((f) => ticked.has(f.path));
+  const nameBad = asNew && (newName.trim() === '' || !REVIEW.allow.git.branchPattern.test(newName.trim()));
+  const blocked: string | null = plan.files.length === 0 || chosen.length === 0 ? SHIP_UI.noFilesTicked
+    : subject.trim() === '' ? SHIP_UI.messageNeeded
+    : !plan.identity ? S.noIdentity
+    : asNew && plan.otherWriter !== null ? S.otherWriter(plan.otherWriter)
+    : nameBad ? SHIP_UI.newBranchName
+    : null;
+  const toggle = (p: string): void => setTicked((cur) => { const n = new Set(cur); if (!n.delete(p)) n.add(p); return n; });
+  const add = chosen.reduce((n, f) => n + f.add, 0);
+  const del = chosen.reduce((n, f) => n + f.del, 0);
+  const branchLine = protectedBranch ? S.branchProtected(plan.branch.name) : plan.branch.name.startsWith(REVIEW.chatCopyBranchPrefix) ? S.branchCopy(plan.branch.name) : S.branchPlain(plan.branch.name);
+  const targetBranch = asNew ? newName.trim() : plan.branch.name;
+
+  const commit = async (): Promise<void> => {
+    const r = await client.call('git.commit', {
+      sessionId, paths: chosen.map((f) => f.path), subject: subject.trim(), body,
+      ...(asNew ? { newBranch: newName.trim() } : {}),
+      ...(onProtected ? { confirmProtected: true } : {}),
+      ...(findings.length > 0 ? { secretsReviewed: true } : {}),
+    });
+    setCommitted(sessionId, { sha: r.sha, branch: r.branch });
+    toast({ title: SHIP_UI.committedToast(r.sha.slice(0, 7), r.branch), tone: 'success' });
+  };
+  const describe = (e: unknown): string => {
+    const m = errorMessage(e);
+    return /hook/i.test(m) ? `${S.hookFailed}\n${m.split('\n').slice(-REVIEW.commit.hookOutputLines).join('\n')}` : m;
+  };
+
+  const label = S.commitN(chosen.length);
+  const headline = findings.length > 0 ? S.secretsTitle : S.confirmOnProtected(plan.branch.name);
+  return (
+    <SheetShell>
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <h3 className="card-title">{SHIP_UI.commitSheet}</h3>
+        <span data-testid="commit-branch-line" className="min-w-0 truncate text-sm text-muted-foreground" title={branchLine}>{branchLine}</span>
+      </div>
+
+      {protectedBranch ? (
+        <fieldset data-testid="commit-branch-choice" className="flex flex-col gap-2">
+          <legend className="sr-only">{SHIP_UI.branchChoice}</legend>
+          <label className="flex min-w-0 items-center gap-2 text-sm">
+            <input type="radio" name={`branch-${sessionId}`} data-testid="commit-target-new" checked={target === 'new'} onChange={() => setTarget('new')} />
+            <span className="shrink-0">{S.newBranch}</span>
+            <Input size="sm" aria-label={SHIP_UI.newBranchName} data-testid="commit-new-branch" value={newName} disabled={target !== 'new'} className="min-w-0 flex-1 type-code"
+              onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name={`branch-${sessionId}`} data-testid="commit-target-here" checked={target === 'here'} onChange={() => setTarget('here')} />
+            <span>{S.commitOn(plan.branch.name)}</span>
+          </label>
+        </fieldset>
+      ) : null}
+
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2 type-caption text-muted-foreground">
+          <span>{SHIP_UI.files}</span>
+          <span className="flex gap-3">
+            <button type="button" data-testid="commit-tick-all" className="hover:text-foreground focus-ring" onClick={() => setTicked(new Set(plan.files.map((f) => f.path)))}>{S.tickAll}</button>
+            <button type="button" data-testid="commit-tick-chat" className="hover:text-foreground focus-ring" onClick={() => setTicked(new Set(initial))}>{S.onlyThisChat}</button>
+          </span>
+        </div>
+        {plan.files.length === 0 ? <p data-testid="commit-nothing" className="text-sm text-muted-foreground">{REVIEW.copy.nothingToCommit}</p> : (
+          <ul data-testid="commit-files" className="flex max-h-64 flex-col overflow-y-auto">
+            {plan.files.map((f) => (
+              <li key={f.path} data-testid="commit-file" data-path={f.path} data-ticked={ticked.has(f.path)} className="flex h-row-slim min-w-0 items-center gap-2 type-code">
+                <Check checked={ticked.has(f.path)} onChange={() => toggle(f.path)} aria-label={f.path} data-testid="commit-tick" />
+                <span aria-hidden title={REVIEW.copy.status[f.status].word} className="w-3 shrink-0 text-center text-muted-foreground">{letter(f)}</span>
+                <span className="min-w-0 flex-1 truncate text-foreground" title={f.path}>{f.path}</span>
+                <Tags f={f} />
+                <span className="shrink-0 tabular-nums"><span className="text-success-foreground">+{f.add}</span> <span className="text-diff-del">−{f.del}</span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {findings.length > 0 ? (
+        <div data-testid="commit-secrets" role="alert" className="rounded-md border border-error/60 bg-error-surface p-3">
+          <p className="text-sm font-medium text-error-foreground">{S.secretsTitle}</p>
+          <ul className="mt-1 flex flex-col gap-0.5 type-code text-error-foreground">
+            {findings.map((f, i) => <li key={`${f.path}:${f.line}:${i}`} data-testid="commit-secret">{S.secretLine(f.path, f.line, f.kind, f.match)}</li>)}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between type-caption text-muted-foreground">
+          <label htmlFor={`subject-${sessionId}`}>{S.messageSubject}</label>
+          <span data-testid="commit-subject-count" className={cn('tabular-nums', subject.length > REVIEW.commit.subjectMax && 'font-medium text-foreground')}>{S.subjectCount(subject.length, REVIEW.commit.subjectMax)}</span>
+        </div>
+        <Input id={`subject-${sessionId}`} data-testid="commit-subject" value={subject} onChange={(e) => setSubject(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+        <label htmlFor={`body-${sessionId}`} className="mt-1 type-caption text-muted-foreground">{S.messageBody}</label>
+        <textarea id={`body-${sessionId}`} data-testid="commit-body" rows={4} value={body} onChange={(e) => setBody(e.target.value)}
+          className="w-full resize-y rounded-control border border-field-border bg-transparent px-3 py-2 text-sm text-foreground focus-ring" />
+      </div>
+
+      {blocked ? <p data-testid="commit-blocked" role="status" className="text-sm text-muted-foreground">{blocked}</p> : null}
+
+      <ShipConfirm id={`commit:${sessionId}`} sessionId={sessionId} action="commit" ctx={{ 'protected-branch': onProtected, 'secret-finding': findings.length > 0 }}
+        headline={headline} label={label} disabled={blocked !== null} describeError={describe}
+        consequence={findings.length > 0 ? findings.map((f) => S.secretLine(f.path, f.line, f.kind, f.match)).join('\n') : S.branchProtected(plan.branch.name)}
+        detail={(
+          <div className="flex flex-col gap-1 text-sm">
+            <p>{findings.length > 0 ? S.secretsTitle : S.commitOn(targetBranch)}</p>
+            <ul data-testid="ship-detail-files" className="type-code text-muted-foreground">{chosen.map((f) => <li key={f.path}>{letter(f)} {f.path}</li>)}</ul>
+            <p className="type-code text-foreground">{subject}</p>
+          </div>
+        )}
+        notNowLabel={REVIEW.copy.notNow}
+        onConfirm={commit} onNotNow={() => closeSheet(sessionId)} onDone={() => { closeSheet(sessionId); refreshShip(sessionId); }}>
+        <p className="mt-1 text-sm text-muted-foreground tabular-nums">{S.commitN(chosen.length)} · <span className="text-success-foreground">+{add}</span> <span className="text-diff-del">−{del}</span> · {targetBranch}</p>
+      </ShipConfirm>
+    </SheetShell>
+  );
+}

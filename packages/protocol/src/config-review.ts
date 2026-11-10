@@ -513,3 +513,58 @@ export const REVIEW = {
 } as const;
 
 export type ShipRiskWord = (typeof REVIEW.copy.risk)[keyof typeof REVIEW.copy.risk];
+
+/**
+ * IDX-1166 (lane E): the words of the turn-end card's ship row, the Commit and Ship sheets, the checks list and the fix-it confirms that
+ * `REVIEW.copy` does not already have. Same rule: plain words, here and nowhere else.
+ */
+export const SHIP_UI = {
+  commitSheet: 'Commit',
+  shipSheet: 'Push and open PR',
+  branch: 'Branch',
+  remote: 'Remote',
+  base: 'Base',
+  head: 'From',
+  commits: 'Commits',
+  commitsNone: 'Nothing to send: this branch has no commits yet',
+  files: 'Files',
+  title: 'Title',
+  body: 'Description',
+  loading: 'Reading the folder…',
+  planFailed: 'Could not read this folder',
+  retry: 'Try again',
+  newBranchName: 'New branch name',
+  noFilesTicked: 'Tick at least one file',
+  messageNeeded: 'Write a subject',
+  branchChoice: 'Where the commit goes',
+  ahead: (n: number): string => `${n} ahead`,
+  behind: (n: number): string => `${n} behind`,
+  checksHead: 'Checks',
+  noChecks: 'No checks reported yet',
+  duration: (s: number): string => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`),
+  checkWord: { pass: 'Passed', fail: 'Failing', pending: 'Running', skipping: 'Skipped', cancel: 'Cancelled' } as Readonly<Record<'pass' | 'fail' | 'pending' | 'skipping' | 'cancel', string>>,
+  committedToast: (sha: string, branch: string): string => `Committed ${sha} on ${branch}`,
+  undoneToast: (sha: string): string => `Undid commit ${sha}. The files are still changed.`,
+  undoCommitFailed: 'Could not undo the commit',
+  prOpened: (n: number): string => `Opened PR #${n}`,
+  keyTitleHint: 'Start the title with the ticket key',
+  undoHead: 'Undo this turn?',
+  undoWhat: 'Puts the files this turn changed back to how they were before it.',
+  undoNone: 'Nothing in this turn can be put back',
+  rerunHead: 'Re-run the failed checks?',
+  sendFixHead: 'Send the failure to the agent?',
+  sendFixWhat: 'The agent gets the failed checks and the end of their logs. It will not push.',
+  heldPush: 'The agent\'s own push is held while this fix runs. You push when you are happy with it.',
+  fixing: 'Waiting for the agent',
+  openChanges: 'Open Changes',
+  protectedHead: (branch: string): string => `${branch} is a protected branch. Nothing is pushed to it from here: commit to a new branch first.`,
+  restoreHere: 'Restore to here',
+  restoreHereTip: 'Go back to this message: put the files back and drop what came after',
+  moreCommits: (n: number): string => `and ${n} more`,
+  notGitFolder: 'This folder is not a git repository',
+  gitUnavailable: 'Git did not answer',
+  privateRepo: 'private',
+  internalRepo: 'internal',
+  publicWarn: (repo: string): string => `${repo} is public. Anyone can read what you send.`,
+  repoLine: (repo: string, visibility: string): string => `${repo} · ${visibility}`,
+} as const;

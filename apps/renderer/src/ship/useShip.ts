@@ -1,0 +1,36 @@
+import type { GitStatus, ReviewGetResult } from '@idx/protocol/schemas';
+import { useEffect, useState } from 'react';
+import { useClient, useIdx } from '../store/context';
+import { useShipUi } from './shipStore';
+
+/**
+ * ticket 1166 (lane E): git state and the fix-loop state of a chat, for the card and the ship bar. One read on open, one when the turn ends and
+ * one after anything the owner did here (the store's `nonce`). Read-only calls; never while the chat's turn runs.
+ */
+export function useGitStatus(sessionId: string | null, enabled = true): GitStatus | null {
+  const client = useClient();
+  const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
+  const nonce = useShipUi(sessionId ?? '').nonce;
+  const [git, setGit] = useState<GitStatus | null>(null);
+  const running = status === 'working';
+  useEffect(() => {
+    if (!sessionId || !enabled || running) return;
+    let alive = true;
+    client.call('git.status', { sessionId }).then((r) => { if (alive) setGit(r); }, () => { if (alive) setGit(null); });
+    return () => { alive = false; };
+  }, [client, sessionId, enabled, running, nonce]);
+  return git;
+}
+
+export function useReview(sessionId: string | null, enabled = true): ReviewGetResult | null {
+  const client = useClient();
+  const nonce = useShipUi(sessionId ?? '').nonce;
+  const [r, setR] = useState<ReviewGetResult | null>(null);
+  useEffect(() => {
+    if (!sessionId || !enabled) return;
+    let alive = true;
+    client.call('review.get', { sessionId }).then((v) => { if (alive) setR(v); }, () => { if (alive) setR(null); });
+    return () => { alive = false; };
+  }, [client, sessionId, enabled, nonce]);
+  return r;
+}

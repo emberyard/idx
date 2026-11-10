@@ -43,6 +43,8 @@ import { activityAt, isListedSession, isProjectBusy, isQuickChat, isSandbox, pla
 import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
+import { REVIEW } from '@idx/protocol/config-review';
+import { openSheet as openShipSheet } from '../ship/shipStore';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
 import { distinctHint, dropLoneHeadings, headingOf, inDrawnOrder, type PaletteItem, rankPalette } from './palette';
@@ -191,6 +193,11 @@ export function CommandPalette() {
       ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) }])) : [];
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
+      // ticket 1166: ship from the chat in front. Both only open the sheet (the Changes view's ship bar, or under the latest card); nothing is committed or sent from here.
+      ...(frontChat ? [
+        cmd('ship.commit', REVIEW.copy.card.commit, () => { openShipSheet(frontChat, 'commit'); actions.openPanel('diff'); }),
+        cmd('ship.pr', REVIEW.copy.card.openPullRequest, () => { openShipSheet(frontChat, 'ship'); actions.openPanel('diff'); }),
+      ] : []),
       sc('projects.go', 'Projects', () => actions.openProjects()),
       // ticket 1163: the Inbox is where a window lands; it replaces Home and Board, whose old words still find it ("board", "home", "cockpit").
       { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
