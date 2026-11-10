@@ -6,7 +6,9 @@
 //   release-bump  a release version-bump PR (scripts/release/release.mjs) and NOTHING else. Heavy jobs skipped, the small
 //                 `release-bump-fast` job runs the tests that guard what a bump touches.
 //   full          everything else. Any doubt (bad input, an unknown file, an unexpected status, a diff line we do not recognise) is full.
-// Output: lane=, heavy=, fast=, light=, regression=, packages=, reason=.
+// Output: lane=, heavy=, fast=, light=, renderer=, regression=, packages=, dependents=, reason=.
+//   renderer=true only on the light lane when @idx/renderer is among the packages to test: its suite (about 450 files) is too slow for one runner,
+//   so the light lane runs it in the same 4 shards as the full lane (job `renderer-test-light`) and the light job tests the other packages.
 //   heavy=true only for `full`. fast=true only for `release-bump`. light=true only for a pull request into `dev`
 //   whose files all sit inside workspace packages (IDX-1113). regression=true when the pull request promotes `dev` into `main`.
 // The release-bump check is deliberately strict because a mistake lets untested code merge: branch AND title AND same repo AND exact file set AND
@@ -190,7 +192,7 @@ export function classify({ branch = '', title = '', sameRepo = false, nameStatus
     const dependents = affected.filter((p) => !packages.includes(p));
     // Tests run for the packages that changed. Dependents are typechecked and built only:
     // a protocol change would otherwise re-run every app suite and the light lane would not be light.
-    return { lane: 'light', heavy: false, fast: false, light: true, regression: false, packages: packages.join(','), dependents: dependents.join(','), reason: `pull request into dev: test ${packages.join(',')} typecheck ${affected.join(',')}` };
+    return { lane: 'light', heavy: false, fast: false, light: true, renderer: packages.includes('@idx/renderer'), regression: false, packages: packages.join(','), dependents: dependents.join(','), reason: `pull request into dev: test ${packages.join(',')} typecheck ${affected.join(',')}` };
   }
   if (!b) return asFull('branch is not a release bump branch');
   const t = TITLE_RE.exec(String(title));
@@ -222,7 +224,7 @@ export function classify({ branch = '', title = '', sameRepo = false, nameStatus
 
 /** Pure: the GITHUB_OUTPUT text for a result. */
 export function formatOutput(r) {
-  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nlight=${r.light === true}\nregression=${r.regression === true}\npackages=${r.packages ?? ''}\ndependents=${r.dependents ?? ''}\nreason=${String(r.reason).replace(/[\r\n]+/g, ' ')}\n`;
+  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nlight=${r.light === true}\nrenderer=${r.renderer === true}\nregression=${r.regression === true}\npackages=${r.packages ?? ''}\ndependents=${r.dependents ?? ''}\nreason=${String(r.reason).replace(/[\r\n]+/g, ' ')}\n`;
 }
 
 export function depsFromManifests(manifests) {
