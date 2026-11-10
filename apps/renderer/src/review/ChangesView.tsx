@@ -26,7 +26,8 @@ import { type DraftTarget, type FileModel, type HunkModel, type Row, flatten, li
 import { Counts } from './HunkHeader';
 import { PendingComments } from './PendingComments';
 import { ScopeBar, type TurnChoice } from './ScopeBar';
-import { ShipBar } from './ShipBarStub';
+import { ShipBar } from '../ship/ShipBar';
+import { markReverted } from '../ship/shipStore';
 import { useChanges, useParsed, useReview } from './useChanges';
 
 const C = REVIEW.copy;
@@ -251,6 +252,7 @@ function Changes({ projectId }: { projectId: string }) {
         ...(hunk ? { hunk: hunk.index } : {}), ...(hash ? { hunkHash: hash } : {}), ...(scope === 'commit' ? { scope: 'commit' as const } : {}),
       });
       const info: RevertInfo = { undoToken: res.undoToken ?? null, file: !hunk };
+      markReverted(sessionId, turnId, fm.path, true);
       setReverted((m) => new Map(m).set(key, info));
       setRefused((m) => { const n = new Map(m); n.delete(key); return n; });
       const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
@@ -265,6 +267,7 @@ function Changes({ projectId }: { projectId: string }) {
     if (!sessionId || !i?.undoToken) return;
     try {
       await client.call('session.revertUndo', { sessionId, undoToken: i.undoToken });
+      markReverted(sessionId, turnId, key.split('#')[0]!, false);
       setReverted((m) => { const n = new Map(m); n.delete(key); return n; });
       changes.reload();
     } catch (e) {
