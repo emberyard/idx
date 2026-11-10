@@ -24,6 +24,8 @@ const COL = {
   activity: 'hidden w-28 shrink-0 text-right tabular-nums @xl:block',
   actions: 'flex w-56 shrink-0 items-center justify-end gap-1',
 } as const;
+/** In the Add project dialog the list is narrow: the folder takes the width, "What it is" and the CLIs give way. */
+const COL_COMPACT = { ...COL, folder: 'flex min-w-0 flex-[3] flex-col justify-center', about: 'hidden', clis: 'hidden w-12 shrink-0 items-center gap-1 @md:flex' } as const;
 
 /** The line under the folder name: worktrees and "same repo" flags, plain words. */
 export function flagsLine(f: FoundFolder): string {
@@ -34,7 +36,7 @@ export function flagsLine(f: FoundFolder): string {
   return parts.join(' · ');
 }
 
-function Row({ f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { f: FoundFolder; now: number; open: boolean; toggle(): void; onAdd(): void; onIgnore(): void; onIgnoreParent(): void }) {
+function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { COL: Record<'folder' | 'about' | 'clis' | 'activity' | 'actions', string>; f: FoundFolder; now: number; open: boolean; toggle(): void; onAdd(): void; onIgnore(): void; onIgnoreParent(): void }) {
   const name = f.path.split('/').filter(Boolean).pop() ?? f.path;
   const flags = flagsLine(f);
   const meta = metaLine(f.card);
@@ -101,7 +103,8 @@ function Worktrees({ f, now }: { f: FoundFolder; now: number }) {
  * last one is old), asks again shortly while a pass runs, and never asks more often than `renderer.pollMs`. Nothing here writes: Add as project is the
  * same `project.create` the Add folder button uses, Ignore is the app's own list, Show in Finder opens Finder.
  */
-export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }) {
+export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: number) => void; compact?: boolean }) {
+  const COL_ = compact ? COL_COMPACT : COL;
   const client = useClient();
   const now = useNow(FOUND_FOLDERS.renderer.clockMs);
   const [res, setRes] = useState<FoundListResult | null>(null);
@@ -161,16 +164,16 @@ export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }
       ) : (
         <div role="table" aria-label={C.tab} className="flex min-h-0 flex-1 flex-col">
           <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-muted-foreground">
-            <span role="columnheader" className={COL.folder}>{C.column}</span>
-            <span role="columnheader" className={COL.about}>{PROJECT_CARDS.copy.column}</span>
-            <span role="columnheader" className={COL.clis}>{C.cliColumn}</span>
-            <span role="columnheader" className={COL.activity}>{C.activityColumn}</span>
-            <span role="columnheader" aria-hidden className={COL.actions} />
+            <span role="columnheader" className={COL_.folder}>{C.column}</span>
+            <span role="columnheader" className={COL_.about}>{PROJECT_CARDS.copy.column}</span>
+            <span role="columnheader" className={COL_.clis}>{C.cliColumn}</span>
+            <span role="columnheader" className={COL_.activity}>{C.activityColumn}</span>
+            <span role="columnheader" aria-hidden className={COL_.actions} />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-1" data-found-list>
             {res.folders.map((f) => (
               <div key={f.path}>
-                <Row f={f} now={now} open={openRows.has(f.path)}
+                <Row COL={COL_} f={f} now={now} open={openRows.has(f.path)}
                   toggle={() => setOpenRows((o) => { const n = new Set(o); if (n.has(f.path)) n.delete(f.path); else n.add(f.path); return n; })}
                   onAdd={() => void add(f)} onIgnore={() => void run(() => client.call('found.ignore', { path: f.path }))}
                   onIgnoreParent={() => void run(() => client.call('found.ignore', { path: f.path, scope: 'parent' }))} />

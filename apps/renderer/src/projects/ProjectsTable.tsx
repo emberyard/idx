@@ -21,14 +21,14 @@ import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from 
 const COL = {
   status: 'flex size-icon shrink-0 items-center justify-center',
   name: 'flex min-w-60 flex-[2] items-center gap-1.5',
-  about: 'hidden min-w-0 flex-[3] @xl:block',
+  about: 'hidden min-w-0 flex-[3] @3xl:block',
   needs: 'flex w-22 shrink-0 items-center justify-end gap-1 tabular-nums',
   working: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @lg:flex',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
   activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',
-  state: 'hidden w-32 shrink-0 @2xl:block',
-  path: 'hidden min-w-0 flex-[2] @5xl:block',
-  window: 'hidden w-36 shrink-0 @3xl:block',
+  state: 'hidden w-32 shrink-0 @4xl:block',
+  path: 'hidden min-w-0 flex-[2] @6xl:block',
+  window: 'hidden w-36 shrink-0 @5xl:block',
 } as const;
 
 function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }) {
@@ -114,7 +114,7 @@ function NoProjectRow({ count, active, onOpen, onHover }: { count: number; activ
 }
 
 function TableHeader({ showWindow }: { showWindow: boolean }) {
-  const head = 'text-xs font-medium text-muted-foreground';
+  const head = 'whitespace-nowrap text-xs font-medium text-muted-foreground';
   return (
     <div role="row" className={cn('flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1', head)}>
       <span aria-hidden className={COL.status} />

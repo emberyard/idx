@@ -22,8 +22,8 @@ export function AddProjectDialog({ open, onClose }: { open: boolean; onClose(): 
           <p className="text-sm text-muted-foreground">{D.drop}</p>
         </div>
         <h3 className="section-title">{D.found}</h3>
-        <div className="flex h-[50vh] min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card">
-          <FoundFoldersPanel />
+        <div className="flex max-h-[50vh] min-h-48 flex-col overflow-hidden rounded-lg border border-border bg-card">
+          <FoundFoldersPanel compact />
         </div>
       </div>
     </Dialog>

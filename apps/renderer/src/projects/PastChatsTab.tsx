@@ -51,9 +51,9 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead }: {
           {hit.agent ? <span>{RECALL.copy.agentTag}</span> : null}
         </span>
       </span>
-      <span className="hidden w-52 shrink-0 text-xs tabular-nums text-muted-foreground @xl:block">{P.started(formatAge(now - hit.startedAt), formatAge(now - hit.updatedAt))}</span>
+      <span className="hidden w-44 shrink-0 text-xs tabular-nums text-muted-foreground @xl:block">{P.started(formatAge(now - hit.startedAt), formatAge(now - hit.updatedAt))}</span>
       <span className="flex w-16 shrink-0 justify-start">{hit.held ? <Badge tone="neutral">{P.inIdx}</Badge> : null}</span>
-      <div className="flex shrink-0 items-center justify-end gap-1">
+      <div className="flex w-80 shrink-0 items-center justify-end gap-1">
         {plan.kind === 'read-only' ? (
           <Tooltip label={P.readOnlyWhy(cliName)}>
             <span data-testid="past-chat-readonly" className="px-1 text-xs text-muted-foreground">{P.readOnly}</span>
