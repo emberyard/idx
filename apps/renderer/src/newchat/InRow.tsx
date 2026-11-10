@@ -31,7 +31,7 @@ export function InRow() {
     void actions.newChatInProject(projectId);
   };
   return (
-    <div role="radiogroup" aria-label={PROJECTS_PAGE.inAria} data-in-row className="mx-auto flex w-full max-w-chat flex-wrap items-center gap-1.5 px-gutter pt-2">
+    <div role="radiogroup" aria-label={PROJECTS_PAGE.inAria} data-in-row className="mx-auto flex w-full max-w-(--chat-measure) flex-wrap items-center gap-1.5 px-gutter pb-2">
       <span className="text-xs text-muted-foreground">{PROJECTS_PAGE.inLabel}</span>
       <button type="button" role="radio" aria-checked data-in-option="none"
         className="flex h-control-xs items-center rounded-full border border-border bg-hover px-2.5 text-xs font-medium text-foreground">{PROJECTS_PAGE.noProject}</button>

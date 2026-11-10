@@ -1,5 +1,6 @@
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, CLI_READINESS, type CliId, GLOSSARY } from '#config';
-import { useCallback, useState } from 'react';
+import { ACCOUNT_KIND_INFO, type CliId, GLOSSARY } from '#config';
+import { useCallback, useEffect, useState } from 'react';
+import { useCliReadiness } from './cliReadinessStore';
 import { accountKind } from '../accounts/parts';
 import { ClaudePreflight } from '../claude/ClaudePreflight';
 import { GeminiPreflight } from '../gemini/GeminiPreflight';
@@ -28,29 +29,23 @@ export function HomeHero() {
   const selected = useSelectedCli();
   // ticket 638 (panels audit F16): a CLI that is not ready shows its full card only when the composer is on it; the others are one line.
   const [problems, setProblems] = useState<Partial<Record<CliId, boolean>>>({});
-  const [expanded, setExpanded] = useState(false);
+  const expanded = useCliReadiness((r) => r.showCards);
   const onProblem = useCallback((cli: CliId, problem: boolean) => setProblems((prev) => (!!prev[cli] === problem ? prev : { ...prev, [cli]: problem })), []);
   const folded = (cli: Foldable): boolean => !expanded && cli !== selected;
-  const quiet = FOLDABLE.filter((cli) => problems[cli] && folded(cli));
+  const quiet = FOLDABLE.filter((cli) => problems[cli] && folded(cli)).join(',');
+  useEffect(() => { useCliReadiness.getState().setNotSetUp(quiet ? (quiet.split(',') as Foldable[]) : []); }, [quiet]);
+  useEffect(() => () => useCliReadiness.setState({ showCards: false }), []);
   const fold = (cli: Foldable) => ({ folded: folded(cli), onProblem });
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-start gap-1 px-gutter pb-3 text-left">
-      {/* ticket 66: quiet; the projects below are the page. ticket 962: one line, not a centred title. */}
-      <h1 className="text-sm font-medium text-foreground">{NEW_CHAT_TITLE}</h1>
+      {/* ticket 1162: the visible "New chat" label under the box is gone (the sidebar and the box already say it); the heading stays for screen readers. */}
+      <h1 className="sr-only">{NEW_CHAT_TITLE}</h1>
       {/* ticket 631: no standing "where every key lives" line: the sidebar's Shortcuts button and ⌘/ (Help menu) say it. */}
       <ClaudePreflight {...fold('claude')} />
       <GeminiPreflight {...fold('gemini')} />
       {/* ticket 475: Grok and Cursor join the other three; every CLI is one calm notice when something is wrong, nothing when fine. */}
       <GrokPreflight {...fold('grok')} />
       <CursorPreflight {...fold('cursor')} />
-      {quiet.length > 0 ? (
-        <p data-testid="cli-not-set-up" className="mt-2 flex flex-wrap items-center justify-start gap-x-1.5 text-xs text-muted-foreground">
-          <span>{CLI_READINESS.notSetUp(quiet.map((cli) => AGENT_CHOICE_LABEL[cli]).join(', '))}</span>
-          <span aria-hidden>·</span>
-          <button type="button" data-action="cli-set-up" onClick={() => setExpanded(true)}
-            className="inline-flex h-control-xs items-center rounded-sm px-1 text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{CLI_READINESS.setUp}</button>
-        </p>
-      ) : null}
       <HomeAccounts />
     </div>
   );

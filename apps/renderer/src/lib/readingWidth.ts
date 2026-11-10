@@ -98,3 +98,12 @@ export function useChatWidth(): { width: ChatWidth; source: ChatWidthSource; pro
 export function useReadingWidth(): string {
   return READING_WIDTH[useChatWidth().width];
 }
+
+/**
+ * ticket 1162: the message box's width. Auto and Normal follow the shared reading measure (`--chat-measure`, 760 CSS px max, in
+ * styles.css) so the box and the conversation column agree; Narrow (smaller already), Wide and Full are the person's explicit pick and stay.
+ */
+export function useComposerWidth(): string {
+  const { width } = useChatWidth();
+  return width === 'auto' || width === 'medium' ? 'max-w-(--chat-measure)' : READING_WIDTH[width];
+}

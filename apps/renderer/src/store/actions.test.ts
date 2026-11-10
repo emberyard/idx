@@ -240,6 +240,12 @@ describe('actions', () => {
     actions.openProjects();
     expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat', paletteOpen: true, paletteScope: 'recent' });
     store.setState({ dedicatedProjectId: null, paletteOpen: false });
+    // IDX-1162: in a main window with a real project in front, New chat is that project's blank chat, not "No project".
+    await actions.newChat();
+    expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat' });
+    expect(store.getState().activeSessionByProject.p1).toBeNull();
+    // With nothing in front (Home, Projects) it is the project-less page.
+    store.setState({ activeProjectId: null });
     await actions.newChat();
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat' });
   });

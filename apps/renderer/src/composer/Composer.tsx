@@ -12,7 +12,7 @@ import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { type FormEvent, type KeyboardEvent, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
-import { useReadingWidth } from '../lib/readingWidth';
+import { useComposerWidth } from '../lib/readingWidth';
 import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
@@ -222,7 +222,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const toolbar = useRef<HTMLDivElement>(null);
   const hintFits = useHintFits(toolbar);
   const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
-  const readingWidth = useReadingWidth();
+  const readingWidth = useComposerWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
   const seenNonce = useRef(0);
@@ -916,7 +916,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1">
             {/* ticket 1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
-            <CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker /><EmptyCliAction />
+            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker /><EmptyCliAction />
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -956,7 +956,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null
           ) : !midTurn || text.trim() || att.items.length > 0 ? (
             <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
+              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" className="disabled:bg-primary! disabled:text-primary-foreground! disabled:opacity-80!" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
                 <ArrowUp />
               </IconButton>
             </Tooltip>
