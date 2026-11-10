@@ -37,7 +37,7 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
   return (
     <div data-outgoing={out.state} data-outgoing-id={out.id} className="flex items-center justify-end [[data-user-row]+&]:-mt-3 animate-message-in">
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-        <div data-bubble data-testid="user-message" className={cn('relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl rounded-br-sm border border-transparent bg-message px-3.5 py-2.5 text-prose', failed && 'border-error')}>
+        <div data-bubble data-testid="user-message" className={cn('relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl rounded-br-sm border border-transparent bg-message px-3.5 py-2.5 text-read', failed && 'border-error')}>
           <BubbleAttachments paths={images} />
           <SentText text={out.text} />
         </div>

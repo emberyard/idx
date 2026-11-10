@@ -29,7 +29,7 @@ export function EvidencePicker({ sessionId, attached, full, onAdd }: { sessionId
         if (rows.length === 0) return null;
         return (
           <section key={g} aria-label={C.groups[g]} className="flex flex-col gap-1">
-            <h4 className="text-xs font-medium text-muted-foreground">{C.groups[g]}</h4>
+            <h4 className="group-label text-muted-foreground">{C.groups[g]}</h4>
             <ul className="flex max-h-44 flex-col gap-1 overflow-y-auto">
               {rows.map((o) => {
                 const done = have.has(o.key);

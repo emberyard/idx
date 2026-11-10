@@ -188,7 +188,7 @@ export function LargeHeader({ title, action, compact, quiet }: { title: string; 
     <View>
       <View style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.separator } : null]}>
         <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
-          maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</T>
+          maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</T>
         {action}
       </View>
       {quiet ? null : <ConnectionLine />}
@@ -247,7 +247,7 @@ export function Chip({ label, on, onPress, testID, mark, mode }: { label: string
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
       style={({ pressed }) => [s.chip, { backgroundColor: on ? (m.bg ?? c['accent-tint']) : c.card, borderColor: m.border ?? (on ? c.accent : c.separator), borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
-      <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
+      <T style={[TYPE.subhead, MEDIUM, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
       {mode ? <ModeBars mode={mode} color={m.fg} /> : null}
     </Pressable>
   );
@@ -276,7 +276,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
             style={[s.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
-            <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
+            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -288,7 +288,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
+    <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-needs-foreground'] : c['muted-foreground'] }]} accessibilityRole="header">
       {title}{count ? `  ${count}` : ''}
     </T>
   );
@@ -320,7 +320,7 @@ export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines
         <View style={s.rowTitle}>
           <T style={[TYPE.body, strong ? SEMIBOLD : MEDIUM, s.shrink, s.grow, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
           {flag ? <Tag text={flag} tone={detailTone === 'error' ? 'error' : 'needs'} /> : null}
-          {age ? <T style={[TYPE.footnote, s.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
+          {age ? <T style={[TYPE.footnote, TYPE.num, s.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
         </View>
         {eyebrow || (kind && !detail) ? (
           <View style={s.rowMeta}>
@@ -459,7 +459,7 @@ export function UsageGlance({ text, percent, onPress }: { text: string; percent:
       <View style={[s.glanceTrack, { backgroundColor: c.muted }]}>
         <View style={[s.glanceFill, { width: `${Math.min(100, Math.max(0, percent))}%`, backgroundColor: near ? c['attn-needs'] : c.accent }]} />
       </View>
-      <T style={[TYPE.subhead, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
+      <T style={[TYPE.subhead, TYPE.num, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
       <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />
     </Pressable>
   );

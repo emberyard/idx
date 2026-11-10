@@ -29,7 +29,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable }: { fil
   const deps = useFileDeps({ chat: sessionId });
   const menu = useFileMenu<HTMLLIElement>(() => fileMenu(deps, { abs: f.path }, diffAvailable
     ? [{ kind: 'item', id: 'file-open-diff', label: 'Open diff', icon: FileDiff, onSelect: () => actions.openDiff({ sessionId, messageId, path: rel }) }] : []), rel);
-  const row = 'flex h-control-xs w-full items-center gap-2 font-mono text-xs';
+  const row = 'flex h-control-xs w-full items-center gap-2 type-code';
   // ticket 632: the file name first (it never gets cut), then its folder, dim; the whole path is the tooltip.
   const { name, dir } = fileParts(rel, CHANGED_FILES.elide);
   const body = (

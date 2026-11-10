@@ -247,7 +247,7 @@ function RowCommand({ permission, command, showAll, onShowAll }: { permission: P
   const long = text.includes('\n') || text.length > APPROVAL_CARD.collapsedChars / 3;
   return (
     <div data-command className="mt-2 flex min-w-0 items-start gap-2">
-      <code data-testid="approval-command" className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code text-foreground', !showAll && 'line-clamp-2')}>{text}</code>
+      <code data-testid="approval-command" className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground', !showAll && 'line-clamp-2')}>{text}</code>
       {long ? <Button size="xs" variant="ghost-muted" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
     </div>
   );

@@ -86,7 +86,7 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
       ) : (
         <pre className={cn(
           // ticket 1175 (polish X1): the output is a well by class (the global dark rule that painted every pre black is gone): 12 px of text inset, radius md.
-          'rounded-md bg-well px-3 py-2 whitespace-pre-wrap wrap-anywhere font-mono text-code-inline',
+          'rounded-md bg-well px-3 py-2 whitespace-pre-wrap wrap-anywhere type-code',
           error ? 'border border-well-border text-error-foreground' : 'text-muted-foreground',
         )}>
           <Linkified text={shown} />
@@ -116,7 +116,7 @@ export function KeyValueView({ input }: { input: unknown }) {
             <div key={r.key} className="contents">
               <dt className="text-muted-foreground">{r.key}</dt>
               <dd className="min-w-0">
-                {r.long ? <OutputBlock text={r.value} /> : <span className={cn('font-mono text-code-inline wrap-anywhere', SOFT)}>{r.value}</span>}
+                {r.long ? <OutputBlock text={r.value} /> : <span className={cn('type-code-inline wrap-anywhere', SOFT)}>{r.value}</span>}
               </dd>
             </div>
           ))}
@@ -141,7 +141,7 @@ export function EditDiff({ name, input, panel }: { name: string; input: unknown;
   const sentence = isEditSentence(name, input);
   if (sentence) {
     return (
-      <p data-edit-sentence className="font-mono text-code-inline">
+      <p data-edit-sentence className="type-code-inline">
         {lines.map((l, i) => (
           <span key={i} data-kind={l.kind} style={{ color: l.kind === 'add' ? 'var(--idx-diff-add)' : 'var(--idx-diff-del)' }}>
             {i > 0 ? '  ' : ''}{l.kind === 'add' ? '+' : '−'}{l.text}
@@ -157,7 +157,7 @@ export function EditDiff({ name, input, panel }: { name: string; input: unknown;
   const hidden = lines.length - shown.length;
   return (
     <div data-edit-diff data-new-file={newFile || undefined} className="min-w-0">
-      <div className="overflow-x-auto overflow-y-hidden rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
+      <div className="overflow-x-auto overflow-y-hidden rounded-md border border-well-border bg-well py-1 type-code text-well-foreground">
         <UnifiedLines lines={shown} numbers={false} />
       </div>
       {newFile && hidden > 0 && panel ? (
@@ -413,7 +413,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
     <>
       <FoldChevron open={open} />
       <span className={cn('shrink-0 font-normal', status === 'error' && !unrun && !blocked && 'text-error-foreground')}>{toolTitle(call.name, call.input)}</span>
-      <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
+      <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'type-code-inline')}>
         {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span className="text-subtle-foreground">{`  ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
       </span>
       <span className="flex-1" />

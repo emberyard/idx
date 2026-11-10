@@ -30,12 +30,12 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
         <span data-approval-level className="shrink-0">{C.levelWords[a.level]}</span>
         <span data-approval-reason className="min-w-0 truncate">· {a.reason}</span>
       </button>
-      {fold.open ? null : <p data-approval-command className="ml-6 min-w-0 truncate font-mono text-code-inline">{firstLine(a.command)}{a.command.includes('\n') ? C.moreLines(a.command.split('\n').length - 1) : ''}</p>}
+      {fold.open ? null : <p data-approval-command className="ml-6 min-w-0 truncate type-code-inline">{firstLine(a.command)}{a.command.includes('\n') ? C.moreLines(a.command.split('\n').length - 1) : ''}</p>}
       {ran?.undo ? <p data-bypass-undo className="ml-6 min-w-0">{BYPASS_HELD.copy.undoLabel}: {ran.undo}</p> : null}
       {fold.open ? (
         <div {...fold.panelProps} className="mb-1 ml-6">
           {a.ruleId ? <p className="mb-0.5">{C.ruleLabel(a.ruleId)}</p> : null}
-          <pre data-approval-full className="whitespace-pre-wrap break-words rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{a.command}</pre>
+          <pre data-approval-full className="whitespace-pre-wrap break-words rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{a.command}</pre>
         </div>
       ) : null}
     </div>

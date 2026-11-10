@@ -77,7 +77,7 @@ export function RunningNow() {
             label={p.title ?? AGENT[p.kind]}
             description={[AGENT[p.kind], p.projectName, p.idleMs !== undefined ? (p.busy ? p.busy : `idle ${formatDuration(p.idleMs)}`) : undefined, p.processCount > 1 ? `${p.processCount} processes` : undefined].filter(Boolean).join(' · ')}>
             <span className="flex items-center gap-2">
-              <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{formatBytes(p.rssBytes)}</span>
+              <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatBytes(p.rssBytes)}</span>
               {p.sessionId ? (
                 <Button size="sm" variant="outline" disabled={stopping === p.sessionId} onClick={() => void stop(p)}
                   aria-label={`Stop ${p.title ?? AGENT[p.kind]}`}>Stop</Button>
@@ -87,11 +87,11 @@ export function RunningNow() {
         ))}
         {data.terminals.count > 0 ? (
           <Row label={`Terminal tabs (${data.terminals.count})`} description="Live while their tab is open" compact>
-            <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{formatBytes(data.terminals.rssBytes)}</span>
+            <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatBytes(data.terminals.rssBytes)}</span>
           </Row>
         ) : null}
         <Row label="Total" description={budgetSentence(data)} compact>
-          <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span>
+          <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span>
         </Row>
         <Row label="Stop idle chats after" description="Never mid-turn, while it waits for you or runs a background task. The next message resumes it. Your choice always wins over Automatic." compact>
           <Segmented label="Stop idle chats after" value={auto ? AUTO : String(idle)} onValueChange={(v) => void setIdle(Number(v))}

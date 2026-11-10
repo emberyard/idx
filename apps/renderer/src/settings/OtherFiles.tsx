@@ -67,7 +67,7 @@ function AskDetail({ ask, cli, name }: { ask: OtherFileAsk; cli: string; name: s
       <div className="flex flex-col gap-1">
         <span className="text-muted-foreground">{C.askChange}</span>
         {/* ticket 642: the lines wrap (no sideways scroll), so the changed key is visible after a long folder path. */}
-        <pre data-other-file-diff className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all rounded-md bg-muted px-2 py-1.5 font-mono leading-relaxed">
+        <pre data-other-file-diff className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all rounded-md bg-muted px-2 py-1.5 type-code">
           {ask.before.map((l, i) => <div key={`b${i}`} className="text-error">- {l}</div>)}
           {ask.after.map((l, i) => <div key={`a${i}`} className="text-success">+ {l}</div>)}
         </pre>

@@ -48,7 +48,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
           <p className="sr-only">{STOP_ERROR.title}</p>
           <p data-testid="stop-reason" className="font-medium">{reason}</p>
           {detail !== null && excerpt !== null ? (
-            <pre data-testid="stop-detail" className="mt-1.5 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-2 py-1.5 font-mono text-xs text-well-foreground">{open ? detail : excerpt.text}</pre>
+            <pre data-testid="stop-detail" className="mt-1.5 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-2 py-1.5 type-code text-well-foreground">{open ? detail : excerpt.text}</pre>
           ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
