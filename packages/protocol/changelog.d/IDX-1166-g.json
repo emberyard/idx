@@ -1,0 +1,8 @@
+{
+  "headline": "The pull request sheet now starts from the branch your work was cut from, untracked files lose a noisy tag, and a check that fails after it passed is still seen",
+  "fixed": [
+    "The pull request sheet no longer defaults to main when your repository merges into another branch such as dev: it picks the remote branch your branch is closest to, and the base stays an editable field.",
+    "Untracked files in the Commit sheet no longer carry \"Not reviewed (1 change)\"; the tag shows only on tracked files this chat changed.",
+    "Checks are watched at a slow rate after they all finish while the pull request is open, so one that passes and then fails is shown and the notification still fires once per commit."
+  ]
+}

@@ -308,7 +308,7 @@ export const REVIEW = {
   /** Line comments (section 4). */
   comments: { maxQuotedLines: LIMITS.maxQuotedLines, maxRangeLines: 200, textMaxChars: 4000, maxPerChat: 200 },
   /** Commit and pull request drafts (section 5). */
-  commit: { subjectMax: LIMITS.subjectMax, bodyTurnsMax: LIMITS.bodyTurnsMax, prWhatMax: LIMITS.prWhatMax, prFilesMax: LIMITS.prFilesMax, newBranchSlugMax: 40, hookOutputLines: 40 },
+  commit: { subjectMax: LIMITS.subjectMax, bodyTurnsMax: LIMITS.bodyTurnsMax, prWhatMax: LIMITS.prWhatMax, prFilesMax: LIMITS.prFilesMax, newBranchSlugMax: 40, hookOutputLines: 40, baseCandidatesMax: 12 },
 
   /** Checks back into the chat (section 6). */
   checks: {

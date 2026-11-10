@@ -77,6 +77,27 @@ describe('pr.plan: what the Ship sheet shows, and the plain refusals (nothing is
     expect(p.title).toBe('Add helper');
   });
 
+  it('the base is the remote branch this one was cut from (here dev, while the default branch is main), and the bases list still offers main', async () => {
+    e = await makeShipEnv();
+    // The repository merges into `dev`: dev is ahead of main on the remote, and the chat's branch was cut from dev.
+    e.fx.git(['switch', '-q', '-c', 'dev']);
+    e.fx.git(['-c', 'user.name=Ship Fixture', '-c', 'user.email=ship@example.com', 'commit', '-q', '--allow-empty', '-m', 'Work on dev']);
+    e.fx.git(['push', '-q', '-u', 'origin', 'dev']);
+    await onBranch('idx/abc123def456', 'Add helper');
+    const p = await e.pr.plan(e.sid);
+    expect(p.base).toBe('dev');
+    expect(p.bases).toEqual(['main', 'dev']);
+    expect(p.commits).toHaveLength(1);
+  });
+
+  it('a branch cut from the default branch keeps the default branch as its base', async () => {
+    e = await makeShipEnv();
+    e.fx.git(['switch', '-q', '-c', 'dev']);
+    e.fx.git(['push', '-q', '-u', 'origin', 'dev']); // dev and main are the same commit: a tie goes to the default branch
+    await onBranch();
+    expect((await e.pr.plan(e.sid)).base).toBe('main');
+  });
+
   it('a gh that is missing, signed out, a remote that is not GitHub, no network: the plain words, nothing changed, and `gh auth` is never run', async () => {
     e = await makeShipEnv();
     await onBranch();
@@ -333,7 +354,7 @@ describe('checks: polling reads only, with the spec\'s interval and stop rules',
     expect(ghWrites().filter((a) => a[1] !== 'create')).toEqual([]);
   });
 
-  it('stops when every check completed (and resets the fix count when they all pass)', async () => {
+  it('resets the fix count when every check passed', async () => {
     e = await makeShipEnv();
     await onBranch();
     await open();
@@ -342,12 +363,35 @@ describe('checks: polling reads only, with the spec\'s interval and stop rules',
     e.env.tick(31_000);
     await e.pr.tick();
     expect(e.prEvents.at(-1)).toMatchObject({ pr: { checks: 'passing' } });
-    expect(e.pr.polling()).toEqual([]);
     expect(e.store.get(e.sid)!.fixSends).toBe(0);
+  });
+
+  it('keeps watching, at the slow rate, after every check passed: a check that fails later is seen; only read commands run', async () => {
+    e = await makeShipEnv();
+    await onBranch();
+    await open();
+    e.fx.gh({ checks: [CHECK('typecheck', 'build', 'pass', 777)] });
+    e.env.tick(31_000);
+    await e.pr.tick();
+    expect(e.prEvents.at(-1)).toMatchObject({ pr: { checks: 'passing' } });
+    expect(e.pr.polling()).toEqual([e.sid]);
+    // Not before the slow interval (90 s)...
     const from = e.fx.ghCalls().length;
-    e.env.tick(300_000);
+    e.env.tick(60_000);
     await e.pr.tick();
     expect(e.fx.ghCalls().length).toBe(from);
+    // ...then it looks again and sees the late failure.
+    e.fx.gh({ checks: [CHECK('typecheck', 'build', 'fail', 777)] });
+    e.env.tick(31_000);
+    await e.pr.tick();
+    expect(e.prEvents.at(-1)).toMatchObject({ pr: { checks: 'failing' } });
+    expect(new Set(ghVerbs())).toEqual(new Set(['repo view', 'pr view', 'pr create', 'pr checks']));
+    expect(ghWrites().filter((a) => a[1] !== 'create')).toEqual([]);
+    // The stop limits still apply: merged ends it.
+    e.fx.gh({ pr: { ...(JSON.parse(readFileSync(e.fx.statePath, 'utf8')).pr as object), state: 'MERGED' } });
+    e.env.tick(91_000);
+    await e.pr.tick();
+    expect(e.pr.polling()).toEqual([]);
   });
 
   it.each(['MERGED', 'CLOSED'] as const)('stops when the PR is %s', async (state) => {

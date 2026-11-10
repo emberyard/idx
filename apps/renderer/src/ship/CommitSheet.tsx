@@ -17,7 +17,8 @@ const S = REVIEW.copy.sheet;
 function Tags({ f }: { f: CommitPlanFile }) {
   const t: string[] = [];
   if (!f.fromChat) t.push(REVIEW.copy.notFromChat);
-  if (f.unreviewed > 0) t.push(REVIEW.copy.notReviewed(f.unreviewed));
+  // Hunks to accept exist only in a tracked file this chat changed. "Not from this chat" and "Untracked" already say all there is to say about the rest.
+  if (f.fromChat && !f.untracked && f.unreviewed > 0) t.push(REVIEW.copy.notReviewed(f.unreviewed));
   if (f.untracked) t.push(REVIEW.copy.untracked);
   return <>{t.map((x) => <span key={x} data-testid="commit-tag" className="shrink-0 rounded-xs bg-muted px-1.5 type-caption text-muted-foreground">{x}</span>)}</>;
 }
