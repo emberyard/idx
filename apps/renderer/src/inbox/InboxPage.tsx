@@ -347,7 +347,10 @@ function Body({ width }: { width: number | null }) {
           <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto pr-1" style={{ flex: HOME_PAGE.columnFlex.working + HOME_PAGE.columnFlex.done }}>{work}{finished}</div>
         </div>
       ) : (
-        <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-page-gutter pt-3">{needs}{work}{finished}</div>
+        <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-page-gutter pt-3">
+          {/* One column: a reading width, so Allow and Deny stay beside the command they answer instead of at the far edge of a wide page. */}
+          <div className="flex w-full max-w-3xl flex-col gap-4">{needs}{work}{finished}</div>
+        </div>
       )}
     </>
   );
