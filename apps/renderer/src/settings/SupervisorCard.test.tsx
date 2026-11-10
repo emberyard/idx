@@ -55,4 +55,24 @@ describe('Diagnostics ▸ Supervisor (ticket 506)', () => {
     await user.type(input, '99{Enter}');
     expect(await screen.findByText(SUPERVISOR.copy.invalid(2, 20))).toBeInTheDocument();
   });
+
+  it('IDX-1165: supervisorOff and supervisorLimits are one wrapper each, with one item per rule; defaults 10 / 3 / 4; Reset writes the empty value', async () => {
+    const h = createFakeHost({ 'supervisor.list': () => ({ enabled: true, watching: 0, checkedAt: 1, chats: [] }), 'settings.get': () => ({ ...SET, supervisorOff: ['loop'], supervisorLimits: { stuck: 30 } }), 'settings.set': () => SET });
+    const { user } = renderWithIdx(<SupervisorCard />, { client: h });
+    await screen.findByText(SUPERVISOR.copy.empty);
+    expect(document.querySelectorAll('[data-setting-key="supervisorOff"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-setting-key="supervisorLimits"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-setting-key="supervisorOff"] [data-setting-item]')).toHaveLength(SUPERVISOR.ids.length);
+    expect(document.querySelectorAll('[data-setting-key="supervisorLimits"] [data-setting-item]')).toHaveLength(3);
+    expect(SUPERVISOR.ids.filter((id) => SUPERVISOR.rules[id].limits.max > 0).map((id) => SUPERVISOR.rules[id].defaultValue).sort((a, b) => a - b)).toEqual([3, 4, 10]);
+    expect(screen.getByRole('textbox', { name: /Stuck: minutes/ })).toHaveAttribute('placeholder', '10');
+    await waitFor(() => { expect(screen.getByRole('switch', { name: /Loop: Same call again and again/ })).not.toBeChecked(); });
+    const off = document.querySelector('[data-setting-key="supervisorOff"]') as HTMLElement;
+    await user.hover(off);
+    await user.click(within(off).getByTestId('setting-reset'));
+    await waitFor(() => { expect(h.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ supervisorOff: [] }); });
+    const lim = document.querySelector('[data-setting-key="supervisorLimits"]') as HTMLElement;
+    await user.click(within(lim).getByTestId('setting-reset'));
+    await waitFor(() => { expect(h.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ supervisorLimits: {} }); });
+  });
 });

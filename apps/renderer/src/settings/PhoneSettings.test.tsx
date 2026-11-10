@@ -18,15 +18,22 @@ const base = (over: Partial<PhoneRemoteStatus> = {}): PhoneRemoteStatus => ({
   devices: [], ...over,
 });
 const on = (over: Partial<PhoneRemoteStatus> = {}) => base({ enabled: true, listening: 'loopback', ...over });
+const openAdvanced = async (user: ReturnType<typeof renderWithIdx>['user']) => { await screen.findByTestId('phone-turn-off'); await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement); };
+/** A phone's row ⋯ holds Revoke (danger); it still asks first in a dialog. */
+const revokeVia = async (user: ReturnType<typeof renderWithIdx>['user'], name: string) => {
+  await user.click(await screen.findByRole('button', { name: `${name}: more` }));
+  await user.click(await screen.findByRole('menuitem', { name: C.revoke }));
+};
 
 describe('Settings > Phone (ticket 624)', () => {
   it('is listed in Settings and off by default', async () => {
     const client = createFakeHost({ 'phone.status': () => base() });
     renderWithIdx(ui, { ...phone, client });
     expect(screen.getByRole('button', { name: C.section })).toHaveAttribute('aria-current', 'true');
-    expect(await screen.findByRole('switch', { name: C.enable })).not.toBeChecked();
+    expect(await screen.findByTestId('phone-pair-off')).toHaveTextContent(C.pairButton);
+    expect(screen.queryByRole('switch', { name: C.enable })).toBeNull();
     expect(screen.queryByText(C.notListening)).toBeNull();
-    expect(screen.getByTestId('phone-pair-off')).toHaveTextContent(C.pairButton);
+    expect(screen.queryByTestId('phone-turn-off')).toBeNull();
     expect(screen.queryByRole('switch', { name: C.lan })).toBeNull();
     expect(screen.getByText(C.noDevices)).toBeInTheDocument();
   });
@@ -40,8 +47,9 @@ describe('Settings > Phone (ticket 624)', () => {
     const { user } = renderWithIdx(ui, { ...phone, client });
     await user.click(await screen.findByTestId('phone-pair-off'));
     expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
-    expect(await screen.findByRole('switch', { name: C.enable })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: C.lan })).not.toBeChecked();
     expect(screen.queryByTestId('phone-pair-off')).toBeNull();
+    expect(screen.getByTestId('phone-turn-off')).toBeInTheDocument();
   });
 
   it('turning it on asks the host; home Wi-Fi is a separate, explicit switch', async () => {
@@ -51,7 +59,7 @@ describe('Settings > Phone (ticket 624)', () => {
       'phone.configure': (p) => { status = { ...status, ...(p as object), listening: (p as { lan?: boolean }).lan ? 'lan' : 'loopback' } as PhoneRemoteStatus; return status; },
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
-    await user.click(await screen.findByRole('switch', { name: C.enable }));
+    await user.click(await screen.findByTestId('phone-pair-off'));
     expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
     const lan = await screen.findByRole('switch', { name: C.lan });
     expect(lan).not.toBeChecked();
@@ -62,8 +70,10 @@ describe('Settings > Phone (ticket 624)', () => {
 
   it('shows the Tailscale steps and the exact serve command while Tailscale is not set up', async () => {
     const client = createFakeHost({ 'phone.status': () => on() });
-    renderWithIdx(ui, { ...phone, client });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await openAdvanced(user);
     expect(await screen.findByText(new RegExp(C.tailscaleMissing))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Get Tailscale' })).toBeInTheDocument();
     expect(screen.getByTestId('phone-serve-command')).toHaveTextContent(`tailscale serve --bg --https=443 http://127.0.0.1:${PHONE_REMOTE.defaultPort}`);
     for (const step of C.tailscaleSteps) expect(screen.getByText(step)).toBeInTheDocument();
     expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
@@ -100,7 +110,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
     expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
     expect(screen.queryByTestId('phone-qr')).toBeNull();
-    await user.click(screen.getByTestId('phone-revoke'));
+    await revokeVia(user, 'Audit phone');
     await user.click(within(screen.getByRole('dialog')).getByTestId('phone-revoke-confirm'));
     expect(await screen.findByText(C.pairTitle)).toBeInTheDocument();
     expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
@@ -139,8 +149,9 @@ describe('Settings > Phone (ticket 624)', () => {
     const withPhone = on({ devices: [{ id: 'd1', name: 'Work iPhone', pairedAt: Date.now() - 3_600_000, lastSeenAt: Date.now() - 60_000, lastVia: 'tailscale', connected: 0 }] });
     const client = createFakeHost({ 'phone.status': () => withPhone, 'phone.revoke': () => on() });
     const { user } = renderWithIdx(ui, { ...phone, client });
-    await user.click(await screen.findByTestId('phone-revoke'));
+    await revokeVia(user, 'Work iPhone');
     const dialog = screen.getByRole('dialog');
+    expect(client.calls.find((c) => c.method === 'phone.revoke')).toBeUndefined();
     expect(within(dialog).getByText(C.revokeConfirm)).toBeInTheDocument();
     await user.click(within(dialog).getByTestId('phone-revoke-confirm'));
     expect(client.calls.find((c) => c.method === 'phone.revoke')?.params).toEqual({ deviceId: 'd1' });
@@ -181,5 +192,33 @@ describe('Settings > Phone (ticket 624)', () => {
     renderWithIdx(ui, { ...phone, client });
     expect(await screen.findByText(PHONE_REMOTE.push.copy.gone)).toBeInTheDocument();
     expect(screen.queryByTestId('phone-alerts-test')).toBeNull();
+  });
+
+  it('Turn off phone access calls phone.configure {enabled:false}; Pair via home Wi-Fi calls phone.startPairing', async () => {
+    const lanOn = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'] });
+    const client = createFakeHost({
+      'phone.status': () => lanOn,
+      'phone.configure': () => base(),
+      'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true]] }),
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await user.click(await screen.findByTestId('phone-pair-lan'));
+    expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
+    await user.click(screen.getByTestId('phone-turn-off'));
+    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: false });
+    expect(await screen.findByTestId('phone-pair-off')).toBeInTheDocument();
+  });
+
+  it('New chats: phoneAccessDefault is one Select, same three choices, same settings.set payload', async () => {
+    const client = createFakeHost({ 'phone.status': () => base(), 'settings.get': () => ({}) as never, 'settings.set': (p) => p as never });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-pair-off');
+    expect(document.querySelectorAll('[data-setting-key="phoneAccessDefault"]')).toHaveLength(1);
+    const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Off' });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+    expect((await screen.findAllByRole('menuitemcheckbox')).map((e) => e.textContent)).toEqual([expect.stringMatching(/^Follow Claude Code/), 'On', 'Off']);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'On' }));
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ phoneAccessDefault: 'on' });
   });
 });

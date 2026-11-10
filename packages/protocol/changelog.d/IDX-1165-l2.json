@@ -1,0 +1,9 @@
+{
+  "headline": "Settings: Accounts & CLIs, Connections, Phone, Rules & memory, Trust and Diagnostics in the new layout",
+  "improved": [
+    "Accounts & CLIs shows one card per CLI with its accounts inside, a Detect all button, and a menu on each card for Detect, Set path, Forget remembered choices and Read plan usage. Kimi and OpenCode have an on/off switch under More CLIs.",
+    "Trust lists the eleven Bypass kinds in three groups (money and secrets, can't undo, reaches outside). Nothing about what Trust does has changed, and every default is the same. Reset all to Tell me now asks first and says what changes.",
+    "Connections, Phone and Rules & memory use the same rows as the rest of Settings, one line of help each. Rules & memory is one page with one table for shared instructions.",
+    "Diagnostics gains Mac permissions, Tools PATH and Rebuild indexes, and its time and usage cards are gone."
+  ]
+}

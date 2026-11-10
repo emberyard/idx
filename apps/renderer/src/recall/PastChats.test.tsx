@@ -158,14 +158,16 @@ describe('Settings: the two switches, with Reset to default', () => {
 
   it('Connections: the tools switch (default on) and its reset', async () => {
     let s = { sandboxCleanupDays: 0 } as Record<string, unknown>;
-    const client = createFakeHost({ 'settings.get': () => s as never, 'settings.set': (p) => { s = { ...s, ...p }; return s as never; } });
+    const client = createFakeHost({ 'settings.get': () => s as never, 'settings.set': (p) => { s = { ...s, ...p }; return s as never; }, 'settings.reset': (p) => { s = { ...s }; for (const k of p.keys) delete s[k]; return s as never; } });
     const { user } = renderWithIdx(<PastChatsToolsCard />, { client });
     const sw = await screen.findByRole('switch', { name: RECALL.copy.settingTools });
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).toBeChecked();
     await user.click(sw);
     expect(s.recallTools).toBe(false);
-    await user.click(await screen.findByRole('button', { name: RECALL.copy.reset }));
-    expect(s.recallTools).toBe(true);
+    // ticket 1165: the row's reset slot replaces the old Reset button (it asks the host to reset the key)
+    await user.click(await screen.findByRole('button', { name: `Reset to default: ${RECALL.copy.settingTools}` }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: ['recallTools'] }));
+    expect(s.recallTools).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CONNECTIONS } from '#config';
 import { createFakeHost } from '../test/fakeHost';
@@ -19,21 +19,20 @@ const overview = {
 };
 
 describe('Settings > Connections overview (ticket 203)', () => {
-  it('shows tool servers as cards and links out to Accounts and Phone', async () => {
+  it('lists each project\'s saved tool servers as rows and has no Accounts or Phone link', async () => {
     const client = createFakeHost({
       'connections.overview': () => overview,
       'mcp.status': () => ({ sessionId: null, servers: [] }),
     });
-    const { store, user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
-    const server = await screen.findByText(/github · Saved in the project/);
-    expect(server.closest('li')).toHaveClass('bg-card');
+    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
+    const server = await screen.findByText(/Saved in the project/);
+    expect(server.closest('[data-connection-server]')).toHaveTextContent('Demo · github');
     expect(screen.queryByText(/Work · Claude subscription/)).toBeNull();
     expect(screen.queryByText(/This page does not install it/)).toBeNull();
     expect(screen.queryByTestId('connections-next')).toBeNull();
-    await user.click(screen.getByRole('button', { name: CONNECTIONS.copy.openAccounts }));
-    expect(store.getState().settingsSection).toBe('profiles');
-    await user.click(screen.getByRole('button', { name: CONNECTIONS.copy.openPhone }));
-    expect(store.getState().settingsSection).toBe('phone');
+    const page = within(screen.getByTestId('settings-column'));
+    expect(page.queryByRole('button', { name: CONNECTIONS.copy.openAccounts })).toBeNull();
+    expect(page.queryByRole('button', { name: CONNECTIONS.copy.openPhone })).toBeNull();
     expect(client.calls.some((c) => c.method === 'account.status' || c.method === 'phone.startPairing' || c.method === 'mcp.toggle')).toBe(false);
   });
 

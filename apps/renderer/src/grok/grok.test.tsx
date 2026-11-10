@@ -103,6 +103,7 @@ describe('Grok in the store and pickers', () => {
     const box = await screen.findByRole('switch', { name: GROK_CLI.claudeSetupLabel });
     await waitFor(() => expect(box).not.toBeDisabled());
     expect(box).not.toBeChecked();
+    await user.click(within(box.closest('[data-settings-row]') as HTMLElement).getByRole('button', { name: 'More' })); // ticket 1165: the hint sits behind the row's More
     expect(screen.getByText(/26,000 instead of 39,000/)).toBeInTheDocument();
     await user.click(box);
     await waitFor(() => expect(saved).toEqual({ grokUseClaudeSetup: true }));
@@ -138,7 +139,9 @@ describe('ticket 499: Grok start defaults (Settings) and the project pin', () =>
 
   it('Settings before Grok has run says so instead of offering a made-up list', async () => {
     const client = createFakeHost({ 'account.models': () => ({ models: [], source: 'none' }) } as never);
-    renderWithIdx(<GrokStartRows />, { client, state: withGrok });
+    const { user } = renderWithIdx(<GrokStartRows />, { client, state: withGrok });
+    const modelRow = await waitFor(() => { const r = document.querySelector<HTMLElement>('[data-setting-key="grokStart.model"]'); expect(r).not.toBeNull(); return r!; });
+    await user.click(within(modelRow).getByRole('button', { name: 'More' })); // ticket 1165: the note sits behind the row's More
     expect((await screen.findAllByText(GROK_START.notListed)).length).toBeGreaterThan(0);
   });
 

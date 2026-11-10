@@ -34,14 +34,21 @@ function setup(mode: AccountSharing['mode'] = 'share', accounts = [makeProfile({
   const view = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1', profiles: accounts } });
   return { ...view, client };
 }
+/** ticket 1165: Share setup moved into the page's closed Advanced fold. */
+const openAdvanced = async (user: ReturnType<typeof setup>['user']) => {
+  const toggle = await waitFor(() => { const t = document.querySelector<HTMLElement>('[data-advanced-toggle]'); expect(t).not.toBeNull(); return t!; });
+  if (toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle);
+};
 const openIt = async (user: ReturnType<typeof setup>['user']) => {
+  await openAdvanced(user);
   await user.click(await screen.findByRole('button', { name: `${C.heading}: Work` }));
   return screen.findByTestId('share-setup');
 };
 
 describe('ticket 279 Shares with your setup', () => {
   it('only an app-made sign-in account has it; the built-in one does not', async () => {
-    setup();
+    const { user } = setup();
+    await openAdvanced(user);
     await screen.findByTestId('share-setup');
     expect(screen.getAllByTestId('share-setup')).toHaveLength(1);
   });

@@ -1,10 +1,10 @@
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import type { JiraStatus } from '@idx/protocol/schemas';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Input } from '../ui';
-import { Card, Row } from './parts';
+import { Button, Dialog, DialogFooter, Input } from '../ui';
+import { Section, SettingRow } from './row';
 
 /**
  * ticket 726 (Labs `integrations.jira-pr`): Settings ▸ Connections ▸ Jira. Site, email and an API token; the token goes to the host's sealed secret store
@@ -19,6 +19,8 @@ export function JiraCard() {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
   const c = JIRA_LINKS.copy;
 
   useEffect(() => {
@@ -40,32 +42,39 @@ export function JiraCard() {
   const configured = status?.configured === true;
   const canSave = site.trim() !== '' && email.trim() !== '' && (token.trim() !== '' || configured);
   return (
-    <section aria-label={c.cardTitle} data-jira-card className="flex flex-col gap-2">
-      <h2 className="section-title">{c.cardTitle}</h2>
-      <p className="text-sm text-muted-foreground">{c.cardIntro}</p>
-      <Card>
-        <Row label={c.site}>
+    <div data-jira-card className="flex flex-col gap-2">
+      <Section name="Jira" title={c.cardTitle} more={c.cardIntro}>
+        <SettingRow label={c.site}>
           <Input aria-label={c.site} placeholder={c.sitePlaceholder} value={site} autoComplete="off" spellCheck={false} onChange={(e) => setSite(e.target.value)} className="w-72 max-w-full" />
-        </Row>
-        <Row label={c.email}>
+        </SettingRow>
+        <SettingRow label={c.email}>
           <Input aria-label={c.email} type="email" value={email} autoComplete="off" spellCheck={false} onChange={(e) => setEmail(e.target.value)} className="w-72 max-w-full" />
-        </Row>
-        <Row label={c.token} description={configured && status?.tokenHint ? `${status.tokenHint}. ${c.tokenHelp}` : c.tokenHelp}>
+        </SettingRow>
+        <SettingRow label={c.token} legacyHelp={configured && status?.tokenHint ? `${status.tokenHint}. ${c.tokenHelp}` : c.tokenHelp}>
           <Input aria-label={c.token} type="password" placeholder={configured ? status?.tokenHint ?? c.tokenPlaceholder : c.tokenPlaceholder} value={token} autoComplete="off" spellCheck={false}
             onChange={(e) => setToken(e.target.value)} className="w-72 max-w-full" />
-        </Row>
-        <Row label={configured && status?.site && status.email ? c.connected(status.site, status.email) : c.notConnected} compact>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="primary" disabled={busy || !canSave} onClick={() => { void run(() => client.call('jira.save', { site, email, ...(token.trim() !== '' ? { token } : {}) }), () => setToken('')); }}>{busy ? c.saving : c.save}</Button>
-            {configured ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { void run(() => client.call('jira.clear', {}), () => { setSite(''); setEmail(''); setToken(''); }); }}>{c.remove}</Button> : null}
-          </div>
-        </Row>
-      </Card>
+        </SettingRow>
+        <SettingRow label={configured && status?.site && status.email ? c.connected(status.site, status.email) : c.notConnected}>
+          <Button size="sm" variant="primary" disabled={busy || !canSave} onClick={() => { void run(() => client.call('jira.save', { site, email, ...(token.trim() !== '' ? { token } : {}) }), () => setToken('')); }}>{busy ? c.saving : c.save}</Button>
+        </SettingRow>
+        {configured ? (
+          <SettingRow label={c.remove}>
+            <Button size="sm" variant="outline" disabled={busy} className="text-danger-text" onClick={() => setConfirm(true)}>{c.remove}</Button>
+          </SettingRow>
+        ) : null}
+      </Section>
+      <Dialog open={confirm} onOpenChange={setConfirm} title={c.remove} severity="danger" initialFocusRef={cancel}>
+        <div className="flex flex-col gap-3 p-4 type-ui">{status?.site && status.email ? c.connected(status.site, status.email) : c.notConnected}</div>
+        <DialogFooter>
+          <Button ref={cancel} variant="outline" onClick={() => setConfirm(false)}>Cancel</Button>
+          <Button variant="destructive" data-testid="danger-confirm" onClick={() => { setConfirm(false); void run(() => client.call('jira.clear', {}), () => { setSite(''); setEmail(''); setToken(''); }); }}>{c.remove}</Button>
+        </DialogFooter>
+      </Dialog>
       {lab.state === 'off' ? <p data-jira-off className="text-xs text-muted-foreground">{c.switchOff}</p> : null}
       {error ? <p role="alert" data-jira-error className="text-xs text-error-foreground">{error}</p> : null}
       <ul aria-label="Where credentials live" data-jira-where className="flex flex-col gap-1 text-xs text-muted-foreground">
         {c.whereLines.map((l) => <li key={l}>{l}</li>)}
       </ul>
-    </section>
+    </div>
   );
 }

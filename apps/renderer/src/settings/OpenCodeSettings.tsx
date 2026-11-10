@@ -1,10 +1,10 @@
 import { CLI_PATH, OPENCODE_CLI } from '#config';
 import { useState } from 'react';
 import type { CursorCheck } from '../host/rpc';
-import { errorMessage, useAsync } from '../lib/useAsync';
+import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { toast } from '../ui';
-import { CliPathField } from './CliPathField';
+import type { CliSpec } from './CliPathField';
+import { SwitchRow } from './row';
 
 const SOURCE: Record<NonNullable<CursorCheck['source']>, string> = {
   setting: 'this setting', env: OPENCODE_CLI.envPath, 'login-shell': 'your shell PATH', common: 'a standard install location',
@@ -16,51 +16,20 @@ export function opencodeStatusLine(c: CursorCheck): string {
   return `OpenCode ${c.version ?? ''} at ${c.path ?? ''} (from ${c.source ? SOURCE[c.source] : 'auto-detect'})`;
 }
 
-/** Settings > CLIs > OpenCode. The path is always shown. The check runs `opencode --version`; it never logs in. */
+/** Settings > More CLIs > OpenCode, ticket 1165. The check runs `opencode --version`; it never logs in. */
+export const OPENCODE_SPEC: CliSpec<CursorCheck> = {
+  id: 'opencode', pathKey: 'opencodePath', maxLength: OPENCODE_CLI.pathMaxLength, statusTestId: 'opencode-path-status',
+  check: (client, p) => client.call('opencode.check', p ?? {}), statusLine: opencodeStatusLine,
+  notFound: OPENCODE_CLI.notFoundMessage, detectFailed: "Couldn't detect OpenCode",
+};
+
+/** The "Offer in the CLI picker" switch. It writes `opencodeEnabled` and nothing else. */
 export function OpenCodeSettingsRows() {
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), []);
-  const [nonce, setNonce] = useState(0);
-  const check = useAsync(() => client.call('opencode.check', {}), [nonce]);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [detecting, setDetecting] = useState(false);
-  const saved = settings.data?.opencodePath ?? '';
-  const value = draft ?? saved;
-  const set = (patch: { opencodePath?: string }) => client.call('settings.set', patch).then(settings.retry, (e: unknown) => {
-    toast({ title: "Setting wasn't saved", description: errorMessage(e), tone: 'error' });
-  });
-  const save = async (path: string) => {
-    const next = path.trim();
-    if (next !== saved) await set({ opencodePath: next });
-    setDraft(null);
-    setNonce((n) => n + 1);
-  };
-  const detect = async () => {
-    setDetecting(true);
-    try {
-      const found = await client.call('opencode.check', { ignoreSetting: true });
-      if (found.found && found.path) await save(found.path);
-      else toast({ title: OPENCODE_CLI.notFoundMessage, description: `Looked in ${found.tried.length} places.`, tone: 'warning' });
-    } catch (e) {
-      toast({ title: "Couldn't detect OpenCode", description: errorMessage(e), tone: 'error' });
-    } finally {
-      setDetecting(false);
-    }
-  };
-  const c = check.data;
-  return (
-    <CliPathField label={OPENCODE_CLI.settings.pathLabel} description={OPENCODE_CLI.settings.pathHint(OPENCODE_CLI.binaryNames[0]!)}
-      inputLabel={OPENCODE_CLI.settings.pathLabel} placeholder="Automatic" maxLength={OPENCODE_CLI.pathMaxLength} value={value}
-      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
-      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
-      statusTestId="opencode-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
-      status={check.status === 'loading' && !c ? 'Checking…' : c ? opencodeStatusLine(c) : check.error ?? ''}
-      extra={<OpenCodeCustomForm />} />
-  );
+  return <SwitchRow k="opencodeEnabled" />;
 }
 
 /** Settings section: one custom provider written into OpenCode's config. The key field is a variable name. */
-function OpenCodeCustomForm() {
+export function OpenCodeCustomForm() {
   const client = useClient();
   const C = OPENCODE_CLI.custom;
   const listed = useAsync(() => client.call('opencode.providers', {}), []);

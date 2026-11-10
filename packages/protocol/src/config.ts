@@ -13465,7 +13465,7 @@ export const LESSONS = {
     searchPlaceholder: 'Search lessons',
     empty: 'No lessons yet. Use "Save as lesson" under an answer to keep one.',
     noMatch: 'No lesson matches.',
-    off: 'Lessons is off. Turn it on in Settings ▸ Labs ▸ Lessons.',
+    off: 'Lessons is not available right now.',
     fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts', tags: 'Tags (separate with commas)' },
     tagsLabel: 'Tags',
     contradiction: {

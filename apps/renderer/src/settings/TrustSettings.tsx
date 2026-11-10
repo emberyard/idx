@@ -10,7 +10,7 @@ import { globalTrust, modeForProject, projectTrust, setGlobalTrust, setProjectTr
 import { usePrefs } from '../theme/prefs';
 import { Button, Dialog, IconButton, Tabs, toast } from '../ui';
 import { useOtherFileAsks } from './OtherFiles';
-import { Row } from './parts';
+import { Section, SettingRow } from './row';
 
 /** ticket 169: the plain-words line under the control: what the level means, and what each CLI is told. */
 export const trustLine = (level: TrustLevelId | null): string => {
@@ -56,11 +56,12 @@ export function TrustLevelRow() {
     ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : []),
   ];
   const description = last ? MODE_MEMORY.lastHint : autonomous ? `${AWAY_ANSWER.copy.autonomousHint}. ${AWAY_ANSWER.copy.autonomousSummary}` : trustLine(level);
+  // The row says the one-line help from its home; what the chosen level means (and which mode each CLI is told) sits behind More.
   return (
-    <Row label="New chats start in" description={description}>
+    <SettingRow k="rememberModeChoice" more={description} stack={items.length > 4}>
       <Tabs label="Trust level" value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') choose(v as GlobalChoice); }} items={items} />
       <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); prefs.update({ rememberModeChoice: false }); setGlobalTrust('full'); mark(false); }} />
-    </Row>
+    </SettingRow>
   );
 }
 
@@ -132,23 +133,17 @@ export function AllowRules() {
       toast({ title: "Rule wasn't removed", description: e instanceof Error ? e.message : String(e), tone: 'error' });
     });
   };
+  const note = (text: string, testId: string) => <p data-testid={testId} className="px-4 py-3 type-ui text-muted-foreground">{text}</p>;
   return (
-    <div className="rounded-lg border border-border bg-card">
-      <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">
-        What you chose "Always allow" for. Kept per project in .claude/settings.local.json, so Claude never asks again. Remove one to be asked again.
-      </p>
-      {rules.status === 'loading' && list.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p> : null}
-      {rules.status === 'ready' && list.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">Nothing yet.</p> : null}
-      {rules.status === 'error' ? <p className="px-4 py-3 text-sm text-muted-foreground">Could not read the rules.</p> : null}
-      <ul>
-        {list.map((r) => (
-          <li key={`${r.projectId}\u0000${r.rule}`} className="flex items-center gap-3 border-b border-border px-4 py-2 last:border-b-0">
-            <code className="min-w-0 flex-1 truncate text-xs" title={r.rule}>{r.rule}</code>
-            <span className="shrink-0 text-xs text-muted-foreground">{r.projectName}</span>
-            <IconButton size="xs" label={`Remove rule ${r.rule} in ${r.projectName}`} onClick={() => remove(r.projectId, r.rule)}><X /></IconButton>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Section name="Always allowed" more="What you chose “Always allow” for, kept per project in .claude/settings.local.json. Remove one to be asked again.">
+      {rules.status === 'loading' && list.length === 0 ? note('Loading…', 'allow-rules-loading') : null}
+      {rules.status === 'ready' && list.length === 0 ? note('Nothing yet.', 'allow-rules-empty') : null}
+      {rules.status === 'error' ? note('Could not read the rules.', 'allow-rules-error') : null}
+      {list.map((r) => (
+        <SettingRow key={`${r.projectId}\u0000${r.rule}`} label={r.rule} help={`${r.projectName}.`} attrs={{ 'data-allow-rule': r.rule, 'data-setting-item': `${r.projectId}|${r.rule}` }}>
+          <IconButton size="xs" variant="ghost-muted" label={`Remove rule ${r.rule} in ${r.projectName}`} onClick={() => remove(r.projectId, r.rule)}><X /></IconButton>
+        </SettingRow>
+      ))}
+    </Section>
   );
 }

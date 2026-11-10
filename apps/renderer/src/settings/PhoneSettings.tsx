@@ -1,4 +1,4 @@
-import { Copy, Smartphone, TriangleAlert, CircleAlert } from 'lucide-react';
+import { CircleAlert, Copy, EllipsisVertical, Smartphone, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
@@ -7,8 +7,10 @@ import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Dialog, DialogFooter, Switch, toast } from '../ui';
-import { Card, Row } from './parts';
+import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Switch, toast } from '../ui';
+import { PhoneAccessDefault } from './PhoneAccessDefault';
+import { Row } from './parts';
+import { AdvancedFold, Section, SettingRow } from './row';
 
 const C = PHONE_REMOTE.copy;
 const AL = PHONE_REMOTE.push.copy;
@@ -139,108 +141,124 @@ export function PhoneSettings() {
     setRemoving(null);
   };
 
-  if (!s) return <Card><Row label={C.enable} description={loaded.error ?? C.enableHelp}><span /></Row></Card>;
+  if (!s) {
+    return (
+      <div className="flex flex-col gap-8" data-testid="phone-settings">
+        <Section name="Phone access" title={C.enable}><SettingRow label={C.enable} help={loaded.error ?? C.enableHelp} /></Section>
+        <Section name="New chats" title="New chats"><PhoneAccessDefault /></Section>
+      </div>
+    );
+  }
   const listeningLine = s.error ?? (s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening);
   const tailscaleReady = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
-  // One place: the pair card (title, QR actions, live code) exists only while the paired list is empty.
+  // One place: the pairing code and QR exist only while the paired list is empty.
   const offerPair = s.enabled && s.devices.length === 0;
   const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
   const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
+  const pairOff = async () => {
+    setBusy(true);
+    try {
+      const next = await client.call('phone.configure', { enabled: true });
+      setStatus(next);
+      const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
+      if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
+    } catch (e) {
+      toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
+    }
+    setBusy(false);
+  };
 
   return (
-    <div className="flex flex-col gap-4" data-testid="phone-settings">
-      <Card>
-        <Row label={C.enable} description={s.enabled ? `${C.enableHelp} ${listeningLine}` : C.enableHelp}>
-          <Switch aria-label={C.enable} checked={s.enabled} disabled={busy} onChange={(e) => void configure({ enabled: e.target.checked })} />
-        </Row>
-        {s.enabled ? (
-          <Row label={C.lan} description={C.lanHelp}>
-            <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
-          </Row>
-        ) : null}
-        {!s.enabled && s.devices.length === 0 ? (
+    <div className="flex flex-col gap-8" data-testid="phone-settings">
+      <Section name="Phone access" title={C.enable} {...(s.enabled ? { more: listeningLine } : {})}>
+        {!s.enabled ? (
+          <SettingRow label={C.pairTitle} help={C.pairWhenOff}>
+            <Button size="sm" variant="outline" data-testid="phone-pair-off" disabled={busy} onClick={() => void pairOff()}>{C.pairButton}</Button>
+          </SettingRow>
+        ) : (
           <>
-            <Row label={C.pairTitle} description={C.pairWhenOff}>
-              <Button size="sm" variant="outline" data-testid="phone-pair-off" disabled={busy} onClick={() => void (async () => {
-                setBusy(true);
-                try {
-                  const next = await client.call('phone.configure', { enabled: true });
-                  setStatus(next);
-                  const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
-                  if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
-                } catch (e) {
-                  toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
-                }
-                setBusy(false);
-              })()}>{C.pairButton}</Button>
-            </Row>
+            <SettingRow label={C.lan} help={C.lanHelp}>
+              <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
+            </SettingRow>
+            {offerPair ? (
+              <SettingRow label={C.pairTitle} help={canPair ? C.pairScan : C.pairNeedsAddress}
+                below={s.pairingLocked && !pairing || pairing ? (
+                  <>
+                    {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
+                    {pairing ? (
+                      <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
+                        <PairingQr matrix={pairing.qr} label={C.pairTitle} />
+                        <div className="flex min-w-0 flex-col gap-2">
+                          <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                          {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
+                          <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
+                          <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+                        </div>
+                      </div>
+                    ) : null}
+                  </>
+                ) : undefined}>
+                <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
+              </SettingRow>
+            ) : null}
+            <SettingRow label={C.enable} help={C.enableHelp}>
+              <Button size="sm" variant="outline" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
+            </SettingRow>
           </>
-        ) : null}
-      </Card>
+        )}
+      </Section>
 
-      {offerPair ? (
-        <Card>
-          <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
-            <div className="flex w-full basis-full flex-wrap justify-end gap-2">
-              <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
-            </div>
-          </Row>
-          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
-          {pairing ? (
-            <div className="flex flex-wrap items-center gap-4 px-4 py-4" data-testid="phone-pairing">
-              <PairingQr matrix={pairing.qr} label={C.pairTitle} />
-              <div className="flex min-w-0 flex-col gap-2">
-                <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
-                {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
-                <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
-                <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
-              </div>
-            </div>
-          ) : null}
-        </Card>
-      ) : null}
-
-      {s.enabled ? (
-        <Card>
-          <Row label={C.tailscaleTitle} description={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
-            {!s.tailscale.installed ? <Button size="sm" variant="outline" title={PHONE_REMOTE.tailscale.downloadUrl} onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button> : <span />}
-          </Row>
-          {s.tailscale.serving ? null : (
-            <div className="flex flex-col gap-2 px-4 py-3 text-sm">
-              <div className="flex items-center gap-2">
-                <code data-testid="phone-serve-command" className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted px-2 py-1 type-code whitespace-nowrap">{s.tailscale.serveCommand}</code>
-                <Button size="sm" variant="outline" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
-              </div>
-              <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
-                {C.tailscaleSteps.map((step) => <li key={step}>{step}</li>)}
-              </ol>
-            </div>
-          )}
-        </Card>
-      ) : null}
-
-      <Card>
-        <Row label={C.devicesTitle} description={s.devices.length === 0 ? C.noDevices : undefined}><span /></Row>
-        {s.devices.length > 0 ? <p className="px-4 pb-2 text-xs text-muted-foreground">{AL.help}</p> : null}
-        {s.devices.map((d) => (
-          <div key={d.id}>
-          <Row compact label={d.name}
-            description={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${d.lastVia === 'tailscale' ? C.viaTailscale : C.viaLan}` : ''}`}>
-            <div className="flex items-center gap-2">
+      <Section name="Paired phones" title={C.devicesTitle} {...(s.devices.length > 0 ? { more: AL.help } : {})}>
+        {s.devices.length === 0 ? <SettingRow label={C.noDevices} /> : s.devices.map((d) => (
+          <div key={d.id} data-device-row={d.id} className="border-b border-border/70 last:border-b-0">
+            <SettingRow label={d.name}
+              legacyHelp={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${d.lastVia === 'tailscale' ? C.viaTailscale : C.viaLan}` : ''}`}
+              below={(
+                <>
+                  {d.compat ? (
+                    <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-compat">
+                      <span className="font-medium text-foreground">{(d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld : PHONE_COMPAT.copy.macBehind).title}.</span>{' '}
+                      {d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld.body(d.appVersion ?? '') : PHONE_COMPAT.copy.macBehind.body}
+                    </p>
+                  ) : null}
+                  <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />
+                </>
+              )}>
               {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-ok" /> : null}
-              <Button size="xs" variant="outline" data-testid="phone-revoke" onClick={() => setRemoving({ id: d.id, name: d.name })}>{C.revoke}</Button>
-            </div>
-          </Row>
-          {d.compat ? (
-            <p className="px-4 pb-2 text-xs text-muted-foreground" data-testid="phone-compat">
-              <span className="font-medium text-foreground">{(d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld : PHONE_COMPAT.copy.macBehind).title}.</span>{' '}
-              {d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld.body(d.appVersion ?? '') : PHONE_COMPAT.copy.macBehind.body}
-            </p>
-          ) : null}
-          <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />
+              <DropdownMenu label={`${d.name} menu`} align="end"
+                entries={[{ kind: 'item', id: 'revoke', label: C.revoke, destructive: true, onSelect: () => setRemoving({ id: d.id, name: d.name }) }]}
+                trigger={(p) => <IconButton {...p} label={`${d.name}: more`} size="xs" variant="ghost-muted" data-testid="phone-device-menu"><EllipsisVertical aria-hidden /></IconButton>} />
+            </SettingRow>
           </div>
         ))}
-      </Card>
+      </Section>
+
+      <Section name="New chats" title="New chats">
+        <PhoneAccessDefault />
+      </Section>
+
+      {s.enabled ? (
+        <AdvancedFold count={2}>
+          <Section name="Tailscale setup" title={C.tailscaleTitle}>
+            <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
+              {!s.tailscale.installed ? <Button size="sm" variant="outline" title={PHONE_REMOTE.tailscale.downloadUrl} onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button> : null}
+            </SettingRow>
+            {s.tailscale.serving ? null : (
+              <SettingRow label={C.copyCommand}
+                below={(
+                  <div className="flex flex-col gap-2">
+                    <code data-testid="phone-serve-command" className="min-w-0 overflow-x-auto rounded-md bg-muted px-2 py-1 type-code whitespace-nowrap">{s.tailscale.serveCommand}</code>
+                    <ol className="list-decimal space-y-1 pl-5 type-meta text-muted-foreground">
+                      {C.tailscaleSteps.map((step) => <li key={step}>{step}</li>)}
+                    </ol>
+                  </div>
+                )}>
+                <Button size="sm" variant="outline" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
+              </SettingRow>
+            )}
+          </Section>
+        </AdvancedFold>
+      ) : null}
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
         <DialogFooter>
