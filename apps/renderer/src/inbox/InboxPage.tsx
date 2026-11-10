@@ -36,7 +36,7 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 
 function ColumnHead({ label, count }: { label: string; count: number }) {
   return (
-    <h2 className="sticky top-0 z-10 flex items-baseline gap-2 bg-background pb-2 pt-1 text-sm font-medium text-foreground">
+    <h2 className="sticky top-0 z-10 flex items-baseline gap-2 bg-background pb-2 pt-1 card-title text-foreground">
       {label}{count > 0 ? <span className="tabular-nums text-xs font-normal text-muted-foreground">{count}</span> : null}
     </h2>
   );

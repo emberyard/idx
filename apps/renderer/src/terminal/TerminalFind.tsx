@@ -63,7 +63,7 @@ export function TerminalFind({ terminalId, seq, onClose }: { terminalId: string;
       </Tooltip>
       <Tooltip label={C.regexLabel}>
         <IconButton label={C.regexLabel} size="xs" variant="ghost-muted" aria-pressed={regex} data-testid="terminal-find-regex"
-          className={cn(regex && 'bg-hover text-foreground')} onClick={() => setRegex((v) => !v)}><span aria-hidden className="font-mono text-xs font-semibold">.*</span></IconButton>
+          className={cn(regex && 'bg-hover text-foreground')} onClick={() => setRegex((v) => !v)}><span aria-hidden className="type-code font-semibold">.*</span></IconButton>
       </Tooltip>
       <Tooltip label={C.previous} keys={keysFor('find.prev')}><IconButton label={C.previous} size="xs" variant="ghost-muted" disabled={count <= 0} onClick={() => step('previous')}><ChevronUp /></IconButton></Tooltip>
       <Tooltip label={C.next} keys={keysFor('find.next')}><IconButton label={C.next} size="xs" variant="ghost-muted" disabled={count <= 0} onClick={() => step('next')}><ChevronDown /></IconButton></Tooltip>

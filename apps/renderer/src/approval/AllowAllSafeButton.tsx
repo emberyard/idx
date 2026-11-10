@@ -194,7 +194,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
                   <span className="text-muted-foreground">{i.project ? `${i.project} · ` : ''}</span>
                   <span className="text-foreground">{i.chat}</span>
                   <span className="text-muted-foreground"> · </span>
-                  <code className="font-mono text-xs text-foreground">{i.what}</code>
+                  <code className="type-code text-foreground">{i.what}</code>
                 </span>
               </li>
             ))}

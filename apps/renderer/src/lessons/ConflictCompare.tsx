@@ -31,7 +31,7 @@ export function ConflictCompare({ draft, conflicts, choices, onChoose }: {
 }) {
   return (
     <div data-conflicts className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium">{C.heading}</h3>
+      <h3 className="card-title">{C.heading}</h3>
       <p className="text-xs text-muted-foreground">{C.explain}</p>
       {conflicts.map((c) => (
         <div key={c.lesson.id} data-conflict={c.lesson.id} data-choice={choices[c.lesson.id] ?? 'keep'} className="flex flex-col gap-2">

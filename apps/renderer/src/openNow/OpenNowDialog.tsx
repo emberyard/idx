@@ -40,7 +40,7 @@ function Section({ title, count, action, children, kind }: { title: string; coun
   return (
     <section data-open-now-section={kind} data-count={count} className="flex flex-col gap-1">
       <header className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-medium text-muted-foreground">{title} · {count}</h3>
+        <h3 className="group-label text-muted-foreground">{title} · {count}</h3>
         {action}
       </header>
       <ul className="flex flex-col">{children}</ul>

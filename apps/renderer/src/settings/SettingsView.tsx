@@ -326,17 +326,16 @@ function DefaultEditor() {
 }
 
 function Permissions() {
-  const h = 'section-title';
   return (
     <>
       <Card>
         <TrustLevelRow />
         <ApprovalRows />
       </Card>
-      <section className="flex flex-col gap-2" data-settings-section="bypass-held"><h2 className={h}>{BYPASS_HELD.copy.section}</h2><BypassHeldList /></section>
-      <section className="flex flex-col gap-2"><h2 className={h}>Always allowed</h2><AllowRules /></section>
-      <section className="flex flex-col gap-2"><h2 className={h}>{QUIET_FILES.copy.section}</h2><FilesChanged /></section>
-      <section className="flex flex-col gap-2"><h2 className={h}>{PERMISSIONS.section}</h2><PermissionsCenter /></section>
+      <section className="flex flex-col gap-2" data-settings-section="bypass-held"><h2 className="section-title">{BYPASS_HELD.copy.section}</h2><BypassHeldList /></section>
+      <section className="flex flex-col gap-2"><h2 className="section-title">Always allowed</h2><AllowRules /></section>
+      <section className="flex flex-col gap-2"><h2 className="section-title">{QUIET_FILES.copy.section}</h2><FilesChanged /></section>
+      <section className="flex flex-col gap-2"><h2 className="section-title">{PERMISSIONS.section}</h2><PermissionsCenter /></section>
     </>
   );
 }

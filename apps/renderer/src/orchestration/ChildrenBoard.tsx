@@ -69,7 +69,7 @@ export function ChildrenBoard({ mainId }: { mainId: string }) {
     <section data-testid="children-board" data-main-id={mainId} className="flex min-w-0 flex-col gap-1">
       <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3">
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-        <h3 className="min-w-16 flex-1 truncate text-xs font-medium text-muted-foreground">{C.boardTitle}</h3>
+        <h3 className="min-w-16 flex-1 truncate group-label text-muted-foreground">{C.boardTitle}</h3>
         <span data-orch-summary className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.summary(counts.running, counts.needsYou, counts.queued)}</span>
         <Button size="xs" variant="outline" data-orch-delegate onClick={() => setDialog(true)}>{C.delegate}</Button>
       </header>

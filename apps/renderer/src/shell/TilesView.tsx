@@ -312,7 +312,7 @@ function CompactBody({ id }: { id: string }) {
   const lines = tailLines(text, TILES.compactFillLines);
   const shown = lines.length > 0 ? lines : title ? [title] : [];
   return (
-    <div data-compact-lines aria-readonly="true" className="flex min-h-0 flex-1 flex-col justify-end gap-0.5 overflow-hidden px-2 py-2 font-mono text-xs">
+    <div data-compact-lines aria-readonly="true" className="flex min-h-0 flex-1 flex-col justify-end gap-0.5 overflow-hidden px-2 py-2 type-code">
       {shown.length === 0 ? <p className="text-muted-foreground">{TILES.copy.noChats}</p> : shown.map((l, i) => <p key={i} className="truncate">{l}</p>)}
     </div>
   );

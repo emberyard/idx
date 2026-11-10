@@ -116,7 +116,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {strip ? <div className="min-w-0 max-w-2/5 shrink">{strip}</div> : crumb ? (
         <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))} title={crumb.path}
           onClick={() => actions.setPaletteOpen(true, 'projects')}
-          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm leading-5 text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
+          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
           <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
           <Truncate text={projectLabel(crumb)} />
         </button>
@@ -124,7 +124,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 1176 (H8): one separator, in the tab mode too. */}
       {claimed && crumb ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
-      {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 text-base font-semibold text-foreground-strong">{TOP_BAR.viewTitle[view]}</span> : null}
+      {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />

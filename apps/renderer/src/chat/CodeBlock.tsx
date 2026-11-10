@@ -70,7 +70,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   }, [html, targetLine, targetNonce]);
   return (
     <div data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg border border-well-border bg-well text-well-foreground">
-      <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 font-mono text-2xs opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
+      <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 type-code opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
         <span className="text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
         {run ? <RunButtons run={run} /> : null}
         <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="ghost-muted"
@@ -85,15 +85,15 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
       </div>
       {run?.confirming ? <RunConfirm run={run} /> : null}
       {html ? (
-        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined}
+        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll p-3 type-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll p-3 font-mono text-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
+        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll p-3 type-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
       )}
       {codeLinks.menuEl}
       {foldable ? (
         <button {...fold.buttonProps} data-code-fold
-          className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left font-mono text-xs text-well-muted transition-quick',
+          className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left type-code text-well-muted transition-quick',
             'hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
           <FoldChevron open={fold.open} className="text-well-muted" />
           {fold.open ? CODE_FOLD.copy.showFewer : CODE_FOLD.copy.showAll(total)}

@@ -490,7 +490,7 @@ export function CommandPalette() {
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="h-control-xs min-h-control-xs flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" />
+          className="h-control-xs min-h-control-xs flex-1 bg-transparent text-title-card outline-none placeholder:text-muted-foreground" />
       </div>
       <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (

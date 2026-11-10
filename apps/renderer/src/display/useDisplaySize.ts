@@ -45,6 +45,8 @@ export function useDisplaySize(): void {
       size.current = (own ?? global) === 'auto' ? next : null; // stickiness belongs to Auto picks only
       document.documentElement.dataset.displaySize = next;
       const scale = scaleOf(next);
+      // ticket 1173: the type steps under 14 px grow at a zoom below 1 so nothing is drawn under 12 px (tokens/css.ts `flooredSize`).
+      document.documentElement.style.setProperty('--idx-zoom', String(scale));
       if (applied.current === scale) return;
       applied.current = scale;
       void preload().setDisplayZoom(scale).then(() => window.dispatchEvent(new Event(DISPLAY.settledEvent)));

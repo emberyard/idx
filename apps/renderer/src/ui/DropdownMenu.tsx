@@ -333,7 +333,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null)}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
-                    {e.code && e.code !== e.label ? <span aria-hidden className="truncate font-mono text-xs text-muted-foreground">{e.code}</span> : null}
+                    {e.code && e.code !== e.label ? <span aria-hidden className="truncate type-code text-muted-foreground">{e.code}</span> : null}
                     {e.quiet ? <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{e.quiet}</span> : null}
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}

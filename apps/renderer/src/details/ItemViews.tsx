@@ -26,7 +26,7 @@ function Header({ title, status, facts, children }: { title: string; status?: Re
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-center gap-2">
-        <h2 data-testid="item-title" className="min-w-0 truncate text-sm font-medium">{title}</h2>
+        <h2 data-testid="item-title" className="min-w-0 truncate card-title">{title}</h2>
         {status ? <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">{status}</span> : null}
       </div>
       {children}
@@ -62,9 +62,9 @@ export function OutputView({ call, live }: { call: ToolCall; live: boolean; chat
     <div data-testid="output-view" data-status={status} className="flex min-w-0 flex-col gap-3 p-3">
       <Header title={`${toolTitle(call.name, call.input)}`} facts={factLine}
         status={<><StatusGlyph kind={running ? 'working' : failed ? 'error' : 'done'} label={running ? 'Running' : failed ? 'Failed' : 'Done'} />{running ? 'Running' : failed ? 'Failed' : 'Done'}</>}>
-        <p data-testid="output-summary" className="text-sm text-muted-foreground wrap-anywhere">{command ? <span className="font-mono text-code-inline">{command}</span> : toolSummary(call.name, call.input, (p) => projectRelative(root, p))}</p>
+        <p data-testid="output-summary" className="text-sm text-muted-foreground wrap-anywhere">{command ? <span className="type-code-inline">{command}</span> : toolSummary(call.name, call.input, (p) => projectRelative(root, p))}</p>
       </Header>
-      {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2 py-1.5 font-mono text-code-inline text-danger-text wrap-anywhere">{facts.failing}</p> : null}
+      {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2 py-1.5 type-code text-danger-text wrap-anywhere">{facts.failing}</p> : null}
       {markdown ? <Button size="xs" variant="outline" className="self-start" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? DETAILS.copy.formatted : DETAILS.copy.rawText}</Button> : null}
       {markdown && !plain ? <div data-output-markdown className="min-w-0"><Markdown text={text} /></div> : <LinesViewer text={text} failed={failed} saveAs={saveName(call)} running={running} />}
     </div>
@@ -93,7 +93,7 @@ export function DiffItemView({ call, chat }: { call: ToolCall; chat?: string | u
       </div>
       {failed && call.output ? <p className="text-xs text-danger-text wrap-anywhere">{call.output.split('\n')[0]}</p> : null}
       {lines ? (
-        <div className="overflow-x-auto rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
+        <div className="overflow-x-auto rounded-md border border-well-border bg-well py-1 type-code text-well-foreground">
           <UnifiedLines lines={lines} numbers={false} />
         </div>
       ) : <p className="text-xs text-muted-foreground">{DETAILS.copy.diff.tooLarge}</p>}

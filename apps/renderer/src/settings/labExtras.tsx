@@ -87,7 +87,7 @@ export function FoundFoldersDetail() {
       toast({ title: C.settingsSaved, tone: 'success' });
     } catch { toast({ title: C.settingsInvalid, tone: 'error' }); }
   };
-  const area = 'min-h-16 w-full rounded-md border border-border bg-background p-2 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const area = 'min-h-16 w-full rounded-md border border-border bg-background p-2 type-code text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
   return (
     <div data-found-settings className="flex flex-col gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
       <label className="flex flex-col gap-1">{C.settingsRoots}

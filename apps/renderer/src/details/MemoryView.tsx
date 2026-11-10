@@ -161,7 +161,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
         if (list.length === 0) return null;
         return (
           <section key={k} data-memory-group={k} aria-label={CHAT_MEMORY.copy.kinds[k]} className="flex flex-col">
-            <h3 className="flex items-baseline justify-between gap-2 text-xs font-medium text-foreground">
+            <h3 className="flex items-baseline justify-between gap-2 group-label text-foreground">
               <span>{CHAT_MEMORY.copy.kinds[k]}</span>
               <span className="shrink-0 font-normal text-muted-foreground">{list.length}</span>
             </h3>

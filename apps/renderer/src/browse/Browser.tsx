@@ -379,7 +379,7 @@ export function ChatsPage() {
         <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
           <IconButton label={ACTION_COPY.backToChats} size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
         </Tooltip>
-        <h1 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+        <h1 className="flex min-w-0 items-center gap-2 card-title text-foreground">
           {project ? <PlaceIcon project={project} className="size-icon shrink-0 text-muted-foreground" /> : null}
           <Truncate text={title} />
           <span className="font-normal text-muted-foreground">· All chats</span>

@@ -132,7 +132,7 @@ export function PermissionBody({ permission }: { permission: Permission }) {
     const shown = path ? fileParts(projectRelative(root, path), CHANGED_FILES.elide) : null;
     return (
       <div className="mt-2 flex flex-col gap-2">
-        {shown ? <p data-command className="font-mono text-code-inline wrap-anywhere text-foreground/80">{shown.name}{shown.dir ? <span className="text-subtle-foreground">{`  ${shown.dir}`}</span> : null}</p> : null}
+        {shown ? <p data-command className="type-code-inline wrap-anywhere text-foreground/80">{shown.name}{shown.dir ? <span className="text-subtle-foreground">{`  ${shown.dir}`}</span> : null}</p> : null}
         <EditDiff name={tool} input={input} />
       </div>
     );
@@ -147,7 +147,7 @@ export function PermissionBody({ permission }: { permission: Permission }) {
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       {/* The whole command wraps in the page. A max-height here was a second scrollbar inside the transcript. */}
-      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
+      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 type-code text-well-foreground">
         {toolSummary(tool, input)}
       </div>
     </>

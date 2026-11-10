@@ -36,7 +36,7 @@ async function readChecks(call: ReturnType<typeof useClient>['call']): Promise<F
 function InstallLine({ command }: { command: string }) {
   return (
     <span data-install-command className="flex min-w-0 items-center gap-2 pl-5">
-      <code className="min-w-0 flex-1 truncate rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground" title={`${C.installRun} ${command}`}>{command}</code>
+      <code className="min-w-0 flex-1 truncate rounded-sm bg-muted px-1.5 py-0.5 type-code text-foreground" title={`${C.installRun} ${command}`}>{command}</code>
       <Button size="xs" variant="ghost" onClick={() => void copyText(command, C.installWhat)}>{C.installCopy}</Button>
     </span>
   );
@@ -60,7 +60,7 @@ export function FirstRunSetup() {
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.title} description={C.intro} initialFocusRef={skip}>
       <div className="flex flex-col gap-4 p-4 text-sm" data-first-run>
         <section aria-label={C.cliHeading} className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium text-muted-foreground">{C.cliHeading}</h3>
+          <h3 className="group-label text-muted-foreground">{C.cliHeading}</h3>
           {list === null ? <p className="text-xs text-muted-foreground">{C.checking}</p> : (
             <ul className="flex flex-col gap-1">
               {list.map((c) => (
@@ -79,7 +79,7 @@ export function FirstRunSetup() {
         </section>
         {ready.length > 0 ? (
           <section aria-label={C.defaultHeading} className="flex flex-col gap-1">
-            <h3 className="text-xs font-medium text-muted-foreground">{C.defaultHeading}</h3>
+            <h3 className="group-label text-muted-foreground">{C.defaultHeading}</h3>
             <p className="text-xs text-muted-foreground">{C.defaultHint}</p>
             <Segmented label={C.defaultHeading} value={choice} onValueChange={(v) => pick(v as StartCliId)}
               options={[NEW_CHAT_CLI.default, ...ready].map((id) => ({ value: id, label: id === NEW_CHAT_CLI.default ? C.lastUsed : AGENT_CHOICE_LABEL[id as keyof typeof AGENT_CHOICE_LABEL] }))} />

@@ -78,7 +78,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   const coloured = colourOn && (surface === 'sidebar' || surface === 'panel');
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
-      className={cn('inline-flex shrink-0 select-none items-center gap-1 font-medium leading-none tracking-normal', bare ? 'text-muted-foreground' : cn('rounded-sm border', SIZE[size], MONO[surface]), className)}>
+      className={cn('inline-flex shrink-0 select-none items-center gap-1 font-medium tracking-normal', bare ? 'text-muted-foreground' : cn('rounded-sm border', SIZE[size], MONO[surface]), className)}>
       {(() => { const icon = <BrandIcon id={agent} size={size === 'md' ? 'icon' : 'icon-sm'} tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent]}</> : icon; })()}
     </span>
   );

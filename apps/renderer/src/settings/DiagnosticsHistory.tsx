@@ -50,7 +50,7 @@ function Blurb({ children }: { children: ReactNode }) {
 }
 const Th = ({ children, right = false }: { children: ReactNode; right?: boolean }) => <th className={`whitespace-nowrap px-3 py-1.5 font-normal ${right ? 'text-right' : 'text-left'}`}>{children}</th>;
 const Td = ({ children, right = false, title }: { children: ReactNode; right?: boolean; title?: string | undefined }) => (
-  <td className={`px-3 py-1.5 ${right ? 'whitespace-nowrap text-right font-mono text-xs tabular-nums text-muted-foreground' : 'max-w-0 truncate'}`} title={title}>{children}</td>
+  <td className={`px-3 py-1.5 ${right ? 'whitespace-nowrap text-right type-meta tabular-nums text-muted-foreground' : 'max-w-0 truncate'}`} title={title}>{children}</td>
 );
 
 function useNames() {
@@ -165,13 +165,13 @@ function Releases({ d }: { d: TimeInsights }) {
           {list.shown.map((r) => (
             <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-border px-4 py-1.5 text-sm" data-release={r.kind}>
               <span className="min-w-0 truncate">
-                <span className="font-medium">{C.releaseKind[r.kind]}</span> <span className="font-mono text-xs">{r.version}</span>
+                <span className="font-medium">{C.releaseKind[r.kind]}</span> <span className="type-code">{r.version}</span>
                 {r.fromVersion ? <span className="text-xs text-muted-foreground"> · {C.releaseFrom(r.fromVersion)}</span> : null}
                 {r.kind === 'ready' && r.tookMs !== null ? <span className="text-xs text-muted-foreground"> · {C.releaseDownload(dur(r.tookMs))}</span> : null}
                 {r.kind === 'installed' && r.tookMs !== null ? <span className="text-xs text-muted-foreground"> · {C.releaseRestart(dur(r.tookMs))}</span> : null}
                 {r.kind === 'failed' && r.detail ? <span className="text-xs text-muted-foreground"> · {r.detail}</span> : null}
               </span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{when(r.ts)}</span>
+              <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{when(r.ts)}</span>
             </li>
           ))}
         </ul>

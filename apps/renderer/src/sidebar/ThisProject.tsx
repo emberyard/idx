@@ -66,7 +66,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <>
           {/* ticket 382: the section header, the same style as every other section; the project is the row under it. */}
           {/* ticket 617: the header folds the project's chats (remembered); a right-click offers Move section up / down. */}
-          <h2 data-section-head className="flex h-control-sm items-center">
+          <h2 data-section-head className="flex h-control-sm items-center group-label">
             <button type="button" aria-expanded={fold.open} title={SIDEBAR_LAYOUT.copy.foldHint} onClick={() => fold.set(!fold.open)}
               className={cn('flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground', ROW_PAD)}>
               <span className={ICON_SLOT}><FoldChevron open={fold.open} className="text-sidebar-muted-foreground" /></span><SectionLabel label={SIDEBAR_NAV.copy.thisProject} />

@@ -107,7 +107,7 @@ function ScopeCard({ title, scope, projectId }: { title: string; scope: 'user' |
               </header>
               {preview.reason ? <p className="px-3 py-2 text-xs text-muted-foreground">{preview.reason}</p> : null}
               {preview.removed.length + preview.added.length === 0 ? (preview.reason ? null : <p className="px-3 py-2 text-xs text-muted-foreground">{C.noDiff}</p>) : (
-                <pre className="overflow-auto px-3 py-2 font-mono text-xs">
+                <pre className="overflow-auto px-3 py-2 type-code">
                   {preview.removed.map((l, i) => <div key={`r${i}`} data-diff="removed" className="text-danger-text">{`- ${l}`}</div>)}
                   {preview.added.map((l, i) => <div key={`a${i}`} data-diff="added" className="text-ok-text">{`+ ${l}`}</div>)}
                 </pre>
