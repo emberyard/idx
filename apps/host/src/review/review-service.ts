@@ -46,7 +46,6 @@ export interface ReviewHost {
   ship?: ((sessionId: string) => { fixSends: number; shipHold: boolean }) | undefined;
 }
 
-const MAX_MARKS = 5000;
 
 export class ReviewService {
   readonly store: ReviewStore;
@@ -176,9 +175,9 @@ export class ReviewService {
     if (!info) return none(REVIEW.copy.scopeDisabled.notGit);
     const base: ChangesBase = { label: info.head === null ? 'No commits yet' : `HEAD ${info.head.slice(0, 7)}`, at: null, sha: info.head };
     if (info.head !== null) {
-      const t = await gitRead(info.top, ['show', '-s', '--format=%ct', 'HEAD'], 1024);
+      const t = await gitRead(info.top, ['show', '-s', '--format=%ct', 'HEAD'], REVIEW.host.gitOneLineMaxBytes);
       const secs = Number(t.stdout.toString('utf8').trim());
-      if (t.code === 0 && Number.isFinite(secs)) base.at = secs * 1000;
+      if (t.code === 0 && Number.isFinite(secs)) base.at = secs * REVIEW.host.msPerSecond;
     }
     const entries = (await statusEntries(info.top)).filter((e) => e.kind !== 'conflict');
     const inside: Array<{ e: (typeof entries)[number]; rel: string }> = [];
@@ -404,7 +403,7 @@ export class ReviewService {
   accept(p: { sessionId: string; path: string; hunkHash?: string | undefined; on: boolean }): void {
     const s = this.host.session(p.sessionId);
     const { rel } = this.safe(s.cwd, p.path);
-    if (p.on && this.store.accepted(p.sessionId).length >= MAX_MARKS) throw conflict('Too many accepted changes in this chat.');
+    if (p.on && this.store.accepted(p.sessionId).length >= REVIEW.host.maxMarksPerChat) throw conflict('Too many accepted changes in this chat.');
     this.store.setMark(p.sessionId, rel, p.hunkHash, p.on);
   }
 
