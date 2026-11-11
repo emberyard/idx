@@ -28,6 +28,7 @@ import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
 import { StatusGlyph } from '../ui';
 import { useNeedsYouList } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
+import { listGlyph } from '../sidebar/marks';
 import { glyphFor } from '../sidebar/status';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
@@ -160,7 +161,7 @@ export function CommandPalette() {
       const word = e.waiting.cause === 'permission' ? (worst ? APPROVAL_RISK[worst].label : PHONE_V2.copy.risk.medium) : e.waiting.cause === 'question' ? PHONE_V2.copy.risk.question : ATTENTION_STATE.reasons.error.word;
       return {
         id: `needs-you:${e.sessionId}`, group: 'Needs you', label: sessionLabel(x), recency: Number.MAX_SAFE_INTEGER - e.since, sessionId: x.id, running: true,
-        glyph: { kind: worst ? glyphOfRisk(worst) : e.waiting.cause === 'error' ? 'error' : e.waiting.cause === 'question' ? 'input' : 'approval', label: NEEDS_YOU.label },
+        glyph: { kind: worst ? listGlyph(glyphOfRisk(worst)) : e.waiting.cause === 'error' ? 'error' : e.waiting.cause === 'question' ? 'input' : 'approval', label: NEEDS_YOU.label },
         hint: e.waiting.attention?.summary ?? placeOf(projects[e.projectId]),
         match: `${NEEDS_YOU.label} ${placeOf(projects[e.projectId])} ${word}`,
         meta: <span data-testid="palette-needs-you" data-session={x.id} className="inline-flex items-center gap-1">{e.waiting.cause === 'error' ? null : <><span data-risk-word>{word}</span><span aria-hidden>·</span></>}<Age at={e.since} now={now} what="Waiting since" /></span>,

@@ -112,9 +112,10 @@ describe('IDX-941: tokens and cost in the header', () => {
     expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('$0.50');
     expect(screen.getByTestId('chat-header-cost')).not.toHaveTextContent('est.');
   });
-  it('no price on file: no dollar, and the hover says why', () => {
+  it('no price on file: no dollar and no "Cost not priced" chip (IDX-1183); with other figures on the button, its hover still says why', () => {
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages: { s1: [usage({ model: 'mystery-9' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
     expect(screen.queryByTestId('chat-header-cost')).toBeNull();
-    expect(screen.getByTestId('chat-header-meter').getAttribute('title')).toContain('no price on file for mystery-9');
+    expect(screen.queryByTestId('chat-header-unpriced')).toBeNull();
+    expect(screen.queryByTestId('chat-header-meter')).toBeNull();
   });
 });

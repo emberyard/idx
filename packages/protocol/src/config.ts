@@ -2414,6 +2414,11 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
+  /** ticket 1183: a sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number and a quiet mode badge, yield before the title gets narrower. */
+  sidebarRowMinTitle: 112,
+  /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
+  headerChipWordsMinWidth: 1100,
+  headerAreaChipsMinWidth: 1000,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
@@ -3056,8 +3061,8 @@ export const PROJECT_CLOSE = {
   gap: 6,
   /** Width (px) of the menu button; with `hit` and `gap` it makes the end slot every tab reserves. */
   menuHit: 24,
-  /** IDX-611: end slot reserved on EVERY tab (menu button + gap + close), so focus never changes a tab's width. */
-  endSlot: 24 + 6 + 24,
+  /** IDX-611: end slot reserved on EVERY tab, so focus never changes a tab's width. ticket 1183: the close button only; the front tab's menu button shows on hover over the label's end (it used to reserve 54 px on every tab: a wide empty end). */
+  endSlot: 24,
   /** The "Closed <name>. Undo" toast stays this long (ms). */
   undoToastMs: 8000,
   /** The one-time "open projects only" note stays this long (ms). */

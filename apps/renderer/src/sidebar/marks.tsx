@@ -58,9 +58,15 @@ export const SECTION_HEADER = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-
  * ticket 1159: the state mark of a chat row, drawn the same in the sidebar, Home and the chat lists. A shaped icon (the 12-point status box)
  * for a chat that needs you, works, failed or finished; an idle chat gets NO mark (no hollow circle): its place stays empty so titles line up.
  */
+/** ticket 1183: the glyph a chat LIST row wears (sidebar, Needs you group, palette): High risk and a new reply keep the card and the pill, the row is amber or green. */
+export const listGlyph = (kind: GlyphKind): GlyphKind => (kind === 'approval-serious' ? 'approval' : kind === 'unread' ? 'done' : kind);
+
 export function ChatMark({ kind, label, title, quiet, className }: { kind: GlyphKind; label: string; title?: string | undefined; quiet?: boolean | undefined; className?: string | undefined }) {
   if (kind === 'idle') return <span aria-hidden data-mark-slot className={cn('inline-block size-icon-status shrink-0', className)} />;
-  return <StatusGlyph kind={kind} label={label} {...(title ? { title } : {})} {...(quiet ? { quiet } : {})} />;
+  // ticket 1183: colour keeps one meaning (COLOUR-TYPE-SPEC 3.1). A row that waits on you is always the amber triangle (a high-risk request is told by its card, not by a red
+  // octagon that reads as Failed), and a finished chat with a new reply wears the green Done check (the old white dot meant nothing).
+  const shown = listGlyph(kind);
+  return <StatusGlyph kind={shown} label={label} {...(title ? { title } : {})} {...(quiet ? { quiet } : {})} />;
 }
 
 /** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */

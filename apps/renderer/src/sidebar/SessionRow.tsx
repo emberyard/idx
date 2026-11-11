@@ -8,8 +8,9 @@ import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
 import type { Session } from '../host/rpc';
 import { PictureInPicture2, Pin, SquareTerminal, Trash2 } from 'lucide-react';
-import { BranchBadge, useBranchBadge } from '../chat/branchBadge';
+import { useBranchBadge } from '../chat/branchBadge';
 import { PrMeta } from '../ship/PrMeta';
+import { usePr } from '../ship/usePr';
 import { shipMenuEntries } from '../ship/shipMenu';
 import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
@@ -161,7 +162,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const pinnedAbove = attn.state === 'needs_you';
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   const droppable = stateWord !== '' && stateWord !== 'Needs you' && stateWord !== 'Limit';
-  const dropWord = useDropStateWord(rowBtn, droppable, `${stateWord}|${titleKey(session, about)}`);
+  // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
+  const pr = usePr(session.id, { ask: false }).pr;
+  const hasChips = (pr !== null && pr !== undefined && pr.state === 'OPEN') || (mode !== null && !mode.danger && showMode);
+  const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${mode?.label ?? ''}`);
+  const dropWord = yieldLevel >= 1;
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -194,10 +199,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const smartHover = [session.smart?.summary, session.smart ? `${SMART_TITLES.copy.updatedWhen}` : ''].filter(Boolean).join(' · ');
   // ticket 1159: a chat row is one line; everything the second line used to say (what it did, the model, the CLI, why it is stopped) is the hover text.
   const stoppedHint = interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : '';
-  const hoverText = [fullName, stateWord, smartHover, cliName, modelBit ?? '', ...meta, stoppedHint].filter(Boolean).join(' \u00b7 ');
+  const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
+  const hoverText = [fullName, stateWord, smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint].filter(Boolean).join(' \u00b7 ');
   return (
     // ticket 1176 (overlap): the row is the button plus its trailing meta side by side (a wrapping flex row); the hover actions overlay the meta, never the button.
-    <div ref={rowBtn} className={cn('group relative flex flex-wrap items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active shadow-none' : 'state-fill')} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
+    <div ref={rowBtn} className={cn('group relative flex flex-wrap items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active shadow-none' : 'state-fill')} data-menu-open={menuOpen || undefined} data-chat-row={session.id} data-chips-yielded={yieldLevel >= 2 || undefined} title={yieldLevel >= 2 && chipText ? chipText : undefined} {...target}>
       <button
         type="button"
         aria-current={active || undefined}
@@ -222,7 +228,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* ticket 1159: idle (and a stopped or interrupted chat, which used to be a hollow ring) has no mark; its tooltip lives on the row. */}
           <span className={ICON_SLOT}><ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(limitTip || quietMark ? { title: [quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' \u00b7 ') } : {})} /></span>
           <Truncate data-row-title text={title} full={about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
-          {slim ? null : <BranchBadge sessionId={session.id} />}
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
@@ -248,8 +253,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         <span data-row-trail onClick={onSelect} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
           className={cn(TRAIL, 'transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0')}>
           {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-          {slim ? null : <PrMeta sessionId={session.id} />}
-          {mode && showMode ? <span className="inline-flex"><ModeBadge info={mode} /></span> : null}
+          {slim || yieldLevel >= 2 ? null : <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span>}
+          {mode && showMode && (mode.danger || yieldLevel < 2) ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} /></span> : null}
           {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
           <CliMark session={session} />
           {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
@@ -266,32 +271,37 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   );
 }
 
-/** The gap between the state word and the time (the trail's own gap), in layout units the title gives up for the word. */
+/** The gap between a part that yields and the time (the trail's own gap), in layout units the title gets back when the part goes. */
 const WORD_GAP = 8;
 
-/** What the title is made of, so the word is re-judged when it changes. */
+/** What the title is made of, so the parts are re-judged when it changes. */
 const titleKey = (s: Session, about: string): string => `${s.title}|${about}|${s.pinned ? 1 : 0}`;
 
 /**
- * ticket 1159: true while the row's title would be cut with the state word shown. Measured on the row (title width, word width), re-checked
- * when the row resizes; the word comes back as soon as the title fits beside it again. Without a layout (tests) it stays false.
+ * ticket 1183 (was ticket 1159, the state word alone): which row parts yield so the title is never covered. 0 = everything shows; 1 = the state word
+ * (Working, Failed, Done) is gone; 2 = the PR number and a quiet mode badge are gone too. The lowest level wins at which the whole title fits, or at
+ * least `LAYOUT.sidebarRowMinTitle` px of it stay readable. Measured on the row, re-checked when it resizes. Without a layout (tests) it stays 0.
  */
-function useDropStateWord(row: RefObject<HTMLElement | null>, droppable: boolean, key: string): boolean {
-  const [drop, setDrop] = useState(false);
-  const wordW = useRef(0);
-  const dropped = useRef(false);
-  dropped.current = drop;
+function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, hasChips: boolean, key: string): 0 | 1 | 2 {
+  const [level, setLevel] = useState<0 | 1 | 2>(0);
+  const widths = useRef({ word: 0, chips: 0 });
+  const now = useRef<0 | 1 | 2>(0);
+  now.current = level;
   useLayoutEffect(() => {
     const el = row.current;
-    if (!el || !droppable) { setDrop(false); return; }
+    if (!el || (!droppable && !hasChips)) { setLevel(0); return; }
     const check = () => {
       const title = el.querySelector<HTMLElement>('[data-row-title]');
       if (!title || title.clientWidth === 0) return;
       const word = el.querySelector<HTMLElement>('[data-state-word]');
-      if (word && word.offsetWidth > 0) wordW.current = word.offsetWidth + WORD_GAP;
-      const natural = title.scrollWidth;
-      // Shown: cut when the text is wider than its box. Dropped: the word may return only if the text fits with its room taken away again.
-      setDrop(dropped.current ? natural > title.clientWidth - wordW.current : natural > title.clientWidth + 1);
+      if (word && word.offsetWidth > 0) widths.current.word = word.offsetWidth + WORD_GAP;
+      const chips = [...el.querySelectorAll<HTMLElement>('[data-row-chip]')].filter((c) => c.offsetWidth > 0);
+      if (chips.length > 0) widths.current.chips = chips.reduce((n, c) => n + c.offsetWidth + WORD_GAP, 0);
+      const freed = (l: number): number => (l >= 1 && droppable ? widths.current.word : 0) + (l >= 2 && hasChips ? widths.current.chips : 0);
+      const room = (l: number): number => title.clientWidth + freed(l) - freed(now.current);
+      const need = Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitle);
+      const pick: 0 | 1 | 2 = ([0, 1, 2] as const).find((l) => room(l) >= need) ?? 2;
+      setLevel(pick);
     };
     check();
     if (typeof ResizeObserver === 'undefined') return;
@@ -300,6 +310,6 @@ function useDropStateWord(row: RefObject<HTMLElement | null>, droppable: boolean
     const t = el.querySelector('[data-row-title]');
     if (t) ro.observe(t);
     return () => ro.disconnect();
-  }, [row, droppable, key]);
-  return drop;
+  }, [row, droppable, hasChips, key]);
+  return level;
 }

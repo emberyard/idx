@@ -64,7 +64,7 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     expect(row('p3').querySelector('[data-rollup="new_reply"]')).not.toBeNull();
     act(() => store.setState({ nav: { ...DEFAULT_NAV, expanded: ['p3'] } }));
     expect(row('p3').querySelector(':scope > div [data-rollup]')).toBeNull();
-    expect(document.querySelector('[data-chat-row="c"] [data-glyph="unread"]')).not.toBeNull();
+    expect(document.querySelector('[data-chat-row="c"] [data-glyph="done"]')).not.toBeNull();
   });
   it('a folded Open projects header rolls up its projects: needs you wins over a new reply', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: { ...state, nav: { ...DEFAULT_NAV, otherOpen: false }, attention: [done('c', 'p3')] } });

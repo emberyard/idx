@@ -161,7 +161,7 @@ it('IDX-1163: a stopped chat says so in the hover text and the accessible name; 
 });
 
 it('ticket 591: each risk level shows its own glyph on the rail row, and no verdict keeps the plain approval shape', () => {
-  const cases = [['safe', 'approval-safe'], ['caution', 'approval'], ['serious', 'approval-serious']] as const;
+  const cases = [['safe', 'approval-safe'], ['caution', 'approval'], ['serious', 'approval']] as const; // IDX-1183: a High-risk request is the amber triangle on a list row (red is failed); its card says High risk
   for (const [level, glyph] of cases) {
     const { unmount } = renderWithIdx(<NeedsYouRail />, {
       state: {
