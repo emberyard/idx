@@ -142,7 +142,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const scope = alwaysScope(cli, permission);
 
   const unfold = state === 'confirm' || state === 'review';
-  const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !unfold && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars && steps.steps[0]!.text.split('\n').length <= APPROVAL_CARD.collapsedLines;
+  const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars && steps.steps[0]!.text.split('\n').length <= APPROVAL_CARD.collapsedLines;
   const compact = variant === 'row' && !unfold;
   const reasonText = permission.risk?.reason ?? null;
   const send = (d: 'allow' | 'deny' | 'always', how: 'pointer' | 'key') => guardKeyboard(armed, () => flow.press(d, undefined, how));
@@ -226,7 +226,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
 
       {/* Foot */}
       {variant === 'full' ? <StoppedNote sessionId={permission.sessionId} /> : null}
-      {variant === 'full' && !stopped && state !== 'sent' ? <AutoAllowNote at={permission.autoAllowAt} /> : null}
+      {variant === 'full' && !stopped && state !== 'sent' && state !== 'undo' ? <AutoAllowNote at={permission.autoAllowAt} /> : null}
       {variant === 'full' && hasDraft && state !== 'sent' ? <p data-testid="approval-composer-note" className="mt-2 text-right text-xs text-muted-foreground">{APPROVAL_FLOW.copy.composerNote}</p> : null}
     </CardFrame>
   );
