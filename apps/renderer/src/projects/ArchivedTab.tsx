@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel } from '../store/selectors';
-import { AsyncBoundary, Button, Dialog, DialogFooter, EmptyState, IconButton, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, Card, Check, Dialog, DialogFooter, EmptyState, IconButton, SearchField, SkeletonList, TextLink } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from '../archive/entries';
@@ -66,15 +66,10 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
       <section aria-label="Archive" data-archive-page
         className="flex h-full w-full min-h-0 flex-col gap-3 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md border border-field-border bg-background px-2">
-            <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-            <input type="search" aria-label="Search the archive" placeholder="Search the archive" value={query} autoFocus
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
-          </label>
+          <SearchField size="sm" label="Search the archive" placeholder="Search the archive" value={query} onValueChange={setQuery} autoFocus className="min-w-0 flex-1" />
           {shown.length > 0 ? (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <input type="checkbox" className="accent-primary" checked={allShownPicked} aria-label="Select all shown"
+              <Check checked={allShownPicked} aria-label="Select all shown"
                 onChange={() => setPicked(allShownPicked ? new Set() : new Set(shown.map((e) => e.key)))} />Select all
             </label>
           ) : null}
@@ -84,24 +79,23 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
         </div>
         <p className="px-1 text-xs text-muted-foreground" data-testid="projects-archive-rule">
           {idleDays > 0 ? PROJECTS_PAGE.archivedRule(idleDays) : PROJECTS_PAGE.archivedRuleOff}{' \u00b7 '}
-          <button type="button" data-testid="projects-archive-rule-change" onClick={() => actions.openSettings('data', { reveal: { key: 'sandboxCleanupDays' } })}
-            className="rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-ring">{PROJECTS_PAGE.archivedRuleChange}</button>
+          <TextLink data-testid="projects-archive-rule-change" onClick={() => actions.openSettings('data', { reveal: { key: 'sandboxCleanupDays' } })}>{PROJECTS_PAGE.archivedRuleChange}</TextLink>
         </p>
         <div className="min-h-0 flex-1 overflow-auto">
           <AsyncBoundary status={data.status} error={data.error} onRetry={data.retry} errorTitle="The archive didn't load"
             isEmpty={all.length === 0} skeleton={<SkeletonList rows={3} label="Loading the archive" />}
             empty={<EmptyState compact icon={ArchiveIcon} title="Nothing archived" description={`Archived projects, sandboxes and chats show up here. ${PRODUCT_NAME} never deletes them.`} />}>
             {shown.length === 0 ? <p role="status" className="px-2 py-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('archived items', query)}</p> : (
-              <div className="rounded-lg border border-border bg-card">
+              <Card padded={false}>
                 <div role="table" aria-label="Archived items" className={cn('grid', TABLE_RESPONSIVE)} style={{ '--archive-cols': TABLE_COLUMNS } as CSSProperties}>
                   <div role="row" className={cn(rowClass, 'sticky top-0 z-10 rounded-t-lg bg-card text-xs text-muted-foreground')}>
                     <span aria-hidden className="size-icon" />
                     {COLUMNS.map((k) => (
                       <span key={k} role="columnheader" aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('min-w-0', HIDE_BELOW[k])}>
-                        <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 rounded-sm py-1 transition-quick hover:text-foreground">
+                        <Button variant="quiet" size="sm" onClick={() => sortBy(k)} className="-ml-2">
                           {ARCHIVE_PAGE.columns[k]}
                           {sort.key === k ? (sort.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm" /> : <ArrowDown aria-hidden className="size-icon-sm" />) : null}
-                        </button>
+                        </Button>
                       </span>
                     ))}
                     <span aria-hidden />
@@ -112,7 +106,7 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
                   ))}
                 </div>
                 <ShowAllButton list={list} noun="items" />
-              </div>
+              </Card>
             )}
           </AsyncBoundary>
         </div>
@@ -136,7 +130,7 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
   return (
     <div role="row" className={rowClass} data-archive-row={e.key} data-archive-kind={e.kind}>
       <span role="cell" className="flex items-center">
-        <input type="checkbox" className="accent-primary" aria-label={`Select ${e.title}`} checked={picked} onChange={() => toggle(e.key)} />
+        <Check aria-label={`Select ${e.title}`} checked={picked} onChange={() => toggle(e.key)} />
       </span>
       <span role="cell" className="flex min-w-0 items-center gap-2">
         {e.project ? <PlaceIcon project={e.project} className="size-icon shrink-0 text-muted-foreground" /> : <MessageSquare aria-hidden className="size-icon shrink-0 text-muted-foreground" />}
@@ -147,10 +141,10 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
       <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)} title={dateOf(e)}>{compactTime(e.archivedAt ?? e.lastAt, now)}</span>
       <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span>
       <span role="cell" className="flex items-center justify-end gap-1">
-        <Button size="sm" variant="outline" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
+        <Button size="sm" variant="secondary" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
         {deletable ? (
           <DropdownMenu label={label} align="end" entries={entries}
-            trigger={(p) => <IconButton {...p} label={label} size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={label} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
         ) : <span aria-hidden className="size-control-sm shrink-0" />}
       </span>
     </div>
@@ -168,8 +162,8 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
     <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
       description={description} initialFocusRef={cancel}>
       <DialogFooter>
-        <Button ref={cancel} variant="outline" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
-        <Button variant="destructive" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
+        <Button ref={cancel} variant="secondary" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
+        <Button variant="danger" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
       </DialogFooter>
     </Dialog>
   );

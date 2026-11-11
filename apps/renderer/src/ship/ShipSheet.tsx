@@ -1,12 +1,11 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { PrPlan } from '@idx/protocol/schemas';
-import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Button, Check, Input, Skeleton, toast } from '../ui';
+import { Button, Check, Input, Select, Skeleton, toast } from '../ui';
 import { SheetShell } from './CommitSheet';
 import { isProtectedBranch, shipCommands, titleHasKey } from './model';
 import { ShipConfirm } from './ShipConfirm';
@@ -111,11 +110,8 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         </dd>
         <dt className="text-muted-foreground">{SHIP_UI.base}</dt>
         <dd className="relative w-fit min-w-40">
-          <select data-testid="ship-base" aria-label={SHIP_UI.base} value={base} onChange={(e) => setBase(e.target.value)}
-            className="h-input w-full cursor-pointer appearance-none rounded-md border border-field-border bg-transparent pr-8 pl-3 type-code text-foreground transition-quick hover:border-foreground/40 focus-ring">
-            {(plan.bases.includes(base) ? plan.bases : [base, ...plan.bases]).map((b) => <option key={b} value={b}>{b}</option>)}
-          </select>
-          <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
+          <Select testId="ship-base" label={SHIP_UI.base} value={base} onValueChange={setBase} emptyText={SHIP_UI.base} className="type-code"
+            options={(plan.bases.includes(base) ? plan.bases : [base, ...plan.bases]).map((b) => ({ id: b, label: b }))} />
         </dd>
       </dl>
       {renameError ? <p role="alert" className="text-sm text-error-foreground">{renameError}</p> : null}

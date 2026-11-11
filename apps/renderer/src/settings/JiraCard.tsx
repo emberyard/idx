@@ -3,7 +3,7 @@ import type { JiraStatus } from '@idx/protocol/schemas';
 import { useEffect, useRef, useState } from 'react';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Dialog, DialogFooter, Input } from '../ui';
+import { Button, Dialog, DialogFooter, Input, Card as KitCard } from '../ui';
 import { Section, SettingRow } from './row';
 
 /**
@@ -59,22 +59,22 @@ export function JiraCard() {
         </SettingRow>
         {configured ? (
           <SettingRow label={c.remove}>
-            <Button size="sm" variant="outline" disabled={busy} className="text-danger-text" onClick={() => setConfirm(true)}>{c.remove}</Button>
+            <Button size="sm" variant="secondary" disabled={busy} className="text-danger-text" onClick={() => setConfirm(true)}>{c.remove}</Button>
           </SettingRow>
         ) : null}
       </Section>
       <Dialog open={confirm} onOpenChange={setConfirm} title={c.remove} severity="danger" initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4 type-ui">{status?.site && status.email ? c.connected(status.site, status.email) : c.notConnected}</div>
         <DialogFooter>
-          <Button ref={cancel} variant="outline" onClick={() => setConfirm(false)}>Cancel</Button>
-          <Button variant="destructive" data-testid="danger-confirm" onClick={() => { setConfirm(false); void run(() => client.call('jira.clear', {}), () => { setSite(''); setEmail(''); setToken(''); }); }}>{c.remove}</Button>
+          <Button ref={cancel} variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
+          <Button variant="danger" data-testid="danger-confirm" onClick={() => { setConfirm(false); void run(() => client.call('jira.clear', {}), () => { setSite(''); setEmail(''); setToken(''); }); }}>{c.remove}</Button>
         </DialogFooter>
       </Dialog>
       {lab.state === 'off' ? <p data-jira-off className="text-xs text-muted-foreground">{c.switchOff}</p> : null}
       {error ? <p role="alert" data-jira-error className="text-xs text-error-foreground">{error}</p> : null}
-      <ul aria-label="Where credentials live" data-jira-where className="flex flex-col gap-1.5 rounded-lg border border-border bg-card px-4 py-3 type-meta text-muted-foreground">
+      <KitCard padded={false} data-jira-where><ul aria-label="Where credentials live" className="flex flex-col gap-1.5 px-4 py-3 type-meta text-muted-foreground">
         {c.whereLines.map((l) => <li key={l}>{l}</li>)}
-      </ul>
+      </ul></KitCard>
     </div>
   );
 }

@@ -390,7 +390,7 @@ function Changes({ projectId }: { projectId: string }) {
 
   const emptyFor = (): ReactElement => {
     const listedOnCard = messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.files.length > 0));
-    if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="xs" variant="outline" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
+    if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="sm" variant="secondary" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
     if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." />;
     if (scope === 'commit') {
       const sub = git && git.ahead > 0 ? C.commitsNotPushed(git.ahead) : git?.branch ? C.upToDate(git.branch) : undefined;
@@ -404,12 +404,11 @@ function Changes({ projectId }: { projectId: string }) {
   const list = showFiles ? (
     <div data-testid="file-list-wrap" className={cn('flex min-h-0 shrink-0 flex-col', column ? 'w-(--changes-column) border-r border-border' : 'border-b border-border')}
       style={column ? ({ '--changes-column': `${VIEW.column}px` } as CSSProperties) : undefined}>
-      <button type="button" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle"
-        className="flex h-7 shrink-0 items-center gap-2 px-3 text-left type-meta text-muted-foreground hover:bg-overlay-hover focus-ring-inset">
+      <Button variant="quiet" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle" className="flex shrink-0 items-center gap-2 text-left text-muted-foreground">
         {listOpen ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}
         <span className="text-foreground">{plural(parsed.models.length || files?.length || 0, 'file')} changed</span>
         <Counts add={add} del={del} />
-      </button>
+      </Button>
       {listOpen ? (
         <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRow, maxHeight: `${VIEW.listMaxPercent}vh` }}>
           <FileList models={parsed.models} current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
@@ -431,7 +430,7 @@ function Changes({ projectId }: { projectId: string }) {
         <div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>
       ) : state === 'error' ? (
         <EmptyState variant="page" tone="error" icon={FileDiff} title="Diff didn't load" description={/^Unknown diff\b/.test(changes.error ?? '') ? CHANGED_FILES.diffGone : changes.error ?? undefined}
-          action={<Button size="xs" variant="outline" onClick={changes.reload}>Retry</Button>} />
+          action={<Button size="sm" variant="secondary" onClick={changes.reload}>Retry</Button>} />
       ) : state === 'unavailable' ? (
         <EmptyState variant="page" icon={FileDiff} title={reason ?? ''} />
       ) : state === 'empty' ? emptyFor() : (

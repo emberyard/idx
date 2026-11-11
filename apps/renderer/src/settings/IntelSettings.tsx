@@ -48,11 +48,11 @@ export function IntelSettings() {
             <div key={p.id} data-project-id={p.id} className="border-b border-border/70 last:border-b-0">
               <SettingRow label={p.name} help={w ? (w.created ? U.writtenCreated : U.writtenAppended) : U.notWritten}>
                 {w ? <Badge tone="neutral">{INTEL_POINTERS.file}</Badge> : null}
-                <Button size="sm" variant="outline" disabled={busy} aria-label={`${U.previewButton}: ${p.name}`} onClick={() => void open(p)}>{U.previewButton}</Button>
+                <Button size="sm" variant="secondary" disabled={busy} aria-label={`${U.previewButton}: ${p.name}`} onClick={() => void open(p)}>{U.previewButton}</Button>
                 {w ? (
                   <DropdownMenu label={`${p.name} menu`} align="end"
                     entries={[{ kind: 'item', id: 'remove', label: U.removeButton, disabled: busy, onSelect: () => setRemoving(p) }]}
-                    trigger={(t) => <IconButton {...t} label={`${p.name}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+                    trigger={(t) => <IconButton {...t} label={`${p.name}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
                 ) : null}
               </SettingRow>
             </div>

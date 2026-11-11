@@ -9,6 +9,7 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
+import { Meter } from '../ui';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useClient, useIdx } from '../store/context';
@@ -60,9 +61,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top">
         <div data-testid="context-ring-panel" className="flex flex-col gap-2 p-2">
           <p className="text-sm text-foreground">{title}</p>
-          <div role="meter" aria-label={CONTEXT_RING.bar} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="h-1 overflow-hidden rounded-full bg-hover">
-            <div className={cn('h-full rounded-full', full ? 'bg-danger' : near ? 'bg-attn' : 'bg-foreground/70')} style={{ width: `${pct}%` }} />
-          </div>
+          <Meter label={CONTEXT_RING.bar} value={Math.round(pct)} />
           {cli ? <RingBreakdown sessionId={sessionId} cli={cli} open={open} /> : <p className="text-xs text-muted-foreground">{CONTEXT_MAP.summary(used, max, Math.round(pct))}</p>}
         </div>
       </Popover>

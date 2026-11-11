@@ -28,11 +28,13 @@ export interface SelectProps {
   loading?: boolean;
   className?: string;
   id?: string;
+  /** `data-testid` of the trigger button. */
+  testId?: string;
   'aria-describedby'?: string | undefined;
   /** Starts open (a picture of the open list). */
   defaultOpen?: boolean;
 }
-export function Select({ value, onValueChange, options, label, placeholder, emptyText, size = 'md', disabled = false, invalid = false, loading = false, className, id, 'aria-describedby': describedBy, defaultOpen = false }: SelectProps) {
+export function Select({ value, onValueChange, options, label, placeholder, emptyText, size = 'md', disabled = false, invalid = false, loading = false, className, id, testId, 'aria-describedby': describedBy, defaultOpen = false }: SelectProps) {
   const [open, setOpen] = useState(defaultOpen);
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
@@ -70,7 +72,7 @@ export function Select({ value, onValueChange, options, label, placeholder, empt
   return (
     <>
       <button
-        ref={trigger} id={id} type="button" role="combobox" disabled={disabled} aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
+        ref={trigger} id={id} data-testid={testId} type="button" role="combobox" disabled={disabled} aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-activedescendant={open && active !== null ? optionDomId(listId, active) : undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy}
         data-kit="select" data-variant="default" data-size={size} data-open={open || undefined}
         onClick={() => setOpen((o) => !o)} onKeyDown={onKeyDown}

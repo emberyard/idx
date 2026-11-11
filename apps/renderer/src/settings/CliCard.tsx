@@ -1,10 +1,9 @@
 import { LAST_USED, SETTING_HOMES, SETTINGS_NAV, type AgentChoice } from '#config';
-import { ChevronRight, EllipsisVertical } from 'lucide-react';
+import { EllipsisVertical } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { resetCliMemory } from '../composer/cliMemory';
-import { cn } from '../lib/cn';
 import { agentOf } from '../store/modes';
-import { Badge, Button, DropdownMenu, IconButton, type MenuEntry } from '../ui';
+import { Badge, Button, DropdownMenu, FoldToggle, IconButton, type MenuEntry, Card as KitCard } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { type AnyCliPath, CliPathLine } from './CliPathField';
 import { useSettingReveal } from './reveal';
@@ -24,7 +23,7 @@ function ForgetConfirm({ cli, name, onDone }: { cli: AgentChoice; name: string; 
     <div data-testid="cli-memory-confirm" className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/40 px-4 py-3">
       <p className="min-w-0 flex-1 type-meta text-muted-foreground"><span className="text-foreground">{LAST_USED.confirm(name)}</span> {LAST_USED.resetHint}</p>
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={onDone}>{LAST_USED.cancel}</Button>
+        <Button variant="secondary" size="sm" onClick={onDone}>{LAST_USED.cancel}</Button>
         <Button size="sm" aria-label={`${LAST_USED.reset}: ${name}`} onClick={() => { resetCliMemory(agentOf(cli)); onDone(); }}>{LAST_USED.resetOne(name)}</Button>
       </div>
     </div>
@@ -40,10 +39,7 @@ function CardMore({ keys, children }: { keys: readonly string[]; children: React
   return (
     <>
       <div className="border-t border-border/70 px-4 py-2">
-        <button type="button" aria-expanded={open} aria-controls={id} data-testid="cli-card-more" onClick={() => setOpen(!open)}
-          className="inline-flex items-center gap-1 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring">
-          <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />{open ? C.less : C.more}
-        </button>
+        <FoldToggle open={open} controls={id} data-testid="cli-card-more" onToggle={() => setOpen(!open)}>{open ? C.less : C.more}</FoldToggle>
       </div>
       <div id={id} hidden={!open} data-cli-card-more>{children}</div>
     </>
@@ -85,7 +81,7 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
     ...(forget ? [{ kind: 'item' as const, id: 'forget', label: forgetLabel, onSelect: () => setConfirming(true) }] : []),
   ];
   return (
-    <section data-cli-card={id} aria-label={title} ref={box} className="flex flex-col rounded-lg border border-border bg-card">
+    <KitCard padded={false} role="region" data-cli-card={id} aria-label={title} ref={box} className="flex flex-col">
       {bare ? null : (
         <header className="flex min-h-12 items-center gap-2 border-b border-border/70 px-4 py-2">
           {brand ? <BrandIcon id={brand} size="icon" /> : null}
@@ -95,7 +91,7 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
           {entries.length > 0 ? (
             <DropdownMenu label={`${title} CLI menu`} align="end" entries={entries}
               trigger={(p) => (
-                <IconButton {...p} label={`${title} CLI: more`} size="xs" variant="ghost-muted" {...(forget ? { 'data-setting-action': 'action:forgetCliMemory' } : {})}
+                <IconButton {...p} label={`${title} CLI: more`} size="xs" variant="quiet" {...(forget ? { 'data-setting-action': 'action:forgetCliMemory' } : {})}
                   /* the home key of this action stands for the menu item on every card; the first card carries it so the search finds one place */
                   {...(forget && id === 'claude' ? { 'data-setting-key': 'action:forgetCliMemory' } : {})}>
                   <EllipsisVertical aria-hidden />
@@ -110,6 +106,6 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
       {children}
       {more ? <CardMore keys={moreKeys}>{more}</CardMore> : null}
       {foot ? <footer className="flex items-center border-t border-border/70 px-4 py-2">{foot}</footer> : null}
-    </section>
+    </KitCard>
   );
 }

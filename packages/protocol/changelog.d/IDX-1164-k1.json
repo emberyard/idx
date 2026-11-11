@@ -1,0 +1,6 @@
+{
+  "headline": "Buttons, menus and cards in the chat and its approval screens now look and behave the same everywhere.",
+  "behind": [
+    "The chat, message box, approval, review and ship screens use the shared button, select, text box, card, meter and popover instead of hand-made copies. Approval buttons, order, risk levels and timings are unchanged and now have a test that locks them."
+  ]
+}

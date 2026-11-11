@@ -4,7 +4,7 @@ import { ChevronDown, EllipsisVertical } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Badge, Button, Dialog, DialogFooter, DropdownMenu, IconButton, SkeletonList, Switch, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, Dialog, DialogFooter, DropdownMenu, IconButton, SkeletonList, Switch, Textarea, toast } from '../ui';
 import { KeySwitchRow } from './KeySwitchRow';
 import { Section, SettingRow } from './row';
 
@@ -65,7 +65,7 @@ export function WorkingRules({ scope: scopeProp, onScope }: { scope?: string; on
     <DropdownMenu label={C.scopeLabel} align="end"
       entries={[{ kind: 'item', id: USER, label: C.scopeUser, checked: scope === USER, onSelect: () => setScope(USER) },
         ...projects.map((p) => ({ kind: 'item' as const, id: p.id, label: p.name, checked: scope === p.id, onSelect: () => setScope(p.id) }))]}
-      trigger={(p) => <Button {...p} variant="outline" size="xs" aria-label={`${C.scopeLabel}: ${scopeName}`}><span className="max-w-48 truncate">{scopeName}</span><ChevronDown /></Button>} />
+      trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${C.scopeLabel}: ${scopeName}`}><span className="max-w-48 truncate">{scopeName}</span><ChevronDown /></Button>} />
   );
   return (
     <>
@@ -106,16 +106,15 @@ function RuleRow({ rule, disabled, onToggle, onText, onReset }: { rule: WorkingR
     <div data-rule-id={rule.id} data-setting-item={rule.id} className="border-b border-border/70 last:border-b-0">
       <SettingRow label={rule.title} legacyHelp={rule.summary} changed={!pristine} defaultLabel={rule.edited ? C.sourceLabel['built-in'] : rule.defaultOn ? 'On' : 'Off'} onReset={onReset}
         below={open ? (
-          <textarea aria-label={`${C.editLabel}: ${rule.title}`} rows={6} maxLength={C.textMaxChars} value={draft} disabled={disabled}
+          <Textarea variant="code" aria-label={`${C.editLabel}: ${rule.title}`} rows={6} maxLength={C.textMaxChars} value={draft} disabled={disabled}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => { const t = draft.trim(); if (t !== rule.text.trim()) onText(t); }}
-            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 type-code text-foreground shadow-none focus-ring disabled:opacity-(--idx-effect-disabled-opacity)" />
+            onBlur={() => { const t = draft.trim(); if (t !== rule.text.trim()) onText(t); }} />
         ) : undefined}>
         {rule.source === 'built-in' ? null : <Badge tone="neutral">{C.sourceLabel[rule.source]}</Badge>}
         <Switch aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
         <DropdownMenu label={`${rule.title} menu`} align="end"
           entries={[{ kind: 'item', id: 'edit', label: `${C.editLabel}…`, onSelect: () => setOpen(!open) }]}
-          trigger={(p) => <IconButton {...p} label={`${rule.title}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`${rule.title}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
       </SettingRow>
     </div>
   );

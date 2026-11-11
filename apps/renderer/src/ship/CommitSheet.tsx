@@ -133,8 +133,8 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
         <div className="flex items-center justify-between gap-2 type-meta text-muted-foreground">
           <span>{SHIP_UI.files}</span>
           <span className="flex gap-3">
-            <button type="button" data-testid="commit-tick-all" className="hover:text-foreground focus-ring" onClick={() => setTicked(new Set(plan.files.map((f) => f.path)))}>{S.tickAll}</button>
-            <button type="button" data-testid="commit-tick-chat" className="hover:text-foreground focus-ring" onClick={() => setTicked(new Set(initial))}>{S.onlyThisChat}</button>
+            <Button variant="quiet" size="sm" data-testid="commit-tick-all"  onClick={() => setTicked(new Set(plan.files.map((f) => f.path)))}>{S.tickAll}</Button>
+            <Button variant="quiet" size="sm" data-testid="commit-tick-chat"  onClick={() => setTicked(new Set(initial))}>{S.onlyThisChat}</Button>
           </span>
         </div>
         {plan.files.length === 0 ? <p data-testid="commit-nothing" className="text-sm text-muted-foreground">{REVIEW.copy.nothingToCommit}</p> : (
