@@ -1,6 +1,6 @@
 // Red (danger) is only for Failed and High risk rows, each with a word and a shape.
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { APPROVALS } from '#config';
+import { APPROVALS, REPLY_CARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { Ellipsis } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -11,9 +11,9 @@ import { focusIsIdle, guardKeyboard, useArmed } from '../chat/cardFocus';
 import { parseQuestions } from '../chat/toolSteps';
 import type { Permission } from '../host/rpc';
 import type { NeedsYouEntry } from '../store/attention';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
-import { Button, Card, DropdownMenu, IconButton, Kbd, type MenuEntry, Skeleton, StatusGlyph, Tooltip } from '../ui';
+import { Button, Card, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Skeleton, StatusGlyph, toast, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { decisionOfTarget, useAnswered } from './answered';
 import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
@@ -76,6 +76,8 @@ export interface NeedsRowProps { entry: NeedsYouEntry; /** The project name show
 
 export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disarmed = false, arrived = false, showProject = true, primary = true, onCopied }: NeedsRowProps) {
   const actions = useActions();
+  const client = useClient();
+  const [reply, setReply] = useState('');
   const { session, sessionId, projectId, waiting } = entry;
   const project = useIdx((s) => s.projects[projectId]);
   const request = waiting.requests[0];
@@ -170,6 +172,18 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
               tone={kind === 'error' ? 'high' : 'medium'} glyph={kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : kind === 'terminal' ? 'approval' : 'answer'} />
           </div>
           {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className={cn('line-clamp-2 text-sm', kind === 'error' ? 'text-danger-text' : 'text-foreground')}>{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
+          {kind === 'terminal' && waiting.cause === 'question' ? (
+            <Input data-testid="inbox-reply" aria-label="Reply" value={reply} size="sm" className="mt-1"
+              onChange={(e) => setReply(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+                const text = reply.trim();
+                if (!text) return;
+                e.preventDefault();
+                setReply('');
+                void client.call('session.send', { sessionId, text, attachments: [] }).catch((e: unknown) => toast({ title: REPLY_CARD.failed, description: e instanceof Error ? e.message : String(e), tone: 'error' }));
+              }} />
+          ) : null}
           <div className="flex items-center justify-end gap-2">
             <Button size="sm" variant={primary && kind !== 'error' ? 'primary' : 'secondary'} data-testid="inbox-open" onClick={open}>
               {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}

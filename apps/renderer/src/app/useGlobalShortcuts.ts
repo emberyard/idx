@@ -271,7 +271,7 @@ export function useGlobalShortcuts() {
       // ticket 1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
       if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
       const id = selectActiveSessionId(store.getState());
-      if (id) requestStop(id); // ticket 221 / ticket 665: sends the queued messages as one, else asks first
+      if (id) requestStop(id); // Ticket 1183: queued messages go together; with nothing queued, stop only when "Stop with a single Esc" is on
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

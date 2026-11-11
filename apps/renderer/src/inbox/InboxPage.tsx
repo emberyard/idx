@@ -40,11 +40,11 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 }
 
 /** One head for each group: the same height and the same left edge. */
-function ColumnHead({ label, count, children }: { label: string; count: number; children?: ReactNode }) {
+function ColumnHead({ label, count, tone = 'muted', children }: { label: string; count: number; tone?: 'muted' | 'danger'; children?: ReactNode }) {
   return (
     <div className="sticky top-0 z-10 flex h-8 shrink-0 items-center gap-2 bg-background">
       <h2 className="flex items-baseline gap-2 card-title text-foreground">
-        {label}{count > 0 ? <span className="tabular-nums type-caption font-normal text-muted-foreground">{count}</span> : null}
+        {label}{count > 0 ? <span data-count-tone={tone} className={cn('tabular-nums type-caption font-normal', tone === 'danger' ? 'text-danger-text' : 'text-muted-foreground')}>{count}</span> : null}
       </h2>
       {children}
     </div>
@@ -157,10 +157,11 @@ function CalmColumn({ lastAnswered }: { lastAnswered: number | null }) {
   );
 }
 
-function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked, copied, otherRows }: {
+function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked, copied, otherRows, label = C.columns.needs, countTone = 'muted', testId = 'inbox-col-needs' }: {
   list: readonly NeedsYouEntry[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; narrow: boolean; onCopied(ok: boolean): void; stacked: boolean;
   /** The "Copied" / "Could not copy" note of Copy handoff (true / false; null = nothing to say). */ copied: boolean | null;
   /** Working or Done has rows: with nothing waiting this column shrinks to a calm block and they take the room. */ otherRows: boolean;
+  label?: string; countTone?: 'muted' | 'danger'; testId?: string;
 }) {
   const entries = useHeld(list, (e) => e.sessionId);
   const column = useRef<HTMLElement>(null);
@@ -193,13 +194,13 @@ function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked,
   for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} />);
   const calm = entries.length === 0 && ghosts.length === 0 && otherRows && !stacked;
   return (
-    <section ref={column} aria-label={C.columns.needs} data-testid="inbox-col-needs" data-calm={calm || undefined} className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')}
+    <section ref={column} aria-label={label} data-testid={testId} data-calm={calm || undefined} className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')}
       style={stacked ? undefined : calm ? { flex: `0 0 ${HOME_PAGE.calmColumnPx}px` } : { flex: HOME_PAGE.columnFlex.needs }}>
-      <ColumnHead label={C.columns.needs} count={list.length}>
-        <span className="ml-auto flex items-center gap-3">
+      <ColumnHead label={label} count={list.length} tone={countTone}>
+        {testId === 'inbox-col-needs' ? <span className="ml-auto flex items-center gap-3">
           {copied !== null ? <span role="status" className="type-caption text-muted-foreground">{copied ? C.copied : C.copyFailed}</span> : null}
           <AllowAllSafeButton />
-        </span>
+        </span> : null}
       </ColumnHead>
       {entries.length === 0 && ghosts.length === 0 ? (calm ? <CalmColumn lastAnswered={lastAnswered} /> : <Empty id="needs" text={C.empty.needs} />) : (
         <ul ref={listRef} className={cn('flex flex-col gap-3 pb-4', windowed && '[&>li]:[content-visibility:auto] [&>li]:[contain-intrinsic-size:auto_11rem]')}>{items}</ul>
@@ -311,6 +312,8 @@ function Body({ width }: { width: number | null }) {
   const fetched = usePendingRequests(needsList);
   const done = useDoneToday();
   const allowAll = useAllowAllSafe();
+  const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error'), [needsList, fetched]);
+  const approvalList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) !== 'error'), [needsList, fetched]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
   const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds }), [sessions, projects, pendingArchive, waitingIds]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
@@ -321,7 +324,7 @@ function Body({ width }: { width: number | null }) {
   const narrow = width !== null && width < HOME_PAGE.narrowPx;
 
   // The keyboard: one row at a time across the columns, top to bottom (Needs you, Working, Done today).
-  const order = useMemo(() => walkOrder(needsList.map((e) => e.sessionId), working.map((w) => w.session.id), doneList.map((d) => d.session.id)), [needsList, working, doneList]);
+  const order = useMemo(() => walkOrder([...approvalList, ...failedList].map((e) => e.sessionId), working.map((w) => w.session.id), doneList.map((d) => d.session.id)), [approvalList, failedList, working, doneList]);
   const [activeKey, setActive] = useState<string | null>(null);
   const lastIndex = useRef(0);
   const live = activeKey !== null && order.includes(activeKey) ? activeKey : activeKey === null ? null : order[Math.min(lastIndex.current, order.length - 1)] ?? null;
@@ -368,17 +371,18 @@ function Body({ width }: { width: number | null }) {
   const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
   if (nothing && done.loaded) return <CalmEmpty />;
 
-  const needs = <NeedsColumn list={needsList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
+  const needs = <NeedsColumn list={approvalList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0 || failedList.length > 0} />;
+  const failed = failedList.length > 0 ? <NeedsColumn list={failedList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked copied={null} otherRows label={C.columns.failed} countTone="danger" testId="inbox-col-failed" /> : null;
   const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked />;
   const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked />;
-  const counts = C.counts(needsList.length, working.length, doneList.length);
+  const counts = C.counts(approvalList.length, working.length, doneList.length, failedList.length);
   return (
     <>
       {/* ticket 1183: one 960 px column, Needs you then Working then Done today. Each head carries its count, so the counts line is for screen readers only. */}
       <h1 className="sr-only">{C.title}</h1>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
       <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-page-gutter pt-3">
-        <div className="flex w-full max-w-chat-max flex-col gap-6 pb-6">{needs}{work}{finished}</div>
+        <div className="flex w-full max-w-chat-max flex-col gap-6 pb-6">{needs}{failed}{work}{finished}</div>
       </div>
     </>
   );

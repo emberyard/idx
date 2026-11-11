@@ -29,11 +29,24 @@ describe('Esc only closes things', () => {
     expect(takes(client.calls)).toHaveLength(0);
     expect(screen.queryByTestId('stop-confirm')).toBeNull();
   });
-  it('Esc with messages queued never sends them and never cuts the turn', async () => {
+  it('Esc with no layer open sends every queued message together and does not stop', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: running([prompt, tool, queued('q1', 'first'), queued('q2', 'second')]) });
+    client.handlers['session.takeQueued'] = () => ({ count: 2, returned: [] });
     await user.click(box());
     await user.keyboard('{Escape}');
+    expect(takes(client.calls)).toHaveLength(1);
+    expect(takes(client.calls)[0]?.params).toEqual({ sessionId: 's1', then: 'redirect' });
+  });
+  it('Esc while a layer is open does not send the queue; the next Esc, with the layer gone, does', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: running([prompt, tool, queued('q1', 'first')]) });
+    client.handlers['session.takeQueued'] = () => ({ count: 1, returned: [] });
+    await user.click(box());
+    act(() => useOverlayStore.getState().push());
+    await user.keyboard('{Escape}');
     expect(takes(client.calls)).toHaveLength(0);
+    act(() => useOverlayStore.getState().pop());
+    await user.keyboard('{Escape}');
+    expect(takes(client.calls)[0]?.params).toEqual({ sessionId: 's1', then: 'redirect' });
   });
   it('the single-Esc setting stops at once when nothing is queued and no layer is open', async () => {
     act(() => usePrefs.getState().update({ stopWithSingleEsc: true }));
@@ -43,12 +56,14 @@ describe('Esc only closes things', () => {
     expect(takes(client.calls)).toHaveLength(1);
     expect(takes(client.calls)[0]?.params).toEqual({ sessionId: 's1', then: 'stop' });
   });
-  it('the single-Esc setting still never sends or cuts when messages are queued', async () => {
+  it('the single-Esc setting still sends the queue and does not stop when messages are queued', async () => {
     act(() => usePrefs.getState().update({ stopWithSingleEsc: true }));
     const { user, client } = renderWithIdx(<Composer />, { state: running([prompt, tool, queued('q1', 'first')]) });
+    client.handlers['session.takeQueued'] = () => ({ count: 1, returned: [] });
     await user.click(box());
     await user.keyboard('{Escape}');
-    expect(takes(client.calls)).toHaveLength(0);
+    expect(takes(client.calls)).toHaveLength(1);
+    expect(takes(client.calls)[0]?.params).toEqual({ sessionId: 's1', then: 'redirect' });
   });
   it('the single-Esc setting leaves Esc to an open layer', async () => {
     act(() => usePrefs.getState().update({ stopWithSingleEsc: true }));
@@ -64,6 +79,13 @@ describe('Esc only closes things', () => {
     (document.activeElement as HTMLElement | null)?.blur();
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
     expect(takes(client.calls)).toHaveLength(0);
+  });
+  it('Esc on the page with a queue and no layer sends the queue', async () => {
+    const { client } = renderWithIdx(<Shell />, { state: running([prompt, tool, queued('q1', 'first')]) });
+    client.handlers['session.takeQueued'] = () => ({ count: 1, returned: [] });
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(takes(client.calls)[0]?.params).toEqual({ sessionId: 's1', then: 'redirect' });
   });
 });
 

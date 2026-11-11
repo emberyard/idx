@@ -54,7 +54,7 @@ describe('Settings', () => {
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
     for (const l of ['Redirect: stop the turn, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Stop the running turn' })).toHaveTextContent('⌘.');
-    expect(screen.getByRole('group', { name: 'Close the open layer (stops the running turn only if "Stop with a single Esc" is on)' })).toHaveTextContent('Esc');
+    expect(screen.getByRole('group', { name: 'Close the open layer. With none open, send queued messages together. With nothing queued, stop the turn only if "Stop with a single Esc" is on' })).toHaveTextContent('Esc');
   });
   it('IDX-293: New chats open as offers Chat, Terminal and Same as last time (default); a pick is stored as chosen', async () => {
     usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
