@@ -708,6 +708,8 @@ export const methods = {
       mode: PermissionMode.optional(),
       /** IDX-234: the reply to an MCP elicitation (decision allow = accept, deny = decline; `cancel` closes it unanswered). */
       elicitation: ElicitationAnswer.optional(),
+      /** IDX-1183: where the answer came from, for the quiet decision line in the transcript. Set by the host for a phone; absent = this Mac. */
+      via: z.enum(['mac', 'phone']).optional(),
     }),
     result: Permission,
   },
@@ -803,7 +805,7 @@ export const methods = {
   /** IDX-1166: exactly what the agent will be told about the failing checks (`REVIEW.copy.failureReport`). */
   'pr.failureReport': { params: z.object({ sessionId: Id }), result: z.object({ text: z.string(), failing: z.number().int().nonnegative() }) },
   /** IDX-1166: send the failure report to the agent as one message; sets the ship hold and counts the send. */
-  'pr.sendFailure': { params: z.object({ sessionId: Id, /** IDX-1166 lane C: the owner answered "The agent has tried 3 times on this PR. Send again?" (needed from the 3rd send). */ confirmThird: z.boolean().optional() }), result: z.object({ messageId: Id }) },
+  'pr.sendFailure': { params: z.object({ sessionId: Id, /** IDX-1166 lane C: the owner answered "The agent has tried 3 times on this PR. Send again?" (needed from the 3rd send). */ confirmThird: z.boolean().optional(), /** IDX-1183: ids of draft review comments to send in the same message (one send for everything waiting). */ withComments: z.array(Id).optional() }), result: z.object({ messageId: Id }) },
   /** IDX-1166: `gh run rerun <id> --failed` for the failing checks (spends GitHub Actions minutes; asked first). */
   'pr.rerunFailed': { params: z.object({ sessionId: Id }), result: Empty },
   /** IDX-1166: "Let the agent push": `on: true` holds the agent's own push and PR writes (also in Bypass), `false` lets them through. */

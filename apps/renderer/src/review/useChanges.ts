@@ -1,3 +1,4 @@
+import { useShipUi } from '../ship/shipStore';
 import { REVIEW } from '@idx/protocol/config-review';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangesScope, FileDiff, ReviewComment, ReviewGetResult, ReviewMark, SessionChangesResult } from '../host/rpc';
@@ -146,7 +147,9 @@ export function useReview(sessionId: string | null): ReviewState {
       if (sid.current === sessionId) { setSt({ sessionId, r: { accepted: r.accepted, comments: r.comments, note: r.note } }); setLoaded(sessionId); }
     }, () => { if (sid.current === sessionId) setLoaded(sessionId); });
   }, [client, sessionId]);
-  useEffect(() => { load(); }, [load]);
+  // Read again when the ship state moves (a combined send of comments and failing checks marks the drafts sent on the host).
+  const shipNonce = useShipUi(sessionId ?? '').nonce;
+  useEffect(() => { load(); }, [load, shipNonce]);
   const mine = st.sessionId === sessionId ? st.r : { accepted: [], comments: [], note: null };
   const patch = useCallback((fn: (r: typeof mine) => typeof mine) => setSt((s) => (s.sessionId === sid.current ? { ...s, r: fn(s.r) } : s)), []);
   const accepted = mine.accepted;

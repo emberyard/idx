@@ -382,6 +382,10 @@ export const REVIEW = {
       openPullRequest: 'Open pull request…',
       openPr: 'Open PR',
       sendFailure: 'Send failure to agent',
+      /** One send for everything waiting: the failing checks and the review comments not yet sent. */
+      sendAll: (comments: number): string => `Send to agent (failure + ${comments} ${comments === 1 ? 'comment' : 'comments'})`,
+      /** A fix from the last send is still running: the button says so, and still works (a send is allowed by the same rules). */
+      fixRunning: 'Fix running… Send again',
       rerunFailed: 'Re-run failed checks',
       undoTheUndo: SNAPSHOTS.copy.undo,
       undoWorking: SNAPSHOTS.copy.working,

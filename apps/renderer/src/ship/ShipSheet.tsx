@@ -145,7 +145,15 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
 
       {blocked && blocked !== SHIP_UI_KEY ? <p data-testid="ship-blocked" role="status" className="type-meta text-muted-foreground">{blocked}</p> : null}
 
-      <ShipConfirm nested id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
+      {/* One confirm: the sheet is it. What the second press used to unfold is on the sheet (a public repository keeps its Review and hold, which unfold it). */}
+      {isPublic ? null : (
+        <div data-testid="ship-detail" className="flex flex-col gap-2 text-sm">
+          <p data-testid="ship-sends">{S.sends(plan.repo)}</p>
+          <pre data-testid="ship-commands" className="overflow-x-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
+          {plan.pushed ? null : <p className="type-caption text-muted-foreground">{REVIEW.copy.sheet.pushCannotUndo}</p>}
+        </div>
+      )}
+      <ShipConfirm nested sheetConfirms id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
         label={plan.pushed ? S.openPr : S.push} disabled={blocked !== null || renamed} describeError={describeShipError}
         {...(isPublic ? { consequence: SHIP_UI.publicWarn(plan.repo) } : {})}
         detail={(

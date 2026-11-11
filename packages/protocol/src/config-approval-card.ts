@@ -121,6 +121,8 @@ export const SERIOUS_APPROVAL = {
 } as const;
 
 export const APPROVAL_CARD = {
+  /** The quiet decision line in the transcript names the command, cut to this many characters. */
+  decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
   collapsedSteps: 3,
   /** A single step longer than this many lines is clamped while collapsed. */

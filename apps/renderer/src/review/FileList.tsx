@@ -1,8 +1,8 @@
 import { REVIEW } from '@idx/protocol/config-review';
-import { Check, MessageSquare, Undo2 } from 'lucide-react';
+import { Check, MessageSquare } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { IconButton, VirtualList, type VirtualListHandle } from '../ui';
+import { VirtualList, type VirtualListHandle } from '../ui';
 import { VIEW } from './config';
 import type { FileModel } from './flatten';
 import { Counts, FileName, StatusLetter } from './HunkHeader';
@@ -24,7 +24,7 @@ export interface FileListProps {
 
 /**
  * Every changed file, 28 px rows in a virtual list. Click scrolls the diff to the file; the arrow keys, Home and End move between rows
- * (Enter opens). The revert icon sits in an overlaid slot on hover, so it never takes width from the counts.
+ * (Enter opens). Revert lives once per file, on the file's header in the diff (the list only picks a file).
  */
 export function FileList(p: FileListProps) {
   const handle = useRef<VirtualListHandle>(null);
@@ -53,11 +53,6 @@ export function FileList(p: FileListProps) {
               {accepted ? <Check aria-label={C.accepted} className="pointer-events-none size-icon-sm shrink-0 text-muted-foreground" /> : null}
               {n > 0 ? <span className="type-caption pointer-events-none inline-flex shrink-0 items-center gap-0.5 tabular-nums text-muted-foreground"><MessageSquare aria-hidden className="size-icon-sm" />{n}</span> : null}
               {m.kind === 'text' ? <span className="pointer-events-none"><Counts add={m.file.add} del={m.file.del} /></span> : null}
-              {p.canRevert && m.kind === 'text' && !reverted ? (
-                <span className="absolute inset-y-0 right-1 flex items-center bg-card opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100">
-                  <IconButton label={`${C.revertFile} ${m.path}`} size="xs" variant="quiet" onClick={() => p.onRevert(m)}><Undo2 /></IconButton>
-                </span>
-              ) : null}
             </div>
           );
         }} />
