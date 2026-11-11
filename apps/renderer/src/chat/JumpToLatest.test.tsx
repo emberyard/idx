@@ -101,6 +101,34 @@ describe('Jump to latest', () => {
     await nextFrame();
     expect(el.scrollTop).toBe(2400);
   });
+  it('a row that arrives after the stream (the not-saved note) is pinned before the next frame; scrolled up, it stays put', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      const { store } = renderWithIdx(<ChatView />, { state: state('idle') });
+      const el = scroller();
+      const geo = { scroll: 2000, client: 500 };
+      fakeGeometry(el, geo);
+      scrollTo(el, 1500);
+      // The stream's pins are one frame behind. The note is a later, quiet commit.
+      now.mockReturnValue(1000);
+      geo.scroll = 2040;
+      act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('n1', 'assistant', 'Note: Claude Code is not saving this chat')] } })));
+      expect(el.scrollTop).toBe(2040);
+      scrollTo(el, 400);
+      now.mockReturnValue(2000);
+      geo.scroll = 2100;
+      act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('n2', 'assistant', 'later')] } })));
+      expect(el.scrollTop).toBe(400);
+      // Back at the bottom. The live line is not a message: it leaves when the turn goes idle, and that gap has to pin before the next frame.
+      scrollTo(el, 1600);
+      act(() => store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'working' } } })));
+      geo.scroll = 1624;
+      act(() => store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } })));
+      expect(el.scrollTop).toBe(1624);
+    } finally {
+      now.mockRestore();
+    }
+  });
   it('re-pins on a content-height change seen by the ResizeObserver while following; not after the reader scrolled up', () => {
     const ro = installResizeObserver();
     try {
@@ -115,6 +143,15 @@ describe('Jump to latest', () => {
       scrollTo(el, 400);
       geo.scroll = 2200;
       ro.resizeAll(800);
+      expect(el.scrollTop).toBe(400);
+      // A streaming frame pins before layout. Growth that lands after that read (one transcript gap) is pinned by the post-layout probe, and only while still following.
+      scrollTo(el, 1700);
+      geo.scroll = 1724;
+      ro.resizeAll(1, (node) => node instanceof HTMLElement && node.dataset.pinProbe !== undefined);
+      expect(el.scrollTop).toBe(1724);
+      scrollTo(el, 400);
+      geo.scroll = 1800;
+      ro.resizeAll(1, (node) => node instanceof HTMLElement && node.dataset.pinProbe !== undefined);
       expect(el.scrollTop).toBe(400);
       expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
     } finally {

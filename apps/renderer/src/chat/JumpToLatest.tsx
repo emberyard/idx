@@ -30,50 +30,93 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const keyRef = useRef(resetKey);
   /** scrollTop after the last scroll we saw or made: only a DECREASE is the reader scrolling up. */
   const lastTop = useRef(0);
+  /** scrollHeight beside lastTop, so a drop in both is a row leaving above, not the reader scrolling up. */
+  const lastHeight = useRef(0);
   const observer = useRef<ResizeObserver | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(false);
 
   /** Programmatic scroll to the end; recorded so the scroll event it causes is not read as the reader. */
+  const pinning = useRef(false);
   const pin = useCallback((el: HTMLElement) => {
-    el.scrollTop = el.scrollHeight;
+    pinning.current = true;
+    const height = el.scrollHeight;
+    el.scrollTop = height;
     lastTop.current = el.scrollTop;
+    lastHeight.current = height;
+    pinning.current = false;
   }, []);
   /**
-   * Pin on the next frame, once, however many commits land before it. Reading scrollHeight right after a
-   * commit forces a synchronous layout; a burst of messages did that once per message. In a frame callback
-   * the layout is the one the frame needs anyway.
+   * While a turn is streaming, pin once on the next frame. Reading scrollHeight on the commit forced a
+   * layout per token. Once the turn is idle, pin before paint: the "not saving this chat" note is appended
+   * after the result, and waiting a frame left that note below the fold on the paint the check sampled.
    */
   const frame = useRef(0);
+  const workingRef = useRef(working);
+  workingRef.current = working;
+  /**
+   * A streaming frame pins in the animation callback, which runs before style and layout. A row that
+   * finishes laying out after that read (a gap, a line, the live steps) is still short of the bottom on
+   * the paint. The probe's size flips every frame so its observer runs after layout and pins again.
+   */
+  const probeRef = useRef<HTMLElement | null>(null);
+  const loop = useRef(0);
+  const stopLoop = useCallback(() => { if (loop.current) cancelAnimationFrame(loop.current); loop.current = 0; }, []);
+  const followFrame = useCallback((el: HTMLElement) => {
+    if (loop.current) return;
+    const step = () => {
+      loop.current = 0;
+      if (!following.current || !workingRef.current) return;
+      pin(el);
+      const probe = probeRef.current;
+      if (probe) {
+        const arm = probe.dataset.arm === '1' ? '0' : '1';
+        probe.dataset.arm = arm;
+        probe.style.blockSize = `${arm}px`;
+      }
+      loop.current = requestAnimationFrame(step);
+    };
+    loop.current = requestAnimationFrame(step);
+  }, [pin]);
   const pinSoon = useCallback((el: HTMLElement) => {
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
+    if (!workingRef.current) {
+      stopLoop();
+      if (frame.current) cancelAnimationFrame(frame.current);
       frame.current = 0;
       if (following.current) pin(el);
-    });
-  }, [pin]);
-  useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); frame.current = 0; }, []);
+      return;
+    }
+    followFrame(el);
+  }, [pin, followFrame, stopLoop]);
+  useEffect(() => () => { stopLoop(); if (frame.current) cancelAnimationFrame(frame.current); frame.current = 0; }, [stopLoop]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onScroll = () => {
+      // The assignment in `pin` fires this before lastTop is the only record. That event is not the reader.
+      if (pinning.current) return;
       const top = el.scrollTop;
+      const height = el.scrollHeight;
       const scrolledUp = top < lastTop.current - 1;
+      // Rows above the fold leaving (the window sliding forward) pull scrollTop down with the height.
+      // That is not the reader. A reader scroll leaves the height where it was and opens a gap.
+      const pulledByLayout = scrolledUp && lastHeight.current - height > 1 && lastTop.current - top <= lastHeight.current - height + 2;
       lastTop.current = top;
+      lastHeight.current = height;
       const mem = memRef.current;
       const key = keyRef.current;
       if (mem && typeof key === 'string' && restoreTo.current === null) {
-        mem.store.set(key, nearBottom(el) ? null : el.scrollHeight - el.clientHeight - top);
+        mem.store.set(key, nearBottom(el) ? null : height - el.clientHeight - top);
       }
+      if (following.current && (pulledByLayout || !scrolledUp)) { pin(el); setAtBottom(true); setUnseen(false); return; }
+      if (scrolledUp) { following.current = false; setAtBottom(false); captureSoon(); return; }
       if (nearBottom(el)) {
         following.current = true;
         setAtBottom(true);
         setUnseen(false);
         return;
       }
-      // Content grew under us (a working row, a streamed line): not the reader, so stay pinned.
-      if (following.current && !scrolledUp) { pin(el); return; }
       following.current = false;
       setAtBottom(false);
       captureSoon();
@@ -98,6 +141,17 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     };
     const captureSoon = () => { if (!anchorFrame) anchorFrame = requestAnimationFrame(capture); };
     el.addEventListener('scroll', onScroll, { passive: true });
+    // Off the transcript: flipping its block size must not change the chat's scroll height.
+    const probe = document.createElement('div');
+    probe.dataset.pinProbe = '';
+    probe.style.position = 'fixed';
+    probe.style.pointerEvents = 'none';
+    probe.style.inlineSize = '0';
+    probe.style.overflow = 'hidden';
+    document.body.appendChild(probe);
+    probeRef.current = probe;
+    const late = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (following.current) pin(el); });
+    late?.observe(probe);
     let width = el.clientWidth;
     // Any content-height change re-pins while following (the working row adds height without a new message).
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
@@ -119,8 +173,12 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       if (anchorFrame) cancelAnimationFrame(anchorFrame);
       ro?.disconnect();
       observer.current = null;
+      late?.disconnect();
+      probe.remove();
+      if (probeRef.current === probe) probeRef.current = null;
+      stopLoop();
     };
-  }, [ref, resetKey, pin]);
+  }, [ref, resetKey, pin, stopLoop]);
 
   useLayoutEffect(() => {
     keyRef.current = resetKey;
@@ -150,6 +208,14 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     else if (!olderOnly) setUnseen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `content` is a fixed-length dependency list
   }, [ref, resetKey, ...content]);
+
+  // The live line under the turn is not a message. It leaves when the turn goes idle, and that gap
+  // change has to pin too, before paint, while the reader is still at the bottom.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !following.current || restoreTo.current !== null) return;
+    pinSoon(el);
+  }, [ref, working, pinSoon]);
 
   const jump = useCallback(() => {
     const el = ref.current;
