@@ -697,3 +697,11 @@ a { color: inherit; text-decoration: none; }
 .review-bubble li code { flex: none; font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .agent-note { align-self: flex-end; max-width: 85%; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .agent-note > summary { min-height: var(--touch); display: flex; align-items: center; justify-content: flex-end; cursor: pointer; }
+/* IDX-1164 K4: the kit's danger icon button (the contract lists it; no screen used one before). */
+.icon-btn-danger { color: var(--idx-danger-text); }
+/* IDX-1164 K4: the kit's checkbox row (the contract lists Check; no screen used one before): a 44 pt row, a 24 pt box in ink. */
+.check-row { display: flex; align-items: center; gap: calc(var(--s) * 3); min-height: var(--touch); }
+.check { width: calc(var(--s) * 6); height: calc(var(--s) * 6); margin: 0; accent-color: var(--idx-primary); }
+.check:focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-ring); outline-offset: var(--idx-size-focus-offset); }
+/* The Tabs `underline` variant: the same bar, the current tab underlined. */
+.tabbar[data-variant='underline'] .tab[aria-current='page'] { box-shadow: inset 0 calc(var(--s) * -0.5) 0 var(--idx-foreground); }
