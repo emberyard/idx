@@ -50,7 +50,12 @@ export const SELECT_VARIANTS = ['default'] as const;
 export const SELECT_SIZES = { regular: 44 } as const;
 /** A native `<select>`: the phone's own picker opens. */
 export function Select({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...rest} className={cx('field select', className)} data-kit="select" data-variant="default" data-size="regular" />;
+  return (
+    <span className="select-wrap">
+      <select {...rest} className={cx('field select', className)} data-kit="select" data-variant="default" data-size="regular" />
+      <svg className="select-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+    </span>
+  );
 }
 
 export const FIELD_VARIANTS = ['default'] as const;
