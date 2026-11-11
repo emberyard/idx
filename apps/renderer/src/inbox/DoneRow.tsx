@@ -5,11 +5,11 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
-import { Button, StatusGlyph, Truncate } from '../ui';
+import { Button, Row, StatusGlyph } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { chipWord } from '../ship/model';
 import { usePr } from '../ship/usePr';
-import { type DoneRow as Row, firstSentence } from './inboxModel';
+import { type DoneRow as DoneModel, firstSentence } from './inboxModel';
 
 const C = HOME_PAGE.copy;
 
@@ -18,7 +18,7 @@ const C = HOME_PAGE.copy;
  * red X of a failed chat; the word "Failed" is line 2's first word), so every title starts at one x; the age keeps one right edge; Review is a quiet
  * text action at the end of line 2 that shows on hover and focus, and at rest only on a row you have not looked at yet.
  */
-export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; now: number; active: boolean }) {
+export const DoneRow = memo(function DoneRow({ row, now, active }: { row: DoneModel; now: number; active: boolean }) {
   const actions = useActions();
   const { result, session } = row;
   const project = useIdx((s) => s.projects[row.projectId]);
@@ -36,28 +36,27 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
   };
   const canReview = f.count > 0 && !!result.summaryId;
   return (
-    <li ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined}
-      className={cn('group/row flex h-14 min-w-0 flex-col justify-center pr-4 pl-5 transition-quick hover:bg-overlay-hover', active && 'bg-overlay-selected')}>
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? C.failed : 'Done'} /></span>
-        <button type="button" data-testid="row-title" onClick={open} title={`${sessionLabel(session)}\n${placeOf(project)}`}
-          className="flex min-w-0 items-center gap-2 text-left text-sm text-foreground focus-ring-inset">
-          <Truncate text={sessionLabel(session)} className="min-w-0" />
-          <CliMark session={session} surface="panel" />
-        </button>
-        {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /> : null}
-        <time className="ml-auto shrink-0 type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
-      </div>
-      <div className="flex min-w-0 items-center gap-2 pl-6 type-meta text-muted-foreground">
+    <li ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined} className="group/row">
+      <Row variant="list" size="sm" selected={active} onClick={open} title={sessionLabel(session)} leading={<StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? C.failed : 'Done'} />}
+        controlProps={{ 'data-testid': 'row-title', 'aria-description': placeOf(project) }}
+        meta={
+          <span className="flex items-center gap-2">
+            <CliMark session={session} surface="panel" />
+            {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /> : null}
+            <time className="type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
+          </span>
+        }>
+      <div className="flex min-w-0 items-center gap-2 pr-2 pb-1 pl-8 type-meta text-muted-foreground">
         {failed ? <span data-testid="row-failed" className="shrink-0 font-medium text-danger-text">{C.failed}</span> : null}
         {!failed && prWord?.glyph === 'fail' ? <span data-testid="row-checks-failing" className="shrink-0 font-medium text-error-foreground">{prWord.short}</span> : null}
         <span data-testid="row-outcome" className="min-w-0 truncate" title={result.spokenSummary ?? undefined}>{said}</span>
         {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
         {/* The slot is always there (Review shows on hover, focus, or while the row is unread), so nothing reflows. */}
         <span className="ml-auto flex shrink-0 items-center">
-          {canReview ? <Button size="xs" variant="ghost-muted" data-testid="row-review" className={cn('-mr-2 transition-quick', !row.unread && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')} onClick={review}>{C.review}</Button> : null}
+          {canReview ? <Button size="xs" variant="quiet" data-testid="row-review" className={cn('-mr-2 transition-quick', !row.unread && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')} onClick={review}>{C.review}</Button> : null}
         </span>
       </div>
+      </Row>
     </li>
   );
 });

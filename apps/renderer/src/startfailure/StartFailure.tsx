@@ -78,7 +78,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
       <>
         <span>{info.fixHint}</span>
         {install ? <code className="select-all rounded-md bg-muted px-2 py-1 font-mono text-foreground">{install}</code> : null}
-        {install ? <Button size="xs" variant="outline" data-testid="start-failure-copy-install" onClick={() => void copyText(install, 'Install command')}>{C.installCopy}</Button> : null}
+        {install ? <Button size="sm" variant="secondary" data-testid="start-failure-copy-install" onClick={() => void copyText(install, 'Install command')}>{C.installCopy}</Button> : null}
         <span>{CLI_READINESS.neverAuto}</span>
       </>
     );
@@ -117,12 +117,12 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   }
   const chooseCli = others.length > 0 ? (
     <DropdownMenu label={C.chooseCli} side="top" entries={entries}
-      trigger={(p) => <Button {...p} size="sm" variant="outline" data-exit="cli" data-testid="start-failure-cli">{C.chooseCli}<ChevronDown aria-hidden className="size-icon-sm" /></Button>} />
+      trigger={(p) => <Button {...p} size="sm" variant="secondary" data-exit="cli" data-testid="start-failure-cli">{C.chooseCli}<ChevronDown aria-hidden className="size-icon-sm" /></Button>} />
   ) : null;
 
   return (
     <StartFailureView kind={kind} message={message} cliName={cliName} retry={{ label: C.retry, onClick: onRetry, busy: retrying }} fix={fix} fixBody={fixBody}
       switchTo={switchTo} chooseCli={chooseCli} back={back}
-      extra={sessionId ? <Button size="xs" variant="ghost-muted" data-testid="start-failure-remove" onClick={() => actions.archiveSession(sessionId)}>{C.removeChat}</Button> : null} />
+      extra={sessionId ? <Button size="sm" variant="quiet" data-testid="start-failure-remove" onClick={() => actions.archiveSession(sessionId)}>{C.removeChat}</Button> : null} />
   );
 }

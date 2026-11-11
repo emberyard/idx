@@ -14,7 +14,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, placeOf, sessionLabel } from '../store/selectors';
 import { Check, CircleCheck, X } from 'lucide-react';
-import { Button, EmptyState, Kbd } from '../ui';
+import { Button, Card, EmptyState, Kbd, Row } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { useAnswered } from './answered';
@@ -54,8 +54,7 @@ function ColumnHead({ label, count, children }: { label: string; count: number; 
 const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`inbox-empty-${id}`} className="pt-2 type-meta text-muted-foreground">{text}</p>;
 
 /** Working and Done today: one quiet group, rows on a shared 4 px hairline rhythm (card fill, one separator per boundary). */
-const GROUP = 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card';
-const MORE = 'h-8 w-full px-5 text-left type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring-inset';
+const GROUP = 'divide-y divide-border';
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -123,7 +122,8 @@ function GhostRow({ g }: { g: Ghost }) {
   const Mark = allowed ? Check : X;
   return (
     <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-leaving={g.leaving || undefined} style={{ minHeight: g.height }}
-      className="row-leave flex flex-col gap-2 rounded-lg border border-border bg-card p-4 pl-5">
+      className="row-leave flex flex-col">
+      <Card className="flex flex-1 flex-col gap-2 pl-5">
       <div className="flex min-w-0 items-center gap-2 type-meta text-muted-foreground">
         <span className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
         <span className="card-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
@@ -131,6 +131,7 @@ function GhostRow({ g }: { g: Ghost }) {
       <p role="status" className={cn('flex items-center gap-2 text-sm font-medium', allowed ? 'text-ok-text' : 'text-muted-foreground')}>
         <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{allowed ? C.allowed : C.denied}</span>
       </p>
+      </Card>
     </li>
   );
 }
@@ -210,10 +211,12 @@ function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<
     <section aria-label={C.columns.working} data-testid="inbox-col-working" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.working }}>
       <ColumnHead label={C.columns.working} count={rows.length} />
       {rows.length === 0 ? <Empty id="working" text={C.empty.working} /> : (
-        <ul ref={listRef} className={cn(GROUP, 'mb-4')}>
-          {shown.map((r) => <WorkingRow key={r.session.id} row={r} now={now} active={activeKey === `w:${r.session.id}`} narrow={narrow} onStop={(id) => void stop(id)} />)}
-          {hidden > 0 || all ? <li><button type="button" data-testid="inbox-working-more" onClick={() => setAll((v) => !v)} className={MORE}>{all ? C.less : C.more(hidden)}</button></li> : null}
-        </ul>
+        <Card padded={false} className="mb-4 overflow-hidden">
+          <ul ref={listRef} className={GROUP}>
+            {shown.map((r) => <WorkingRow key={r.session.id} row={r} now={now} active={activeKey === `w:${r.session.id}`} narrow={narrow} onStop={(id) => void stop(id)} />)}
+            {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-working-more' }} /></li> : null}
+          </ul>
+        </Card>
       )}
     </section>
   );
@@ -234,10 +237,12 @@ function DoneColumn({ rows, unsaved, tickets, now, activeKey, stacked }: {
     <section aria-label={C.columns.done} data-testid="inbox-col-done" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.done }}>
       <ColumnHead label={C.columns.done} count={rows.length} />
       {rows.length === 0 ? <Empty id="done" text={C.empty.done} /> : (
-        <ul ref={listRef} className={GROUP}>
-          {shown.map((r) => <DoneRow key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
-          {hidden > 0 || all ? <li><button type="button" data-testid="inbox-done-more" onClick={() => setAll((v) => !v)} className={MORE}>{all ? C.less : C.more(hidden)}</button></li> : null}
-        </ul>
+        <Card padded={false} className="overflow-hidden">
+          <ul ref={listRef} className={GROUP}>
+            {shown.map((r) => <DoneRow key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
+            {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-done-more' }} /></li> : null}
+          </ul>
+        </Card>
       )}
       <div className="mt-3 flex flex-col pb-4">
         <Fold id="unsaved" label={C.unsaved} count={unsaved.length}>{unsaved.slice(0, HOME_PAGE.foldRowsMax).map((u) => <UnsavedItem key={u.projectId} u={u} now={now} />)}</Fold>

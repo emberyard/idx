@@ -1,11 +1,10 @@
 import { BROWSER_LOAD, keysFor } from '#config';
-import { ChevronDown, FileText, X } from 'lucide-react';
+import { FileText, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BrowserTab } from '../host/preload';
 import { cn } from '../lib/cn';
-import { Button, IconButton, Kbd, Portal, useFloating, useOverlayRegistration } from '../ui';
+import { Button, Chip, IconButton, Input, Kbd, Popover } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
-import { usePresence } from '../ui/presence';
 import { isFileTab, matchesTab, tabDetail, tabLabel } from './browserTabs';
 
 const T = BROWSER_LOAD.tabs;
@@ -35,13 +34,9 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
   showButton: boolean;
 }) {
   const trigger = useRef<HTMLElement | null>(null);
-  const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [query, setQuery] = useState('');
-  const { mounted, closing } = usePresence(open);
-  const pos = useFloating(trigger, box, mounted, { side: 'bottom', align: 'end' });
-  useOverlayRegistration(open, box);
   const shown = useMemo(() => tabs.filter((t) => matchesTab(t, query, NEW_TAB, projectPath)), [tabs, query, projectPath]);
   // Reports (local files) first, then sites; each in strip order.
   const ordered = useMemo(() => [...shown.filter(isFileTab), ...shown.filter((t) => !isFileTab(t))], [shown]);
@@ -49,21 +44,16 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
   useEffect(() => { if (open) { setQuery(''); setActive(tabs.find((t) => t.active)?.id ?? tabs[0]?.id ?? null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open) requestAnimationFrame(() => input.current?.focus()); }, [open]);
   useEffect(() => { if (active !== null && !ordered.some((t) => t.id === active)) setActive(ordered[0]?.id ?? null); }, [ordered, active]);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !trigger.current?.contains(t)) onOpenChange(false); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open, onOpenChange]);
   useEffect(() => { if (active) document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: 'nearest' }); }, [active, listId]);
 
-  const go = (id: string) => { onSelect(id); onOpenChange(false); trigger.current?.focus(); };
+  const focusTrigger = () => (trigger.current?.querySelector<HTMLElement>('button') ?? trigger.current)?.focus();
+  const go = (id: string) => { onSelect(id); onOpenChange(false); focusTrigger(); };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     const i = ordered.findIndex((t) => t.id === active);
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(ordered[(i + 1) % Math.max(ordered.length, 1)]?.id ?? null); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(ordered[(i - 1 + ordered.length) % Math.max(ordered.length, 1)]?.id ?? null); }
     else if (e.key === 'Enter') { e.preventDefault(); if (active) go(active); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onOpenChange(false); trigger.current?.focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onOpenChange(false); focusTrigger(); }
     else if (e.key === 'Backspace' && e.metaKey && active) { e.preventDefault(); onClose(active); }
   };
   const pivot = active ?? tabs.find((t) => t.active)?.id ?? '';
@@ -72,23 +62,15 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
   return (
     <>
       {showButton ? (
-        <span data-strip-tail className="flex shrink-0">
-          <button ref={(el) => { trigger.current = el; }} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={T.allTabsLabel} data-all-tabs
-            title={T.allTabsLabel} onClick={() => onOpenChange(!open)}
-            className="flex h-control-xs shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-quick state-fill hover:text-foreground">
-            {T.allTabs(tabs.length)}<ChevronDown aria-hidden className="size-icon-sm" />
-          </button>
+        <span ref={(el) => { trigger.current = el; }} data-strip-tail className="flex shrink-0">
+          <Chip variant="value" size="sm" label={T.allTabs(tabs.length)} haspopup="dialog" expanded={open} ariaLabel={T.allTabsLabel} onClick={() => onOpenChange(!open)} testId="all-tabs" />
         </span>
       ) : <span ref={(el) => { trigger.current = el; }} aria-hidden data-all-tabs-anchor className="ml-auto block size-px shrink-0" />}
-      {mounted ? (
-        <Portal>
-          <div ref={box} role="dialog" aria-label={T.allTabsLabel} data-closing={closing || undefined} data-testid="browser-tab-picker"
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos?.maxWidth, visibility: pos ? 'visible' : 'hidden' }}
-            className="app-no-drag fixed z-50 flex w-tab-picker animate-popup-in flex-col overflow-hidden rounded-lg border border-border bg-popover text-sm shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-popup-out">
-            <div className="flex items-center gap-2 border-b border-border px-2 py-1.5">
-              <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder={T.search} aria-label={T.search}
-                role="combobox" aria-expanded aria-controls={listId} aria-activedescendant={active ? `${listId}-${active}` : undefined}
-                className="min-w-0 flex-1 bg-transparent px-1 py-1 outline-none placeholder:text-muted-foreground" />
+      <Popover open={open} onOpenChange={onOpenChange} anchorRef={trigger} label={T.allTabsLabel} side="bottom" align="end" initialFocusRef={input} className="flex w-tab-picker flex-col overflow-hidden text-sm">
+          <div data-testid="browser-tab-picker" className="flex min-h-0 flex-1 flex-col">
+            <div className="flex items-center gap-2 border-b border-border p-1.5">
+              <Input size="sm" ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder={T.search} aria-label={T.search}
+                role="combobox" aria-expanded aria-controls={listId} aria-activedescendant={active ? `${listId}-${active}` : undefined} className="min-w-0 flex-1" />
               {keys ? <Kbd keys={keys} /> : null}
             </div>
             <div id={listId} role="listbox" aria-label={T.allTabsLabel} className="min-h-0 flex-1 overflow-y-auto p-1">
@@ -107,7 +89,7 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
                           <span className={cn('truncate', t.active && 'font-medium')}>{label}</span>
                           <span className="truncate text-xs text-muted-foreground">{tabDetail(t, projectPath)}</span>
                         </span>
-                        <IconButton label={BROWSER_LOAD.bar.closeTab(label)} size="xs" variant="ghost-muted" data-picker-close={t.id}
+                        <IconButton label={BROWSER_LOAD.bar.closeTab(label)} size="xs" variant="quiet" data-picker-close={t.id}
                           className={cn('shrink-0', t.id !== active && 'invisible group-hover:visible')}
                           onClick={(e) => { e.stopPropagation(); onClose(t.id); }}><X /></IconButton>
                       </div>
@@ -121,8 +103,7 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
               <Button size="xs" variant="ghost" disabled={tabs.length === 0} onClick={() => { onCloseMany('all', pivot); onOpenChange(false); }}>{T.closeAll}</Button>
             </div>
           </div>
-        </Portal>
-      ) : null}
+      </Popover>
     </>
   );
 }

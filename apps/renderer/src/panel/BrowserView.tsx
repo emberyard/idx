@@ -353,7 +353,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {rep.mode === 'sites' ? (
           // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project.
           <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
-            <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'ghost-muted'} data-side-tabs-toggle aria-pressed={sideTabs}
+            <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
               onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
           </Tooltip>
         ) : (
@@ -400,31 +400,31 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
                 className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
-              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="ghost-muted" data-tab-close={t.id}
+              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id}
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
             </div>
           ))}
         </div>
           {rep.mode === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0) : null}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
-          <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
+          <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
         </div>
       )}
       <form className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
         <Tooltip label={bar.back} keys={keysFor('browser.back')}>
-          <IconButton label={bar.back} size="sm" variant="ghost-muted" disabled={!active?.canGoBack} onClick={() => active && api.backTab(active.id)}><ArrowLeft /></IconButton>
+          <IconButton label={bar.back} size="sm" variant="quiet" disabled={!active?.canGoBack} onClick={() => active && api.backTab(active.id)}><ArrowLeft /></IconButton>
         </Tooltip>
         <Tooltip label={bar.forward} keys={keysFor('browser.forward')}>
-          <IconButton label={bar.forward} size="sm" variant="ghost-muted" disabled={!active?.canGoForward} onClick={() => active && api.forwardTab(active.id)}><ArrowRight /></IconButton>
+          <IconButton label={bar.forward} size="sm" variant="quiet" disabled={!active?.canGoForward} onClick={() => active && api.forwardTab(active.id)}><ArrowRight /></IconButton>
         </Tooltip>
         {loading ? (
           <Tooltip label={bar.stop} keys={keysFor('browser.reload')}>
-            <IconButton label={bar.stop} size="sm" variant="ghost-muted" onClick={() => cmd({ type: 'stop' })}><Square className="fill-current" /></IconButton>
+            <IconButton label={bar.stop} size="sm" variant="quiet" onClick={() => cmd({ type: 'stop' })}><Square className="fill-current" /></IconButton>
           </Tooltip>
         ) : (
           <Tooltip label={bar.reloadHint} keys={keysFor('browser.reload')}>
-            <IconButton label={bar.reload} size="sm" variant="ghost-muted" disabled={!page}
+            <IconButton label={bar.reload} size="sm" variant="quiet" disabled={!page}
               onClick={(e) => { if (!active) return; if (e.shiftKey) cmd({ type: 'hardReload' }); else api.reloadTab(active.id); }}>
               <RotateCw />
             </IconButton>
@@ -459,7 +459,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         {annotateLab ? (
           <Tooltip label={ANNOTATE.copy.help} keys={keysFor('browser.annotate')}>
             <IconButton label={annotate.on ? ANNOTATE.copy.actionOn : ANNOTATE.copy.action} size="sm" className="relative" aria-pressed={annotate.on}
-              variant={annotate.on ? 'secondary' : 'ghost-muted'} disabled={!annotate.pageKey} onClick={annotate.toggle}>
+              variant={annotate.on ? 'secondary' : 'quiet'} disabled={!annotate.pageKey} onClick={annotate.toggle}>
               <Crosshair />
               {annotateOpen > 0 ? <span data-testid="annotate-count" aria-label={ANNOTATE.copy.countBadge(annotateOpen)} className="absolute -right-0.5 -top-0.5 rounded-full bg-hover px-1 type-caption text-foreground">{annotateOpen}</span> : null}
             </IconButton>
@@ -469,14 +469,14 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           trigger={(p) => (
             <Tooltip label={bar.developer} keys={keysFor('browser.devtools')}>
               <IconButton {...p} label={active?.errors ? `${bar.developer}: ${bar.consoleCounts(active.errors, active.warnings)}` : bar.developer} size="sm" className="relative"
-                variant={active?.devtools || consoleOpen || active?.device ? 'secondary' : 'ghost-muted'} disabled={!active}>
+                variant={active?.devtools || consoleOpen || active?.device ? 'secondary' : 'quiet'} disabled={!active}>
                 <Bug />
                 {active?.errors ? <span data-testid="console-errors" className="absolute -right-0.5 -top-0.5 rounded-full bg-danger-surface px-1 type-caption text-danger-text">{active.errors}</span> : null}
               </IconButton>
             </Tooltip>
           )} />
         <DropdownMenu label={bar.more} align="end" entries={more}
-          trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="ghost-muted" disabled={!active}><Ellipsis /></IconButton></Tooltip>} />
+          trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="quiet" disabled={!active}><Ellipsis /></IconButton></Tooltip>} />
         {loading ? <div role="progressbar" aria-label={bar.loading} data-testid="browser-progress" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse-status bg-ring" /> : null}
       </form>
       {active?.device ? <BrowserDeviceBar device={active.device} onChange={(d) => cmd({ type: 'device', device: d })} /> : null}

@@ -32,7 +32,7 @@ describe('UpdateFooter (IDX-226)', () => {
     push({ state: 'downloading', version: '0.1.24', percent: 41, replaces: '0.1.23' });
     expect(screen.queryByText(/0\.1\.23 is ready/)).toBeNull();
     expect(screen.getByText('Newer version 0.1.24 found; downloading · 41%, replacing 0.1.23')).toBeTruthy();
-    expect(screen.getByRole('progressbar', { name: 'Update download' }).getAttribute('aria-valuenow')).toBe('41');
+    expect(screen.getByRole('meter', { name: 'Update download' }).getAttribute('aria-valuenow')).toBe('41');
     push({ state: 'ready', version: '0.1.24' });
     expect(screen.getByText('Version 0.1.24 is ready.')).toBeTruthy();
     expect(screen.queryByText(/0\.1\.23/)).toBeNull();

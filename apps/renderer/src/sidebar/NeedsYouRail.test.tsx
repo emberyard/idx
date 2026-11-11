@@ -43,7 +43,8 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
   expect(rows).toHaveLength(1);
   // IDX-1163: a row is the chat's title and its age; what it asks and where are the hover text.
   expect(rows[0]).toHaveTextContent('Deploy preview');
-  expect(rows[0]).toHaveAttribute('title', 'Run pnpm deploy? \u00b7 site');
+  // ticket 1164 (K2): the hover text sits on the kit Row's outer element, not on the button (no `title` on a control).
+  expect(rows[0]!.closest('[data-needs-row]')).toHaveAttribute('title', 'Run pnpm deploy? \u00b7 site');
   expect(rows[0]!.closest('[data-needs-row]')).toHaveTextContent('5m'); // the age sits beside the row button (ticket 1176)
   expect(screen.getByRole('img', { name: 'Permission request' })).toBeInTheDocument();
   await user.click(rows[0]!);
@@ -99,7 +100,7 @@ it('each item has a hover × that dismisses it (attention.dismiss) without openi
     },
   });
   const x = screen.getByRole('button', { name: 'Dismiss Ask me' });
-  expect(x).toHaveClass('opacity-0');
+  expect(x.closest('[data-row-trailing]')).toHaveClass('opacity-0'); // the kit Row's trailing slot fades in on hover or focus
   await user.click(x);
   expect(client.calls).toEqual([{ method: 'attention.dismiss', params: { sessionId: 's1' } }]);
   expect(store.getState().attention.map((a) => a.sessionId)).toEqual(['s2']);
@@ -153,7 +154,7 @@ const stoppedState = (title: string) => {
 it('IDX-1163: a stopped chat says so in the hover text and the accessible name; the row stays one line', () => {
   renderWithIdx(<NeedsYouRail />, { state: stoppedState('Run npm publish?') });
   const row = screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
-  expect(row).toHaveAttribute('title', 'Run npm publish? \u00b7 Stopped \u00b7 question waiting \u00b7 site');
+  expect(row.closest('[data-needs-row]')).toHaveAttribute('title', 'Run npm publish? \u00b7 Stopped \u00b7 question waiting \u00b7 site');
   expect(row).toHaveAccessibleName(expect.stringContaining('Stopped'));
   expect(row.querySelector('[data-stopped]')).toHaveTextContent('x');
   expect(row.querySelector('[data-preview]')).toBeNull();

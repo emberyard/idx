@@ -27,8 +27,8 @@ export function CloseProjectDialog() {
           {(pending?.chats ?? []).map((t, i) => <li key={`${i}-${t}`} className="truncate" title={t}>{t}</li>)}
         </ul>
         <div className="flex items-center justify-end gap-2">
-          <Button ref={keep} variant="outline" onClick={close}>{c.confirmKeep}</Button>
-          <Button variant="outline" onClick={() => { if (pending) { const id = pending.projectId; close(); actions.closeProjectNow(id); } }}>{c.confirmClose}</Button>
+          <Button ref={keep} variant="secondary" onClick={close}>{c.confirmKeep}</Button>
+          <Button variant="secondary" onClick={() => { if (pending) { const id = pending.projectId; close(); actions.closeProjectNow(id); } }}>{c.confirmClose}</Button>
         </div>
       </div>
     </Dialog>
