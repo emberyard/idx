@@ -26,6 +26,16 @@ describe('pending allows (IDX-1185 PH-01)', () => {
     expect(store.list()).toEqual([]);
   });
 
+  it('Deny during the window cancels the pending Allow and a later tick sends nothing', () => {
+    const { store, sent } = harness();
+    store.pressAllow('req-a', 'chat-1');
+    vi.advanceTimersByTime(APPROVAL_FLOW.undoMs - 1);
+    expect(store.deny('req-a')).toBe('undone');
+    vi.advanceTimersByTime(APPROVAL_FLOW.undoMs);
+    expect(sent).toEqual([]);
+    expect(store.list()).toEqual([]);
+  });
+
   it('Undo during the window sends nothing, and the row stays reachable until then', () => {
     const { store, sent } = harness();
     store.pressAllow('req-a', 'chat-1');

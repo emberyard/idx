@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, modeTone, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, modeTone, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
@@ -77,7 +77,8 @@ export function ModeBadge({ mode, projectId }: { mode: string | undefined; proje
   if (!mode) return null;
   const info = permissionModeInfo(mode as PermissionModeId);
   if (!info.dangerous && mode === startOf(facts, projectId)) return null;
-  return <Badge status="mode" variant={info.dangerous ? 'danger' : 'neutral'} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${info.description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</Badge>;
+  const description = mode === 'bypass' ? permissionModeDescription('bypass', 'claude', facts.bypassHeld) : info.description;
+  return <Badge status="mode" variant={info.dangerous ? 'danger' : 'neutral'} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</Badge>;
 }
 
 /** The mode new chats in this project start in (the desktop's project default, not limited to what a phone may pick). */

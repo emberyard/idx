@@ -90,6 +90,7 @@ function useAllowHosted(): boolean {
 }
 
 function AllowToast({ rows, batch }: { rows: readonly ArmedAllow[]; batch: boolean }) {
+  const conn = useConn();
   const first = rows[0];
   if (!first) return null;
   const seconds = pendingAllows.secondsLeft(first.requestId);
@@ -109,6 +110,7 @@ function AllowToast({ rows, batch }: { rows: readonly ArmedAllow[]; batch: boole
     <div data-batch={batch ? first.batchId ?? '' : undefined}>
       <Toast variant="undo" data-testid={APPROVAL_TEST_IDS.undo} actionLabel={row.undo} actionTestId={APPROVAL_TEST_IDS.undoButton} onAction={undo}>{row.line}</Toast>
       {titles.length > 0 ? <ul data-testid="allow-undo-list">{titles.map((title) => <li key={title}>{title}</li>)}</ul> : null}
+      <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.deny} onClick={() => { pendingAllows.deny(first.requestId); bumpAllows(); void conn.call('session.answerPermission', { id: first.sessionId, permissionId: first.requestId, decision: 'deny' }); }}>{PHONE_WORDS.buttons.deny}</Button>
       <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.runNow} onClick={runNow}>{row.runNow}</Button>
     </div>
   );

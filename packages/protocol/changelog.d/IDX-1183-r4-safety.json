@@ -1,0 +1,8 @@
+{
+  "headline": "Bypass says what it actually holds, and a pressed Allow can still be denied.",
+  "behind": [
+    "With nothing held, Bypass says it runs everything without asking, including publishing, spending, force-pushing main and deleting outside the project. The sentence follows the live held list.",
+    "Deny during the five-second Allow window cancels that Allow. Nothing allowed is sent.",
+    "One Undo shows at a time. The same action is Run now. A result line leaves after a few seconds."
+  ]
+}

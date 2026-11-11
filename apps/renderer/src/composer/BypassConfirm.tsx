@@ -1,5 +1,8 @@
-import { DANGER_DIALOGS, MENU_DANGER, permissionModeInfo } from '#config';
+import { DANGER_DIALOGS, permissionModeInfo } from '#config';
+import { BYPASS_ASKS_CHOOSE, BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { useRef } from 'react';
+import { useHostSettings } from '../settings/row';
+import { useActionsOr } from '../store/context';
 import { Button, Dialog } from '../ui';
 import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
 import { modeIcon } from './modeIcons';
@@ -18,9 +21,18 @@ function BypassMark() {
  * (it wraps, it is never cut off). The box under it wears a red edge too (`data-mode="bypass"`), so the mode reads at a glance. Never only colour.
  */
 export function BypassLine() {
+  const host = useHostSettings();
+  const actions = useActionsOr();
+  const held = host.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
+  const sentence = bypassAsksSentence(held);
   return (
     <p role="status" data-bypass-line className={`mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-md bg-danger-surface px-3 py-2 text-sm text-pretty ${modeClass('bypass', 'text')}`}>
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><BypassMark /></span><span aria-hidden>·</span><span className="min-w-0 flex-1 basis-60">{MENU_DANGER.bypass}</span>
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><BypassMark /></span><span aria-hidden>·</span>
+      <span className="min-w-0 flex-1 basis-60" data-testid="bypass-asks">{sentence}</span>
+      {held.length === 0 ? (
+        <Button variant="ghost" size="sm" data-testid="bypass-choose-hold"
+          onClick={() => actions?.openSettings('permissions', { reveal: { key: 'approvalBypassHeld' } })}><span className="underline">{BYPASS_ASKS_CHOOSE}</span></Button>
+      ) : null}
     </p>
   );
 }

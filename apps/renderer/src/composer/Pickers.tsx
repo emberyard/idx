@@ -1,4 +1,5 @@
 import { CLI_READINESS, GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, modeTone, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Lock, Plus, UserRound } from 'lucide-react';
@@ -14,6 +15,7 @@ import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
 import { relativeAge } from '../lib/format';
+import { useHostSettings } from '../settings/row';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
@@ -257,13 +259,15 @@ export function ModePicker() {
   void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
+  const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
+  const describe = (id: PermissionMode) => permissionModeDescription(id, chatAgent, held);
   const allowed = useAllowedModes();
   const agentModes = useIdx((s) => s.agentModes);
   const store = useIdxStore();
   useEffect(() => {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
-  const info = { ...permissionModeInfo(mode), description: permissionModeDescription(mode, chatAgent) };
+  const info = { ...permissionModeInfo(mode), description: describe(mode) };
   const ModeIcon = modeIcon(info.icon);
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
   const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
@@ -274,7 +278,7 @@ export function ModePicker() {
   };
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
     kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
-    tooltip: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
+    tooltip: m.id === fromSettings ? `${describe(m.id)} · ${FROM_CLAUDE_SETTINGS}` : describe(m.id),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
     checked: m.id === mode, onSelect: () => choose(m.id),
   });

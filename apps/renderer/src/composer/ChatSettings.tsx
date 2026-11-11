@@ -1,4 +1,5 @@
 import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, modeTone, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, ShieldOff, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
@@ -11,6 +12,7 @@ import { cn } from '../lib/cn';
 import { formatTokens } from '../lib/format';
 import { bypassConfirmed } from '../store/modes';
 import { useChatSessionId } from '../store/chatScope';
+import { useHostSettings } from '../settings/row';
 import { useActions, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -66,6 +68,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   const { agent } = useChatAgent();
   const current = useIdx((s) => chipModel(s, chatId));
   const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
+  const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const projectId = useIdx((s) => s.activeProjectId);
   const allowed = useAllowedModes();
   const profiles = useIdx((s) => s.profiles);
@@ -121,7 +124,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
       id: 'mode', label: R.mode, icon: modeIcon(info.icon), mode, tone: modeTone(mode) === 'danger' ? 'danger' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
       ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
-        id: m.id, mode: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent), checked: m.id === mode,
+        id: m.id, mode: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent, held), checked: m.id === mode,
         // Bypass asks once per project: the toolbar chip owns that question.
         onSelect: () => { if (m.dangerous && m.id !== mode && !bypassConfirmed(projectId)) openChip('mode'); else void actions.setMode(m.id); },
       })),

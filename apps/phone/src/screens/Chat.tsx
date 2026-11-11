@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
@@ -325,7 +325,7 @@ export function ChatScreen({ id }: { id: string }) {
               <RowButton key={m} variant="selectable" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
                 <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
                 {on ? <Icon name="check" /> : null}
-                <small>{info.description}</small>
+                <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
               </RowButton>
             );
           })}

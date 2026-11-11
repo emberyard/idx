@@ -81,7 +81,16 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
   const press = (decision: PendingDecision, extra?: PermissionAnswerExtra, how: PressHow = 'pointer'): void => {
     const cur = entryRef.current;
     const reArmed = how === 'pointer' || Date.now() - stage.current >= APPROVALS.armMs;
-    if (cur?.state === 'undo') { if (decision === 'allow' && reArmed) sendPendingNow(id); return; }
+    if (cur?.state === 'undo') {
+      // The last press wins. Deny cancels the Allow that is still waiting, and only Deny is sent.
+      if (decision === 'deny') {
+        cancelUndo(id);
+        sendAnswer(id, sessionId, 'deny', sender('deny', extra));
+        return;
+      }
+      if (decision === 'allow' && reArmed) sendPendingNow(id);
+      return;
+    }
     if (cur?.state === 'sent') return;
     if (cur?.state === 'failed') clearFailed(id);
     setLateNote(null);
@@ -103,7 +112,8 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
     // Low risk. A stopped chat resumes on the answer, so it is not held back: the click already says what it does.
     if (stoppedRef.current) { sendAnswer(id, sessionId, 'allow', sender('allow', extra)); return; }
     stage.current = Date.now();
-    startUndo(id, sessionId, sender('allow', extra), APPROVAL_FLOW.undoMs, inputKey);
+    const peers = (store.getState().permissions[sessionId] ?? []).map((p) => p.id).filter((pid) => pid !== id);
+    startUndo(id, sessionId, sender('allow', extra), APPROVAL_FLOW.undoMs, inputKey, peers);
   };
 
   const holdDone = (): void => {

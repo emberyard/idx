@@ -16,6 +16,8 @@ import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { Age, ModeBadge } from './marks';
 import { ICON_SLOT, ROW_NESTED } from './geometry';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { useHostSettings } from '../settings/row';
 import { modeBadge } from './rowDetail';
 import { glyphFor } from './status';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -44,7 +46,8 @@ export function ProjectMarks({ project }: { project: Project }) {
   // Select the two primitive mode ids, never the badge object: a selector that returns a new object each call loops forever as soon as a badge exists.
   const projectMode = usePrefs(() => modeForProject(project.id));
   const newChatMode = usePrefs(() => modeForProject(null));
-  const mode = modeBadge(projectMode, newChatMode);
+  const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
+  const mode = modeBadge(projectMode, newChatMode, held);
   return (
     <>
       <SandboxBadge project={project} />

@@ -1,4 +1,5 @@
-import { GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo } from '#config';
+import { GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo, permissionModeDescription } from '#config';
+import { BYPASS_HELD, type SettableHeld } from '@idx/protocol/config-bypass';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
 
@@ -49,12 +50,13 @@ export interface ModeBadgeInfo { /** The mode id, so the badge draws that mode's
  * ticket 1171: the one exception is the mode that never asks (Bypass). It is always badged, red, on its own chat row and project row even when
  * inherited: it must never be missing from the row of the chat that is running in it.
  */
-export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId): ModeBadgeInfo | null {
+export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId, held: readonly SettableHeld[] = BYPASS_HELD.defaultHeld): ModeBadgeInfo | null {
   if (!mode) return null;
   const info = permissionModeInfo(mode);
   // Ask first is the quiet default. Naming it on every row that is safer than the project mode ate the title. A dangerous mode is never quiet.
   if (!info.dangerous && (mode === 'ask' || mode === inherited)) return null;
-  return { mode, label: GLOSSARY.chip.mode(info.label, mode), danger: info.dangerous, hint: `Permission mode: ${info.label}. ${info.description}` };
+  const description = mode === 'bypass' ? permissionModeDescription('bypass', 'claude', held) : info.description;
+  return { mode, label: GLOSSARY.chip.mode(info.label, mode), danger: info.dangerous, hint: `Permission mode: ${info.label}. ${description}` };
 }
 
 /** Lower-case words without punctuation: "What we have..???" and "what we have" are the same words. */

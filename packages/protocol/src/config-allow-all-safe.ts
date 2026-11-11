@@ -24,13 +24,15 @@ export const ALLOW_ALL_SAFE = {
     pick: (what: string): string => `Include ${what}`,
     allowing: (n: number, seconds: number): string => `Allowing ${n} in ${seconds} s`,
     undo: 'Undo',
-    sendNow: 'Send now',
+    sendNow: PHONE_V2.copy.runNow,
     undone: 'Nothing was allowed.',
     allowed: (n: number): string => `Allowed ${n}.`,
     skipped: (n: number): string => `${n} no longer qualified and was left waiting.`,
     failed: (reason: string): string => `Could not allow: ${reason}`,
     failedSummary: (n: number): string => `${n} could not be allowed and stay in Needs you.`,
     dismiss: 'Close',
+    /** How long "Nothing was allowed" stays before it leaves on its own. */
+    resultMs: 4000,
     unknownReason: 'the host did not say why',
   },
 } as const;

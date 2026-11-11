@@ -12,6 +12,7 @@ interface PendingAllows {
   pressAllow(requestId: string, sessionId: string): boolean;
   pressAllowAll(items: readonly AllowSend[]): string | null;
   undo(requestId: string): 'undone' | 'none';
+  deny(requestId: string): 'undone' | 'none';
   dropAll(): void;
   close(): void;
   list(): readonly { requestId: string }[];
@@ -32,6 +33,7 @@ function desktop(): { store: PendingAllows; sent: AllowSend[] } {
     pressAllow: (requestId, sessionId) => startUndo(requestId, sessionId, sender({ requestId, sessionId })),
     pressAllowAll: (items) => startUndoAll(items.map((item) => ({ id: item.requestId, sessionId: item.sessionId, sender: sender(item) }))),
     undo: (requestId) => (cancelUndo(requestId) === 'cancelled' ? 'undone' : 'none'),
+    deny: (requestId) => (cancelUndo(requestId) === 'cancelled' ? 'undone' : 'none'),
     runNow: (requestId) => sendPendingNow(requestId),
     dropAll: () => { dropPressed(); },
     close: () => { closePressed(); },
@@ -54,6 +56,14 @@ const table: { name: string; run: (h: { store: PendingAllows; sent: AllowSend[] 
     vi.advanceTimersByTime(1);
     expect(sent).toEqual([{ requestId: 'req-a', sessionId: 'chat-1' }]);
     expect(store.list()).toEqual([]);
+  } },
+  { name: 'Deny during the window cancels the pending Allow and sends nothing', run: ({ store, sent }) => {
+    store.pressAllow('req-a', 'chat-1');
+    vi.advanceTimersByTime(APPROVAL_FLOW.undoMs - 1);
+    expect(store.deny('req-a')).toBe('undone');
+    vi.advanceTimersByTime(APPROVAL_FLOW.undoMs);
+    expect(sent).toEqual([]);
+    expect(store.deny('req-a')).toBe('none');
   } },
   { name: 'Undo during the window sends nothing', run: ({ store, sent }) => {
     store.pressAllow('req-a', 'chat-1');

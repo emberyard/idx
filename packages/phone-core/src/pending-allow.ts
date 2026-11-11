@@ -32,6 +32,11 @@ export interface PendingAllows {
   pressAllowAll(items: readonly AllowSend[]): string | null;
   /** Cancel one request. A batch undo cancels every request in that batch. Nothing is sent. */
   undo(requestId: string): 'undone' | 'none';
+  /**
+   * Deny during the undo window. Cancels the pending Allow so it is never sent, then the caller sends Deny once.
+   * The last decision wins: a later timer cannot also send Allow.
+   */
+  deny(requestId: string): 'undone' | 'none';
   undoBatch(batchId: string): 'undone' | 'none';
   /** Send one armed request now. A batch sends only this id. False when it was not armed. */
   runNow(requestId: string): boolean;
@@ -91,6 +96,9 @@ export function createPendingAllows(send: (item: AllowSend) => void, undoMs: num
       if (row.row.batchId) return this.undoBatch(row.row.batchId);
       clearTimer(requestId);
       return 'undone';
+    },
+    deny(requestId) {
+      return this.undo(requestId);
     },
     undoBatch(batchId) {
       const ids = [...open.values()].filter((row) => row.row.batchId === batchId).map((row) => row.row.requestId);

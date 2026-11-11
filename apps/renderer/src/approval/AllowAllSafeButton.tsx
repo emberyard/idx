@@ -51,6 +51,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let deps: { client: HostClient; store: IdxStore } | undefined;
 let watchStop: (() => void) | undefined;
 let toastId: string | undefined;
+let inlineUndo = false;
 
 const clearTimer = (): void => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; } };
 const clearWatch = (): void => { watchStop?.(); watchStop = undefined; };
@@ -60,8 +61,31 @@ const dismissToast = (): void => {
   toastId = undefined;
 };
 
+function showUndoToast(): void {
+  if (inlineUndo || toastId !== undefined) return;
+  const s = useFlow.getState();
+  if (s.phase !== 'undo') return;
+  const chosen = s.items.filter((i) => s.ticked[i.id]);
+  const seconds = Math.max(1, Math.ceil(ALLOW_ALL_SAFE.undoMs / ALLOW_ALL_SAFE.secondMs));
+  toastId = toast({
+    title: `Allow all safe · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
+    undo: true,
+    tone: 'neutral',
+    durationMs: ALLOW_ALL_SAFE.undoMs + ALLOW_ALL_SAFE.secondMs,
+    action: { label: ALLOW_ALL_SAFE.copy.undo, onClick: () => undo() },
+    secondaryAction: { label: ALLOW_ALL_SAFE.copy.sendNow, onClick: () => { void send(); } },
+  });
+}
+
+/** The button's undo line is up, so the toast stays down. When the line goes, the toast takes over if the window is still open. */
+function setInlineUndo(on: boolean): void {
+  inlineUndo = on;
+  if (on) dismissToast();
+  else showUndoToast();
+}
+
 /** For tests: forget everything, including a pending countdown. */
-export function resetAllowAllSafe(): void { clearTimer(); clearWatch(); dismissToast(); deps = undefined; useFlow.setState(EMPTY, true); }
+export function resetAllowAllSafe(): void { clearTimer(); clearWatch(); dismissToast(); inlineUndo = false; deps = undefined; useFlow.setState(EMPTY, true); }
 
 /** The reason this request could not be allowed by Allow all safe, in words (null = no failure). For the Needs you row of that request. */
 export function useAllowFailure(permissionId: string): string | null {
@@ -223,16 +247,7 @@ function start(client: HostClient, store: IdxStore): void {
   window.addEventListener('beforeunload', quit);
   const prev = watchStop;
   watchStop = () => { prev?.(); window.removeEventListener('beforeunload', quit); };
-  dismissToast();
-  const seconds = Math.max(1, Math.ceil(ALLOW_ALL_SAFE.undoMs / ALLOW_ALL_SAFE.secondMs));
-  toastId = toast({
-    title: `Allow all safe · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
-    undo: true,
-    tone: 'neutral',
-    durationMs: ALLOW_ALL_SAFE.undoMs + ALLOW_ALL_SAFE.secondMs,
-    action: { label: ALLOW_ALL_SAFE.copy.undo, onClick: () => undo() },
-    secondaryAction: { label: ALLOW_ALL_SAFE.copy.sendNow, onClick: () => { void send(); } },
-  });
+  showUndoToast();
 }
 
 const C = ALLOW_ALL_SAFE.copy;
@@ -245,6 +260,19 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
   const store = useIdxStore();
   const client = useClient();
   const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (phase !== 'undo') return;
+    setInlineUndo(true);
+    return () => setInlineUndo(false);
+  }, [phase]);
+  useEffect(() => {
+    if (phase !== 'result') return;
+    const t = setTimeout(closeFlow, C.resultMs);
+    let listen = 0;
+    const onDown = (): void => closeFlow();
+    const arm = window.setTimeout(() => { listen = 1; window.addEventListener('pointerdown', onDown); }, 0);
+    return () => { clearTimeout(t); clearTimeout(arm); if (listen) window.removeEventListener('pointerdown', onDown); };
+  }, [phase]);
   useEffect(() => {
     if (phase !== 'undo') return;
     setNow(Date.now());

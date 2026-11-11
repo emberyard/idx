@@ -163,6 +163,24 @@ describe('IDX-689: a message waiting behind a long step can go now without stopp
     await expect(env.sessions.promoteQueued(s.id, q.messageId)).rejects.toThrow();
     expect(queuedNow(s.id)).toHaveLength(1);
   });
+  it('IDX-1183: each queued message is delivered once after takeQueued(redirect)', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold one' });
+    await env.sessions.send(s.id, { text: 'a' });
+    await env.sessions.send(s.id, { text: 'b' });
+    await env.sessions.takeQueued(s.id, 'redirect');
+    const driver = env.lastDriver();
+    const sends = driver.calls.filter((c) => c.method === 'send').map((c) => String((c.args[0] as { text?: string } | undefined)?.text ?? ''));
+    const combined = ['a', 'b'].join('\n\n---\n\n');
+    expect(sends.filter((t) => t === 'a')).toEqual(['a']);
+    expect(sends.filter((t) => t === 'b')).toEqual(['b']);
+    expect(sends.filter((t) => t === combined)).toEqual([combined]);
+    const live = env.sessions.messages(s.id).messages.filter((m) => m.role === 'user' && !m.queued);
+    const texts = live.map((m) => m.parts.map((p) => (p.type === 'text' ? p.text ?? '' : '')).join(''));
+    expect(texts.filter((t) => t === 'a' || t === 'b' || t === combined)).toEqual([combined]);
+    expect(driver.calls.filter((c) => c.method === 'cancelQueued').length).toBeGreaterThan(0);
+  });
   it('claude: Esc with messages queued sends them as Send now (the running step is not killed)', async () => {
     env = makeSessionEnv({ holdPrefix: '!hold' });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
 import { go, hrefOf, loadSafety, useConn } from '../app';
@@ -131,7 +131,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
               {mode === m ? <Icon name="check" /> : null}
             </Chip>
           ))}
-          <Notice as="small" className="pick-note" data-testid="mode-note">{permissionModeInfo(mode).description}</Notice>
+          <Notice as="small" className="pick-note" data-testid="mode-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
         </fieldset>
         <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
           {N.templatesList.map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}

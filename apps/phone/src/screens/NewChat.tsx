@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { BrandIcon } from '../parts/ui';
 import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
@@ -96,7 +96,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
               <ModeMark mode={m} />
             </Chip>
           ))}
-          <Notice as="small" className="pick-note">{permissionModeInfo(mode).description}</Notice>
+          <Notice as="small" className="pick-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
         </fieldset>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
