@@ -3,7 +3,7 @@
   "improved": [
     "Every sidebar row (chats, projects, Needs you, put-away, view all) is the same row, with the same hover, selected and focus look.",
     "Inbox rows and cards line up the same way: one title column, one right edge for times, one place for the Stop and More actions.",
-    "In a narrow window the sidebar keeps more of each chat title, and a long branch name ends in an ellipsis instead of being cut.",
-    "The update download shows as a meter, and small text buttons across the shell are now the standard size."
+    "In a narrow window the sidebar is a little wider and keeps more of each chat title, and a long branch name ends in an ellipsis instead of being cut.",
+    "The update download shows as a meter, and small text buttons across the shell, the key guide and start-failure screens are the standard size."
   ]
 }

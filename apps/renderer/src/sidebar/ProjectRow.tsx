@@ -67,7 +67,7 @@ export const PROJECT_CHATS = 'flex flex-col gap-px pb-1';
  * ticket 424: chats nested under a project hang from a hairline guide that drops from the project's chevron column (no hue): the eye sees
  * "these chats belong to that project" at a glance, the same way a file tree does.
  */
-export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative before:pointer-events-none before:absolute before:inset-y-0.5 before:left-4 before:z-1 before:w-px before:bg-sidebar-guide`;
+export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative before:pointer-events-none before:absolute before:inset-y-0.5 before:left-4 @max-[15rem]:before:left-3 before:z-1 before:w-px before:bg-sidebar-guide`;
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
