@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
 import { matchShortcut } from '../keys/shortcuts';
 import { useMaybeChat } from './useMaybeChat';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { itemKey, type ItemRef } from './itemRef';
 import { useFocusComposer, useDetails } from './useDetails';
 
@@ -47,21 +47,27 @@ function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, childr
     if (e.key !== 'Enter' && openKeys.some((k) => matchShortcut(e, k))) { e.preventDefault(); e.stopPropagation(); open(item, 'keyboard'); return; }
     if (dismissKeys.some((k) => matchShortcut(e, k)) && !active) { e.preventDefault(); e.stopPropagation(); focusComposer(); }
   };
+  const tip = isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`;
+  // The visible word is "Open" (or the caller's children). The hover text says where it opens, so it is a tooltip, not a second copy of the label.
   if (bare) {
     return (
-      <button type="button" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active} aria-label={label} title={isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`}
+      <Tooltip label={tip}>
+      <button type="button" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active} aria-label={label}
         className={cn('rounded-lg focus-ring', className)}
         onClick={press} onKeyDown={onKeyDown}>
         {children}
       </button>
+      </Tooltip>
     );
   }
   return (
+    <Tooltip label={tip}>
     <Button size="sm" variant="quiet" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active}
-      title={isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`} aria-label={label}
+      aria-label={label}
       className={cn('shrink-0', className)}
       onClick={press} onKeyDown={onKeyDown}>
       {children ?? <><PanelRight aria-hidden />{DETAILS.copy.open}</>}
     </Button>
+    </Tooltip>
   );
 }

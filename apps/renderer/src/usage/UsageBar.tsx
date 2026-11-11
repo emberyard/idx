@@ -12,7 +12,7 @@ import { bestNow, checkedAt, checkedText, headlineWindow, newestCheck } from './
 import { PaceMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
-import { Button, IconButton, Row, TextLink } from '../ui';
+import { Button, IconButton, Row, TextLink, Tooltip } from '../ui';
 
 const C = USAGE_BAR.copy;
 const S = USAGE_STRIP.copy;
@@ -135,12 +135,14 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   }).join(', ');
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
-      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setUsagePanelOpen(!open)}
-        className="flex h-control-xs min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
+      <Tooltip label={C.open} className="flex min-w-0 flex-1">
+      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
+        className="flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
         {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
         {shown.map((a) => <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
+      </Tooltip>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
       {/* ticket 1183: the sidebar footer has no room for an underlined link beside the name (it clipped the name to one letter); "Accounts" is in the panel's failure row. */}
       {checksFailed && place !== 'sidebar' ? <TextLink className="shrink-0" onClick={openAccounts}>{C.openAccounts}</TextLink> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}

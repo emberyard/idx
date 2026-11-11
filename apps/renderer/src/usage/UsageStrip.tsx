@@ -1,6 +1,7 @@
 import { ACCOUNTS, USAGE_BAR, USAGE_STRIP } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
+import { Tooltip } from '../ui';
 import { Gauge } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
@@ -80,7 +81,8 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
     : shown.map((a) => { const w = headlineWindow(a); return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : C.notReported}`; }).join(', ');
   return (
     <div data-testid="usage-strip" data-place={place} className={cn(topbar ? 'app-no-drag flex min-w-0 shrink items-center' : 'px-2 pb-1')}>
-      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.stripAria(C.title, summary)} title={C.stripAria(C.title, summary)}
+      <Tooltip label={C.stripAria(C.title, summary)} className={topbar ? 'min-w-0' : 'w-full'}>
+      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.stripAria(C.title, summary)}
         onClick={() => setOpen(!open)}
         className={cn('flex min-w-0 rounded-md text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring',
           topbar ? 'h-control-sm items-center gap-2 px-2' : 'w-full flex-col gap-1 px-2.5 py-1.5 text-left')}>
@@ -100,6 +102,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
           </>
         )}
       </button>
+      </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={C.popoverTitle}>
         <div data-testid="usage-strip-panel" className="flex flex-col gap-3 p-2">
           <p className="text-sm font-medium text-foreground">{C.popoverTitle}</p>

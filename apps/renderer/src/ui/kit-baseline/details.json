@@ -1,15 +1,12 @@
 {
   "details/AgentChip.tsx": {
-    "raw-button": 1,
-    "title-on-control": 1
+    "raw-button": 1
   },
   "details/DetailsView.tsx": {
     "hand-tablist": 1,
-    "raw-button": 1,
-    "title-on-control": 1
+    "raw-button": 1
   },
   "details/OpenChip.tsx": {
-    "raw-button": 1,
-    "title-on-control": 2
+    "raw-button": 1
   }
 }
