@@ -7,16 +7,15 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
 import { DESKTOP_BROWSER } from '@idx/protocol/config-desktop-browser';
-import { PHONE_COMPAT, featureOfMethod, isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
-import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeNotification, encodeRequest, encodeResult, type DecodedFrame } from '@idx/protocol/rpc';
+import { PHONE_COMPAT, isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
 import type { Log } from '../context.js';
-import { eventAllowed, type GuardResult } from './guard.js';
+import { type GuardResult, type PhoneCaller } from './guard.js';
 import { desktopPage } from './desktop-page.js';
 import { notBuiltPage, pairPage } from './pair-page.js';
+import { servePhone, type PhoneConn } from './pipeline.js';
 import { type PairingCodes, TokenBucket } from './pairing.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
 import { HOST_VERSION } from '../version.js';
-import { phoneKnowsCodex, shapeWireForPhone } from './old-phone-wire.js';
 
 export type Via = 'tailscale' | 'lan';
 
@@ -28,7 +27,7 @@ export interface GatewayDeps {
   /** The host's own RPC socket, with its token (loopback only). */
   upstreamUrl: () => string;
   /** `caller` = the paired phone making the call and its checked page Origin (device-scoped methods act on that phone only). */
-  guard: (method: string, params: unknown, caller: { deviceId: string; origin: string | undefined }) => Promise<GuardResult>;
+  guard: (method: string, params: unknown, caller: PhoneCaller) => Promise<GuardResult>;
   now: () => number;
   /** IDX-746: this Mac's version for `/api/info` and the pairing reply (tests set it; default = the host package). */
   hostVersion?: string | undefined;
@@ -424,47 +423,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     touch(device, via, true);
     deps.onChange();
     const bucket = new TokenBucket(PHONE_REMOTE.limits.callsPerSecond, PHONE_REMOTE.limits.burst, deps.now);
-    const upstream = new WebSocket(deps.upstreamUrl());
-    const waiting: string[] = [];
     let alive = true;
-    /** Feature ids this socket advertised in host.hello. Empty until then, so alerts-fcm stays closed. */
-    let advertised = new Set<string>();
-    /** What this socket's phone said it is. Until hello, the version stored at pairing. Unknown stays on the old-phone wire. */
-    let phoneVersion: string | undefined = device.app?.version;
-    const frameForPhone = (raw: string, decoded: DecodedFrame): string => {
-      if (surface !== 'phone' || phoneKnowsCodex(phoneVersion)) return raw;
-      if (decoded.kind === 'result') {
-        const result = shapeWireForPhone(decoded.frame.result, phoneVersion);
-        return result === decoded.frame.result ? raw : encodeResult(decoded.frame.id, result);
-      }
-      if (decoded.kind === 'notification') {
-        const params = shapeWireForPhone(decoded.frame.params, phoneVersion);
-        return params === decoded.frame.params ? raw : encodeNotification(decoded.frame.method, params);
-      }
-      return raw;
-    };
-    const toPhone = (frame: string): void => { if (ws.readyState === WebSocket.OPEN) ws.send(frame); };
-    const toHost = (frame: string): void => {
-      if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
-      else if (upstream.readyState === WebSocket.CONNECTING) waiting.push(frame);
-    };
-    upstream.on('open', () => { for (const f of waiting.splice(0)) upstream.send(f); });
-    upstream.on('error', (err) => deps.log('phone upstream error', err));
-    upstream.on('close', () => { if (ws.readyState === WebSocket.OPEN) ws.close(PHONE_REMOTE.wsCloseHostGone, 'host closed'); });
-    upstream.on('message', (data, isBinary) => {
-      if (isBinary) return;
-      const raw = data.toString();
-      const decoded = decodeFrame(raw);
-      if (!decoded) return;
-      if (decoded.kind === 'notification') {
-        const eventOk = surface === 'desktop'
-          ? (DESKTOP_BROWSER.events as readonly string[]).includes(decoded.frame.method)
-          : eventAllowed(decoded.frame.method);
-        if (eventOk) toPhone(frameForPhone(raw, decoded));
-        return;
-      }
-      if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(decoded.kind === 'result' ? frameForPhone(raw, decoded) : raw);
-    });
     ws.on('pong', () => { alive = true; });
     const beat = setInterval(() => {
       if (!alive) return void ws.terminate();
@@ -472,58 +431,32 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       ws.ping();
     }, PHONE_REMOTE.limits.heartbeatMs);
     beat.unref();
-    ws.on('message', (data, isBinary) => {
-      if (isBinary) return;
-      const decoded = decodeFrame(data.toString());
-      if (!decoded || decoded.kind !== 'request') return toPhone(encodeError(null, new RpcError(RpcErrorCode.InvalidRequest, 'Invalid request')));
-      const { id, method, params } = decoded.frame;
-      if (surface === 'desktop' && !(DESKTOP_BROWSER.methods as readonly string[]).includes(method)) {
-        return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, DESKTOP_BROWSER.copy.unavailable)));
-      }
-      if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-      if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
-      touch(device, via);
-      void deps.guard(method, params, { deviceId: device.id, origin }).then((g) => {
-        if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
-        if (method === 'session.answerPermission') {
-          const a = g.params as { permissionId?: unknown; decision?: unknown };
-          if (typeof a.permissionId === 'string' && typeof a.decision === 'string') deps.onAnswer?.(a.permissionId, a.decision);
-          // IDX-1183: the transcript's decision line says it came from the phone (set here, from the socket, never taken from what the phone sends).
-          g.params = { ...(g.params as object), via: 'phone', phoneName: device.name, phonePath: via };
-        }
-        {
-          const a = g.params as { id?: unknown; sessionId?: unknown } | null;
-          const sid = typeof a?.sessionId === 'string' ? a.sessionId : method.startsWith('session.') && typeof a?.id === 'string' ? a.id : null;
-          if (sid) { try { deps.onSessionCall?.(sid); } catch { /* never blocks the call */ } }
-        }
-        if (method === 'host.hello') {
-          // IDX-746: the phone's own version, for Settings ▸ Phone (versions only; the hello itself is answered by the host).
-          const a = g.params as { appVersion?: unknown; protocol?: unknown; features?: unknown } | null;
-          const v = isVersionString(a?.appVersion) ? a.appVersion : undefined;
-          if (v) phoneVersion = v;
-          const pr = protocolOf(a?.protocol) ?? undefined;
-          if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
-          advertised = new Set(Array.isArray(a?.features) ? a.features.filter((x): x is string => typeof x === 'string' && x.length <= PHONE_COMPAT.versionMaxChars) : []);
-        }
-        // IDX-1134: fcm answers exist only for a phone that advertised alerts-fcm on this socket.
-        const feat = featureOfMethod(method);
-        if (feat?.id === 'alerts-fcm' && !advertised.has(feat.id)) {
-          return toPhone(encodeError(id, new RpcError(PHONE_COMPAT.notSupportedCode, PHONE_COMPAT.copy.notSupported(feat.id, feat.since), { feature: feat.id, since: feat.since })));
-        }
-        if (method === 'session.interrupt') {
-          const a = g.params as { id?: unknown };
-          if (typeof a.id === 'string') deps.onStop?.(a.id);
-        }
-        toHost(encodeRequest(id, method, g.params));
-      }, (err: unknown) => {
-        deps.log('phone guard failed', err);
-        toPhone(encodeError(id, new RpcError(RpcErrorCode.InternalError, 'Internal error')));
-      });
+    const conn: PhoneConn = {
+      send: (frame) => { if (ws.readyState === WebSocket.OPEN) ws.send(frame); },
+      close: (code, reason) => ws.close(code, reason),
+      onMessage: (cb) => ws.on('message', (data, isBinary) => { if (!isBinary) cb(data.toString()); }),
+      onClose: (cb) => ws.on('close', cb),
+    };
+    // IDX-1185: the same pipeline the relay uses. Wi-Fi and Tailscale callers carry no channel, so the guard is unchanged for them.
+    servePhone(conn, {
+      upstreamUrl: deps.upstreamUrl,
+      guard: deps.guard,
+      store: deps.store,
+      log: deps.log,
+      onAnswer: deps.onAnswer,
+      onStop: deps.onStop,
+      onSessionCall: deps.onSessionCall,
+    }, {
+      device,
+      caller: () => (stillPaired(device.id) ? { deviceId: device.id, origin } : null),
+      phonePath: via,
+      surface,
+      take: () => bucket.take(),
+      touch: () => touch(device, via),
     });
     ws.on('error', (err) => deps.log('phone socket error', err));
     ws.on('close', () => {
       clearInterval(beat);
-      upstream.close();
       set.delete(ws);
       if (set.size === 0) sockets.delete(device.id);
       deps.onChange();

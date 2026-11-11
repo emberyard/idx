@@ -5,6 +5,7 @@ import { Badge, Button, Card, Check, Chip, DropdownMenu, EmptyState, Field, Fold
 import { Dialog } from '../Dialog';
 import { DialogFooter } from '../DialogFooter';
 import { ToastViewport, toast } from '../Toast';
+import { UseAnywhereStates } from '../../settings/UseAnywhere';
 
 /**
  * ticket 1164 (wave 3 kit): the kit sheet. Every component, in every variant, size and state, on one page. It is a test-only page (served by `kitsheet.html` in the dev
@@ -285,6 +286,9 @@ export function KitSheet() {
         <div className="flex min-w-0 flex-col gap-4"><ButtonStates /><IconButtons /><Toggles /><Parts /></div>
         <div className="flex min-w-0 flex-col gap-4"><Fields /><Rows /><Containers /><Indicators /></div>
       </div>
+      <Block title="Use anywhere" note="off, relay down, expired code, check phrase, devices, both themes via the page theme">
+        <UseAnywhereStates />
+      </Block>
     </div>
   );
 }

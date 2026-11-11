@@ -128,6 +128,14 @@ export type TerminalLaunch =
   /** ticket 68: an account's "Sign in": the host runs that CLI's own login with the account's env. */
   | { type: 'account-login'; accountId: string; logout?: boolean };
 type Empty = Record<string, never>;
+export type LinkDeviceKind = 'native' | 'browser' | 'guest';
+/** `link.status`. The QR matrix comes from `link.pair.show`, not from this. */
+export interface LinkStatusView {
+  state: 'off' | 'connecting' | 'connected' | 'error';
+  macId: string | null;
+  error?: string;
+  desk: { state: 'idle' } | { state: 'locked'; until: number } | { state: 'qr'; qr: { url: string; kind: LinkDeviceKind; expiresAt: number } } | { state: 'sheet'; sheet: { id: string; name: string; words: string[]; kind: LinkDeviceKind; line: string; expiresAt: number } };
+}
 
 export interface RpcMap {
   /** ticket 53: the command running in a terminal tab's foreground (null at the prompt): ⌘W / × ask before stopping it. */
@@ -238,6 +246,12 @@ export interface RpcMap {
   'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number }; result: PhoneRemoteStatus };
   'phone.startPairing': { params: { via: 'tailscale' | 'lan' }; result: PhonePairing };
   'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
+  /** Use anywhere (this Mac only). */
+  'link.status': { params: Empty; result: LinkStatusView };
+  'link.pair.show': { params: { kind: 'native' | 'browser' | 'guest' }; result: { url: string; qr: boolean[][]; expiresAt: number } };
+  'link.pair.confirm': { params: { sheetId: string }; result: { deviceId: string | null } };
+  'link.pair.cancel': { params: Empty; result: LinkStatusView };
+  'link.signOutEverywhere': { params: Empty; result: { removed: string[] } };
   /** ticket 624 S2: one phone's alerts (on/off, each kind, Reset) and a test alert. */
   'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
   'phone.alerts.test': { params: { deviceId: string }; result: { sent: boolean; status: number } };

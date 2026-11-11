@@ -111,7 +111,7 @@ const PAGE_WORDS: Partial<Record<SettingsSection, string>> = {
   shortcuts: 'keys keyboard hotkeys keybindings shortcuts hints',
   profiles: 'accounts logins sign in clis claude gemini grok cursor kimi codex',
   connections: 'jira integrations mcp tools',
-  phone: 'mobile iphone remote pair',
+  phone: 'mobile iphone remote pair use anywhere relay',
   rules: 'memory instructions claude.md agents.md context lessons',
   permissions: 'approvals bypass allow deny ask safety permission',
   data: 'storage backups disk delete uninstall privacy archive',

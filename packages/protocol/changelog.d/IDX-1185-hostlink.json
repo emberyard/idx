@@ -1,0 +1,6 @@
+{
+  "headline": "The Mac can keep an encrypted link to a paired phone through the relay. It stays off until Use anywhere is on.",
+  "behind": [
+    "A phone the Mac has not paired is refused before any request. A removed phone is cut off, and Sign out everywhere removes every phone. A relay that changes, replays or reorders a frame closes that session and changes nothing on the Mac. High-risk Allow, Always allow and Bypass from the relay need a Face ID confirmation of that exact request. A guest link can only look, and it ends after 12 hours."
+  ]
+}

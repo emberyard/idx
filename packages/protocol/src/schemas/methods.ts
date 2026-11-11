@@ -12,6 +12,23 @@ import {
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
+
+/** IDX-1185: Use anywhere status for Settings (Mac only). `desk` is the pairing sheet's state. */
+const LinkDeviceKind = z.enum(['native', 'browser', 'guest']);
+const LinkStatus = z.object({
+  state: z.enum(['off', 'connecting', 'connected', 'error']),
+  macId: z.string().nullable(),
+  error: z.string().optional(),
+  desk: z.discriminatedUnion('state', [
+    z.object({ state: z.literal('idle') }),
+    z.object({ state: z.literal('locked'), until: z.number() }),
+    z.object({ state: z.literal('qr'), qr: z.object({ url: z.string(), kind: LinkDeviceKind, expiresAt: z.number() }) }),
+    z.object({ state: z.literal('sheet'), sheet: z.object({
+      id: z.string(), name: z.string(), words: z.array(z.string()).length(4), deviceStaticPub: z.string(), approvalPub: z.string().optional(),
+      kind: LinkDeviceKind, line: z.string(), expiresAt: z.number(),
+    }) }),
+  ]),
+});
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
@@ -596,6 +613,16 @@ export const methods = {
   /** A fresh one-time code (any earlier unused one stops working). `via` picks the address in the QR. */
   'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan']) }), result: PhonePairing },
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
+  /**
+   * IDX-1185 Use anywhere (Mac only; never in PHONE_REMOTE.methods). The pairing sheet: show a QR for a kind chosen on
+   * the Mac, read the sheet (fingerprint words) from `link.status`, confirm exactly that sheet by its id.
+   */
+  'link.status': { params: Empty, result: LinkStatus },
+  'link.pair.show': { params: z.object({ kind: z.enum(['native', 'browser', 'guest']) }), result: z.object({ url: z.string(), qr: z.array(z.array(z.boolean())), expiresAt: Timestamp }) },
+  'link.pair.confirm': { params: z.object({ sheetId: z.string().regex(/^[0-9a-f]{16}$/) }), result: z.object({ deviceId: z.string().nullable() }) },
+  'link.pair.cancel': { params: Empty, result: LinkStatus },
+  'link.signOutEverywhere': { params: Empty, result: z.object({ removed: z.array(z.string()) }) },
+  'link.unlockAnswers': { params: z.object({ deviceId: Id }), result: LinkStatus },
   /** Folders a phone may add as a project (subfolders of the folders that hold projects; never the whole disk). */
   'phone.folders': { params: Empty, result: z.array(PhoneFolder) },
   /**
@@ -712,7 +739,9 @@ export const methods = {
       via: z.enum(['mac', 'phone', 'agent']).optional(),
       /** IDX-1185: set by the phone gateway from the paired device, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
-      phonePath: z.enum(['tailscale', 'lan']).optional(),
+      phonePath: z.enum(['tailscale', 'lan', 'relay']).optional(),
+      /** Set by the host from the transport. Face ID or a passkey, when that answer needed one. */
+      phoneAssurance: z.enum(['face-id', 'passkey']).optional(),
     }),
     result: Permission,
   },

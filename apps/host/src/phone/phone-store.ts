@@ -27,15 +27,31 @@ const Vapid = z.object({ publicKey: z.string().min(1), privateKey: z.string().mi
 const StoredDevice = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
+  /** Bearer token hash. Relay devices may have none; a missing hash never matches `find`. */
+  tokenHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   pairedAt: z.number(),
   lastSeenAt: z.number().optional(),
-  lastVia: z.enum(['tailscale', 'lan']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'relay']).optional(),
   alerts: StoredAlerts.optional(),
   /** IDX-746: what the phone last told us about itself (handshake or pairing); versions only. */
   app: z.object({ version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional() }).optional(),
+  /**
+   * IDX-1185 schema v2. Absent on a row paired before the relay: those rows keep working as Wi-Fi / Tailscale devices.
+   * `schema` is stamped by migration v57. Public keys are base64url. A guest's `expiresAt` is absolute (ms).
+   */
+  schema: z.literal(2).optional(),
+  kind: z.enum(['native', 'browser', 'guest']).optional(),
+  staticPub: z.string().min(1).optional(),
+  approvalPub: z.string().min(1).optional(),
+  scopes: z.array(z.string()).optional(),
+  expiresAt: z.number().optional(),
+  relayTokenHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  /** Failed Face ID checks in the current window. Remote answers stop at 5 until `unlockAnswers`. */
+  stepUpFails: z.array(z.number()).optional(),
+  answersLocked: z.boolean().optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
+export type DeviceKind = 'native' | 'browser' | 'guest';
 
 const hash = (token: string): string => createHash('sha256').update(token, 'utf8').digest('hex');
 
@@ -91,12 +107,13 @@ export class PhoneStore {
     const probe = Buffer.from(hash(token), 'hex');
     let found: StoredDevice | null = null;
     for (const d of this.devices()) {
+      if (!d.tokenHash) continue;
       if (timingSafeEqual(probe, Buffer.from(d.tokenHash, 'hex'))) found = d;
     }
     return found;
   }
 
-  touch(id: string, now: number, via: 'tailscale' | 'lan'): void {
+  touch(id: string, now: number, via: 'tailscale' | 'lan' | 'relay'): void {
     const devices = this.devices();
     const i = devices.findIndex((d) => d.id === id);
     if (i < 0) return;
@@ -141,5 +158,60 @@ export class PhoneStore {
     if (next.length === devices.length) return false;
     this.write(DEVICES_KEY, next);
     return true;
+  }
+
+  /**
+   * Last seen through the relay. `lastVia` is left as it was: an older build parses `lastVia` as Wi-Fi or Tailscale only,
+   * and one unreadable row would make it see no phones at all (IDX-1185 review).
+   */
+  touchLink(id: string, now: number): void {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return;
+    devices[i] = { ...devices[i]!, lastSeenAt: now };
+    this.write(DEVICES_KEY, devices);
+  }
+
+  /** A paired relay device, found by its Noise static public key (base64url). Unknown keys are not devices. */
+  findByStaticPub(pub: string): StoredDevice | null {
+    return this.devices().find((d) => d.staticPub === pub) ?? null;
+  }
+
+  /**
+   * Store a relay device only after the owner confirms the pairing sheet. `tokenHash` is the relay token's SHA-256.
+   * Returns null when the device cap is reached.
+   */
+  addLinked(device: StoredDevice): StoredDevice | null {
+    const devices = this.devices();
+    if (devices.length >= PHONE_REMOTE.maxDevices) return null;
+    const next = StoredDevice.parse(device);
+    this.write(DEVICES_KEY, [...devices.filter((d) => d.id !== next.id && d.staticPub !== next.staticPub), next]);
+    return next;
+  }
+
+  /** Every paired phone is removed. The caller rotates the Mac's keys. */
+  removeAll(): StoredDevice[] {
+    const devices = this.devices();
+    this.write(DEVICES_KEY, []);
+    return devices;
+  }
+
+  noteStepUpFailure(id: string, now: number, windowMs: number, limit: number): { locked: boolean } {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return { locked: false };
+    const recent = [...(devices[i]!.stepUpFails ?? []), now].filter((t) => now - t <= windowMs);
+    const locked = recent.length >= limit;
+    devices[i] = { ...devices[i]!, stepUpFails: recent, ...(locked ? { answersLocked: true } : {}) };
+    this.write(DEVICES_KEY, devices);
+    return { locked };
+  }
+
+  unlockAnswers(id: string): void {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return;
+    devices[i] = { ...devices[i]!, answersLocked: false, stepUpFails: [] };
+    this.write(DEVICES_KEY, devices);
   }
 }

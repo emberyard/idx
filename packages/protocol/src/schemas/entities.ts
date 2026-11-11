@@ -528,7 +528,9 @@ export const PhoneDevice = z.object({
   pairedAt: Timestamp,
   lastSeenAt: Timestamp.optional(),
   /** How it last connected: through Tailscale (or another HTTPS proxy on this Mac) or straight over home Wi-Fi. */
-  lastVia: z.enum(['tailscale', 'lan']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'relay']).optional(),
+  /** IDX-1185: how this device paired. Absent on a phone paired before the relay. */
+  kind: z.enum(['native', 'browser', 'guest']).optional(),
   /** Phone sockets open now. */
   connected: z.number().int().nonnegative(),
   /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */
@@ -1355,6 +1357,8 @@ export const HostSettings = z.object({
   readCursorUsage: z.boolean().optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
+  /** IDX-1185: Use anywhere. Absent or false = the Mac does not dial the relay. */
+  useAnywhere: z.boolean().optional(),
   /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); -1 or absent = Automatic (IDX-164: follows free memory). */
   chatIdleStopMinutes: z.number().int().min(CHAT_PROCESSES.idleStopAutomatic).max(CHAT_PROCESSES.idleStopMinutesMax).optional(),
   /** ticket 190: seconds before the judge answers a SAFE request for you (5-120; 0 = never). */

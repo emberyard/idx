@@ -7,7 +7,14 @@ type Key = keyof HostSettings;
 
 /** Host-applied settings, one JSON value per key in the `settings` table; unknown or invalid rows fall back to defaults. */
 export class SettingsService {
+  private readonly watchers = new Set<(keys: readonly string[]) => void>();
   constructor(private readonly deps: Pick<HostDeps, 'db' | 'log'>) {}
+
+  /** Told after a set or reset, with the keys that were written or removed. */
+  watch(fn: (keys: readonly string[]) => void): () => void {
+    this.watchers.add(fn);
+    return () => { this.watchers.delete(fn); };
+  }
 
   get(): HostSettings {
     const rows = this.deps.db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>;
@@ -41,16 +48,20 @@ export class SettingsService {
     this.deps.db.transaction(() => {
       for (const key of keys) if (Object.hasOwn(HostSettings.shape, key)) del.run(key);
     })();
-    return this.get();
+    const next = this.get();
+    this.watchers.forEach((fn) => fn(keys));
+    return next;
   }
 
   set(patch: { [K in Key]?: HostSettings[K] | undefined }): HostSettings {
     const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<HostSettings>;
     const upsert = this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-    return this.deps.db.transaction(() => {
+    const written = this.deps.db.transaction(() => {
       const next = HostSettings.parse({ ...this.get(), ...defined });
       for (const key of Object.keys(defined) as Key[]) upsert.run(key, JSON.stringify(next[key]));
       return next;
     })();
+    this.watchers.forEach((fn) => fn(Object.keys(defined)));
+    return written;
   }
 }

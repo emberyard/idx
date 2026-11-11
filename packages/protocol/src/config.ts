@@ -1644,7 +1644,7 @@ export const PHONE_REMOTE = {
     /** IDX-1185: a phone asked to move a chat into Bypass. Switching to a stricter mode is still allowed. */
     bypassOnMac: 'Change to Bypass on the Mac',
     /** IDX-1185: the path named on the decision line. */
-    phonePath: { tailscale: 'Tailscale', lan: 'Wi-Fi' } as const,
+    phonePath: { tailscale: 'Tailscale', lan: 'Wi-Fi', relay: 'the relay' } as const,
     tailscaleTitle: 'Tailscale (recommended)',
     tailscaleWhy: 'Tailscale links your phone and this Mac privately, from anywhere, with HTTPS. It is free for personal use.',
     tailscaleMissing: 'Tailscale is not installed on this Mac.',
@@ -13791,6 +13791,13 @@ export const LABS = {
       what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
       writes: 'Only what the switches in Connections allow: with Read alone it changes nothing. Changes settings, chats or answers approvals only when that switch is on; every change is logged. Never deletes a chat; never shows keys or tokens.',
       since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-1185: outbound relay. Off until the owner turns this on, then Settings ▸ Phone shows Use anywhere.
+      id: 'phone.use-anywhere', name: 'Use anywhere',
+      what: 'Lets a paired iPhone or browser reach this Mac from another network, through a relay that forwards sealed messages.',
+      writes: 'Opens an outbound connection from this Mac while the switch on the Phone page is on. Stores paired devices on this Mac. The relay cannot read the messages.',
+      since: '0.1.82', ships: 'off', limited: { kind: 'projects' },
     },
     {
       id: 'desktop.browser', name: 'Browser chat',

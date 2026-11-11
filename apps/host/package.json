@@ -45,6 +45,7 @@
     "@idx/adapter-grok": "workspace:*",
     "@idx/adapter-opencode": "workspace:*",
     "@idx/mcp": "workspace:*",
+    "@idx/link": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@idx/salvage-pty": "workspace:*",
     "better-sqlite3": "13.0.3",

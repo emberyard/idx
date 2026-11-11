@@ -1,0 +1,6 @@
+{
+  "headline": "Settings shows Use anywhere, off until you turn it on in Labs.",
+  "behind": [
+    "The Phone page can show whether the relay is reachable, a pairing code with its four-word check phrase, and the devices that can reach this Mac. With the switch off, the page does not ask the Mac to open the relay."
+  ]
+}

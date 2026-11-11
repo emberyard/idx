@@ -61,6 +61,19 @@ describe('IDX-1183: the places that can answer a request', () => {
     expect(found).toEqual(Object.fromEntries(Object.entries(ALLOWED).map(([k, v]) => [k, v.n])));
   });
 
+  it('IDX-1185: phone transports that forward a phone press reach the host only through the shared pipeline, and are listed', () => {
+    // A phone's press (session.answerPermission from a phone app above) is forwarded, guarded and stamped by ONE function,
+    // `servePhone` (apps/host/src/phone/pipeline.ts). It is not a new call site, so it is not in ALLOWED; the transports that
+    // feed it are listed here instead, with what enables them.
+    const TRANSPORTS: Record<string, string> = {
+      'apps/host/src/phone/gateway.ts': 'Wi-Fi and Tailscale: Settings ▸ Phone on, a paired cookie or bearer',
+      'apps/host/src/phone/phone-service.ts': 'the relay ("Use anywhere"): off by default; on only with the stored setting, a relay URL and sealed keys; guard enforces §5.6 and Face ID step-ups',
+    };
+    const users: string[] = [];
+    for (const f of files(join(root, 'apps/host/src'))) if (/servePhone\(/.test(readFileSync(f, 'utf8')) && !f.endsWith('pipeline.ts')) users.push(relative(root, f));
+    expect(users.sort()).toEqual(Object.keys(TRANSPORTS).sort());
+  });
+
   it('phone-core’s armed Allow (`createPendingAllows`, #942: sends only after a press, when its Undo window ends) is wired only on the reviewed press path', () => {
     // A phone app that wires it hands it a send callback; list that file here (with its press path) once reviewed.
     const WIRED: string[] = [
