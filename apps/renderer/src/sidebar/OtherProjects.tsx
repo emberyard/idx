@@ -157,7 +157,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
       <ParkOldChats open={parkOpen} onOpenChange={setParkOpen} />
       {/* ticket 617: always there (sorts and Park chats not used for… apply with no other project open too). */}
       <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}
-        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="quiet"><Ellipsis /></IconButton>} />
     </div>
   );
 }

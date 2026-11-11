@@ -14,11 +14,11 @@ import { usePr } from '../ship/usePr';
 import { shipMenuEntries } from '../ship/shipMenu';
 import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { type GlyphKind, type MenuEntry, toast, Truncate } from '../ui';
+import { type GlyphKind, type MenuEntry, Row, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
 import { useItemShown } from './layout';
@@ -47,7 +47,7 @@ import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement, labelsMeta, withLabelTicket } from './aboutLine';
 import { useSimpler } from '../store/labs';
-import { ICON_SLOT, ROW_PAD, ROW_PAD_NESTED, TRAIL } from './geometry';
+import { ROW_NESTED } from './geometry';
 import { rowTitleFor } from './rawTitle';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
@@ -202,72 +202,73 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
   const hoverText = [fullName, stateWord, smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint].filter(Boolean).join(' \u00b7 ');
   return (
-    // ticket 1176 (overlap): the row is the button plus its trailing meta side by side (a wrapping flex row); the hover actions overlay the meta, never the button.
-    <div ref={rowBtn} className={cn('group relative flex flex-wrap items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active shadow-none' : 'state-fill')} data-menu-open={menuOpen || undefined} data-chat-row={session.id} data-chips-yielded={yieldLevel >= 2 || undefined} data-yield={yieldLevel || undefined} title={yieldLevel >= 2 && chipText ? chipText : undefined} {...target}>
-      <button
-        type="button"
-        aria-current={active || undefined}
-        onClick={onSelect}
-        // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
-        aria-description={slim ? undefined : hoverText}
-        // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
-        onDoubleClick={() => setRenaming(true)}
-        // ticket 66: drag the chat out of the window to open it in its own window.
-        {...dragOutProps(title, popOut, canColumn ? session.id : undefined, reorder ? { list: reorder.list, id: session.id } : undefined)}
-        onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
-        // ticket 614: a mouse click selects with the quiet background only; the focus ring is for the keyboard.
-        onPointerDown={(e) => e.currentTarget.setAttribute('data-pointer', '')}
-        onBlur={(e) => { if (document.hasFocus()) e.currentTarget.removeAttribute('data-pointer'); }} // ticket 925: a window switch keeps the mark
-        onKeyDown={(e) => { e.currentTarget.removeAttribute('data-pointer'); if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
-        className={cn(
-          'flex min-h-control-sm min-w-0 flex-1 flex-col justify-center rounded-md py-1 pr-1 text-left',
-          nested ? ROW_PAD_NESTED : ROW_PAD,
-        )}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          {/* ticket 1159: idle (and a stopped or interrupted chat, which used to be a hollow ring) has no mark; its tooltip lives on the row. */}
-          <span className={ICON_SLOT}><ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(limitTip || quietMark ? { title: [quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' \u00b7 ') } : {})} /></span>
-          <Truncate data-row-title text={title} full={about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
-          {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
-          {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
-          {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
-          {/* ticket 609: the turn tag is its own shrinking item (its cause text truncates first); the trail after it never shrinks, so the mark, the mode chip and the time can never overlap or be cut. Under a 16rem sidebar the tag is left out (the glyph, rail and tooltip say it; ticket 645: above it the tag is the one-word reason, so the title keeps its room) and the chip drops its icon, so the three fixed parts fit at the narrowest splitter. */}
-          {/* ticket 755: one mark per blocked row, its dot (no rail, no cause word: the Needs you list says what it needs). The tag is only your come-back flag. */}
-          {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
-        </span>
-        {session.smart && session.smart.tags.length > 0 ? (
-          <span data-smart-tags className="flex min-w-0 flex-wrap items-center gap-1 pl-8">
-            {session.smart.tags.map((tag) => (
-              <span key={tag} role="button" tabIndex={0} data-smart-tag={tag} aria-pressed={activeTag === tag} title={SMART_TITLES.copy.filterTag(tag)}
-                onClick={(e) => { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); }}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); } }}
-                className="inline-flex h-badge items-center rounded-xs bg-sidebar-row-hover px-1.5 text-xs text-sidebar-muted-foreground hover:text-sidebar-foreground">
-                {tag}
-              </span>
-            ))}
-            <span className="text-xs text-sidebar-subtle-foreground">{SMART_TITLES.copy.updatedWhen}</span>
-            <Age at={session.smart.updatedAt} now={now} />
+    // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
+    <>
+      <Row
+        variant="list" size="sm" selected={active} onClick={onSelect} trailingOnHover={false}
+        rootRef={rowBtn}
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
+        trailing={
+          <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
+                  entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
+                    extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
+        }
+        className={cn('group w-full', DROP_LINE, nested && ROW_NESTED)}
+        title={title} titleFull={about && placement === 'title' ? undefined : session.titleFull}
+        leading={
+          // ticket 1159: idle (and a stopped or interrupted chat, which used to be a hollow ring) has no mark; its tooltip lives on the row.
+          <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(limitTip || quietMark ? { title: [quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' \u00b7 ') } : {})} />
+        }
+        meta={
+          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
+            {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
+            {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
+            {/* ticket 755: one mark per blocked row, its dot (no rail, no cause word: the Needs you list says what it needs). The tag is only your come-back flag. */}
+            {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
+            {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
+            {slim || yieldLevel >= 2 ? null : <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span>}
+            {mode && showMode && (mode.danger || yieldLevel < 2) ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} compact={mode.danger && yieldLevel >= 3} /></span> : null}
+            {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
+            <CliMark session={session} />
+            {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
+            {slim || (droppable && dropWord) || pinnedAbove ? null : <StateWord kind={markKind} />}
+            <span className="shrink-0"><Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} /></span>
           </span>
-        ) : null}
-      </button>
-        <span data-row-trail onClick={onSelect} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
-          className={cn(TRAIL, 'transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0')}>
-          {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-          {slim || yieldLevel >= 2 ? null : <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span>}
-          {mode && showMode && (mode.danger || yieldLevel < 2) ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} compact={mode.danger && yieldLevel >= 3} /></span> : null}
-          {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
-          <CliMark session={session} />
-          {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
-          {slim || (droppable && dropWord) || pinnedAbove ? null : <StateWord kind={markKind} />}
-          <span className="shrink-0"><Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} /></span>
+        }
+        controlProps={{
+          // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
+          'aria-description': slim ? undefined : hoverText,
+          // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
+          onDoubleClick: () => setRenaming(true),
+          // ticket 66: drag the chat out of the window to open it in its own window.
+          ...dragOutProps(title, popOut, canColumn ? session.id : undefined, reorder ? { list: reorder.list, id: session.id } : undefined),
+          onContextMenu: (e: MouseEvent<HTMLElement>) => { e.preventDefault(); setMenuOpen(true); },
+          // ticket 614: a mouse click selects with the quiet background only; the focus ring is for the keyboard.
+          onPointerDown: (e: PointerEvent<HTMLElement>) => e.currentTarget.setAttribute('data-pointer', ''),
+          onBlur: (e: FocusEvent<HTMLElement>) => { if (document.hasFocus()) e.currentTarget.removeAttribute('data-pointer'); }, // ticket 925: a window switch keeps the mark
+          onKeyDown: (e: KeyboardEvent<HTMLElement>) => { e.currentTarget.removeAttribute('data-pointer'); if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } },
+        }}
+      >
+      {session.smart && session.smart.tags.length > 0 ? (
+        <span data-smart-tags className={cn('flex w-full min-w-0 flex-wrap items-center gap-1 pb-1 pl-8', nested && ROW_NESTED)}>
+          {session.smart.tags.map((tag) => (
+            <span key={tag} role="button" tabIndex={0} data-smart-tag={tag} aria-pressed={activeTag === tag} title={SMART_TITLES.copy.filterTag(tag)}
+              onClick={(e) => { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); } }}
+              className="inline-flex h-badge items-center rounded-xs bg-overlay-hover px-1.5 text-xs text-muted-foreground hover:text-foreground">
+              {tag}
+            </span>
+          ))}
+          <span className="text-xs text-subtle-foreground">{SMART_TITLES.copy.updatedWhen}</span>
+          <Age at={session.smart.updatedAt} now={now} />
         </span>
+      ) : null}
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
       {slim ? null : <div className="w-full"><SubagentTree session={session} nested={nested} /></div>}
-      <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
-        entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
-          extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
+      </Row>
       {handoff.dialog}
-    </div>
+    </>
   );
 }
 

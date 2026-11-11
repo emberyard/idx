@@ -268,7 +268,7 @@ export function ProjectStrip() {
             {tabEl}
             {id === activeId ? (
               // The tab in front carries a menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works). ticket 1160: shown on hover, focus or while open.
-              <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
+              <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="quiet" aria-haspopup="menu" aria-expanded={menuFor === id}
                 data-strip-menu={id} style={{ right: PROJECT_CLOSE.hit + PROJECT_CLOSE.gap }}
                 className={cn('absolute top-1/2 -translate-y-1/2 shrink-0 bg-overlay-selected', menuFor === id ? 'visible' : 'invisible group-hover/tab:visible group-focus-within/tab:visible')} onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
                 <ChevronDown />

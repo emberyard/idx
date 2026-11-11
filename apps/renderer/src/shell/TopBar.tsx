@@ -27,7 +27,7 @@ export function SidebarToggle() {
   const { wide, overlayOpen, setOverlayOpen } = useShell();
   return (
     <Tooltip label="Toggle sidebar" keys={keysFor('sidebar.toggle')}>
-      <IconButton label="Toggle sidebar" size="sm" variant="ghost-muted" className="app-no-drag"
+      <IconButton label="Toggle sidebar" size="sm" variant="quiet" className="app-no-drag"
         onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
       </IconButton>
@@ -129,7 +129,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       <LockToggle />
       {/* ticket 1163: the one visible way to search (the same as the palette key); the menu row stays. */}
       <Tooltip label={TOP_BAR.copy.search} keys={keysFor('palette')}>
-        <IconButton label={TOP_BAR.copy.search} size="sm" variant="ghost-muted" data-testid="topbar-search" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
+        <IconButton label={TOP_BAR.copy.search} size="sm" variant="quiet" data-testid="topbar-search" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
           <Search />
         </IconButton>
       </Tooltip>
@@ -141,11 +141,11 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
           trigger={(p) => (
-            <Button {...p} aria-label={TOP_BAR.copy.moreMenu} title={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="ghost-muted" className="app-no-drag size-control-sm px-0"><Ellipsis /></Button>
+            <Button {...p} aria-label={TOP_BAR.copy.moreMenu} title={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="quiet" className="app-no-drag size-control-sm px-0"><Ellipsis /></Button>
           )} />
       )}
       <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
-        <IconButton label="Toggle right panel" size="sm" variant="ghost-muted" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
+        <IconButton label="Toggle right panel" size="sm" variant="quiet" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
           <PanelRight />
         </IconButton>
       </Tooltip>

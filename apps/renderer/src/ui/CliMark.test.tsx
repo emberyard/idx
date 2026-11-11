@@ -90,8 +90,8 @@ describe('CLI mark in every list (IDX-474)', () => {
     const mark = within(row).getByRole('img', { name: /^Runs on Grok Build/ });
     expect(mark.className).toContain('shrink-0');
     // ticket 609: one place on every row: in the trail, right before the time, after the title.
-    const line = mark.closest('[data-row-trail]')!.parentElement!;
-    const titleEl = line.querySelector('[class*="truncate"], [data-truncate]') ?? line.children[1]!;
+    const line = mark.closest('[data-row-meta]')!.parentElement!; // ticket 1164 (K2): the trail is the kit Row's meta, in the row's one button
+    const titleEl = line.querySelector('[data-row-title]')!;
     expect(titleEl.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(mark.compareDocumentPosition(row.querySelector('time')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row).toHaveTextContent(title);

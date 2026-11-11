@@ -55,7 +55,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
         {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
         {/* The slot is always there (Review shows on hover, focus, or while the row is unread), so nothing reflows. */}
         <span className="ml-auto flex shrink-0 items-center">
-          {canReview ? <Button size="xs" variant="ghost-muted" data-testid="row-review" className={cn('-mr-2 transition-quick', !row.unread && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')} onClick={review}>{C.review}</Button> : null}
+          {canReview ? <Button size="xs" variant="quiet" data-testid="row-review" className={cn('-mr-2 transition-quick', !row.unread && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')} onClick={review}>{C.review}</Button> : null}
         </span>
       </div>
     </li>

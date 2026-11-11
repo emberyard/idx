@@ -165,7 +165,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
               <p>{C.screen.startFreshConfirm}</p>
               <div className="flex gap-2">
                 <Button size="sm" variant="primary" onClick={() => setStep('main')}>{C.screen.pickerCancel}</Button>
-                <Button size="sm" variant="outline" disabled={busy} data-testid="recovery-fresh" onClick={() => void run('startFresh')}>{C.screen.startFreshButton}</Button>
+                <Button size="sm" variant="secondary" disabled={busy} data-testid="recovery-fresh" onClick={() => void run('startFresh')}>{C.screen.startFreshButton}</Button>
               </div>
             </div>
           ) : (
@@ -174,12 +174,12 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
                 <Button size="sm" variant="primary" disabled={busy} onClick={() => onExit(first)}>{busy ? C.screen.busy : label(first)}</Button>
               )}
               {rest.map((a) => (
-                <Button key={a} size="sm" variant="outline" data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>{label(a)}</Button>
+                <Button key={a} size="sm" variant="secondary" data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>{label(a)}</Button>
               ))}
               {exits.includes('chooseBackup') && !showList ? (
-                <Button size="sm" variant="outline" data-exit="chooseBackup" disabled={busy} onClick={() => onExit('chooseBackup')}>{label('chooseBackup')}</Button>
+                <Button size="sm" variant="secondary" data-exit="chooseBackup" disabled={busy} onClick={() => onExit('chooseBackup')}>{label('chooseBackup')}</Button>
               ) : null}
-              <Button size="sm" variant="ghost-muted" onClick={() => onExit('copy')}>{C.exits.copy.label}</Button>
+              <Button size="sm" variant="quiet" onClick={() => onExit('copy')}>{C.exits.copy.label}</Button>
             </div>
           )}
           <details className="max-w-full text-xs text-muted-foreground">

@@ -107,7 +107,7 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
                           <span className={cn('truncate', t.active && 'font-medium')}>{label}</span>
                           <span className="truncate text-xs text-muted-foreground">{tabDetail(t, projectPath)}</span>
                         </span>
-                        <IconButton label={BROWSER_LOAD.bar.closeTab(label)} size="xs" variant="ghost-muted" data-picker-close={t.id}
+                        <IconButton label={BROWSER_LOAD.bar.closeTab(label)} size="xs" variant="quiet" data-picker-close={t.id}
                           className={cn('shrink-0', t.id !== active && 'invisible group-hover:visible')}
                           onClick={(e) => { e.stopPropagation(); onClose(t.id); }}><X /></IconButton>
                       </div>

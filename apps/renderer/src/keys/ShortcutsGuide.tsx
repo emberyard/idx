@@ -44,16 +44,16 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
         {learned ? <span data-testid="learned" className="inline-flex items-center gap-0.5 text-xs text-success-foreground"><Check aria-hidden className="size-icon-sm" />{C.learned}</span> : null}
         {learned && !muted && (learn.since[s.id] ?? 0) > 0 ? <span data-testid="still-clicking" className="text-xs text-muted-foreground">{C.stillClicking(learn.since[s.id] ?? 0)}</span> : null}
         {muted ? <span data-testid="muted" className="text-xs text-muted-foreground">{C.muted}</span> : null}
-        {muted || clicked > 0 ? <Button size="xs" variant="ghost-muted" onClick={() => muteShortcut(s.id, !muted)}>{muted ? C.unmute : C.mute}</Button> : null}
+        {muted || clicked > 0 ? <Button size="xs" variant="quiet" onClick={() => muteShortcut(s.id, !muted)}>{muted ? C.unmute : C.mute}</Button> : null}
         <span role="group" aria-label={`${s.label} keys`} className="flex shrink-0 items-center gap-1">{s.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
         {/* ticket 638 (audit F13): "Feels wrong" shows on the row's hover or keyboard focus only (it stays in the tab order); a row with a note or an open editor keeps it. */}
-        <Button size="xs" variant="ghost-muted" aria-expanded={editing} data-feels-wrong onClick={() => (editing ? setEditing(false) : begin(''))}
+        <Button size="xs" variant="quiet" aria-expanded={editing} data-feels-wrong onClick={() => (editing ? setEditing(false) : begin(''))}
           className={cn(!note && !editing && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100')}>{note ? 'Edit note' : C.feelsWrong}</Button>
       </div>
       {collisions.length > 0 ? (
         <p data-testid="collision" className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="min-w-0 flex-1">Same key as: {collisions.join('; ')}</span>
-          <Button size="xs" variant="ghost-muted" onClick={() => begin(`Conflict with ${collisions.join('; ')}. `)}>{C.reportConflict}</Button>
+          <Button size="xs" variant="quiet" onClick={() => begin(`Conflict with ${collisions.join('; ')}. `)}>{C.reportConflict}</Button>
         </p>
       ) : null}
       {note && !editing ? <p data-testid="note" className="text-xs text-muted-foreground">Note: {note.note}</p> : null}
@@ -63,7 +63,7 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }} />
           <Button size="xs" onClick={commit}>{C.saveNote}</Button>
-          {note ? <Button size="xs" variant="ghost-muted" onClick={() => { onNotes(saveNote(s.id, '')); setEditing(false); }}>{C.removeNote}</Button> : null}
+          {note ? <Button size="xs" variant="quiet" onClick={() => { onNotes(saveNote(s.id, '')); setEditing(false); }}>{C.removeNote}</Button> : null}
         </div>
       ) : null}
     </li>
@@ -86,7 +86,7 @@ function LearnNext({ onTry }: { onTry: (id: ShortcutId) => void }) {
               <li key={id} data-learn={id} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
                 <span className="min-w-0 flex-1 text-sm">{info.label} <span className="text-xs text-muted-foreground">· {C.clickedTimes(clicks)}</span></span>
                 <span role="group" aria-label={`${info.label} keys`} className="flex shrink-0 items-center gap-1">{info.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
-                <Button size="xs" variant="outline" onClick={() => onTry(id)}>{C.tryIt}</Button>
+                <Button size="xs" variant="secondary" onClick={() => onTry(id)}>{C.tryIt}</Button>
               </li>
             );
           })}
@@ -139,7 +139,7 @@ export function ShortcutsGuide() {
         {query.trim() === '' && kind !== 'standard' ? (
           <div className="flex items-center gap-2 px-4">
             <p data-testid="guide-stop-line" className="min-w-0 flex-1 text-xs text-muted-foreground">{CHAT_STOP.copy.guideLine}</p>
-            <Button size="xs" variant="outline" className="shrink-0" onClick={() => { setOpen(false); window.setTimeout(() => useClosingHelp.getState().show(), 0); }}>{CHAT_STOP.closing.menu}</Button>
+            <Button size="xs" variant="secondary" className="shrink-0" onClick={() => { setOpen(false); window.setTimeout(() => useClosingHelp.getState().show(), 0); }}>{CHAT_STOP.closing.menu}</Button>
           </div>
         ) : null}
         {kind !== 'standard' && query.trim() === '' ? (
@@ -169,7 +169,7 @@ export function ShortcutsGuide() {
         ) : null}
         <div className="flex items-center gap-2 px-4">
           <p className="flex-1 text-xs text-muted-foreground">{noteCount === 0 ? C.noNotes : `${noteCount} note${noteCount === 1 ? '' : 's'} saved on this Mac`}</p>
-          <Button size="xs" variant="outline" disabled={noteCount === 0} onClick={copy}>{C.copyNotes}</Button>
+          <Button size="xs" variant="secondary" disabled={noteCount === 0} onClick={copy}>{C.copyNotes}</Button>
         </div>
       </div>
     </Dialog>

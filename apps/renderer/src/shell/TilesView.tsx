@@ -164,7 +164,7 @@ function Tile({ id, index, focused, density, span, place, cellWidth, cellHeight,
         <StatusDot id={id} />
         <DensityControl id={id} name={name} density={density} />
         <TileMenu id={id} name={name} maximised={!place} />
-        <IconButton label={TILES.copy.remove(name)} size="sm" variant="ghost-muted" onClick={() => tileActions.remove(id)}><X /></IconButton>
+        <IconButton label={TILES.copy.remove(name)} size="sm" variant="quiet" onClick={() => tileActions.remove(id)}><X /></IconButton>
       </header>
       {place ? <ResizeEdges name={name} cellWidth={cellWidth} cellHeight={cellHeight} onStep={(axis, dir) => tileActions.resize(id, axis, dir)} /> : null}
       {focused ? <span aria-hidden data-focus-bar className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-ring" /> : null}
@@ -192,7 +192,7 @@ function TileMenu({ id, name, maximised }: { id: string; name: string; maximised
   ];
   return (
     <DropdownMenu label={TILES.copy.tileMenu(name)} entries={entries}
-      trigger={(p) => <IconButton {...p} label={TILES.copy.tileMenu(name)} size="sm" variant="ghost-muted" data-tile-menu><MoreHorizontal /></IconButton>} />
+      trigger={(p) => <IconButton {...p} label={TILES.copy.tileMenu(name)} size="sm" variant="quiet" data-tile-menu><MoreHorizontal /></IconButton>} />
   );
 }
 

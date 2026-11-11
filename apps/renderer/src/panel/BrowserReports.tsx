@@ -70,7 +70,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
     return (
       <div ref={root} data-testid="browser-reports" data-folded="" className="flex w-reports-rail shrink-0 flex-col items-center gap-1 border-r border-border py-1">
         <Tooltip label={changedCount > 0 ? `${COPY.showList} · ${COPY.changedCount(changedCount)}` : COPY.showList}>
-          <IconButton label={COPY.showList} size="sm" variant="ghost-muted" className="relative" onClick={() => setOpen(true)}>
+          <IconButton label={COPY.showList} size="sm" variant="quiet" className="relative" onClick={() => setOpen(true)}>
             <PanelLeftOpen />
             {changedCount > 0 ? <span data-testid="reports-changed-any" className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground"><span className="sr-only">{changedCount}</span></span> : null}
           </IconButton>
@@ -88,7 +88,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
             className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus-ring" />
         </label>
         <Tooltip label={COPY.hideList}>
-          <IconButton label={COPY.hideList} size="xs" variant="ghost-muted" onClick={() => setOpen(false)}><PanelLeftClose /></IconButton>
+          <IconButton label={COPY.hideList} size="xs" variant="quiet" onClick={() => setOpen(false)}><PanelLeftClose /></IconButton>
         </Tooltip>
       </div>
       <div role="list" aria-label={COPY.listLabel} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
@@ -124,7 +124,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
                     </Tooltip>
                   ) : null}
                   <Tooltip label={COPY.removeHelp}>
-                    <IconButton label={`${COPY.remove}: ${reportName(r)}`} size="xs" variant="ghost-muted" data-report-remove={r.path}
+                    <IconButton label={`${COPY.remove}: ${reportName(r)}`} size="xs" variant="quiet" data-report-remove={r.path}
                       className="hidden shrink-0 group-hover:flex group-focus-within:flex" onClick={() => onRemove(r)}><X /></IconButton>
                   </Tooltip>
                 </div>

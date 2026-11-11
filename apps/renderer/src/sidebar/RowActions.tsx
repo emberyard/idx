@@ -13,7 +13,7 @@ export const OPEN_NEW_COLUMN = 'Open in new column';
  * ticket 565: no "open in new window / tab" button lives on a row any more (it was clicked by mistake); that action is in the menu
  * (placeMenu for a project, the one chat-actions builder for a chat), ⌘-click, the drag-out and ⌘K. Opacity only (design language §7.0).
  */
-export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {
+export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
   label: string;
   /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
@@ -22,13 +22,15 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
   entries: () => MenuEntry[];
   dotsRef?: Ref<HTMLButtonElement> | undefined;
   className?: string | undefined;
+  /** ticket 1164 (K2): the actions sit in a kit `Row`'s trailing slot, which positions them and reveals them on hover or focus (pass `trailingOnHover={!menuOpen}` there so an open menu keeps them shown). */
+  inRow?: boolean;
 }) {
   return (
-    <div className={cn('absolute right-1 top-1 flex items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 focus-within:opacity-100',
+    <div className={inRow ? cn('flex items-center gap-0.5 opacity-0 transition-quick group-hover/row:opacity-100 focus-within:opacity-100', menuOpen && 'opacity-100') : cn('absolute right-1 top-1 flex items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 focus-within:opacity-100',
       menuOpen && 'opacity-100', className)}>
       {newChat ? (
         <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
-          <IconButton label={newChat.label} size="xs" variant="ghost-muted" data-row-new-chat onClick={newChat.run}><Plus /></IconButton>
+          <IconButton label={newChat.label} size="xs" variant="quiet" data-row-new-chat onClick={newChat.run}><Plus /></IconButton>
         </Tooltip>
       ) : null}
       <DropdownMenu label={label} align="end" open={menuOpen} onOpenChange={onMenuOpenChange}
@@ -38,7 +40,7 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
             p.ref(el);
             if (typeof dotsRef === 'function') dotsRef(el);
             else if (dotsRef) (dotsRef as { current: HTMLButtonElement | null }).current = el;
-          }} label={label} size="xs" variant="ghost-muted">
+          }} label={label} size="xs" variant="quiet">
             <Ellipsis />
           </IconButton>
         )} />

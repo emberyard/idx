@@ -55,7 +55,7 @@ function Row({ icon, label, age, state, onGo, onClose, closeLabel, goLabel }: { 
       <button type="button" className="min-w-0 flex-1 truncate text-left" title={label} aria-label={`${goLabel}: ${label}`} onClick={onGo}>{label}</button>
       {state ? <span className="shrink-0 text-xs text-muted-foreground">{state}</span> : null}
       <span className="shrink-0 text-xs text-muted-foreground" data-open-now-age>{age}</span>
-      {onClose ? <IconButton label={`${closeLabel}: ${label}`} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton> : <span className="size-control-xs shrink-0" aria-hidden />}
+      {onClose ? <IconButton label={`${closeLabel}: ${label}`} size="xs" variant="quiet" onClick={onClose}><X /></IconButton> : <span className="size-control-xs shrink-0" aria-hidden />}
     </li>
   );
 }
@@ -120,7 +120,7 @@ export function OpenNowDialog() {
           action={finished.length > 1 ? <Button size="sm" variant="ghost" onClick={() => { askPutAwayFinished(finished.map((x) => x.id), projectId); }}>{C.putAwayAllFinished(finished.length)}</Button> : undefined}>
           {chats.map((r) => <ChatRow key={r.id} r={r} onGo={() => go(() => void actions.openChat(projectId, r.id))} />)}
         </Section>
-        <div className="flex justify-end"><Button ref={doneBtn} variant="outline" onClick={close}>{C.done}</Button></div>
+        <div className="flex justify-end"><Button ref={doneBtn} variant="secondary" onClick={close}>{C.done}</Button></div>
       </div>
     </Dialog>
   );

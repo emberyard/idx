@@ -84,7 +84,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
               {a.waiting.requests.length === 0 ? <IconButton
                 label={`Dismiss ${title}`}
                 size="xs"
-                variant="ghost-muted"
+                variant="quiet"
                 className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                 onClick={() => void actions.dismissAttention(a.sessionId)}
               >

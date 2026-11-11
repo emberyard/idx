@@ -39,14 +39,14 @@ export function PanelRail() {
         const hint = empty ? PANEL_MENU.rail.diffEmpty : PANEL_MENU.rail.open(label);
         return (
           <Tooltip key={value} label={hint}>
-            <IconButton label={hint} size="sm" variant="ghost-muted" aria-pressed={value === tab} disabled={empty} data-rail-tab={value}
+            <IconButton label={hint} size="sm" variant="quiet" aria-pressed={value === tab} disabled={empty} data-rail-tab={value}
               onClick={() => actions.openPanel(value)}><Icon /></IconButton>
           </Tooltip>
         );
       })}
       <div className="flex-1" />
       <Tooltip label={PANEL_MENU.close} keys={keysFor('panel.toggle')}>
-        <IconButton label={PANEL_MENU.close} size="sm" variant="ghost-muted" onClick={() => actions.closePanel()}><X /></IconButton>
+        <IconButton label={PANEL_MENU.close} size="sm" variant="quiet" onClick={() => actions.closePanel()}><X /></IconButton>
       </Tooltip>
     </aside>
   );

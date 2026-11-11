@@ -48,7 +48,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
                   {detail && detail.replace(/\/$/, '') !== label ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
                 </span>
               </button>
-              <IconButton label={bar.closeTab(label)} tabIndex={-1} size="xs" variant="ghost-muted" data-side-tab-close={t.id}
+              <IconButton label={bar.closeTab(label)} tabIndex={-1} size="xs" variant="quiet" data-side-tab-close={t.id}
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => onClose(t)}><X /></IconButton>
             </div>
           );

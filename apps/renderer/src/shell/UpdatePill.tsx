@@ -55,7 +55,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
       <Button size="xs" variant="secondary" className="rounded-full" disabled={busy} onClick={() => void restart()}>
         <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : UPDATE_PILL.restart}
       </Button>
-      <IconButton label={UPDATE_PILL.dismiss} size="xs" shape="round" variant="ghost-muted" onClick={dismiss}>
+      <IconButton label={UPDATE_PILL.dismiss} size="xs" shape="round" variant="quiet" onClick={dismiss}>
         <X />
       </IconButton>
     </div>

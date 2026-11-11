@@ -169,7 +169,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
           </div>
           {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className={cn('line-clamp-2 text-sm', kind === 'error' ? 'text-danger-text' : 'text-foreground')}>{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
           <div className="flex items-center justify-end gap-2">
-            <Button size="sm" variant={kind === 'error' ? 'outline' : 'primary'} data-testid="inbox-open" onClick={open}>
+            <Button size="sm" variant={kind === 'error' ? 'secondary' : 'primary'} data-testid="inbox-open" onClick={open}>
               {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}
             </Button>
           </div>
