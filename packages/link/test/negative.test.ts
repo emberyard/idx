@@ -83,7 +83,7 @@ describe('frames', () => {
     const wrong = Uint8Array.from({ length: 32 }, () => 5);
     const initiator = startHandshake({ pattern: 'IKpsk2', role: 'initiator', staticKey: phone, remoteStatic: mac.publicKey, psk, now: NOW });
     const responder = startHandshake({ pattern: 'IKpsk2', role: 'responder', staticKey: mac, psk: wrong, now: NOW });
-    const m0 = initiator.writeMessage(Uint8Array.of(1));
+    const m0 = initiator.writeMessage();
     responder.readMessage(m0);
     const m1 = responder.writeMessage(Uint8Array.of(2));
     expect(() => initiator.readMessage(m1)).toThrow(LinkError);
@@ -135,7 +135,7 @@ describe('comparison and purity', () => {
     for (const f of files) {
       const text = readFileSync(new URL(f, dir), 'utf8');
       expect(text).not.toMatch(/from ['"]node:/);
-      expect(text).not.toMatch(/\b(Date\.now|Math\.random|fs|process\.|fetch\()/);
+      expect(text).not.toMatch(/\b(Date\.now|Math\.random|fs|process\.|fetch\(|require\(|Buffer\b)/);
     }
   });
 });

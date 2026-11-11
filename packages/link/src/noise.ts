@@ -8,6 +8,14 @@ import { Transport } from './transport.ts';
 
 const HASHLEN = 32;
 const DHLEN = 32;
+const PSKLEN = 32;
+const MAX_HANDSHAKE_MESSAGE = 65535;
+
+/**
+ * Fixed prologue (review decision D3). Every IDX handshake mixes this label, so a transcript
+ * from any other Noise protocol or a later IDX version cannot be confused with this one.
+ */
+export const LINK_PROLOGUE = 'idx.link.v1';
 
 export type PatternName = 'IK' | 'IKpsk2';
 
@@ -118,19 +126,29 @@ class SymmetricState {
   }
 }
 
+/** Public options. Ephemeral keys, randomness and the prologue are not caller-controlled. */
 export interface HandshakeOptions {
   pattern: PatternName;
   role: 'initiator' | 'responder';
   staticKey: KeyPair;
+  /** Initiator only: the responder (Mac) static public key, pinned from the QR. */
   remoteStatic?: Uint8Array;
+  /** IKpsk2 only: exactly 32 bytes (Noise §9). */
   psk?: Uint8Array;
-  prologue?: Uint8Array;
-  /** One predetermined ephemeral key pair, for the published vectors. Production omits this. */
-  ephemeralKey?: KeyPair;
-  randomBytes?: RandomBytes;
   /** Unix milliseconds. Injected so the package does not read the clock. */
   now: number;
 }
+
+/** Test-only options (published vectors). Not reachable from the package entry. */
+export interface InternalHandshakeOptions extends HandshakeOptions {
+  prologue?: Uint8Array;
+  ephemeralKey?: KeyPair;
+  randomBytes?: RandomBytes;
+  /** Vectors carry a payload in message 1. Production forbids it (0-RTT replay, review F5). */
+  allowFirstMessagePayload?: boolean;
+}
+
+const REDACTED = '[redacted @idx/link secret state]';
 
 export class Handshake {
   private readonly sym = new SymmetricState();
@@ -144,15 +162,17 @@ export class Handshake {
   private psks: Uint8Array[];
   private readonly rng: RandomBytes;
   private readonly openedAt: number;
+  private readonly allowFirstPayload: boolean;
   private done = false;
   transport: Transport | null = null;
 
-  constructor(opts: HandshakeOptions) {
+  constructor(opts: InternalHandshakeOptions) {
     if (!Number.isFinite(opts.now)) fail('malformed');
     this.initiator = opts.role === 'initiator';
     this.pattern = opts.pattern;
     this.rng = opts.randomBytes ?? randomBytes;
     this.openedAt = opts.now;
+    this.allowFirstPayload = opts.allowFirstMessagePayload === true;
     this.s = { publicKey: copyBytes(opts.staticKey.publicKey), secretKey: copyBytes(opts.staticKey.secretKey) };
     if (this.s.publicKey.length !== DHLEN || this.s.secretKey.length !== DHLEN) fail('malformed');
     if (opts.ephemeralKey) {
@@ -162,14 +182,17 @@ export class Handshake {
     const expectsPsk = opts.pattern === 'IKpsk2';
     if (expectsPsk && !opts.psk) fail('psk_required');
     if (!expectsPsk && opts.psk) fail('malformed');
+    if (opts.psk && opts.psk.length !== PSKLEN) fail('malformed');
     this.psks = opts.psk ? [copyBytes(opts.psk)] : [];
-    if (opts.psk && opts.psk.length === 0) fail('malformed');
     if (this.initiator) {
       if (!opts.remoteStatic || opts.remoteStatic.length !== DHLEN) fail('malformed');
       this.rs = copyBytes(opts.remoteStatic);
+    } else if (opts.remoteStatic) {
+      // The responder learns the initiator static from message 1; a preset value would be ignored.
+      fail('malformed');
     }
     this.sym.initializeSymmetric(protocolName(opts.pattern));
-    this.sym.mixHash(opts.prologue ?? new Uint8Array(0));
+    this.sym.mixHash(opts.prologue ?? utf8(LINK_PROLOGUE));
     // IK pre-message is the responder static public key.
     const pre = this.initiator ? this.rs : this.s.publicKey;
     if (!pre) fail('malformed');
@@ -181,18 +204,41 @@ export class Handshake {
     return this.transport ? copyBytes(this.transport.handshakeHash) : null;
   }
 
+  /**
+   * The peer's static public key. For the responder (Mac) it is known after reading message 1:
+   * the caller MUST check it against the paired-device list (IK) before writing message 2, and
+   * MUST NOT count a session as a fresh login until the first transport frame from the initiator
+   * decrypts, because message 1 alone can be a replay (Noise §7.7, destination property 2).
+   */
+  get remoteStatic(): Uint8Array | null {
+    return this.rs ? copyBytes(this.rs) : null;
+  }
+
+  toJSON(): string {
+    return REDACTED;
+  }
+
+  toString(): string {
+    return REDACTED;
+  }
+
+  [Symbol.for('nodejs.util.inspect.custom')](): string {
+    return REDACTED;
+  }
+
   writeMessage(payload: Uint8Array = new Uint8Array(0)): Uint8Array {
     if (this.done) fail('closed');
-    const pattern = this.patterns.shift();
-    if (!pattern) fail('closed');
-    const messageIndex = PATTERNS[this.pattern].length - this.patterns.length - 1;
-    if ((messageIndex % 2 === 0) !== this.initiator) fail('role');
     const parts: Uint8Array[] = [];
     try {
+      const pattern = this.patterns.shift();
+      if (!pattern) fail('closed');
+      const messageIndex = PATTERNS[this.pattern].length - this.patterns.length - 1;
+      if ((messageIndex % 2 === 0) !== this.initiator) fail('role');
+      if (messageIndex === 0 && payload.length > 0 && !this.allowFirstPayload) fail('payload_not_allowed');
       for (const token of pattern) parts.push(this.writeToken(token));
       parts.push(this.sym.encryptAndHash(payload));
       const message = concat(parts);
-      if (message.length > 65535) fail('oversized');
+      if (message.length > MAX_HANDSHAKE_MESSAGE) fail('oversized');
       this.finishIfDone();
       return message;
     } catch (e) {
@@ -203,11 +249,6 @@ export class Handshake {
 
   readMessage(message: Uint8Array): Uint8Array {
     if (this.done) fail('closed');
-    if (message.length > 65535) fail('oversized');
-    const pattern = this.patterns.shift();
-    if (!pattern) fail('closed');
-    const messageIndex = PATTERNS[this.pattern].length - this.patterns.length - 1;
-    if ((messageIndex % 2 === 0) !== !this.initiator) fail('role');
     let offset = 0;
     const take = (n: number): Uint8Array => {
       if (offset + n > message.length) fail('decrypt_failed');
@@ -216,8 +257,14 @@ export class Handshake {
       return slice;
     };
     try {
+      if (message.length > MAX_HANDSHAKE_MESSAGE) fail('oversized');
+      const pattern = this.patterns.shift();
+      if (!pattern) fail('closed');
+      const messageIndex = PATTERNS[this.pattern].length - this.patterns.length - 1;
+      if ((messageIndex % 2 === 0) !== !this.initiator) fail('role');
       for (const token of pattern) this.readToken(token, take);
       const payload = this.sym.decryptAndHash(message.slice(offset));
+      if (messageIndex === 0 && payload.length > 0 && !this.allowFirstPayload) fail('payload_not_allowed');
       this.finishIfDone();
       return payload;
     } catch (e) {
@@ -320,7 +367,18 @@ export class Handshake {
   }
 }
 
+const PUBLIC_KEYS = new Set(['pattern', 'role', 'staticKey', 'remoteStatic', 'psk', 'now']);
+
+/** Production entry. Rejects test-only options so an ephemeral key or RNG cannot be injected. */
 export function startHandshake(opts: HandshakeOptions): Handshake {
+  for (const key of Object.keys(opts)) if (!PUBLIC_KEYS.has(key)) fail('malformed');
+  if (opts.pattern !== 'IK' && opts.pattern !== 'IKpsk2') fail('malformed');
+  if (opts.role !== 'initiator' && opts.role !== 'responder') fail('malformed');
+  return new Handshake(opts);
+}
+
+/** Vectors and tests only. Not exported from the package entry. */
+export function startHandshakeForTests(opts: InternalHandshakeOptions): Handshake {
   return new Handshake(opts);
 }
 

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { hexToBytes } from '../src/bytes.ts';
-import { startHandshake, x25519Public, type PatternName } from '../src/index.ts';
+import { x25519Public, type PatternName } from '../src/index.ts';
+import { startHandshakeForTests as startHandshake } from '../src/noise.ts';
 
 interface VectorMessage { payload: string; ciphertext: string }
 interface Vector {
@@ -19,7 +20,10 @@ interface Vector {
   messages: VectorMessage[];
 }
 
-const file = JSON.parse(readFileSync(new URL('./vectors/cacophony-ik.json', import.meta.url), 'utf8')) as { vectors: Vector[] };
+const load = (name: string) => JSON.parse(readFileSync(new URL(`./vectors/${name}`, import.meta.url), 'utf8')) as { vectors: Vector[] };
+const file = load('cacophony-ik.json');
+// Second, independent implementation's vector (snow, Rust), different keys and prologue.
+const snow = load('snow-ik.json');
 
 function pair(v: Vector) {
   const pattern: PatternName = v.protocol_name.includes('IKpsk2') ? 'IKpsk2' : 'IK';
@@ -39,6 +43,7 @@ function pair(v: Vector) {
     prologue,
     ...(psk ? { psk } : {}),
     ephemeralKey: { secretKey: initEk, publicKey: x25519Public(initEk) },
+    allowFirstMessagePayload: true,
     now: 1_700_000_000_000,
   });
   const responder = startHandshake({
@@ -48,6 +53,7 @@ function pair(v: Vector) {
     prologue: hexToBytes(v.resp_prologue),
     ...(v.resp_psks?.[0] ? { psk: hexToBytes(v.resp_psks[0]) } : {}),
     ephemeralKey: { secretKey: respEk, publicKey: x25519Public(respEk) },
+    allowFirstMessagePayload: true,
     now: 1_700_000_000_000,
   });
   return { initiator, responder };
@@ -61,8 +67,8 @@ describe('cacophony Noise vectors', () => {
     ]);
   });
 
-  for (const v of file.vectors) {
-    it(v.protocol_name, () => {
+  for (const v of [...file.vectors, ...snow.vectors.map((x) => ({ ...x, protocol_name: x.protocol_name }))]) {
+    it(`${v.protocol_name} (${v.handshake_hash ? 'cacophony' : 'snow'})`, () => {
       const { initiator, responder } = pair(v);
       const now = 1_700_000_000_000;
       // Two handshake messages, then transport messages alternating initiator, responder.
@@ -76,7 +82,7 @@ describe('cacophony Noise vectors', () => {
       const b = responder.transport;
       expect(a).toBeTruthy();
       expect(b).toBeTruthy();
-      expect(Buffer.from(a!.handshakeHash).toString('hex')).toBe(v.handshake_hash);
+      if (v.handshake_hash) expect(Buffer.from(a!.handshakeHash).toString('hex')).toBe(v.handshake_hash);
       expect(b!.handshakeHash).toEqual(a!.handshakeHash);
       for (let i = 2; i < v.messages.length; i++) {
         const payload = hexToBytes(v.messages[i]!.payload);

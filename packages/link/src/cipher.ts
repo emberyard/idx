@@ -74,4 +74,16 @@ export class CipherState {
     wipe(this.k);
     this.k = null;
   }
+
+  toJSON(): string {
+    return '[redacted cipher state]';
+  }
+
+  toString(): string {
+    return '[redacted cipher state]';
+  }
+
+  [Symbol.for('nodejs.util.inspect.custom')](): string {
+    return '[redacted cipher state]';
+  }
 }

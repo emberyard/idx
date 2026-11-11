@@ -10,6 +10,10 @@ import { fingerprintWords } from './words.ts';
  *   body: a Noise transport ciphertext (empty associated data), at most 65535 bytes.
  * The counter is the Noise nonce. It is not written out. Replay and reorder fail because the
  * receiver only accepts the next nonce, then closes.
+ * The flag byte is not authenticated. Flipping it makes the receiver use the wrong key, so the
+ * frame fails and the session closes: the relay gains nothing it could not get by dropping
+ * frames (review decision D1).
+ * Message 1 of IK carries no payload (review F5), so nothing replayable rides the handshake.
  * Rekey happens before the send that would make the nonce a positive multiple of 2^20,
  * or when the injected clock is at least one hour past the last rekey.
  */
@@ -86,6 +90,18 @@ export class Transport {
       this.close();
       throw e;
     }
+  }
+
+  toJSON(): string {
+    return '[redacted @idx/link transport]';
+  }
+
+  toString(): string {
+    return '[redacted @idx/link transport]';
+  }
+
+  [Symbol.for('nodejs.util.inspect.custom')](): string {
+    return '[redacted @idx/link transport]';
   }
 
   close(): void {

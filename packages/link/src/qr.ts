@@ -1,7 +1,7 @@
 import { b64urlDecode, b64urlEncode, equalBytes } from './bytes.ts';
 import { fail } from './errors.ts';
 import { macId, MAC_ID_RE } from './id.ts';
-import { randomBytes, type RandomBytes } from './keys.ts';
+import { derivePsk, randomBytes, type RandomBytes } from './keys.ts';
 
 /** QR lifetime from the spec: 5 minutes. `e` is an absolute expiry in Unix seconds. */
 export const QR_TTL_SEC = 5 * 60;
@@ -41,6 +41,7 @@ export function createPairingQr(opts: {
 }): { url: string; qr: PairingQr } {
   if (!Number.isFinite(opts.now)) fail('malformed');
   const secret = opts.secret ?? (opts.randomBytes ?? randomBytes)(32);
+  if (secret.length !== 32) fail('malformed');
   const qr: PairingQr = {
     relayHost: opts.relayHost,
     macId: macId(opts.macStaticPub),
@@ -109,4 +110,69 @@ export function createQrSlot(): { accept(url: string, now: number): PairingQr } 
       return qr;
     },
   };
+}
+
+/** Spec §5.11: one QR secret allows at most 3 handshake attempts, then the QR dies. */
+export const PAIRING_MAX_ATTEMPTS = 3;
+
+export interface PairingOffer {
+  readonly url: string;
+  readonly macId: string;
+  /**
+   * Call once per incoming IKpsk2 handshake. Returns a fresh copy of the psk, or throws
+   * `expired`, `reused` (already paired or cancelled) or `attempts` (3 used).
+   */
+  beginAttempt(now: number): Uint8Array;
+  /** The owner pressed Pair and the device is stored. The offer can never be used again. */
+  complete(): void;
+  /** A new QR was shown, or the sheet was closed. */
+  cancel(): void;
+  readonly open: boolean;
+}
+
+/**
+ * Mac side (issuer). The secret lives only inside this closure and in the QR. Expiry, single use,
+ * the attempt cap and "a new QR cancels the old one" (call cancel()) are enforced here; the
+ * phone-side createQrSlot() is only a convenience and is not a security control.
+ */
+export function createPairingOffer(opts: {
+  relayHost: string;
+  macStaticPub: Uint8Array;
+  now: number;
+  randomBytes?: RandomBytes;
+}): PairingOffer {
+  const { url, qr } = createPairingQr(opts);
+  let secret: Uint8Array | null = qr.secret.slice();
+  qr.secret.fill(0);
+  let attempts = 0;
+  const kill = (): void => {
+    secret?.fill(0);
+    secret = null;
+  };
+  return {
+    url,
+    macId: qr.macId,
+    beginAttempt(now: number): Uint8Array {
+      if (!Number.isFinite(now)) fail('malformed');
+      if (!secret) fail('reused');
+      if (now >= qr.expiresAtSec * 1000) {
+        kill();
+        fail('expired');
+      }
+      if (attempts >= PAIRING_MAX_ATTEMPTS) {
+        kill();
+        fail('attempts');
+      }
+      attempts += 1;
+      return derivePsk(secret);
+    },
+    complete: kill,
+    cancel: kill,
+    get open() {
+      return secret !== null;
+    },
+    toJSON() {
+      return '[redacted pairing offer]';
+    },
+  } as PairingOffer;
 }
