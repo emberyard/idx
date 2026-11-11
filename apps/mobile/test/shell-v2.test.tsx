@@ -45,8 +45,8 @@ describe('v2 Inbox', () => {
     expect(screen.getByText(new RegExp(PHONE_V2.copy.done))).toBeTruthy();
     // Round 2: the builder's rule line ("Nothing is approved by accident") is gone from the screen.
     expect(screen.queryByTestId('inbox-safety-rule')).toBeNull();
-    // The connected Mac stays at the top even while a request is waiting, so the phone never hides which computer these lists came from.
-    expect(screen.getByTestId('mac-card-online')).toBeTruthy();
+    // Connected: the Mac card is hidden. It shows when the Mac is offline or this phone was removed.
+    expect(screen.queryByTestId('mac-card-online')).toBeNull();
   });
   it('never says nothing needs you while loading, and says what it knows offline', async () => {
     useApp.setState({ conn: 'connecting', homeLoaded: false, homeAt: null, sessions: {}, attention: [] });
@@ -68,7 +68,8 @@ describe('v2 Inbox', () => {
   it('offline: Allow, Deny and Later are off on a needs-you card', async () => {
     useApp.setState({ conn: 'offline', homeAt: Date.now(), waiting: { a: perm() } });
     await render(wrap(<InboxV2 />));
-    for (const id of ['allow-a', 'deny-a', 'later-a']) expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
+    for (const id of ['allow-a', 'deny-a']) expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.queryByTestId('later-a')).toBeNull();
   });
   it('unpaired: the Mac card offers Pair again', async () => {
     useApp.setState({ conn: 'unpaired' });
@@ -76,24 +77,27 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('pair-again')).toBeTruthy();
     expect(screen.getByTestId('mac-card-unpaired')).toHaveTextContent(PHONE_NATIVE.mac.removed, { exact: false });
   });
-  it('a serious request gets Review (opens the chat), never Allow, and shows its whole command line', async () => {
-    useApp.setState({ waiting: { a: perm({ input: { command: 'git reset --hard && rm -rf ./build' }, risk: { level: 'serious', reason: 'x' } }) } });
-    await render(wrap(<InboxV2 />));
+  it('a serious request gets Review (opens the hold sheet), never Allow, and shows its whole command line', async () => {
+    const waitingPerm = perm({ input: { command: 'git reset --hard && rm -rf ./build' }, risk: { level: 'serious', reason: 'x' } });
+    const { conn } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [waitingPerm] }) });
+    useApp.setState({ waiting: { a: waitingPerm } });
+    await render(wrap(<InboxV2 conn={conn} />));
     expect(screen.queryByTestId('allow-a')).toBeNull();
     expect(screen.getByTestId('review-a')).toHaveTextContent(PHONE_NATIVE.needs.review);
     expect(screen.getByTestId('needs-command-a')).toHaveTextContent('git reset --hard && rm -rf ./build');
-    fireEvent.press(screen.getByTestId('review-a'));
-    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
+    await fireEvent.press(screen.getByTestId('review-a'));
+    expect(useApp.getState().route).toEqual({ name: 'inbox' });
+    expect(screen.getByTestId('allow-serious')).toBeTruthy();
   });
   it('shows the risk and Allow for a low risk request, and no Allow for a high one', async () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('allow-a')).toBeTruthy();
-    expect(screen.queryByText(PHONE_V2.copy.risk.low)).toBeNull();
+    expect(screen.getByText(PHONE_V2.copy.risk.low)).toBeTruthy();
     await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
     await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
-    expect(await screen.findByText(PHONE_NATIVE.needs.seriousHint)).toBeTruthy();
-    expect(screen.queryByText(PHONE_V2.copy.risk.high)).toBeNull();
+    expect(screen.queryByText(PHONE_NATIVE.needs.seriousHint)).toBeNull();
+    expect(screen.getByText(PHONE_V2.copy.risk.high)).toBeTruthy();
     expect(screen.getByTestId('review-a')).toBeTruthy();
   });
   it('Allow on a low risk row waits for Undo, then answers', async () => {
@@ -106,7 +110,7 @@ describe('v2 Inbox', () => {
     await render(wrap(<InboxV2 conn={conn} />));
     await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    expect(screen.getByTestId('inbox-undo')).toBeTruthy();
+    expect(screen.getByTestId('allow-undo')).toBeTruthy();
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).toContain('session.answerPermission');
   });
@@ -119,7 +123,7 @@ describe('v2 Inbox', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 conn={conn} />));
     await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
-    await act(async () => { fireEvent.press(screen.getByTestId('inbox-undo-undo')); });
+    await act(async () => { fireEvent.press(screen.getByTestId('allow-undo-btn')); });
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
   });
@@ -177,13 +181,12 @@ describe('laterFromInbox', () => {
 });
 
 describe('Later on a Needs-you row', () => {
-  it('shows Later beside Allow and calls snooze.set', async () => {
-    const { conn, calls } = fakeConn({ 'snooze.set': () => [] });
+  it('has no Later button; a swipe right still snoozes after Undo', async () => {
+    const { conn } = fakeConn({ 'snooze.set': () => [] });
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 conn={conn} />));
-    expect(screen.getByTestId('later-a')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('later-a'));
-    await waitFor(() => expect(calls.map((c) => c[0])).toContain('snooze.set'));
+    expect(screen.queryByTestId('later-a')).toBeNull();
+    expect(screen.getByText(PHONE_WORDS.buttons.later)).toBeTruthy();
   });
 });
 

@@ -1,0 +1,17 @@
+appId: dev.emberyard.idx.phone
+# IDX-1185: medium stays two presses (one tap is waiting for the owner). Allow is the filled control on the sheet.
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: allow
+    timeout: 15000
+- tapOn:
+    id: allow
+- extendedWaitUntil:
+    visible:
+      id: allow-confirm
+    timeout: 8000
+- tapOn:
+    id: allow-confirm-send

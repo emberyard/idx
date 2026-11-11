@@ -97,7 +97,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     const cap = StyleSheet.flatten(screen.getByTestId('permission-scroll').props.style).maxHeight as number;
     expect(cap).toBeGreaterThanOrEqual(PHONE_CHAT_V2.pinnedMaxPt);
     expect(within(screen.getByTestId('permission-scroll')).queryByTestId('allow')).toBeNull();
-    expect(screen.queryByTestId('risk-pill')).toBeNull();
+    expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);
     expect(screen.getByTestId('deny')).toHaveTextContent(PHONE_CHAT_V2.copy.deny);
@@ -112,7 +112,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     setup([perm('p1', 'caution')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.queryByTestId('risk-pill')).toBeNull();
+    expect(screen.getByTestId('risk-pill')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-confirm-command-text')).toHaveTextContent('pnpm -r test');
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
@@ -125,11 +125,11 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     setup([perm('p1', 'serious')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.queryByTestId('risk-pill')).toBeNull();
+    expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_NATIVE.needs.review);
     await fireEvent.press(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-serious-command-text')).toHaveTextContent('pnpm -r test');
-    const hold = screen.getByTestId('allow-serious-hold');
+    const hold = screen.getByTestId('allow-confirm-send');
     await act(async () => { fireEvent(hold, 'pressIn'); jest.advanceTimersByTime(MOTION.hold / 2); fireEvent(hold, 'pressOut'); jest.advanceTimersByTime(MOTION.hold); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
     await act(async () => { fireEvent(hold, 'pressIn'); jest.advanceTimersByTime(MOTION.hold + 50); });

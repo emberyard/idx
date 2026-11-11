@@ -7,7 +7,9 @@ import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Permission } from '@idx/protocol/schemas';
+import { APPROVAL_TEST_IDS } from '@idx/phone-core';
 import { Approval } from '../src/chat/Approval';
+import { resetPendingAllows } from '../src/safeAllow';
 import { useApp } from '../src/store';
 import { MOTION, PALETTES } from '../src/theme';
 
@@ -29,7 +31,7 @@ const flat = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.sty
 
 describe('approval lock (native)', () => {
   jest.setTimeout(30_000);
-  afterEach(async () => { await cleanup(); jest.useRealTimers(); useApp.setState({ conn: 'online' }); });
+  afterEach(async () => { resetPendingAllows(); await cleanup(); jest.useRealTimers(); useApp.setState({ conn: 'online' }); });
 
   it('slots: Deny first, then Allow (low and medium) or Review (serious); Later does not exist on the card', async () => {
     for (const [level, word] of [['safe', PHONE_CHAT_V2.copy.allow], ['caution', PHONE_CHAT_V2.copy.allow], ['serious', PHONE_NATIVE.needs.review]] as const) {
@@ -53,7 +55,7 @@ describe('approval lock (native)', () => {
     expect(screen.getByTestId('allow-undo')).toBeTruthy();
     await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.undoMs - 1); });
     expect(answers(calls)).toHaveLength(0);
-    await fireEvent.press(screen.getByTestId('allow-undo-undo'));
+    await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.undoButton));
     await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.undoMs * 2); });
     expect(answers(calls)).toHaveLength(0);
     await fireEvent.press(screen.getByTestId('allow'));
@@ -61,26 +63,27 @@ describe('approval lock (native)', () => {
     expect(answers(calls)).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
   });
 
-  it('medium: Allow opens the confirm sheet (Cancel is the primary, Allow is the quiet one) and sends only from it', async () => {
+  it('medium: Allow opens the confirm sheet; Allow is the filled button and Not now is not', async () => {
     const { conn, calls } = setup();
     await view('caution', conn);
     await fireEvent.press(screen.getByTestId('allow'));
     expect(answers(calls)).toHaveLength(0);
     const cancel = screen.getByTestId('allow-confirm-cancel');
-    const send = screen.getByTestId('allow-confirm-send');
+    const send = screen.getByTestId(APPROVAL_TEST_IDS.hold);
     expect(cancel.parent!.children.indexOf(cancel)).toBeLessThan(cancel.parent!.children.indexOf(send));
-    expect(flat('allow-confirm-cancel').backgroundColor).not.toBe(flat('allow-confirm-send').backgroundColor);
+    expect([PALETTES.light.accent, PALETTES.dark.accent]).toContain(flat(APPROVAL_TEST_IDS.hold).backgroundColor);
+    expect([PALETTES.light.accent, PALETTES.dark.accent]).not.toContain(flat('allow-confirm-cancel').backgroundColor);
     await fireEvent.press(send);
     expect(answers(calls)).toHaveLength(1);
   });
 
-  it('serious: Review opens the tall sheet; the hold needs the whole MOTION.hold; early release sends nothing; VoiceOver double-tap does the same action', async () => {
+  it('serious: Review opens the sheet; the hold needs the whole MOTION.hold; early release sends nothing; VoiceOver activate does not send', async () => {
     jest.useFakeTimers();
     const { conn, calls } = setup();
     await view('serious', conn);
     await fireEvent.press(screen.getByTestId('allow'));
-    const hold = screen.getByTestId('allow-serious-hold');
-    expect(hold.props.onAccessibilityTap).toBeInstanceOf(Function);
+    const hold = screen.getByTestId(APPROVAL_TEST_IDS.hold);
+    expect(hold.props.accessibilityActions).toEqual([{ name: 'activate', label: 'Allow high-risk command' }]);
     expect(hold.props.accessibilityHint).toBe(PHONE_NATIVE.approval.holdHint);
     await fireEvent(hold, 'pressIn');
     await act(async () => { jest.advanceTimersByTime(MOTION.hold - 100); });
@@ -90,20 +93,17 @@ describe('approval lock (native)', () => {
     await fireEvent(hold, 'pressIn');
     await act(async () => { jest.advanceTimersByTime(MOTION.hold + 50); });
     expect(answers(calls)).toHaveLength(1);
-    // The VoiceOver path.
-    await act(async () => { hold.props.onAccessibilityTap(); });
-    expect(answers(calls)).toHaveLength(2);
+    await fireEvent(hold, 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
+    expect(answers(calls)).toHaveLength(1);
   });
 
-  it('serious: the hold button is the one danger fill (same colour value as before: danger-solid) with on-danger ink', async () => {
+  it('serious: the hold button is the ink primary, not the danger fill', async () => {
     const { conn } = setup();
     await view('serious', conn);
     await fireEvent.press(screen.getByTestId('allow'));
-    const hold = flat('allow-serious-hold');
-    const light = PALETTES.light;
-    const dark = PALETTES.dark;
-    expect([light['danger-solid'], dark['danger-solid']]).toContain(hold.backgroundColor);
-    expect(screen.getByTestId('allow-serious-hold')).toBeTruthy();
+    const hold = flat(APPROVAL_TEST_IDS.hold);
+    expect([PALETTES.light.accent, PALETTES.dark.accent]).toContain(hold.backgroundColor);
+    expect([PALETTES.light['danger-solid'], PALETTES.dark['danger-solid']]).not.toContain(hold.backgroundColor);
   });
 
   it('serious: Deny answers deny; Not now only closes the sheet', async () => {

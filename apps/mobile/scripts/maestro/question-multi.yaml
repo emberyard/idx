@@ -1,0 +1,16 @@
+appId: dev.emberyard.idx.phone
+# IDX-1185 PH-17: multi-select, Other answer, Send answer.
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: question-send
+    timeout: 15000
+- tapOn:
+    id: answer-0
+- tapOn:
+    id: question-other
+- inputText: Custom
+- tapOn:
+    id: question-send

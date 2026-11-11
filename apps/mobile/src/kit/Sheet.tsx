@@ -17,7 +17,7 @@ export const SHEET_SIZES = { max: Math.round(PHONE_V2.sheet.tall * 100) } as con
  * A bottom sheet: two detents, a drag on the grabber (down closes, up grows), and a scroll inside the cap. It rises from the bottom
  * (a fade with Reduce Motion on); the scrim fades and stays put. `tall` opens at the tall detent (a serious request needs the room).
  */
-export function Sheet({ visible, onClose, children, testID, tall: tallProp, variant = 'confirm' }: { visible: boolean; onClose: () => void; children: ReactNode; testID: string; /** Same as `variant="tall"`. */ tall?: boolean; variant?: SheetVariant }) {
+export function Sheet({ visible, onClose, children, testID, tall: tallProp, hug, variant = 'confirm' }: { visible: boolean; onClose: () => void; children: ReactNode; testID: string; /** Same as `variant="tall"`. */ tall?: boolean; /** Height follows the content, capped at the short detent, so the actions sit at the thumb. */ hug?: boolean; variant?: SheetVariant }) {
   const startTall = !!tallProp || variant === 'tall';
   const { c } = useTheme();
   const reduce = useReduceMotion();
@@ -63,7 +63,7 @@ export function Sheet({ visible, onClose, children, testID, tall: tallProp, vari
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: enter }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.scrim }]} onPress={onClose} testID={`${testID}-scrim`} />
         </Animated.View>
-        <Animated.View style={[st.sheet, { backgroundColor: c.background, borderColor: c.separator, maxHeight: tall, height: shown, opacity: reduce ? enter : 1, transform: [{ translateY }] }]} testID={testID} accessibilityViewIsModal>
+        <Animated.View style={[st.sheet, { backgroundColor: c.background, borderColor: c.separator, maxHeight: hug ? mid : tall, height: hug ? undefined : shown, opacity: reduce ? enter : 1, transform: [{ translateY }] }]} testID={testID} accessibilityViewIsModal>
           <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}>
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           </View>
