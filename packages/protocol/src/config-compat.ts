@@ -51,6 +51,8 @@ export const PHONE_COMPAT = {
     { id: 'phone.screens', since: '0.1.60', methods: ['account.usage', 'account.models', 'phone.usage', 'labs.get', 'project.cards', 'session.search', 'search.status'] },
     // IDX-1166: the PR chip, the read-only card and Send failure to agent. An older Mac does not list these; the phone shows no PR chip and says so.
     { id: 'review.ship', since: '0.1.82', methods: ['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure'] },
+    // IDX-1185 L8: whether the Mac is asleep. A released Mac does not list this; the phone asks nothing and says so.
+    { id: 'reach.v1', since: '0.1.82', methods: ['phone.reach'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',
