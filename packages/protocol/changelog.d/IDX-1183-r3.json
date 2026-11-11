@@ -1,0 +1,11 @@
+{
+  "headline": "The sidebar and the chat header carry less: two keyboard stops, titles with room, and short menus.",
+  "behind": [
+    "The sidebar is two Tab stops. Arrow keys, Home and End move through chat rows. The right arrow and Shift+F10 reach row actions. F6 lands on the selected chat.",
+    "Show all expands the list in place. A long list is virtualised.",
+    "Bypass is a red shield. A plan limit is said once, in the footer and the header, not as a dot on every row.",
+    "Failures are counted apart from chats that need you.",
+    "A collapsed header keeps the toggle, the title, the CLI, one status, the more menu and the panel. New chat lives in that menu.",
+    "Chat menus keep Rename, Pin, Archive and one window action on top. The rest sit under More."
+  ]
+}

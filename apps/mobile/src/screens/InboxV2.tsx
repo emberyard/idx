@@ -156,7 +156,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const inbox = useMemo(() => inboxV2Of({ sessions, attention, projects, snoozes }, Date.now()), [sessions, attention, projects, snoozes]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [confirm, setConfirm] = useState<{ id: string; command: string; title: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string } | null>(null);
   const [review, setReview] = useState<{ id: string; p: Permission } | null>(null);
   const [denyNote, setDenyNote] = useState<{ id: string; permissionId: string } | null>(null);
   const [denyText, setDenyText] = useState('');
@@ -165,14 +165,14 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   useEffect(() => { if (conn && online && ids) void loadWaiting(conn, ids.split(',')); }, [conn, ids, online]);
   useEffect(() => {
     if (!conn) return;
-    bindAllowSender((item) => { void allowFromInbox(conn, item.sessionId); });
+    bindAllowSender((item) => { void allowFromInbox(conn, item.sessionId, item.requestId); });
   }, [conn]);
 
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined) => (p && !p.quick ? p.name : GLOSSARY.noProject);
-  const allow = async (id: string) => {
+  const allow = async (id: string, permissionId: string) => {
     if (!conn) return;
     useApp.setState({ inboxNote: null });
-    const ok = await allowFromInbox(conn, id);
+    const ok = await allowFromInbox(conn, id, permissionId);
     if (!ok) { useApp.setState({ inboxNote: V.approveFailed }); go({ name: 'chat', id }); }
   };
   const deny = async (id: string, permissionId: string) => {
@@ -228,7 +228,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                 const press = () => {
                   if (!p || !swipeApprovable(p)) return;
                   if (riskKind(p) === 'low') pendingAllows.pressAllow(p.id, r.session.id);
-                  else setConfirm({ id: r.session.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '' });
+                  else setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '' });
                 };
                 return (
                   <Swipe key={r.session.id} onLater={() => armed.arm(V.undoLater, () => void later(r.session.id))}>
@@ -302,7 +302,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
         <Button size="big" variant="secondary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
-        <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { allowSentHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
+        <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} onPress={() => { const row = confirm; setConfirm(null); if (row) { allowSentHaptic(); void allow(row.id, row.permissionId); } }} testID="inbox-confirm-send" />
       </Sheet>
       {review && conn ? <Approval p={review.p} sessionId={review.id} conn={conn} openSheet="serious" sheet /> : null}
       <Sheet visible={!!denyNote} hug onClose={() => setDenyNote(null)} testID={APPROVAL_TEST_IDS.denyNote}>

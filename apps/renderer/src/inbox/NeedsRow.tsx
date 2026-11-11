@@ -19,6 +19,7 @@ import { decisionOfTarget, useAnswered } from './answered';
 import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
 import { handoffText } from './handoff';
 import { ApprovalCard } from '../approval/ApprovalCard';
+import { KEYS } from '../approval/parts';
 
 const C = HOME_PAGE.copy;
 
@@ -36,7 +37,12 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
   const q = singleQuestion(permission);
   const armed = useArmed(permission.id);
   const options = (q?.options ?? []).slice(0, 4);
-  const send = (label: string): void => { if (q) void actions.answerPermission(permission.sessionId, permission.id, 'allow', { answers: { [q.question]: label } }); };
+  const send = (label: string): void => {
+    if (!q) return;
+    const row = (document.activeElement instanceof Element ? document.activeElement.closest('[data-testid="inbox-row"]') : null) ?? document.querySelector(`[data-testid="inbox-row"][data-session="${permission.sessionId}"]`);
+    useAnswered.getState().note(permission.sessionId, 'allow', row instanceof HTMLElement ? row.offsetHeight : 0);
+    void actions.answerPermission(permission.sessionId, permission.id, 'allow', { answers: { [q.question]: label } });
+  };
   const live = useRef(send);
   live.current = send;
   useEffect(() => {
@@ -72,9 +78,9 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
   );
 }
 
-export interface NeedsRowProps { entry: NeedsYouEntry; /** The project name shows only when the waiting requests come from more than one project. */ showProject?: boolean; /** This row holds the page's one filled button (the keyboard row, else the first). */ primary?: boolean; kind: NeedsKind; now: number; active: boolean; /** The list just changed shape: answer buttons and keys are off for the arming window. */ disarmed?: boolean; /** The row joined the list after the page opened: it rises in once. */ arrived?: boolean; onCopied(ok: boolean): void }
+export interface NeedsRowProps { entry: NeedsYouEntry; /** The project name shows only when the waiting requests come from more than one project. */ showProject?: boolean; /** This row holds the page's one filled button (the keyboard row, else the first). */ primary?: boolean; kind: NeedsKind; now: number; active: boolean; /** Number keys answer this card. False when selection landed here on its own after another card was answered. */ listen?: boolean; /** The list just changed shape: answer buttons and keys are off for the arming window. */ disarmed?: boolean; /** The row joined the list after the page opened: it rises in once. */ arrived?: boolean; onCopied(ok: boolean): void }
 
-export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disarmed = false, arrived = false, showProject = true, primary = true, onCopied }: NeedsRowProps) {
+export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, listen = true, disarmed = false, arrived = false, showProject = true, primary = true, onCopied }: NeedsRowProps) {
   const actions = useActions();
   const client = useClient();
   const [reply, setReply] = useState('');
@@ -99,6 +105,22 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
   const note = useAnswered((s) => s.note);
   const heldHeight = useAnswered((s) => s.by[sessionId]?.height ?? 0);
   const clear = useAnswered((s) => s.clear);
+  // A pointer answer is noted from the click. A key never clicks, so the row would vanish and the selection would fall onto the next card.
+  useEffect(() => {
+    if (!active || !listen) return;
+    const h = (e: KeyboardEvent): void => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
+      const card = root.current?.querySelector('[data-testid="approval-card"]');
+      if (!card) return;
+      const state = card.getAttribute('data-state');
+      const risk = card.getAttribute('data-risk-level');
+      const commits = e.key === KEYS.deny || (e.key === KEYS.allow && (state === 'confirm' || state === 'undo' || (state === 'idle' && risk === 'safe')));
+      if (!commits || state === 'review') return;
+      note(sessionId, e.key === KEYS.deny ? 'deny' : 'allow', root.current?.offsetHeight ?? 0);
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, [active, listen, note, sessionId]);
   const copy = (text: string): void => {
     if (!navigator.clipboard?.writeText) { onCopied(false); return; }
     void navigator.clipboard.writeText(text).then(() => onCopied(true), () => onCopied(false));
@@ -130,7 +152,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
     return (
       <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} style={heldHeight > 0 ? { minHeight: heldHeight } : undefined} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
         className={cn('group/row relative flex flex-col gap-1 rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
-        <ApprovalCard permission={request} variant="row" active={active && !disarmed} showProject={showProject} primary={primary} />
+        <ApprovalCard permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} primary={primary} />
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
@@ -167,22 +189,32 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
         <div data-testid="row-loading" role="status" aria-label={C.loadingRequest} className="flex flex-col gap-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-7 w-24 self-end" /></div>
       ) : (
         <>
-          <div className="flex items-center gap-2">
-            <Chip word={kind === 'error' ? C.failedChip : kind === 'plan' ? PHONE_V2.copy.risk.plan : kind === 'terminal' ? C.needsChip : PHONE_V2.copy.risk.question}
-              tone={kind === 'error' ? 'high' : 'medium'} glyph={kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : kind === 'terminal' ? 'approval' : 'answer'} />
-          </div>
-          {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className={cn('line-clamp-2 text-sm', kind === 'error' ? 'text-danger-text' : 'text-foreground')}>{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
+          {kind === 'terminal' ? null : (
+            <div className="flex items-center gap-2">
+              <Chip word={kind === 'error' ? C.failedChip : kind === 'plan' ? PHONE_V2.copy.risk.plan : PHONE_V2.copy.risk.question}
+                tone={kind === 'error' ? 'high' : 'medium'} glyph={kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : 'answer'} />
+            </div>
+          )}
+          {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className="line-clamp-2 text-sm text-foreground">{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
           {kind === 'terminal' && waiting.cause === 'question' ? (
-            <Input data-testid="inbox-reply" aria-label="Reply" value={reply} size="sm" className="mt-1"
-              onChange={(e) => setReply(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+            <div className="mt-1 flex items-center gap-2">
+              <Input data-testid="inbox-reply" aria-label="Reply" placeholder="Reply…" value={reply} size="sm" className="min-w-0 flex-1"
+                onChange={(e) => setReply(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+                  const text = reply.trim();
+                  if (!text) return;
+                  e.preventDefault();
+                  setReply('');
+                  void client.call('session.send', { sessionId, text, attachments: [] }).catch((err: unknown) => toast({ title: REPLY_CARD.failed, description: err instanceof Error ? err.message : String(err), tone: 'error' }));
+                }} />
+              <Button size="sm" variant="secondary" data-testid="inbox-reply-send" onClick={() => {
                 const text = reply.trim();
                 if (!text) return;
-                e.preventDefault();
                 setReply('');
-                void client.call('session.send', { sessionId, text, attachments: [] }).catch((e: unknown) => toast({ title: REPLY_CARD.failed, description: e instanceof Error ? e.message : String(e), tone: 'error' }));
-              }} />
+                void client.call('session.send', { sessionId, text, attachments: [] }).catch((err: unknown) => toast({ title: REPLY_CARD.failed, description: err instanceof Error ? err.message : String(err), tone: 'error' }));
+              }}>Send</Button>
+            </div>
           ) : null}
           <div className="flex items-center justify-end gap-2">
             <Button size="sm" variant={primary && kind !== 'error' ? 'primary' : 'secondary'} data-testid="inbox-open" onClick={open}>

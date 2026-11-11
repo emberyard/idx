@@ -194,13 +194,18 @@ describe('allowFromInbox', () => {
   it('does not allow a high risk, a question or a request that changed meanwhile', async () => {
     for (const p of [perm({ risk: { level: 'serious', reason: 'x' } }), perm({ isQuestion: true }), perm({ risk: undefined as never })]) {
       const { conn, calls } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [p] }) });
-      expect(await allowFromInbox(conn, 'a')).toBe(false);
+      expect(await allowFromInbox(conn, 'a', p.id)).toBe(false);
       expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
     }
   });
+  it('IDX-1183: never answers a request other than the one pressed (a newer one took its place during Undo)', async () => {
+    const { conn, calls } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [perm({ id: 'newer' })] }) });
+    expect(await allowFromInbox(conn, 'a', 'pressed')).toBe(false);
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+  });
   it('is false when the answer fails', async () => {
     const { conn } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }), 'session.answerPermission': () => { throw new Error('gone'); } });
-    expect(await allowFromInbox(conn, 'a')).toBe(false);
+    expect(await allowFromInbox(conn, 'a', perm().id)).toBe(false);
   });
 });
 

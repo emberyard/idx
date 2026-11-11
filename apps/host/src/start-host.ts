@@ -529,12 +529,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.bypassEmailTransport ? { transport: options.bypassEmailTransport } : {}),
   });
   // ticket 190: smart approvals; `allow` is wired once the session service exists.
-  let allowOnce: (sessionId: string, permissionId: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
+  let allowOnce: (sessionId: string, permissionId: string, rule?: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
   const approvals = new ApprovalService({
     now, log, settings, home: homedir(), file: join(paths.root, APPROVALS.logFile),
     session: (id) => { try { const s = sessionsRef?.get(id); return s && sessionsRef ? { cwd: sessionsRef.cwdFor(s), mode: s.permissionMode ?? 'ask', projectId: s.projectId } : undefined; } catch { return undefined; } },
     resolvePath: realOrSelf,
-    allow: (sid, pid) => allowOnce(sid, pid),
+    allow: (sid, pid, rule) => allowOnce(sid, pid, rule),
     // IDX-786: Trust ▸ Answer for me. Absent or 0 waits for the person. The old Labs switch is retired.
     awayAllowed: () => (settings.get().approvalAwayMinutes ?? AWAY_ANSWER.offMinutes) > AWAY_ANSWER.offMinutes,
     answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', extra as AnswerExtra) : Promise.reject(new Error('not ready'))),
@@ -792,7 +792,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
   keepAwake.start();
-  allowOnce = (sid, pid) => sessions.answerPermission(sid, pid, 'allow');
+  allowOnce = (sid, pid, rule) => sessions.answerPermission(sid, pid, 'allow', rule === undefined ? {} : { rule });
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;

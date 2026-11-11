@@ -51,7 +51,7 @@ function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }
 }
 
 /** A path that keeps its last folder: the front is cut with "…", never the end (the folder is what tells two projects apart). */
-function MiddlePath({ path, className }: { path: string; className?: string }) {
+export function MiddlePath({ path, className }: { path: string; className?: string }) {
   const i = path.lastIndexOf('/');
   const head = i > 0 ? shortPath(path.slice(0, i)) + '/' : '';
   const tail = i >= 0 ? path.slice(i + 1) : path;
@@ -102,7 +102,7 @@ function Row({ r, now, where, active, card, onHover, showWindow, showState, onAl
         {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
       </button>
       <AboutCell card={card} now={now} />
-      <span className={COL.needs} data-testid="projects-col-needs" data-count={r.needs}>{r.needs > 0 ? <><StatusGlyph kind="approval" label={PROJECTS_PAGE.needsCount(r.needs)} /><span className="text-xs text-foreground">{r.needs}</span></> : null}</span>
+      <span className={COL.needs} data-testid="projects-col-needs" data-count={r.needs}>{r.needs > 0 ? <span className="text-xs tabular-nums text-foreground" aria-label={PROJECTS_PAGE.needsCount(r.needs)}>{r.needs}</span> : null}</span>
       <span className={COL.working} data-testid="projects-col-working" data-count={r.working}>
         {r.working > 0 ? <><StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} /><span className="text-xs text-foreground">{r.working}</span></> : null}
       </span>
@@ -164,7 +164,7 @@ function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: strin
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
       <label className="relative flex min-w-48 flex-1 basis-48 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
-        <input type="search" aria-label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} autoFocus onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
+        <input type="search" aria-label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
           className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:border-[var(--idx-focus)] focus-visible:shadow-[0_0_0_1px_var(--idx-focus)] focus-visible:outline-none" />
       </label>
       <Segmented label={`Sort ${PROJECTS_PAGE.searchLabel}`} value={sort} onValueChange={setSort} options={PROJECTS_PAGE.sorts.map((o) => ({ value: o.id, label: o.label }))} />

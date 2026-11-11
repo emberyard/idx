@@ -15,6 +15,7 @@ export function ReplyCard({ sessionId }: { sessionId: string }) {
   const turn = useTurn(sessionId);
   const pending = useIdx((s) => (s.permissions[sessionId]?.length ?? 0) > 0);
   const [busy, setBusy] = useState(false);
+  // R3-02: the card is this chat's own wait. A question on another chat never paints here.
   if (turn?.cause !== 'question' || pending) return null;
   const reply = (text: string) => {
     setBusy(true);
@@ -23,7 +24,7 @@ export function ReplyCard({ sessionId }: { sessionId: string }) {
       .finally(() => setBusy(false));
   };
   return (
-    <section aria-label={REPLY_CARD.title} data-reply-card className="transcript-card flex items-center gap-2 border-border bg-card px-3 py-2.5">
+    <section aria-label={REPLY_CARD.title} data-reply-card={sessionId} className="transcript-card flex items-center gap-2 bg-card px-3 py-2.5">
       <h3 className="min-w-0 flex-1 card-title">{REPLY_CARD.title}</h3>
       <Button size="sm" variant="secondary" disabled={busy} onClick={() => reply(REPLY_CARD.notNowText)}>{REPLY_CARD.notNow}</Button>
       <Button size="sm" variant="primary" disabled={busy} onClick={() => reply(REPLY_CARD.goAheadText)}>{REPLY_CARD.goAhead}</Button>

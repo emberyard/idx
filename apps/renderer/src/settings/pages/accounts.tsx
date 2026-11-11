@@ -1,7 +1,7 @@
 import { AGENT_CHOICE_LABEL } from '#config';
 import { useState } from 'react';
 import { useClient } from '../../store/context';
-import { Button, toast } from '../../ui';
+import { Button, Fold, toast } from '../../ui';
 import { AccountList, AccountsController, AccountsIntro, AddAccountButton, RetiredAccountFolders, ShareSetupList, useAccountsRefresh } from '../Accounts';
 import { CliCard } from '../CliCard';
 import { CLAUDE_SPEC } from '../ClaudeCodePath';
@@ -74,27 +74,30 @@ function Body() {
   const opencode = useCliPath(OPENCODE_SPEC);
   const secrets = useSecretsStatus();
   const grokGone = grok.check ? !grok.check.found : false;
+  // A saved path that does not run stays on the page, so the reason is visible. Only a CLI with no path and no install is folded away.
+  const gone = (c: { value: string; check?: { found: boolean } | null }): boolean => Boolean(c.check && !c.check.found && c.value.trim() === '');
+  const main = [
+    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude"><AccountList provider="claude" /></CliCard> },
+    { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini"><AccountList provider="gemini" /></CliCard> },
+    { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={<SwitchRow k="readGrokUsage" />} {...(grokGone ? {} : { more: <><GrokClaudeSetupRow /><GrokStartRows /></>, moreKeys: ['grokUseClaudeSetup', 'grokStart.model', 'grokStart.effort', 'grokContextWindow'] })} /> },
+    { id: 'cursor', gone: gone(cursor), node: <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={<SwitchRow k="readCursorUsage" />} /> },
+    { id: 'antigravity', gone: false, node: <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={<SwitchRow k="readAgyUsage" />}><AccountList provider="antigravity" /></CliCard> },
+    { id: 'kimi', gone: gone(kimi), node: <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={<KimiSettingsRows />} /> },
+    { id: 'opencode', gone: gone(opencode), node: <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={<OpenCodeSettingsRows />} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>} /> },
+  ];
+  const missing = main.filter((c) => c.gone);
+  const present = main.filter((c) => !c.gone);
   return (
     <Sections>
       <AccountsIntro />
       <div className="flex flex-col gap-4">
-        <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude">
-          <AccountList provider="claude" />
-        </CliCard>
-        <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini">
-          <AccountList provider="gemini" />
-        </CliCard>
-        <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={<SwitchRow k="readGrokUsage" />}
-          {...(grokGone ? {} : { more: <><GrokClaudeSetupRow /><GrokStartRows /></>, moreKeys: ['grokUseClaudeSetup', 'grokStart.model', 'grokStart.effort', 'grokContextWindow'] })} />
-        <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={<SwitchRow k="readCursorUsage" />} />
-        <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={<SwitchRow k="readAgyUsage" />}>
-          <AccountList provider="antigravity" />
-        </CliCard>
+        {present.map((c) => <div key={c.id}>{c.node}</div>)}
+        {missing.length > 0 ? (
+          <Fold id="clis-not-installed" label={`Not installed (${missing.length})`}>
+            <div className="flex flex-col gap-4 pt-2">{missing.map((c) => <div key={c.id}>{c.node}</div>)}</div>
+          </Fold>
+        ) : null}
       </div>
-      <Section name="More CLIs" bare>
-        <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={<KimiSettingsRows />} />
-        <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={<OpenCodeSettingsRows />} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>} />
-      </Section>
       <RetiredAccountFolders />
       <AdvancedFold count={advancedCount('profiles')}>
         <PathOnlyCard spec={DSH_SPEC} title="DeepSeek Harness" />

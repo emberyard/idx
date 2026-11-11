@@ -103,7 +103,7 @@ describe('Transcript rows', () => {
     expect(bubble).not.toHaveClass('max-w-bubble-max');
     expect(bubble.parentElement).toHaveClass('max-w-bubble-max');
     expect(bubble.parentElement!.parentElement).toHaveAttribute('data-user-row');
-    expect(screen.getByTestId('rewind-here').parentElement).toHaveClass('absolute'); // the tooltip wrapper is placed, so the tooltip anchors to the button
-    expect(bubble).toContainElement(screen.getByTestId('rewind-here'));
+    expect(screen.getByTestId('prompt-menu')).toHaveClass('absolute');
+    expect(bubble).toContainElement(screen.getByTestId('prompt-menu'));
   });
 });

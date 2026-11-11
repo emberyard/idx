@@ -19,12 +19,12 @@ export function StatusLetter({ status }: { status: FileModel['status'] }) {
   );
 }
 
-/** +a −b, tabular. The sign carries the meaning; the tone is the diff's own. */
+/** +a −b, tabular. A side that is zero is left out, so a row never reads "−0". */
 export function Counts({ add, del }: { add: number; del: number }) {
   return (
-    <span className="type-caption inline-flex shrink-0 gap-1.5 tabular-nums">
-      <span className="text-success-foreground">+{add}</span>
-      <span className="text-diff-del">−{del}</span>
+    <span data-testid="diff-counts" className="type-caption inline-flex shrink-0 gap-1.5 tabular-nums">
+      {add > 0 ? <span className="text-success-foreground">+{add}</span> : null}
+      {del > 0 ? <span className="text-diff-del">−{del}</span> : null}
     </span>
   );
 }

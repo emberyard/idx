@@ -82,27 +82,27 @@ describe('UX-17: clicking a project line toggles it in place', () => {
   });
 });
 
-describe('UX-59 / UX-60: the sidebar is one Tab stop, moved with the arrow keys', () => {
+describe('UX-59 / UX-60: the sidebar is two Tab stops (nav, then chats), moved with the arrow keys', () => {
   const nav = () => screen.getByRole('navigation', { name: 'Sidebar' });
   const stops = () => [...nav().querySelectorAll<HTMLElement>('button, a[href]')].filter((el) => el.getAttribute('tabindex') === '0');
 
-  it('exactly one control in the sidebar is in the Tab order; row hover actions are not', async () => {
+  it('two controls are in the Tab order: the nav row and the selected chat; row actions are not', async () => {
     renderWithIdx(<Sidebar />, { state: world(base()) });
-    await waitFor(() => expect(stops()).toHaveLength(1));
+    await waitFor(() => expect(stops()).toHaveLength(2));
     const row = document.querySelector('[data-chat-row="b"]')!;
     expect(within(row as HTMLElement).getByRole('button', { name: 'Chat actions' })).toHaveAttribute('tabindex', '-1');
-    // the open chat's row holds the stop
-    expect(stops()[0]!.closest('[data-chat-row]')).toHaveAttribute('data-chat-row', 'a');
+    expect(stops().some((el) => el.closest('[data-roving="nav"]'))).toBe(true);
+    expect(stops().find((el) => el.closest('[data-chat-row]'))!.closest('[data-chat-row]')).toHaveAttribute('data-chat-row', 'a');
   });
 
-  it('Tab enters the list once, Up / Down / Home / End move through the rows, Enter opens, Tab leaves', async () => {
+  it('Tab enters nav then the chat list; arrows, Home and End stay on chat rows; Enter opens; Tab leaves', async () => {
     const { user, store } = renderWithIdx(<><button>before</button><Sidebar /><button>after</button></>, { state: world(base()) });
-    await waitFor(() => expect(stops()).toHaveLength(1));
+    await waitFor(() => expect(stops()).toHaveLength(2));
     await user.tab(); // before
-    await user.tab(); // the one stop in the sidebar
-    expect(nav().contains(document.activeElement)).toBe(true);
-    const start = document.activeElement as HTMLElement;
-    expect(start.closest('[data-chat-row]')).toHaveAttribute('data-chat-row', 'a');
+    await user.tab(); // nav stop
+    expect(document.activeElement!.closest('[data-roving="nav"]')).not.toBeNull();
+    await user.tab(); // selected chat
+    expect(document.activeElement!.closest('[data-chat-row]')).toHaveAttribute('data-chat-row', 'a');
     await user.keyboard('{ArrowDown}');
     expect(document.activeElement!.closest('[data-chat-row]')).toHaveAttribute('data-chat-row', 'b');
     await user.keyboard('{ArrowDown}');
@@ -112,18 +112,20 @@ describe('UX-59 / UX-60: the sidebar is one Tab stop, moved with the arrow keys'
     await user.keyboard('{Enter}');
     expect(store.getState().activeSessionByProject.p1).toBe('b');
     await user.keyboard('{Home}');
-    expect(document.activeElement!.textContent).toMatch(/New chat/);
+    expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
+    expect(document.activeElement!.textContent).not.toMatch(/New chat/);
     await user.keyboard('{End}');
-    expect(nav().contains(document.activeElement)).toBe(true);
-    await user.tab(); // one Tab leaves the whole sidebar
+    expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
+    await user.tab();
     expect(screen.getByRole('button', { name: 'after' })).toHaveFocus();
-    await user.tab({ shift: true }); // Shift+Tab comes back to the row it left
-    expect(nav().contains(document.activeElement)).toBe(true);
+    await user.tab({ shift: true });
+    expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
   });
 
-  it('typing the start of a title jumps to that row', async () => {
+  it('typing the start of a title jumps to that chat row', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: world(base()) });
-    await waitFor(() => expect(stops()).toHaveLength(1));
+    await waitFor(() => expect(stops()).toHaveLength(2));
+    await user.tab();
     await user.tab();
     await user.keyboard('g');
     expect(document.activeElement!.closest('[data-chat-row]')).toHaveAttribute('data-chat-row', 'c');

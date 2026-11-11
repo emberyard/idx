@@ -1,0 +1,18 @@
+{
+  "headline": "A chat keeps its own cards, title and message box",
+  "new": [],
+  "improved": [
+    "The mode menu is one line per mode. The longer line shows on hover. Approve for me stays in Trust.",
+    "A user message has one … menu for Edit and resend and Rewind.",
+    "Open in terminal is a chat action and opens the right-hand panel.",
+    "In the dark theme a transcript card is a fill with no border."
+  ],
+  "fixed": [
+    "Switching chats no longer leaves another chat's recap, go-ahead question or permission on screen.",
+    "Edit and resend keeps the open chat's title and links the source as From, without renaming the source.",
+    "A new chat treats a leading ! as text.",
+    "Stop chat stops at once, the same as the message-box Stop.",
+    "A retry failure toast stays with the chat it belongs to.",
+    "The live line says Writing · 1m 25s, and adds quiet only after 30 seconds without repeating the time."
+  ]
+}

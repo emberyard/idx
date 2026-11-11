@@ -27,14 +27,14 @@ describe('permission mode picker (IDX-12)', () => {
     expect(items.map((i) => i.textContent)).toEqual(primary.map((m) => `${m.label}${m.description}`));
     expect(items.map((i) => within(i).getByText(primary[items.indexOf(i)]!.label).textContent)).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Bypass']);
     const bypass = items[3]!;
-    expect((bypass.textContent ?? '').split('publishing').length - 1).toBe(1);
-    // ticket 1171: Bypass is the red row (same as a destructive one), never amber; its icon is the shield-alert.
-    expect(bypass).toHaveClass('text-danger-text');
+    expect(within(bypass).getByText(/publishing/)).toHaveClass('sr-only');
+    // IDX-1183 R3-34: the row is one line. Bypass is not a red label; the shield stays.
+    expect(bypass).not.toHaveClass('text-danger-text');
     expect(bypass.className).not.toMatch(/warning|attn/);
     expect(bypass.querySelector('svg')).toHaveClass('lucide-shield-alert');
     expect(items.every((i) => i.querySelector('svg'))).toBe(true);
     expect(items[0]).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('menuitem', { name: new RegExp(MODE_JUDGE.label) })).toHaveTextContent(MODE_JUDGE.description);
+    expect(screen.queryByRole('menuitem', { name: new RegExp(MODE_JUDGE.label) })).toBeNull();
     expect(screen.queryByText(TRUST.rememberChoice)).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
     const more = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
@@ -82,15 +82,15 @@ describe('permission mode picker (IDX-12)', () => {
     expect(client.calls.filter((c) => c.method === 'session.setMode')).toHaveLength(2);
   });
 
-  it('arrow keys move the row and Enter picks it; Approve for me opens Trust', async () => {
+  it('arrow keys move the row and Enter picks it; Approve for me is not a mode row', async () => {
     const { user, client, store } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     await user.keyboard('{ArrowDown}{Enter}');
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'accept-edits' } });
     await user.click(screen.getByRole('button', { name: 'Mode: Accept edits' }));
-    await user.click(screen.getByRole('menuitem', { name: /Approve for me/ }));
-    expect(store.getState().view).toBe('settings');
-    expect(store.getState().settingsSection).toBe('permissions');
+    expect(screen.queryByRole('menuitem', { name: /Approve for me/ })).toBeNull();
+    expect(screen.getAllByRole('menuitem').some((row) => row.textContent?.includes('Approve for me'))).toBe(false);
+    expect(store.getState().view).not.toBe('settings');
   });
 });
 

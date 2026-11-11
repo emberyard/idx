@@ -38,7 +38,7 @@ import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ChatSettingsChip } from './ChatSettings';
 import { EffortPicker } from './ChatOptionsPickers';
-import { EmptyCliAction } from '../app/NewChatHero';
+
 import { CliPicker, ModelPicker, ModePicker } from './Pickers';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
@@ -956,7 +956,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             // ticket 357: a `!` first on an empty box switches to shell mode and is not part of the command, like the CLI.
             // ticket 1183 (UX-28): only when the person TYPES it; pasted text that starts with `!` stays text, "!" and all.
             const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
-            if (!shell && !search && shellOn && text === '' && v.startsWith('!') && typed && hist.index === null) { enterShell(v.slice(1)); return; }
+            // R3-08: a new chat (no session yet) keeps a leading "!" as text. Shell mode is for a chat that already exists.
+            if (!shell && !search && shellOn && sessionId && text === '' && v.startsWith('!') && typed && hist.index === null) { enterShell(v.slice(1)); return; }
             if (shellNote) setShellNote(false);
             if (clearedNote) setClearedNote(false);
             if (search) setSearch({ ...search, active: 0 });
@@ -976,7 +977,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-2 flex flex-nowrap items-center gap-1 px-3 pb-3">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center gap-1">
             {/* ticket 1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
-            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker /><EmptyCliAction />
+            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
           </div>
           {/* ticket 1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
           <div data-lead className="flex shrink-0 items-center gap-1">

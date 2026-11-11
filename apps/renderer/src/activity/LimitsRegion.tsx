@@ -8,9 +8,9 @@ import type { UsageDailyRow } from '@idx/protocol/observability';
 import { formatUsd } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
-import { useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, Card as KitCard, DropdownMenu, IconButton, Input, Skeleton, type MenuEntry } from '../ui';
+import { Button, Card as KitCard, DropdownMenu, IconButton, Input, Skeleton, TextLink, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { checkedText, minutesAgo, newestCheck } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
@@ -140,7 +140,9 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
       { kind: 'item', id: 'clear', label: L.clearBalance, disabled: !credit, onSelect: () => { const { [a.id]: _drop, ...rest } = usePrefs.getState().usageCredit; update({ usageCredit: rest }); } } as MenuEntry,
     ] : []),
   ];
-  const names = paused.slice(0, P.pausedNames).map((s) => s.title).join(', ');
+  const [pausedOpen, setPausedOpen] = useState(false);
+  const shownPaused = pausedOpen ? paused : paused.slice(0, P.pausedNames);
+  const actions = useActions();
   return (
     <KitCard variant="plain" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden">
       <header className="flex min-w-0 items-center gap-2">
@@ -157,9 +159,18 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}
       {editing ? <BalanceEditor id={a.id} onDone={() => setEditing(false)} /> : null}
       {reached ? (
-        <p className="type-meta text-muted-foreground" data-testid="activity-limit-paused" data-inferred title={paused.length === 0 ? undefined : L.pausedWhy}>
-          {paused.length === 0 ? L.pausedNone : <>{L.paused(names)}{paused.length > P.pausedNames ? ` ${L.pausedMore(paused.length - P.pausedNames)}` : ''}</>}
-        </p>
+        <div className="type-meta text-muted-foreground" data-testid="activity-limit-paused" data-inferred title={paused.length === 0 ? undefined : L.pausedWhy}>
+          {paused.length === 0 ? L.pausedNone : (
+            <ul className="flex flex-col gap-0.5">
+              {shownPaused.map((s) => (
+                <li key={s.id}><TextLink onClick={() => void actions.openChat(s.projectId, s.id)}>{s.title}</TextLink></li>
+              ))}
+              {!pausedOpen && paused.length > P.pausedNames ? (
+                <li><Button size="sm" variant="ghost" onClick={() => setPausedOpen(true)}>{L.pausedMore(paused.length - P.pausedNames)}</Button></li>
+              ) : null}
+            </ul>
+          )}
+        </div>
       ) : null}
       {c.kind === 'plan' && a.check?.ok === false ? <RefreshNote testId="activity-limit-stale" at={a.check.at} now={now} busy={busy} onRetry={onRecheck} /> : null}
     </KitCard>

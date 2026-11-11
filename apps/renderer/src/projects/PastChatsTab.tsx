@@ -181,7 +181,7 @@ export function PastChatsTab() {
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-testid="projects-past">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-        <SearchField size="sm" label={`Search ${P.searchLabel}`} placeholder={`Search ${P.searchLabel}`} value={typed} onValueChange={setTyped} autoFocus className="min-w-48 flex-1 basis-48" />
+        <SearchField size="sm" label={`Search ${P.searchLabel}`} placeholder={`Search ${P.searchLabel}`} value={typed} onValueChange={setTyped} className="min-w-48 flex-1 basis-48" />
         <DropdownMenu label={P.projectFilter} align="end" entries={projectEntries} search={{ label: P.projectFilter, placeholder: P.projectFilter, empty: P.allProjects }}
           trigger={(p) => <Button {...p} size="xs" variant="secondary" data-testid="past-chats-project">{folder?.name ?? P.allProjects}<ChevronDown aria-hidden /></Button>} />
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">

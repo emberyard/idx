@@ -1,0 +1,64 @@
+import type * as React from 'react';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { Connection } from '@idx/phone-core';
+import { PHONE_USAGE } from '@idx/protocol/config';
+import { phoneOutbox, workingLine } from '../src/screens/ChatV2';
+import { Prose } from '../src/screens/ChatParts';
+import { ProjectsScreen } from '../src/screens/Projects';
+import { SettingsScreen } from '../src/screens/Settings';
+import { UpdateNeededScreen } from '../src/screens/UpdateNeeded';
+import { useApp } from '../src/store';
+
+const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+const wrap = (el: React.ReactElement) => render(<SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>);
+const conn = { call: jest.fn(async () => ({ models: [], source: 'cli' })) } as unknown as Connection;
+
+afterEach(() => { cleanup(); });
+
+describe('IDX-1185 native screens', () => {
+  it('the update screen names the Mac when the Mac is older and offers read-only', async () => {
+    const read = jest.fn();
+    await wrap(<UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion="0.1.58" origin="https://mac.ts.net" onTryAgain={() => undefined} onReadOnly={read} />);
+    expect(screen.getByTestId('update-title')).toHaveTextContent('Update IDX on your Mac');
+    expect(screen.getByTestId('update-body')).toHaveTextContent('This iPhone needs IDX 0.1.58 or later on the Mac');
+    expect(screen.queryByText(/IDX Remote/)).toBeNull();
+    await fireEvent.press(screen.getByTestId('update-readonly'));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('Settings has a Usage row', async () => {
+    useApp.setState({ conn: 'offline', hosts: [{ origin: 'https://mac.ts.net', label: 'Studio' } as never], compat: null });
+    await wrap(<SettingsScreen conn={conn} origin="https://mac.ts.net" />);
+    expect(screen.getByTestId('settings-usage')).toHaveTextContent(PHONE_USAGE.copy.title);
+    await fireEvent.press(screen.getByTestId('settings-usage'));
+    expect(useApp.getState().route).toEqual({ name: 'usage' });
+  });
+
+  it('the live line names the step and the elapsed time', () => {
+    const line = workingLine(
+      [{ role: 'user', ts: 1_000 }],
+      [{ id: 't', name: 'Edit', input: { file_path: 'src/Footer.tsx' }, state: 'running', output: '' } as never],
+      1_000 + 4 * 60_000 + 1_000,
+    );
+    expect(line).toContain('Footer.tsx');
+    expect(line).toContain('4m 01s');
+  });
+
+  it('a markdown table renders as a grid', async () => {
+    await wrap(<Prose text={'| A | B |\n| --- | --- |\n| one | two |'} />);
+    expect(screen.getByTestId('md-table-grid')).toBeTruthy();
+    expect(screen.queryByTestId('md-table')).toBeNull();
+    expect(screen.getByText('one')).toBeTruthy();
+  });
+
+  it('the outbox survives an unmount', async () => {
+    phoneOutbox.enqueue('chat-1', 'hold this');
+    const first = await wrap(<ProjectsScreen />);
+    first.unmount();
+    expect(phoneOutbox.replay('chat-1')).toEqual(['hold this']);
+    await act(async () => { phoneOutbox.enqueue('chat-1', 'and this'); });
+    expect(phoneOutbox.replay('chat-1')).toEqual(['hold this', 'and this']);
+  });
+});

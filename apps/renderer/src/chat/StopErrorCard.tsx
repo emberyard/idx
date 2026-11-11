@@ -48,7 +48,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const gone = STOP_ERROR.conversationGonePattern.test(message);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
-    <div role="alert" data-testid="session-stopped" className="transcript-card border-border bg-card p-4 text-sm text-foreground">
+    <div role="alert" data-testid="session-stopped" data-stop-card={sessionId} className="transcript-card bg-card p-4 text-sm text-foreground">
       <div className="flex items-start gap-2">
         <CircleAlert aria-hidden className="mt-0.5 size-icon shrink-0 text-danger-text" />
         <div className="min-w-0 flex-1">

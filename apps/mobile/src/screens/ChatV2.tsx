@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { commentRef, isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { File, Paths } from 'expo-file-system';
+import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
@@ -15,7 +16,7 @@ import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { Chevron, Icon, Loader, Press, T, Textarea, TextButton } from '../kit';
+import { Chevron, Icon, Press, T, Textarea, TextButton } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { ModeBars, modeInk } from '../ModeMark';
 
@@ -24,6 +25,43 @@ const C = PHONE_CHAT_V2.copy;
 const CN = PHONE_NATIVE.chat;
 /** The pinned request may take up to this share of the screen, so a serious one shows its reason, command and answer without a scroll (the old cap while typing). */
 const PINNED_SHARE = 0.42;
+
+const OUTBOX_KEY = 'idx-phone-outbox';
+let outboxRaw = '';
+const outboxStorage: OutboxStorage = {
+  getItem: () => (outboxRaw ? outboxRaw : null),
+  setItem: (_key, value) => {
+    outboxRaw = value;
+    try { void new File(Paths.cache, 'idx-outbox.json').write(value); } catch { /* no disk in tests */ }
+  },
+  removeItem: () => {
+    outboxRaw = '';
+    try { const f = new File(Paths.cache, 'idx-outbox.json'); if (f.exists) f.delete(); } catch { /* already gone */ }
+  },
+};
+/** IDX-1185 PH-59: queued sends survive leaving the chat. The file copy is best-effort; memory is the source the next mount reads. */
+export const phoneOutbox = createOutbox(outboxStorage, OUTBOX_KEY);
+
+/** How long a running turn has gone, the same shape as the phone web line: 42s, 4m 07s, 16m, 1h 05m. */
+export function elapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 10) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${String(m % 60).padStart(2, '0')}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+/** IDX-1185 PH-40: the live line. The last running step, then how long this turn has run. */
+export function workingLine(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): string {
+  const since = [...messages].reverse().find((m) => m.role === 'user')?.ts ?? null;
+  const card = [...cards].reverse().find((c) => c.state === 'running') ?? (cards.length > 0 ? cards[cards.length - 1] : undefined);
+  const step = card ? stepTitle(card.name, card.input) : null;
+  const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
+  return [step ?? PHONE_REMOTE.app.working, age].filter(Boolean).join(' · ');
+}
 
 /**
  * IDX-746 P6, IDX-807: tool cards, a pinned approval (capped, scrolls inside, stays above the keyboard), model and mode chips,
@@ -45,7 +83,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [queued, setQueued] = useState<readonly string[]>([]);
+  const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
+  const [refreshing, setRefreshing] = useState(false);
+  const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
   const [names, setNames] = useState<Record<string, string>>({});
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
@@ -72,6 +112,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
+  const cardList = useMemo(() => [...cards.values()], [cards]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   // IDX-942: "Working" (and its spinner and Stop) only while the Mac can say so; offline the last known status is not shown as live.
   const working = online && session?.status === 'working';
@@ -98,7 +139,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       return true;
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
-      if (isReachabilityError(raw)) setQueued((q) => queueSend(q, t));
+      if (isReachabilityError(raw)) remember(t);
       else setError(raw);
       return false;
     } finally {
@@ -109,7 +150,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     const t = text.trim();
     if (!t || sending) return;
     if (!online) {
-      setQueued((q) => queueSend(q, t));
+      remember(t);
       setText('');
       return;
     }
@@ -117,9 +158,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   };
   useEffect(() => {
     if (!online || queued.length === 0 || flushing.current) return;
-    const next = queued[0]!;
+    const next = phoneOutbox.shift(id);
+    setQueued(phoneOutbox.replay(id));
+    if (!next) return;
     flushing.current = true;
-    setQueued((q) => q.slice(1));
     void submit(next).finally(() => { flushing.current = false; });
     // submit is recreated each render; the queue length is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,13 +184,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
+      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : null, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
         onBack={back} action={<BarPrChip id={id} />} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
         <View style={[s.fill, { overflow: 'hidden' }]}>
-          <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
-            ListFooterComponent={<ShipCard id={id} conn={conn} working={!!working} />}
+          <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
+            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -217,9 +260,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         </View>
         </View>
       </KeyboardAvoidingView>
-      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working}
-        modelName={label.full}
-        onMode={(m, ok) => void setMode(m, ok)} onStop={() => { stop(); setSettings(false); }} onContinue={() => { setSettings(false); void submit(C.continueText); }} error={sheetError} />
+      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety}
+        modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}
+        onModel={(model) => { void conn.call('session.setModel', { id, model }).then((next) => upsertSession(next)).catch(() => setSheetError(C.settingsFailed)); }}
+        onMode={(m, ok) => void setMode(m, ok)} error={sheetError} />
     </Screen>
   );
 }
@@ -240,14 +284,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
     );
   }
   if (item.kind === 'stream') return <View style={st.agent}><Prose text={item.text} /></View>;
-  if (item.kind === 'working') {
-    return (
-      <View style={st.working} testID="chat-working">
-        <Loader />
-        <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{A.working}</T>
-      </View>
-    );
-  }
+  if (item.kind === 'working') return null;
   const answer = item.pieces.flatMap((p) => (p.kind === 'prose' ? [p.text] : [])).join('\n').trim();
   return (
     <Pressable style={st.agent} testID="msg-agent" delayLongPress={400} onLongPress={answer ? () => {
@@ -264,6 +301,30 @@ function ThreadRow({ item }: { item: ThreadItem }) {
         return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['danger-text'] : c['muted-foreground'] }]}>{p.text}</T>;
       })}
     </Pressable>
+  );
+}
+
+function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: number }[]; cards: readonly ToolCardData[] }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const line = workingLine(messages, cards, now);
+  return (
+    <View testID="live-line">
+      <Press label={line} onPress={() => setOpen((o) => !o)} testID="live-line-toggle" hitSlop={0} style={st.working}>
+        <View accessibilityElementsHidden style={[st.ring, { borderColor: c['muted-foreground'] }]} />
+        <T style={[TYPE.footnote, TYPE.num, s.shrink, { color: c['muted-foreground'] }]}>{line}</T>
+      </Press>
+      {open ? (
+        <View testID="live-steps">
+          {cards.map((card) => <T key={card.id} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{stepTitle(card.name, card.input)}</T>)}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -322,7 +383,8 @@ const st = StyleSheet.create({
   noteWrap: { maxWidth: '85%', gap: SPACE.xs, alignItems: 'flex-end' },
   noteTap: { minHeight: HIT, justifyContent: 'center' },
   commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
-  working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
+  ring: { width: 12, height: 12, borderRadius: 6, borderWidth: HAIRLINE },
   pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },

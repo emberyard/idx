@@ -202,7 +202,24 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
     const range = document.createRange();
-    range.selectNodeContents(row);
+    const term = target.term?.trim();
+    const walker = term ? document.createTreeWalker(row, NodeFilter.SHOW_TEXT) : null;
+    let marked = false;
+    if (walker && term) {
+      let node = walker.nextNode();
+      while (node) {
+        const text = node.textContent ?? '';
+        const at = text.toLowerCase().indexOf(term.toLowerCase());
+        if (at >= 0) {
+          range.setStart(node, at);
+          range.setEnd(node, at + term.length);
+          marked = true;
+          break;
+        }
+        node = walker.nextNode();
+      }
+    }
+    if (!marked) range.selectNodeContents(row);
     paintMatches([range], range);
     const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
     return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };
@@ -264,11 +281,11 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopError sessionId={sessionId} />
-        <RecapCard key={sessionId} sessionId={sessionId} summary={latestSummary(items)} />
-        {sessionId ? <ReplyCard key={sessionId} sessionId={sessionId} /> : null}
-        {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
+        <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
+        {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
+        {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
         {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}
-        {sessionId ? <NextWaitingRow key={sessionId} sessionId={sessionId} /> : null}
+        {sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
       </div>
       </ChatLinksProvider>
       </DetailLevelContext.Provider>

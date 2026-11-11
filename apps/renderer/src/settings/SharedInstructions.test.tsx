@@ -28,7 +28,8 @@ function host(rows: SharedCliRow[] = [row()]) {
 describe('Settings > Shared instructions (IDX-736)', () => {
   it('shows the source, one status line per CLI, and writes nothing on open', async () => {
     const client = host([row(), row({ cli: 'grok', name: 'Grok Build', how: 'native', status: 'in-sync', canApply: false, file: null })]);
-    renderWithIdx(<SharedInstructions />, { client, state });
+    const { user } = renderWithIdx(<SharedInstructions />, { client, state });
+    await user.click(await screen.findByText('Sources'));
     expect((await screen.findAllByText((t) => t.includes(C.sourceLine('/p/CLAUDE.md', 40)))).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(S.status['not-set-up'])).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(S.status['in-sync'])).length).toBeGreaterThan(0);
@@ -76,12 +77,11 @@ describe('Settings > Shared instructions (IDX-736)', () => {
     expect(screen.queryByRole('button', { name: /Cursor/ })).toBeNull();
   });
 
-  it('is one table: rows are CLIs, columns are For every project and This project', async () => {
+  it('is one line per CLI (IDX-1183 r3)', async () => {
     renderWithIdx(<SharedInstructions />, { client: host([row(), row({ cli: 'grok', name: 'Grok Build', status: 'in-sync', canApply: false })]), state });
     await screen.findAllByText(S.status['in-sync']);
-    expect(screen.getAllByRole('table')).toHaveLength(1);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['CLI', 'For every project', 'This project']);
-    expect(screen.getAllByRole('row').filter((r) => r.hasAttribute('data-cli-row'))).toHaveLength(2);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(document.querySelectorAll('[data-cli-row]')).toHaveLength(2);
     expect(document.querySelectorAll('select')).toHaveLength(0);
   });
 });
