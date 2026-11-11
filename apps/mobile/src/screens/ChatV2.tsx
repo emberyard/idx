@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { commentRef, isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -14,7 +14,8 @@ import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Chevron, Icon, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
+import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
+import { Chevron, Icon, Loader, Press, T, Textarea, TextButton } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { ModeBars, modeInk } from '../ModeMark';
 
@@ -164,11 +165,11 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             scrollEventThrottle={32}
             onContentSizeChange={followIfStuck} />
           {showJump ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={C.jumpLatest} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }}
-              testID="jump-latest" style={[st.jump, { backgroundColor: c.card, borderColor: c.separator }]}>
+            <Press label={C.jumpLatest} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }}
+              testID="jump-latest" hitSlop={0} style={[st.jump, { backgroundColor: c.card, borderColor: c.separator }]}>
               <Chevron color={c.foreground} dir="down" size={SPACE.md} />
               <T style={[TYPE.footnote, { color: c.foreground }]}>{C.jumpLatest}</T>
-            </Pressable>
+            </Press>
           ) : null}
         </View>
         {first ? (
@@ -184,33 +185,32 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
           {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
           <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
-            <TextInput style={[st.input, TYPE.body, { color: c.foreground }]} multiline value={text} onChangeText={setText}
-              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
+            <Textarea style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
+              placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             <View style={st.meta}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${C.model}: ${label.full}`} accessibilityHint={label.full} onPress={() => setSettings(true)} testID="chip-model" hitSlop={SPACE.xs}
-                style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
+              <Press label={`${C.model}: ${label.full}`} hint={label.full} onPress={() => setSettings(true)} testID="chip-model"
+                style={[st.chip, { backgroundColor: c.muted }]}>
                 <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label.chip}</T>
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${C.modeHeading}: ${modeLabel}`} onPress={() => setSettings(true)} testID="chip-mode" hitSlop={SPACE.xs}
-                style={({ pressed }) => [st.chip, { backgroundColor: modeInk(c, mode?.id).bg ?? c.muted }, pressed ? s.pressed : null]}>
+              </Press>
+              <Press label={`${C.modeHeading}: ${modeLabel}`} onPress={() => setSettings(true)} testID="chip-mode"
+                style={[st.chip, { backgroundColor: modeInk(c, mode?.id).bg ?? c.muted }]}>
                 <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: modeInk(c, mode?.id).fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
                 {mode ? <ModeBars mode={mode.id} color={modeInk(c, mode.id).fg} /> : null}
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
-              </Pressable>
+              </Press>
               <View style={s.grow} />
               {working ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                  style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                  <Icon name="stop" color={c['error-foreground']} size={SPACE.xl} />
-                </Pressable>
+                <Press label={A.stop} onPress={stop} testID="stop" style={[st.round, { backgroundColor: c['danger-surface'] }]}>
+                  <Icon name="stop" color={c['danger-text']} size={SPACE.xl} />
+                </Press>
               ) : null}
               {!working || text.trim() !== '' ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={offline ? CN.offline : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
-                  onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
-                  style={({ pressed }) => [st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
+                <Press label={offline ? CN.offline : A.send} disabled={!sendEnabled}
+                  onPress={() => void send()} testID="send"
+                  style={[st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }]}>
                   <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.xl} />
-                </Pressable>
+                </Press>
               ) : null}
             </View>
           </View>
@@ -243,7 +243,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
   if (item.kind === 'working') {
     return (
       <View style={st.working} testID="chat-working">
-        <ActivityIndicator size="small" color={c['muted-foreground']} />
+        <Loader />
         <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{A.working}</T>
       </View>
     );
@@ -261,7 +261,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
         if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
         if (p.kind === 'card') return <ToolCard key={p.key} card={p.card} />;
         if (p.kind === 'fold') return <FoldLine key={p.key} cards={p.cards} label={p.label} />;
-        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : c['muted-foreground'] }]}>{p.text}</T>;
+        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['danger-text'] : c['muted-foreground'] }]}>{p.text}</T>;
       })}
     </Pressable>
   );
@@ -272,9 +272,9 @@ function AgentNote({ label, note }: { label: string; note: string }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={st.noteWrap} testID="agent-note">
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={st.noteTap} testID="agent-note-toggle">
+      <Press state={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={st.noteTap} testID="agent-note-toggle" hitSlop={0}>
         <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{label}</T>
-      </Pressable>
+      </Press>
       {open ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{note}</T> : null}
     </View>
   );
@@ -292,9 +292,7 @@ function ReviewBubble({ comments, text }: { comments: { label: string; items: re
           <T style={[TYPE.subhead, s.shrink, { color: c['foreground-strong'] }]} numberOfLines={2}>{x.text}</T>
         </View>
       ))}
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: full }} onPress={() => setFull((f) => !f)} style={st.noteTap} testID="review-full-toggle">
-        <T style={[TYPE.footnote, { color: c.link }]}>{PHONE_WEB.copy.changes.showFullMessage}</T>
-      </Pressable>
+      <TextButton inline expanded={full} label={PHONE_WEB.copy.changes.showFullMessage} onPress={() => setFull((f) => !f)} testID="review-full-toggle" />
       {full ? <Prose text={text} color={c['foreground-strong']} /> : null}
     </View>
   );
@@ -305,11 +303,11 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
   const [open, setOpen] = useState(false);
   return (
     <View testID="tool-fold">
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={label} onPress={() => setOpen((o) => !o)} testID="tool-fold-toggle"
-        style={({ pressed }) => [st.fold, { backgroundColor: c.card, borderColor: c.separator }, pressed ? s.pressed : null]}>
+      <Press state={{ expanded: open }} label={label} onPress={() => setOpen((o) => !o)} testID="tool-fold-toggle" hitSlop={0}
+        style={[st.fold, { backgroundColor: c.card, borderColor: c.separator }]}>
         <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]}>{label}</T>
         <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
-      </Pressable>
+      </Press>
       {open ? <View style={st.foldBody}>{cards.map((card) => <ToolCard key={card.id} card={card} />)}</View> : null}
     </View>
   );

@@ -10,13 +10,12 @@ import { Approval } from './chat/Approval';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
-import { ActivityScreen } from './screens/Activity';
+import { InboxScreen } from './screens/Inbox';
 import { InboxV2 } from './screens/InboxV2';
 import { ChatScreen } from './screens/Chat';
 import { PairScreen } from './screens/Pair';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
-import { SearchScreen } from './screens/Search';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
@@ -259,7 +258,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]> };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; /** The labs are off (labs unknown): Inbox v1 and Chat v1. */ v1?: boolean; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]> };
 const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
 const chat = (id: string) => () => <ChatScreen key={id} id={id} conn={conn} />;
 export const SCENES: Record<string, SceneDef> = {
@@ -276,9 +275,14 @@ export const SCENES: Record<string, SceneDef> = {
   'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
   'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
   'ship-changes': { data: base, screen: () => <ChangesScreen conn={conn} id="d1" summaryId="sum" /> },
+  'inbox-done': { data: () => { const d = base(); return { ...d, sessions: d.sessions.filter((x) => x.status !== 'needs_you'), attention: [], waiting: {} }; }, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-pr': { data: base, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  'inbox-v1': { data: base, v1: true, screen: () => <InboxScreen conn={conn} /> },
+  'chat-v1': { data: base, v1: true, screen: chat('d1') },
+  'chat-v1-approval': { data: base, v1: true, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
+  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, screen: () => <>{chat('n2')()}<View style={{ height: 0, overflow: 'hidden' }}><Approval p={P_MED} sessionId="n2" conn={conn} openSheet="medium" /></View></> },
   'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, screen: () => <>{chat('n3')()}<View style={{ height: 0, overflow: 'hidden' }}><Approval p={P_SER} sessionId="n3" conn={conn} openSheet="serious" /></View></> },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
@@ -293,8 +297,6 @@ export const SCENES: Record<string, SceneDef> = {
   new: { data: base, screen: () => <NewChatScreen conn={conn} /> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
-  search: { data: base, tab: 'search', screen: () => tabbed(<SearchScreen conn={conn} />) },
-  activity: { data: base, tab: 'activity', screen: () => tabbed(<ActivityScreen />) },
   results: { data: base, screen: () => <ResultsScreen conn={conn} /> },
   result: { data: base, screen: () => <ResultDetailScreen conn={conn} id="d1" /> },
   usage: { data: base, screen: () => <UsageScreen conn={conn} /> },
@@ -315,7 +317,7 @@ function seed(id: string): void {
   const loaded = sc.loaded ?? true;
   useApp.setState({
     hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: 'Studio Mac', pairedAt: 1 }],
-    conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
+    conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: sc.v1 ? null : [],
     projects: loaded ? d.projects : [], profiles: [profile],
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
     attention: loaded ? d.attention : [], snoozes: [], waiting: loaded ? d.waiting : {}, inboxNote: null,
