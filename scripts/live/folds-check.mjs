@@ -157,7 +157,7 @@ try {
   // 6. long code blocks in an answer fold to a preview (ticket 253). IDX-955: since IDX-940 only past 200 lines, so the block is 250 lines
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))`);
   await sleep(400);
-  await click('^Back to chats$'); // section 3 left Settings open
+  await click('^Back to '); // section 3 left Settings open (the label is Back to Inbox)
   await sleep(600);
   const chat = await host.call('session.create', { projectId: proj.id, kind: 'claude' });
   await host.call('session.send', { id: chat.id, input: { text: 'LONGCODE 250' } });

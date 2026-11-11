@@ -46,7 +46,8 @@ try {
   await openProject(M, project.id);
   const chats = {};
   for (const name of ['a', 'b', 'c']) { chats[name] = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' }); await sleep(30); }
-  await until('project tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /simple/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
+  // Ticket 1160: one open project has no tab strip. The sidebar checks below read This project.
+  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
   await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 3`), 20000);
   const shot = async (tag) => {
     if (!SHOTS) return;
@@ -105,7 +106,7 @@ try {
   // 5. Settings sections (Labs is its own section, ticket 763), General + Chats within the row budget before Advanced.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await until('settings', () => M.eval(`!!document.querySelector('nav[aria-label=Settings]')`), 10000);
-  facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t !== 'Back to chats')`);
+  facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t && !/^Back to /.test(t))`);
   check('5 Settings lists every section, Labs between Data and About', JSON.stringify(facts.nav) === JSON.stringify(SIMPLER.sections.map((g) => g.label)), facts.nav);
   const visible = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length`);
   facts.rowsGeneral = await visible();

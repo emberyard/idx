@@ -55,7 +55,8 @@ try {
   const chats = {};
   for (const name of ['a', 'b', 'c', 'd', 'e']) { chats[name] = await mkChat(); await sleep(30); }
   const front = chats.e;
-  await until('project tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /snz/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
+  // Ticket 1160: one open project has no tab strip. The snooze checks read This project's chat rows.
+  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
   await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 5`), 20000);
   await M.eval(`document.querySelector('[data-chat-row="${front.id}"] button').click()`);
   await sleep(500);

@@ -31,7 +31,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, revealChatRow, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -65,14 +65,7 @@ try {
   const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
   const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
   const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
-  const openChat = async (id) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-    // IDX-626: a project lists its newest chats and folds the rest behind "See N more"; with more chats in this run, open the fold when the row is not there yet.
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('button')].filter((b) => /^See \\d+ more/.test(b.innerText.trim())).forEach((b) => b.click())`); await sleep(400); }
-    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
-    await sleep(900);
-  };
+  const openChat = async (id) => { await revealChatRow(M, id); await sleep(900); };
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
@@ -80,7 +73,7 @@ try {
   const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const leaveSettings = async () => {
     if (await M.eval(`!!document.querySelector('[data-chat-row]')`)) return;
-    await M.eval(`[...document.querySelectorAll('button')].find((b) => /Back to chats/.test(b.innerText))?.click()`);
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Back to /.test((b.innerText || '').trim()))?.click()`);
     await sleep(600);
   };
   const section = async (name, fn) => {
