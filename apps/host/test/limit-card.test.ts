@@ -22,7 +22,7 @@ describe('limit card: the host note (IDX-728)', () => {
   it('is finished (always on, not a Labs switch), and every kind it reads has a code list', () => {
     expect(finishedLab(LIMIT_CARD.labId)).toBe(true);
     expect(LABS.features.find((f) => f.id === LIMIT_CARD.labId)).toBeUndefined();
-    expect(Object.keys(LIMIT_CARD.codes).sort()).toEqual(['cursor', 'gemini', 'grok']);
+    expect(Object.keys(LIMIT_CARD.codes).sort()).toEqual(['codex', 'cursor', 'gemini', 'grok']);
   });
 
   it.each([['gemini', 'quota'], ['grok', 'quota'], ['cursor', 'rate_limit'], ['cursor', 'plan_blocked']] as const)('%s + %s writes one rejected limit note with no invented reset time', async (kind, code) => {
