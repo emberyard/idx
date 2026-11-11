@@ -75,30 +75,11 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     expect(title).not.toHaveClass('flex-1');
     expect(title.parentElement).not.toHaveClass('flex-1');
   });
-  it('IDX-954: the usage meter is its own item in the wrapping header, not squeezed inside the one-line title row (its segments spilled out at laptop widths)', () => {
-    const gem = makeSession({ ...s1, kind: 'gemini', profileId: 'gemini', title: 'AVeryLongUnbrokenTitleWithoutAnySpacesThatKeepsGoingAndGoingAndGoingUntilItOverflowsEverything' });
-    const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
-    const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles, messages: withContext } });
-    const meter = screen.getByTestId('chat-header-meter');
-    const titleRow = screen.getByRole('button', { name: /^Rename chat: AVeryLong/ }).closest('.text-sm')!;
-    expect(titleRow.contains(meter)).toBe(false);
-    expect(meter).toHaveClass('shrink-0');
-    // IDX-1183: it sits in the header's hover cluster (data-header-more), a direct child of the header, not after the title.
-    expect(meter.parentElement).toHaveAttribute('data-header-more');
-    expect(meter.parentElement!.parentElement).toBe(screen.getByRole('banner', { name: 'Chat' }));
-  });
-  it('a finished chat still shows the plan meter (a turn that is yours does not hide it)', () => {
+  it('IDX-1183 (R2A2): the plan meter is not a header chip (the footer usage bar and Activity carry it); the context window is a ⋯ menu row', () => {
     const done = makeSession({ ...s1, status: 'idle' });
     const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: done }, messages: withContext } });
-    expect(screen.getByTestId('chat-header-meter')).toBeInTheDocument();
-  });
-  it('IDX-1143: a reply that just finished (turn is yours, nothing blocks) keeps the plan meter', () => {
-    const done = makeSession({ ...s1, status: 'done' });
-    const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: done }, messages: withContext } });
-    expect(screen.getByTestId('chat-header-meter')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-header-meter')).toBeNull();
   });
 });
 
@@ -127,7 +108,7 @@ describe('SessionHeader', () => {
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(header).not.toHaveTextContent('site');
     expect(within(header).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
-    expect(within(header).getByText('Big Model')).toBeInTheDocument();
+    expect(within(header).queryByText('Big Model')).toBeNull(); // IDX-1183: the model is in the message box, not a header chip
     expect(within(header).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
     expect(within(header).queryByText('Plan only')).toBeNull();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
@@ -358,14 +339,18 @@ describe('IDX-1183: the header says little after the title, and rename gives foc
     await user.keyboard('{Control>}a{/Control}New name{Enter}');
     await waitFor(() => expect(store.getState().composerFocus).toBeGreaterThan(before));
   });
-  it('after the title the header holds only the CLI mark and, when a chat needs you, one status pill; model and the rest wait for hover', () => {
-    const { container } = setup();
-    const more = container.querySelector('[data-header-more]')!;
-    expect(more.className).toContain('opacity-0');
-    expect(more.className).toContain('group-hover/hdr:opacity-100');
-    expect(more.className).toContain('group-focus-within/hdr:opacity-100');
-    expect(more.querySelector('[data-model-chip]')).not.toBeNull(); // the model is in the hover cluster, not beside the title
-    const titleRow = screen.getByRole('button', { name: /^Rename chat/ }).closest('.text-sm')!;
-    expect(titleRow.querySelector('[data-model-chip]')).toBeNull();
+  it('after the title the header holds only the CLI mark and, when a chat needs you, one status pill: no model, mode, branch, link, label or meter chip (R2A2)', () => {
+    setup();
+    const header = screen.getByRole('banner', { name: 'Chat' });
+    expect(header.querySelector('[data-header-more]')).toBeNull();
+    for (const sel of ['[data-model-chip]', '[data-branch-badge]', '[data-testid="link-chips"]', '[data-testid="chat-header-meter"]', '[data-testid="checklist-chip"]', '[data-testid="running-badge"]', '[data-testid="phone-chip"]', '[data-mode-chip]']) expect(header.querySelector(sel)).toBeNull();
+    expect(header.querySelectorAll('[data-cli-mark], [data-testid="chat-status-pill"], [data-turn-tag]').length).toBeLessThanOrEqual(2);
+  });
+  it('a chat that needs you shows the CLI and ONE pill, and a come-back flag does not add a third item', () => {
+    const waiting = makeSession({ ...s1, status: 'needs_you' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting } } });
+    const header = screen.getByRole('banner', { name: 'Chat' });
+    expect(within(header).getAllByTestId('chat-status-pill')).toHaveLength(1);
+    expect(header.querySelectorAll('[data-cli-mark], [data-testid="chat-status-pill"], [data-turn-tag]').length).toBeLessThanOrEqual(2);
   });
 });

@@ -19,8 +19,8 @@ export const ATTENTION_VISUAL: { state: Readonly<Record<Exclude<AttentionStateId
   reason: {
     approve: { glyph: 'approval', rail: 'bg-attn', text: 'text-attn-text' },
     answer: { glyph: 'answer', rail: 'bg-attn', text: 'text-attn-text' },
-    stuck: { glyph: 'approval-safe', rail: 'bg-attn', text: 'text-attn-text' },
-    failing: { glyph: 'approval-safe', rail: 'bg-attn', text: 'text-attn-text' },
+    stuck: { glyph: 'approval', rail: 'bg-attn', text: 'text-attn-text' },
+    failing: { glyph: 'approval', rail: 'bg-attn', text: 'text-attn-text' },
     error: { glyph: 'error', rail: 'bg-danger', text: 'text-danger-text' },
   },
 };

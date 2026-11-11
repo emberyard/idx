@@ -9,11 +9,12 @@ import { useFlipOnChange } from '../lib/flip';
 import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
+import { SidebarRail } from '../sidebar/SidebarRail';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
-interface ShellCtx { wide: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean): void; panelReplaces: boolean }
-const ShellContext = createContext<ShellCtx>({ wide: true, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false });
+interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
+const ShellContext = createContext<ShellCtx>({ wide: true, rail: false, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false });
 export const useShell = () => useContext(ShellContext);
 
 export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode }) {
@@ -43,6 +44,14 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const sidebarWanted = wide && sidebarOpen && sidebar != null;
   const { mounted: sidebarMounted, closing: sidebarClosing } = usePresence(sidebarWanted, 'base');
   const sidebarDocked = wide && sidebarMounted;
+  // ticket 1183 (R2A2, R2-22): a narrow window keeps an icon rail (never nothing); the toggle, the rail's top button and the sidebar key open the full sidebar over the page.
+  const rail = !wide && sidebar != null;
+  const sidebarOpenSeen = useRef(sidebarOpen);
+  useEffect(() => {
+    if (sidebarOpenSeen.current === sidebarOpen) return;
+    sidebarOpenSeen.current = sidebarOpen;
+    if (!wide) setOverlayOpen((o) => !o);
+  }, [sidebarOpen, wide]);
   const sb = sidebarBounds();
   const sidebarWidth = sidebarWidthFor(sizes.sidebar, windowWidth);
   // ticket 1181 (1b-12): the next launch's placeholder is drawn at this width (or without a sidebar).
@@ -66,7 +75,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const leaving = sidebarClosing || panelClosing;
   useFlipOnChange(`${sidebarWanted}|${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'base', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
   return (
-    <ShellContext.Provider value={{ wide, overlayOpen, setOverlayOpen, panelReplaces: placement === 'replace' }}>
+    <ShellContext.Provider value={{ wide, rail, overlayOpen, setOverlayOpen, panelReplaces: placement === 'replace' }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
           the top bar sits over the main column only. */}
       <div className="relative flex h-dvh max-h-dvh overflow-hidden bg-background text-foreground">
@@ -81,6 +90,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
               className="app-no-drag absolute inset-y-0 right-0 translate-x-1/2" />
           </SidebarColumn>
         ) : null}
+        {rail ? <SidebarRail onExpand={() => setOverlayOpen(!overlayOpen)} /> : null}
         <div ref={shellColumn} data-testid="shell-column" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {topBar}
           <div className="relative flex min-h-0 flex-1">

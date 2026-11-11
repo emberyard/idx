@@ -63,7 +63,7 @@ describe('IDX-295 sidebar sections', () => {
     expect(row).not.toHaveAttribute('data-expanded');
     // ticket 1176 (SB13): the count says it; the triangle is dropped on a project row.
     expect(within(row as HTMLElement).queryByRole('img', { name: 'Needs you' })).toBeNull();
-    expect(within(row as HTMLElement).getByLabelText('1 needs you')).toBeInTheDocument();
+    expect(within(row as HTMLElement).queryByLabelText('1 needs you')).toBeNull(); // IDX-1183 (R2A2): one sign for "needs you": the chat's row in the group; no triangle on the project row
     expect(within(row as HTMLElement).queryByText('Hero copy')).toBeNull();
   });
 

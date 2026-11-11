@@ -98,12 +98,9 @@ export function BranchBadge({ sessionId, className }: { sessionId: string; class
   );
 }
 
-/**
- * Ticket 804: a copy with merge conflicts. The button writes the ready prompt into the message box and never sends it.
- */
-export function ResolveConflicts({ sessionId, cli }: { sessionId: string; cli: string }) {
+/** Ticket 804: the ready prompt for a copy with merge conflicts ('' when there is none). Shared by the button and the chat menu's row. */
+export function useConflictPrompt(sessionId: string): string {
   const client = useClient();
-  const store = useIdxStore();
   const badge = useBranchBadge(sessionId);
   const [prompt, setPrompt] = useState('');
   useEffect(() => {
@@ -112,14 +109,25 @@ export function ResolveConflicts({ sessionId, cli }: { sessionId: string; cli: s
     void client.call('worktree.conflicts', { id: sessionId }).then((r) => { if (live) setPrompt(r.files.length > 0 ? r.prompt : ''); }).catch(() => { if (live) setPrompt(''); });
     return () => { live = false; };
   }, [client, sessionId, badge?.copy, badge?.dirty]);
+  return prompt;
+}
+
+/** Writes the conflict prompt into the message box; never sends it. */
+export function usePutConflictPrompt(sessionId: string): (prompt: string) => void {
+  const store = useIdxStore();
+  return (prompt) => store.setState((s) => ({ composerPut: { key: sessionId, text: prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+}
+
+/**
+ * Ticket 804: a copy with merge conflicts. The button writes the ready prompt into the message box and never sends it.
+ */
+export function ResolveConflicts({ sessionId, cli }: { sessionId: string; cli: string }) {
+  const prompt = useConflictPrompt(sessionId);
+  const put = usePutConflictPrompt(sessionId);
   if (!prompt) return null;
-  const label = WORKTREE_TASK.copy.resolveWith(cli);
   return (
-    <Button variant="quiet" size="sm" data-resolve-conflicts={sessionId} 
-      onClick={() => {
-        store.setState((s) => ({ composerPut: { key: sessionId, text: prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
-      }} className="inline-flex shrink-0 items-center text-foreground">
-      {label}
+    <Button variant="quiet" size="sm" data-resolve-conflicts={sessionId} onClick={() => put(prompt)} className="inline-flex shrink-0 items-center text-foreground">
+      {WORKTREE_TASK.copy.resolveWith(cli)}
     </Button>
   );
 }

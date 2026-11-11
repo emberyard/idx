@@ -57,7 +57,9 @@ export const SECTION_HEADER = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-
  * for a chat that needs you, works, failed or finished; an idle chat gets NO mark (no hollow circle): its place stays empty so titles line up.
  */
 /** ticket 1183: the glyph a chat LIST row wears (sidebar, Needs you group, palette): High risk and a new reply keep the card and the pill, the row is amber or green. */
-export const listGlyph = (kind: GlyphKind): GlyphKind => (kind === 'approval-serious' ? 'approval' : kind === 'unread' ? 'done' : kind);
+export const listGlyph = (kind: GlyphKind): GlyphKind => (kind === 'unread' ? 'done' : NEEDS_YOU_KINDS.has(kind) ? 'approval' : kind);
+/** ticket 1183 (R2A2): every kind of "this waits on you" (a request of any risk, a question, a plan, a stuck or failing check) is ONE sign, the filled amber triangle; the reason is the word and the card. */
+const NEEDS_YOU_KINDS: ReadonlySet<GlyphKind> = new Set<GlyphKind>(['approval', 'approval-safe', 'approval-serious', 'input', 'plan', 'answer']);
 
 export function ChatMark({ kind, label, title, quiet, className }: { kind: GlyphKind; label: string; title?: string | undefined; quiet?: boolean | undefined; className?: string | undefined }) {
   if (kind === 'idle') return <span aria-hidden data-mark-slot className={cn('inline-block size-icon-status shrink-0', className)} />;

@@ -29,6 +29,13 @@ const TONE: Record<ChatPillState, string> = {
 /** The same mark the chat wears in the sidebar, the pinned group and the palette (StatusGlyph), so one state is one mark everywhere. */
 const MARK: Record<ChatPillState, GlyphKind> = { working: 'working', needs_you: 'approval', limit: 'limit', error: 'error', done: 'done' };
 
+/** The state the pill would show (null = no pill), for a sibling that must not show beside it. */
+export function usePillState(sessionId: string | null): ChatPillState | null {
+  const session = useIdxOr((s) => (sessionId ? s.sessions[sessionId] : undefined), undefined);
+  const { reach } = useChatLimit(sessionId);
+  return pillState(session?.status, reach !== null);
+}
+
 /** ticket 1158: Working / Needs you / Error / Done in the chat header. The words carry the meaning, the hue only backs them. */
 export function ChatStatusPill({ sessionId, className }: { sessionId: string | null; className?: string | undefined }) {
   const session = useIdxOr((s) => (sessionId ? s.sessions[sessionId] : undefined), undefined);

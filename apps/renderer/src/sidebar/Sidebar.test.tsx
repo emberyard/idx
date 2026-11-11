@@ -81,7 +81,9 @@ describe('Sidebar (ticket 66): project-first', () => {
   it('a project with chats waiting on you shows a count badge, collapsed', () => {
     renderWithIdx(<Sidebar />, { state: base });
     const row = screen.getByRole('button', { name: /^website/ }).closest('[data-project-row]') as HTMLElement;
-    expect(within(row).getAllByLabelText('1 needs you')).toHaveLength(1); // the count badge (no second marker)
+    // IDX-1183 (R2A2): amber means "needs you" and shows one way (the chat's row in the Needs you group + the Inbox count): the project row wears no triangle or count for it.
+    expect(within(row).queryAllByLabelText('1 needs you')).toHaveLength(0);
+    expect(row.querySelector('[data-glyph="approval"]')).toBeNull();
   });
 
   it('the chevron expands a project in place: chats newest first with dots, and + New chat in this project', async () => {

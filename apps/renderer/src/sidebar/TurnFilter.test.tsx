@@ -52,7 +52,7 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     // IDX-755 / IDX-1183: the blocked chat is listed once, in the Needs you group, with one mark (the question square); no project row repeats it.
     expect(screen.queryAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined();
     const needs = document.querySelector('[data-needs-row="i"]')!;
-    expect(needs.querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'input');
+    expect(needs.querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'approval');
     expect(needs.querySelector('[data-turn-tag]')).toBeNull();
   });
 
@@ -68,7 +68,7 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     // IDX-755 / IDX-1163: the row and the Needs you group read one rule: the pinned group lists it, the row has its dot.
     expect(document.querySelector('[data-needs-row="i"]')).not.toBeNull();
     expect(screen.queryAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined(); // IDX-1183: once, not twice
-    expect(document.querySelector('[data-needs-row="i"] [data-glyph]')).toHaveAttribute('data-glyph', 'input');
+    expect(document.querySelector('[data-needs-row="i"] [data-glyph]')).toHaveAttribute('data-glyph', 'approval');
   });
 
   it('the row menu has no Come back, Clear come-back or Mark as handled', () => {

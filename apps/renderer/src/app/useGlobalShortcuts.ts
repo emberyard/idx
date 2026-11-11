@@ -11,7 +11,7 @@ import { useClosingHelp } from '../chat/stopChat';
 import { openWhatsNew } from '../shell/WhatsNew';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
-import { adjacentChat, visibleChatIds } from '../sidebar/chatOrder';
+import { adjacentStop, walkOrder } from '../sidebar/chatOrder';
 import { waitingCount } from '../store/needsYou';
 import { selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
@@ -116,13 +116,13 @@ export function useGlobalShortcuts() {
     window.addEventListener('keyup', up, true);
     return () => { off(); window.removeEventListener('keyup', up, true); };
   }, [store]);
-  /** ticket 339: previous/next chat in the order "This project" lists them (pinned, then recent, your own order first), wrapping at the ends. */
+  /** ticket 339 / 1183 (R2A2): previous/next chat in the order the sidebar shows: the Needs you group first, then "This project" (pinned, then recent), wrapping at the ends. */
   const cycleSession = (dir: 1 | -1) => {
     const st = store.getState();
-    const projectId = st.activeProjectId;
-    if (!projectId) return;
-    const id = adjacentChat(visibleChatIds(st, projectId, Date.now()), selectActiveSessionId(st), dir);
-    if (id) actions.selectSession(projectId, id);
+    const next = adjacentStop(walkOrder(st, st.activeProjectId, Date.now()), selectActiveSessionId(st), dir);
+    if (!next) return;
+    if (next.projectId === st.activeProjectId) actions.selectSession(next.projectId, next.sessionId);
+    else void actions.openChat(next.projectId, next.sessionId);
   };
   /** ticket 298: ⌥⇧⌘↑ / ⌥⇧⌘↓. The row keeps keyboard focus where it lands. */
   const moveSidebarRow = (to: 'up' | 'down') => {
