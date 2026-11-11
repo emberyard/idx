@@ -134,7 +134,10 @@ describe('the Inbox page (IDX-1163)', () => {
     seed({ sessions: [waiting('e', 9, { status: 'error' }), waiting('q', 5)], attention: [item('e', 9, 'error'), item('q', 5, 'question')] });
     expect(screen.queryByTestId('inbox-empty-needs')).toBeNull();
     expect(screen.getAllByTestId('inbox-row')).toHaveLength(2);
-    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('2 need you');
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 needs you');
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 failed');
+    expect(screen.getByTestId('inbox-col-failed')).toHaveTextContent('Failed');
+    expect(screen.getByTestId('inbox-col-failed').querySelector('[data-count-tone="danger"]')).toHaveTextContent('1');
   });
   it('a dismissed error leaves the page', () => {
     seed({ sessions: [waiting('q', 5, { status: 'idle' }), makeSession({ id: 'e', projectId: 'p1', status: 'error' })], attention: [] });
@@ -227,17 +230,22 @@ describe('the Inbox page (IDX-1163)', () => {
 
   it('an error wait says Failed with Open chat; a terminal prompt says Needs you with Open chat; a plan opens the chat', async () => {
     const plan = makePermission({ id: 'pp', sessionId: 'c', tool: 'ExitPlanMode', ts: NOW - MIN, input: { plan: 'Step one\nStep two' } });
-    const { user, store } = seed({
+    const { user, store, client } = seed({
       sessions: [waiting('a', 9, { status: 'error', lastError: 'The CLI exited with code 1' }), waiting('b', 7, { lastEventAt: NOW - 7 * MIN }), waiting('c', 1)],
       permissions: [plan], attention: [item('a', 9, 'error')],
     });
     const rows = screen.getAllByTestId('inbox-row');
-    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['error', 'terminal', 'plan']);
-    expect(within(rows[0]!).getByTestId('risk-chip')).toHaveTextContent('Failed');
-    expect(within(rows[0]!).getByTestId('row-ask')).toHaveTextContent('The CLI exited with code 1');
-    expect(within(rows[1]!).getByTestId('risk-chip')).toHaveTextContent('Needs you');
-    expect(within(rows[2]!).getByTestId('risk-chip')).toHaveTextContent('Plan');
-    await user.click(within(rows[2]!).getByTestId('inbox-open'));
+    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['terminal', 'plan', 'error']);
+    expect(within(rows[2]!).getByTestId('risk-chip')).toHaveTextContent('Failed');
+    expect(within(rows[2]!).getByTestId('row-ask')).toHaveTextContent('The CLI exited with code 1');
+    expect(within(rows[0]!).getByTestId('risk-chip')).toHaveTextContent('Needs you');
+    expect(within(rows[1]!).getByTestId('risk-chip')).toHaveTextContent('Plan');
+    const replyRow = rows.find((r) => r.getAttribute('data-kind') === 'terminal')!;
+    await user.type(within(replyRow).getByTestId('inbox-reply'), 'Go ahead');
+    expect(document.activeElement).toBe(within(replyRow).getByTestId('inbox-reply'));
+    await user.keyboard('{Enter}');
+    expect(client.calls.find((c) => c.method === 'session.send')?.params).toEqual({ sessionId: 'b', text: 'Go ahead', attachments: [] });
+    await user.click(within(rows[1]!).getByTestId('inbox-open'));
     expect(store.getState().view).toBe('chat');
   });
 

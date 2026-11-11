@@ -55,8 +55,8 @@ export const HOME_PAGE = {
     title: 'Inbox',
     navLabel: 'Inbox',
     paletteCommand: 'Inbox',
-    counts: (needs: number, working: number, done: number) => `${needs === 0 ? 'Nothing needs you' : needs === 1 ? '1 needs you' : `${needs} need you`} · ${working} working · ${done} done today`,
-    columns: { needs: 'Needs you', working: 'Working', done: 'Done today' },
+    counts: (needs: number, working: number, done: number, failed = 0) => `${needs === 0 ? 'Nothing needs you' : needs === 1 ? '1 needs you' : `${needs} need you`} · ${working} working · ${done} done today${failed === 0 ? '' : failed === 1 ? ' · 1 failed' : ` · ${failed} failed`}`,
+    columns: { needs: 'Needs you', working: 'Working', done: 'Done today', failed: 'Failed' },
     empty: {
       needs: 'Nothing needs you.',
       working: 'No chat is working.',

@@ -126,7 +126,7 @@ export function nestUnder(tasks: readonly TaskPart[]): Array<{ task: TaskPart; n
  * the chat menu's "Background jobs…" opens this same tray (`open` / `onOpenChange`, anchored to `anchor` when the chip is hidden).
  * The chip's ring is static (ticket 630: the only spinner of a chat is the header's working ring).
  */
-export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: anchorProp }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null> }) {
+export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: anchorProp, chip = true }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null>; /** ticket 1183 (R2A2): false = no chip of its own (the chat menu's Background jobs row opens the list). */ chip?: boolean }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const tasks = useMemo(() => chatTasks(messages), [messages]);
@@ -142,7 +142,7 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
   // A task the turn is waiting on (not counted: it is the live line's step) stays listed so it can still go to the background.
   const inTurn = tasks.filter((t) => t.status === 'running' && !runningIds.has(t.taskId));
   const finished = tasks.filter((t) => t.status !== 'running').slice(0, AGENT_ACTIVITY.trayRecentFinished);
-  const chipShown = running.length > 0 && !footVisible;
+  const chipShown = chip && running.length > 0 && !footVisible;
   const hint = TASKS_CHIP.title(running.length, tasks.length - running.length);
   const anchor = chipShown || !anchorProp ? chipRef : anchorProp;
   return (

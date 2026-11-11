@@ -25,9 +25,6 @@
   "chat/ElicitationCard.tsx": {
     "raw-check": 1
   },
-  "chat/ForkToCli.tsx": {
-    "raw-check": 1
-  },
   "chat/HistoryButtons.tsx": {
     "kit-override": 1
   },

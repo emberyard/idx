@@ -43,14 +43,18 @@ export interface RowProps {
   className?: string | undefined;
   /** Extra attributes for the row's control (a `data-testid`, an `aria-label`, a drag handler). */
   controlProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement> & AnchorHTMLAttributes<HTMLAnchorElement>, 'className'> & Record<`data-${string}`, string | undefined>;
+  /** Set by `Tooltip` when this row is the trigger, so the open tooltip describes the control. */
+  'aria-describedby'?: string | undefined;
   testId?: string;
   /** Extra attributes for the row's outer element (a `data-*` id, drag-and-drop handlers, a `title`): the element that holds the control and its trailing actions. */
   rootProps?: Omit<HTMLAttributes<HTMLDivElement>, 'className'> & Record<`data-${string}`, string | boolean | undefined>;
   rootRef?: Ref<HTMLDivElement>;
   /** Content under the row on its own full-width line (sub-agents, tags); never inside the control. */
   children?: ReactNode;
+  /** A second block inside the control, under the title (a result line that stays part of the click). */
+  note?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
   const inner = (
     <>
@@ -58,6 +62,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
       <span className="flex min-w-0 flex-1 flex-col">
         <Truncate text={title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
         {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
+        {note}
       </span>
       {meta ? <span data-row-meta className="ml-auto shrink-0 pl-2 text-right text-meta tabular-nums text-muted-foreground">{meta}</span> : null}
     </>
@@ -74,6 +79,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
     'aria-busy': loading || undefined,
     className: cn(frame, state),
     ...controlProps,
+    ...(ariaDescribedBy ? { 'aria-describedby': ariaDescribedBy } : {}),
   };
   const control = href !== undefined
     ? <a href={href} aria-disabled={disabled || undefined} {...common}>{inner}</a>

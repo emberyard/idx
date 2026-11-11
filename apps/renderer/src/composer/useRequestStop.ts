@@ -6,10 +6,11 @@ import { usePrefs } from '../theme/prefs';
 import { queuedMessages } from './stopState';
 
 /**
- * ticket 1183 (UX-30): what Esc means on a running turn. Esc only closes things (menu, popover, dialog, panel: those keep it
- * before this runs), and then does nothing. It never sends a queued message and never cuts a turn by surprise.
- * One opt-in: Settings > Keyboard > "Stop with a single Esc". Honoured only when no layer is open (the callers check that) and
- * nothing is queued, so Esc can never throw away or reorder what the person has lined up.
+ * Ticket 1183: what Esc means on a running turn, restored from bb7052d80 (ticket 665, Rahul 27 Oct: queued messages go all at once).
+ * Callers skip this while a layer is open (menu, popover, dialog, sheet, panel): that Esc only closes the layer.
+ * - Messages queued: they are sent now as one message in place of the running turn (`takeQueued` then redirect). Not a stop.
+ * - Nothing queued: nothing, unless Settings > "Stop with a single Esc" is on, in which case the turn stops at once.
+ * The Stop button, ⌘. and Ctrl+Enter are separate and are not this function.
  */
 export function useRequestStop(): (sessionId: string) => void {
   const store = useIdxStore();
@@ -17,7 +18,10 @@ export function useRequestStop(): (sessionId: string) => void {
   return useCallback((sessionId) => {
     const st = store.getState();
     if (st.sessions[sessionId]?.status !== 'working') return;
-    if (queuedMessages(st.messages[sessionId] ?? EMPTY_MESSAGES).length > 0) return;
+    if (queuedMessages(st.messages[sessionId] ?? EMPTY_MESSAGES).length > 0) {
+      void sa.sendQueuedNow(sessionId);
+      return;
+    }
     if (usePrefs.getState().stopWithSingleEsc) void sa.stopTurn(sessionId);
   }, [store, sa]);
 }

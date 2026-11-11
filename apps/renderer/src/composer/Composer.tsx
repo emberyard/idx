@@ -1,4 +1,5 @@
 import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
@@ -717,8 +718,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
     if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
-    // ticket 1183 (UX-30): Esc on a running turn only closes things. A dialog or popover that is open keeps Esc for itself; with none open and
-    // nothing queued, Settings > "Stop with a single Esc" (off by default) stops. Esc never sends a queued message.
+    // Ticket 1183: a layer that is open keeps this Esc (it only closes). With none open, queued messages go together; with nothing queued,
+    // "Stop with a single Esc" (off by default) stops. Ctrl+Enter on an empty box is the other way to send the queue.
     if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && working) {
       if (useOverlayStore.getState().count > 0) return;
       e.preventDefault();
@@ -790,6 +791,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 
   return (
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
+      <HighRiskArrivals />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {handedOff && sessionId ? (
         <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">

@@ -1,11 +1,10 @@
 import { REWIND } from '#config';
 import { SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Kbd, Popover, Skeleton } from '../ui';
+import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton } from '../ui';
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
 import { SnapshotRestore } from './SnapshotRestore';
@@ -59,26 +58,22 @@ function Picker({ sessionId }: { sessionId: string }) {
   const pick = useRewind((s) => s.pick);
   const list = useMemo(() => recentPrompts(messages), [messages]);
   const [active, setActive] = useState(0);
-  const box = useRef<HTMLUListElement>(null);
-  useEffect(() => { box.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }); }, [active]);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, [active, list.length]);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(list.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     else if (e.key === 'Enter' && list[active]) { e.preventDefault(); pick(list[active]!.id); }
   };
   return (
-    <div onKeyDown={onKey}>
+    <div>
       <p className="mb-2 font-medium">Rewind to which prompt?</p>
       {list.length === 0 ? <p className="text-muted-foreground">No prompts to go back to yet.</p> : (
-        <ul ref={box} role="listbox" aria-label="Your recent prompts" className="flex max-h-composer-max flex-col gap-0.5 overflow-y-auto">
-          {list.map((m, i) => (
-            <li key={m.id} role="option" aria-selected={i === active} tabIndex={i === active ? 0 : -1} onClick={() => pick(m.id)} onMouseEnter={() => setActive(i)}
-              className={cn('flex min-h-control items-center gap-3 rounded-lg px-2 outline-none transition-quick', i === active ? 'bg-hover text-foreground' : 'state-fill')}>
-              <span className="min-w-0 flex-1 truncate">{snip(textOf(m)) || 'Image'}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{timeOf(m.ts)}</span>
-            </li>
-          ))}
-        </ul>
+        <div ref={box} tabIndex={0} className="outline-none focus-ring" onKeyDown={onKey}>
+          <Listbox id="rewind-prompts" label="Your recent prompts" className="max-h-composer-max overflow-y-auto" emptyText="No prompts to go back to yet."
+            activeId={list[active]?.id ?? null} onActiveChange={(id) => { const i = list.findIndex((m) => m.id === id); if (i >= 0) setActive(i); }} onSelect={(id) => pick(id)}
+            options={list.map((m) => ({ id: m.id, label: snip(textOf(m)) || 'Image', meta: timeOf(m.ts) }))} />
+        </div>
       )}
       <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Kbd keys="up" /><Kbd keys="down" /> choose <Kbd keys="enter" /> next <Kbd keys="esc" /> {C.cancel}</p>
     </div>
@@ -130,7 +125,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
       const next = enabled[(Math.max(at, 0) + (e.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]!;
       setMode(next.mode);
       requestAnimationFrame(() => group.current?.querySelector<HTMLElement>(`[data-mode="${next.mode}"]`)?.focus({ preventScroll: true }));
-    } else if (e.key === 'Enter' && (e.target as HTMLElement).getAttribute('role') === 'radio') {
+    } else if (e.key === 'Enter' && (e.target as HTMLElement).closest('[data-kit="radio"], [role="radio"]')) {
       e.preventDefault();
       void confirm();
     }
@@ -162,17 +157,20 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
         </div>
       ) : (
         <>
-          <div ref={group} role="radiogroup" aria-label="What to restore" className="flex flex-col gap-1">
+          <div ref={group}>
             {/* ticket 1183 (UX-32): only what can be done is offered; why the rest cannot is said once, below. */}
-            {options.filter((o) => o.reason === null).map((o) => (
-              <button key={o.mode} type="button" role="radio" data-mode={o.mode} aria-checked={mode === o.mode} disabled={o.reason !== null}
-                tabIndex={mode === o.mode ? 0 : -1} onClick={() => setMode(o.mode)}
-                className={cn('flex flex-col items-start rounded-lg border px-3 py-2 text-left outline-none transition-quick focus-ring',
-                  mode === o.mode ? 'border-ring bg-hover' : 'border-border state-fill', o.reason !== null && 'cursor-not-allowed text-muted-foreground hover:bg-transparent')}>
-                <span className="font-medium">{o.label}</span>
-                <span className="text-xs text-muted-foreground">{o.detail}</span>
-              </button>
-            ))}
+            <RadioGroup label="What to restore">
+              {options.filter((o) => o.reason === null).map((o) => (
+                <Card key={o.mode} padded={false}>
+                  <Radio data-mode={o.mode} checked={mode === o.mode} onChange={() => setMode(o.mode)}>
+                    <span className="flex flex-col items-start">
+                      <span className="font-medium">{o.label}</span>
+                      <span className="text-xs text-muted-foreground">{o.detail}</span>
+                    </span>
+                  </Radio>
+                </Card>
+              ))}
+            </RadioGroup>
           </div>
           {p.code.available ? <FilePreview code={p.code} /> : null}
           {unavailable.length > 0 ? <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{[...new Set(unavailable)].join(' ')}</p> : null}

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_NAV } from '../store/nav';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { adjacentChat, visibleChatIds } from './chatOrder';
+import { adjacentChat, adjacentStop, visibleChatIds, walkOrder } from './chatOrder';
+import { makeAttention } from '../test/fixtures';
+import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
+import { fireEvent, screen } from '@testing-library/react';
 import { Sidebar } from './Sidebar';
 
 const now = Date.now();
@@ -40,5 +43,30 @@ describe('ticket 339: Previous / Next Chat walk the order the sidebar shows', ()
     expect(adjacentChat(['x', 'y', 'z'], null, -1)).toBe('z');
     expect(adjacentChat(['x', 'y', 'z'], 'gone', 1)).toBe('x');
     expect(adjacentChat([], 'x', 1)).toBeNull();
+  });
+});
+
+describe('IDX-1183 (R2A2, step 5): ⌥⌘↑ / ⌥⌘↓ visit every chat the sidebar shows, the Needs you group first', () => {
+  const world = () => ({
+    ...state(),
+    windowProjectIds: ['p1', 'p2'],
+    projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/a' }), p2: makeProject({ id: 'p2', name: 'site', kind: 'repo', path: '/b' }) },
+    sessions: { ...state().sessions, w: makeSession({ id: 'w', projectId: 'p2', title: 'Waiting elsewhere', lastEventAt: now - 5000, status: 'needs_you' }) },
+    attention: [makeAttention({ sessionId: 'd', projectId: 'p1', kind: 'permission', since: now - 9000 }), makeAttention({ sessionId: 'w', projectId: 'p2', kind: 'permission', since: now - 8000 })],
+  });
+  it('walkOrder is the group (oldest wait first, every project) and then the rows of the project in front: nothing the sidebar shows is skipped', () => {
+    const { store } = renderWithIdx(<Sidebar />, { state: world() });
+    expect(walkOrder(store.getState(), 'p1', now).map((s) => s.sessionId)).toEqual(['d', 'w', 'c', 'a', 'b']);
+    expect(adjacentStop(walkOrder(store.getState(), 'p1', now), 'b', 1)?.sessionId).toBe('d'); // wraps to the group
+    expect(adjacentStop(walkOrder(store.getState(), 'p1', now), 'c', -1)?.sessionId).toBe('w');
+  });
+  function Keys() { useGlobalShortcuts(); return null; }
+  it('the real key: from the last row, ⌥⌘↓ goes to the first Needs you chat; ⌥⌘↑ from a row steps up into the group, opening a chat of another project', () => {
+    const { store } = renderWithIdx(<><Keys /><Sidebar /></>, { state: world() });
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
+    expect(store.getState().activeSessionByProject.p1).toBe('d'); // b was last: wraps to the group
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
+    expect(store.getState().activeProjectId).toBe('p2'); // the second waiting chat belongs to the other project
+    expect(screen.getAllByRole('navigation', { name: 'Sidebar' }).length).toBeGreaterThan(0);
   });
 });

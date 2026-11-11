@@ -422,12 +422,14 @@ function Changes({ projectId }: { projectId: string }) {
       style={column ? ({ '--changes-column': `${VIEW.column}px` } as CSSProperties) : undefined}>
       <Button variant="quiet" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle" className="flex shrink-0 items-center gap-2 text-left text-muted-foreground">
         {listOpen ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}
-        <span className="text-foreground">{plural(parsed.models.length || files?.length || 0, 'file')} changed</span>
+        <span className="text-foreground">{plural((scope === 'commit' && chatFiles.size > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)).length : parsed.models.length) || files?.length || 0, 'file')} changed</span>
         <Counts add={add} del={del} />
       </Button>
       {listOpen ? (
         <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRow, maxHeight: `${VIEW.listMaxPercent}vh` }}>
-          <FileList models={parsed.models} current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
+          <FileList models={scope === 'commit' && chatFiles.size > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)) : parsed.models}
+            outside={scope === 'commit' && chatFiles.size > 0 ? parsed.models.filter((m) => !chatFiles.has(m.path)) : []}
+            current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
             isAccepted={ctx.isFileAccepted} revertedFiles={new Set([...reverted].filter(([, v]) => v.file).map(([k]) => k))} comments={ctx.fileCommentCount}
             canRevert={!readOnly} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />
         </div>

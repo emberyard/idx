@@ -8,7 +8,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxStore } from '../store/store';
 import { isAntigravity } from '../store/profiles';
 import { useSessionActions } from '../store/sessionActions';
-import { Button, Dialog, Select, toast } from '../ui';
+import { Button, Dialog, Radio, RadioGroup, Select, toast } from '../ui';
 
 /**
  * ticket 460 A3: Fork to another CLI. Pick the CLI (by account) and a model; the host builds the hand-off pack (record lines with their
@@ -90,15 +90,14 @@ export function ForkToCli() {
     <Dialog open={sessionId !== null} onOpenChange={(o) => { if (!o) done(); }} title={C.title} description={C.intro} initialFocusRef={confirmRef}>
       <form data-fork-to className="flex flex-col gap-3 p-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         {targets.length === 0 ? <p className="text-sm text-muted-foreground">{C.noAccounts}</p> : (
-          <fieldset className="flex flex-col gap-1">
-            <legend className="pb-1 text-sm text-muted-foreground">{C.account}</legend>
+          <RadioGroup label={C.account} className="gap-1">
             {targets.map((p) => (
               <label key={p.id} data-fork-account={p.id} data-fork-cli={p.provider} className="flex items-center gap-2 text-sm text-foreground">
-                <input type="radio" name="fork-account" value={p.id} checked={profileId === p.id} onChange={() => setProfileId(p.id)} />
+                <Radio value={p.id} checked={profileId === p.id} onChange={() => setProfileId(p.id)} />
                 <span className="min-w-0 truncate">{cliName(p.provider)} · {p.label}</span>
               </label>
             ))}
-          </fieldset>
+          </RadioGroup>
         )}
         {native ? <p data-fork-native className="text-sm text-muted-foreground">{C.claudeNative}</p> : target ? (
           <label className="flex flex-col gap-1 text-sm">

@@ -15,18 +15,22 @@ export const RADIO_GROUP_VARIANTS = ['vertical', 'horizontal'] as const;
 
 const GroupName = createContext<string | undefined>(undefined);
 
-export function Radio({ className, disabled, name, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+export function Radio({ className, disabled, name, children, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { children?: ReactNode }) {
   const groupName = useContext(GroupName);
   return (
-    <label data-radio data-kit="radio" data-variant="radio" data-size="xs" className={cn('group/radio relative grid size-control-xs shrink-0 place-items-center rounded-full focus-ring-within',
+    <label data-radio data-kit="radio" data-variant="radio" data-size="xs" className={cn(
+      children
+        ? 'group/radio flex w-full min-w-0 items-start gap-2 rounded-lg px-3 py-2 text-left has-checked:bg-overlay-selected focus-ring-within'
+        : 'group/radio relative grid size-control-xs shrink-0 place-items-center rounded-full focus-ring-within',
       disabled ? 'cursor-default opacity-(--idx-effect-disabled-opacity)' : 'cursor-pointer', className)}>
-      <input type="radio" name={name ?? groupName} className="peer absolute inset-0 m-0 size-full cursor-[inherit] appearance-none opacity-0" disabled={disabled} {...props} />
-      <span aria-hidden className={cn('pointer-events-none grid size-icon place-items-center rounded-full border border-field-border bg-transparent transition-quick [&>span]:opacity-0',
+      <input type="radio" name={name ?? groupName} className={cn('peer cursor-[inherit] appearance-none opacity-0', children ? 'sr-only' : 'absolute inset-0 m-0 size-full')} disabled={disabled} {...props} aria-checked={typeof props.checked === 'boolean' ? props.checked : undefined} />
+      <span aria-hidden className={cn('pointer-events-none grid size-icon shrink-0 place-items-center rounded-full border border-field-border bg-transparent transition-quick [&>span]:opacity-0',
         'peer-enabled:group-hover/radio:border-foreground/40 peer-enabled:group-hover/radio:bg-overlay-hover peer-enabled:group-active/radio:bg-overlay-pressed',
         'peer-checked:border-primary peer-checked:bg-primary peer-checked:[&>span]:opacity-100',
         'peer-checked:peer-enabled:group-hover/radio:border-primary-hover peer-checked:peer-enabled:group-hover/radio:bg-primary-hover peer-checked:peer-enabled:group-active/radio:border-primary-pressed peer-checked:peer-enabled:group-active/radio:bg-primary-pressed')}>
         <span className="size-1.5 rounded-full bg-primary-foreground transition-quick" />
       </span>
+      {children ? <span className="min-w-0 flex-1">{children}</span> : null}
     </label>
   );
 }

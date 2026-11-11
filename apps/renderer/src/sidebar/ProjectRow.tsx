@@ -119,7 +119,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   // ticket 652: folded, a reply you have not read in one of its chats shows the chat row's ink dot here (needs you still wins; it clears with the row's dot).
   const byProject = useAttentionByProject();
   const fresh = !expanded && summary.status !== 'waiting' ? rollupFor(byProject, [project.id]) : null;
-  const dot = summary.status === 'waiting' ? glyphFor('needs_you') : summary.status === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : null; // ticket 617 / 630: a still ring in lists, one spinner only (chat header)
+  // ticket 1183 (R2A2): amber means "needs you" and shows one way: the chat's own row in the Needs you group (and the Inbox count). A project row never wears the amber triangle for the same chat.
+  const dot = summary.status === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : null; // ticket 617 / 630: a still ring in lists, one spinner only (chat header)
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">

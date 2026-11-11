@@ -127,7 +127,7 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
     const b = row({ status: 'needs_you' });
-    expect(b.querySelector('[data-glyph="answer"]')).not.toBeNull();
+    expect(b.querySelector('[data-glyph="approval"]')).not.toBeNull();
     expect(b.querySelector('[data-glyph="idle"]')).toBeNull();
     expect(b.querySelector('[data-mark-slot]')).toBeNull();
     // ticket 1176: the pinned Needs you group says it, so the row keeps its mark and age and drops the word (the title is cut once).

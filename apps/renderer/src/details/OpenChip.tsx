@@ -47,27 +47,14 @@ function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, childr
     if (e.key !== 'Enter' && openKeys.some((k) => matchShortcut(e, k))) { e.preventDefault(); e.stopPropagation(); open(item, 'keyboard'); return; }
     if (dismissKeys.some((k) => matchShortcut(e, k)) && !active) { e.preventDefault(); e.stopPropagation(); focusComposer(); }
   };
-  const tip = isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`;
-  // The visible word is "Open" (or the caller's children). The hover text says where it opens, so it is a tooltip, not a second copy of the label.
-  if (bare) {
-    return (
-      <Tooltip label={tip}>
-      <button type="button" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active} aria-label={label}
-        className={cn('rounded-lg focus-ring', className)}
-        onClick={press} onKeyDown={onKeyDown}>
-        {children}
-      </button>
-      </Tooltip>
-    );
-  }
+  const hint = isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`;
   return (
-    <Tooltip label={tip}>
-    <Button size="sm" variant="quiet" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active}
-      aria-label={label}
-      className={cn('shrink-0', className)}
-      onClick={press} onKeyDown={onKeyDown}>
-      {children ?? <><PanelRight aria-hidden />{DETAILS.copy.open}</>}
-    </Button>
+    <Tooltip label={hint}>
+      <Button size="sm" variant="quiet" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active} aria-label={label}
+        className={cn(bare ? undefined : 'shrink-0', className)}
+        onClick={press} onKeyDown={onKeyDown}>
+        {children ?? <><PanelRight aria-hidden />{DETAILS.copy.open}</>}
+      </Button>
     </Tooltip>
   );
 }

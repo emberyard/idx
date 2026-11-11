@@ -97,15 +97,15 @@ describe('⌘⌥↑ / ⌘⌥↓ walk the chats the way "This project" lists them
     ...extra,
   });
   const active = (store: { getState(): { activeSessionByProject: Record<string, string | null> } }) => store.getState().activeSessionByProject['p1'];
-  it('steps pinned first, then recent; a chat that needs you (it is in the Needs you group, not in the rows) is skipped; wraps at the ends', () => {
+  it('IDX-1183 (R2A2): visits the Needs you group first (s3), then pinned, then recent, in the order the sidebar shows them; wraps at the ends', () => {
     const { store } = renderWithIdx(<Probe />, { state: st() });
-    // IDX-1183: the rows are s4 (pinned), s1, s2. s3 waits on you: ⌘⇧U goes there.
+    // The walk is [s3 (group), s4 (pinned), s1, s2]; s2 is in front.
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s4'); // s2 was last: wrapped to the top (pinned)
+    expect(active(store)).toBe('s3'); // s2 was last: wrapped to the group
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s1');
-    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
     expect(active(store)).toBe('s4');
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s3');
     fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
     expect(active(store)).toBe('s2'); // wrapped to the bottom
   });
@@ -280,5 +280,25 @@ describe('IDX-1183: F6 walks the areas, keys move focus into a view, pin has a k
     const { user, store } = renderWithIdx(<Probe />, { state: state('idle') });
     await user.keyboard('{Control>}{Meta>}a{/Meta}{/Control}');
     expect(store.getState().view).toBe('archive'); // the Archive page (Projects ▸ Archived)
+  });
+});
+
+describe('IDX-1183 (R2A2, UX-60): the resize handles are not Tab stops; the sidebar and the panel resize from the keyboard', () => {
+  it('⌃⌘→ / ⌃⌘← nudge the sidebar by the handle step and stop at its bounds', async () => {
+    const { user, store } = renderWithIdx(<Probe />, { state: { ...state('idle'), sidebarOpen: true } });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
+    const before = store.getState().sizes.sidebar;
+    await user.keyboard('{Control>}{Meta>}{ArrowRight}{/Meta}{/Control}');
+    expect(store.getState().sizes.sidebar).toBe(before + 16);
+    await user.keyboard('{Control>}{Meta>}{ArrowLeft}{ArrowLeft}{/Meta}{/Control}');
+    expect(store.getState().sizes.sidebar).toBe(before - 16);
+  });
+  it('⌃⌘⇧← widens the open panel, ⌃⌘⇧→ narrows it', async () => {
+    const { user, store } = renderWithIdx(<Probe />, { state: { ...state('idle'), sidebarOpen: true, rightPanel: { open: true, tab: 'files' } } });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
+    await user.keyboard('{Control>}{Meta>}{Shift>}{ArrowLeft}{/Shift}{/Meta}{/Control}');
+    const wider = store.getState().sizes.panel!;
+    await user.keyboard('{Control>}{Meta>}{Shift>}{ArrowRight}{ArrowRight}{/Shift}{/Meta}{/Control}');
+    expect(store.getState().sizes.panel!).toBe(wider - 32);
   });
 });
