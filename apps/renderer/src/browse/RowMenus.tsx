@@ -111,9 +111,11 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
     ...pick('archive'), ...pick('discard'),
     { kind: 'item', id: 'remove', label: sandbox ? PROJECTS_PAGE.deleteSandbox : PROJECTS_PAGE.removeFromList, icon: Trash2, destructive: true, onSelect: () => setRemoving(true) },
   ] : [];
+  // ticket 1183 r2: icons on some items only put the labels on two edges: this menu has none (the words carry it).
+  const plain = entries.map((e): MenuEntry => { if (e.kind !== 'item' || !('icon' in e)) return e; const { icon: _icon, ...rest } = e; return rest as MenuEntry; });
   return (
     <>
-      <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen} entries={entries}
+      <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen} entries={plain}
         trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="ghost-muted" data-row-menu><Ellipsis /></IconButton>} />
       {renaming ? <RenameDialog project={project} onClose={() => setRenaming(false)} /> : null}
       {removing ? <RemoveDialog project={project} onClose={() => setRemoving(false)} /> : null}

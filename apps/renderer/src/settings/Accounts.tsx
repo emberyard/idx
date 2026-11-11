@@ -485,12 +485,6 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
           <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
           {problem}
-          {!checking && status?.state === 'not-signed-in' && info.signIn && !signIn ? (
-            <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-signed-out-hint">
-              <span>Sign in to use this account.</span>
-              <Button size="sm" variant="secondary" aria-label={`Sign in ${account.label} (from status)`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
-            </span>
-          ) : null}
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
           {/* ticket 290: accounts from before the name guard can share a name; say so once, with the way out. */}
           {sameNameAs && !renaming ? (
@@ -567,52 +561,6 @@ function AntigravityTypeField({ values, saved, onChange }: { values: Record<stri
       <Segmented label="Google account type" value={value || null} onValueChange={(v) => onChange('googleAccountType', v)}
         options={[{ value: 'personal', label: 'Personal' }, { value: 'workspace', label: 'Workspace' }]} />
     </div>
-  );
-}
-
-/** ticket 1183: a chip says whether its account is signed in: a check and "Signed in" (ok), a ring and the plain state otherwise, never colour alone. */
-function GlanceState({ status }: { status: AccountStatus | undefined }) {
-  // A CLI that is not installed has a "problem" status; the CLI card says so, so the chip stays silent rather than name the wrong CLI.
-  if (!status || status.problem) return null;
-  const ok = status.state === 'signed-in' || status.state === 'configured';
-  return (
-    <span data-testid="glance-state" data-state={status.state} className={cn('flex items-center gap-1', ok ? 'text-ok-text' : 'text-muted-foreground')}>
-      {ok ? <Check aria-hidden className="size-icon-status" /> : <Circle aria-hidden className="size-icon-status" />}{stateLabel(status)}
-    </span>
-  );
-}
-
-/** Ticket 282 "Connected accounts at a glance": one chip per account, billing, headroom, the default, shared usage. */
-function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
-  const { statuses } = useAccountsCtx();
-  const details = useAccountMeta((s) => s.details);
-  const usage = useAccountMeta((s) => s.usage);
-  const defaultId = usePrefs((s) => s.defaultProfileId);
-  if (accounts.length === 0) return null;
-  const entries = glanceEntries({ accounts, details, usage, defaultId: defaultId ?? DEFAULT_PROFILE_ID, now: Date.now(), metered: isMetered });
-  return (
-    <section data-testid="glance-strip" aria-label={ACCOUNTS.info.glance.heading} className="flex flex-col gap-1.5">
-      <h2 className="group-label text-muted-foreground">{ACCOUNTS.info.glance.heading}</h2>
-      <ul className="flex flex-wrap gap-2">
-        {entries.map((e) => (
-          <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-3 py-1.5 text-xs">
-            <span className="flex min-w-0 items-center gap-1.5">
-              {(() => { const p = accounts.find((x) => x.id === e.id); const mark = p ? brandIconForAccountKind(p.kind ?? p.provider) : null; return mark ? <BrandIcon id={mark} size="icon-sm" /> : null; })()}
-              <span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}
-            </span>
-            <GlanceState status={statuses[e.id]} />
-            {e.billing === CAPABILITY_COPY.billing.varies && e.headroom === ACCOUNTS.info.glance.notReported ? null : (
-              <span className="text-muted-foreground">
-                {e.billing !== CAPABILITY_COPY.billing.varies ? e.billing : null}
-                {e.billing !== CAPABILITY_COPY.billing.varies && e.headroom !== ACCOUNTS.info.glance.notReported ? ' · ' : null}
-                {e.headroom !== ACCOUNTS.info.glance.notReported ? <span data-testid="glance-headroom">{e.headroom}</span> : null}
-              </span>
-            )}
-            {e.sharesWith ? <span data-testid="glance-shares" className="text-muted-foreground">{ACCOUNTS.info.glance.sharesWith(e.sharesWith)}</span> : null}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -741,8 +689,10 @@ export function AccountsIntro() {
     <div className="flex flex-col gap-3">
       {/* ticket 1162: moved here from under the New chat message box. */}
       {notSetUp.length > 0 ? <p data-testid="cli-not-set-up" className="text-xs text-muted-foreground">{CLI_READINESS.notSetUp(notSetUp.map((c) => AGENT_CHOICE_LABEL[c]).join(', '))}</p> : null}
-      {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' && secrets.state !== 'secret-service' ? <SecretsNote status={secrets} /> : null}
-      <GlanceStrip accounts={accounts} />
+      {/* ticket 1183 r2: the test-key note names an env variable (developer text), so it sits behind Details; a real problem keeps its line. */}
+      {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' && secrets.state !== 'secret-service'
+        ? (secrets.state === 'insecure' || secrets.state === 'keyfile' ? <Fold id="accounts-secrets-note" label="Details"><div className="pt-1"><SecretsNote status={secrets} /></div></Fold> : <SecretsNote status={secrets} />)
+        : null}
       <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>
     </div>
   );

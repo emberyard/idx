@@ -79,7 +79,7 @@ function ByCli({ res }: { res: ActivityResult }) {
   const [sort, setSort] = useState<TableSort | null>({ id: 'cost', dir: 'desc' });
   const total = res.totals.costCliUsd;
   const cols: Column<ActivityRow>[] = [
-    { id: 'name', label: A.copy.colName.cli, width: 'minmax(0,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
+    { id: 'name', label: A.copy.colName.cli, width: 'minmax(7.5rem,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
     { id: 'chats', label: C.chats, width: '4rem', right: true, sort: (r) => r.chats, cell: (r) => <span className="tabular-nums">{r.chats}</span> },
     { id: 'share', label: C.share, width: '4.5rem', right: true, sort: (r) => sharePercent(r.costCliUsd, total), cell: (r) => { const s = sharePercent(r.costCliUsd, total); return <Cell text={s === null ? null : `${s}%`} />; } },
     { id: 'cost', label: C.cost, width: '5.5rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={costText(r.costCliUsd)} /> },
@@ -125,7 +125,7 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
   const [all, setAll] = useState(false);
   void filters;
   const cols: Column<ActivityRow>[] = [
-    { id: 'name', label: A.copy.colName[group], width: 'minmax(0,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
+    { id: 'name', label: A.copy.colName[group], width: 'minmax(7.5rem,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
     { id: 'turns', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
     { id: 'out', label: C.out, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={r.out === null ? null : formatTokens(r.out)} /> },
     { id: 'time', label: C.time, width: '7rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
@@ -195,6 +195,8 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
     void client.call('settings.set', { usageTracking: true }).then(() => { setTurning(false); toast({ title: C.turnedOn }); byCli.retry(); }, () => { setTurning(false); toast({ title: C.turnOnFailed, tone: 'error' }); });
   };
   const change = t && cliRes?.previous != null ? changePercent(t.costCliUsd, cliRes.previous.costCliUsd) : null;
+  // ticket 1183 r2: no data means no card (an empty "Cost" card with a Filter button over nothing says nothing).
+  if (enabled !== false && byCli.status !== 'error' && cliRes && (nothingEver || (t!.turns === 0 && !hasFilters(filters)))) return null;
   return (
     <Region id="activity-cost" title={C.title}
       actions={<FilterButton filters={filters} set={set} options={cliRes?.options} profiles={profiles} onClear={clear} />}>
@@ -209,7 +211,7 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
       ) : (
         <>
           <div className="flex flex-col gap-1" data-testid="activity-headline">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               {t!.costCliUsd === null ? <span className="type-ui text-muted-foreground" data-testid="activity-headline-cost"><NotReported /></span> : <b className="type-stat tabular-nums" data-testid="activity-headline-cost">{formatUsd(t!.costCliUsd)}</b>}
               <span className="type-ui text-muted-foreground tabular-nums">· {C.turns(t!.turns, t!.chats)}</span>
               {change !== null ? <span className="type-ui tabular-nums text-muted-foreground" data-testid="activity-change">{C.vs(change)}</span> : null}

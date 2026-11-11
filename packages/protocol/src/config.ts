@@ -2434,12 +2434,12 @@ export const LAYOUT = {
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
-   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183: 880, up from 760: a 760 column left 700 px empty on each side of a 2560 window). The wide 1400 column (IDX-814) is gone:
+   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183 r2: 760; 880 was tried and put controls too far from their labels). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
-  settingsColumnWidth: 880,
-  /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen). */
-  activityColumnWidth: 1440,
+  settingsColumnWidth: 760,
+  /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
+  activityColumnWidth: 960,
   projectsColumnWidth: 1280,
   settingsTopNavBelow: 1100,
   /**
@@ -10647,7 +10647,9 @@ export const USAGE_ACTIVITY = {
         near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
         resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
         resetsIn: (left: string) => `resets in ${left}`, reachedLine: (left: string) => `Limit reached · resets in ${left}`, reachedNoReset: 'Limit reached · reset time not reported',
-        ahead: (n: number) => `Ahead of pace +${n}`,
+        ahead: (n: number) => `${n}% faster than an even pace`,
+        /** IDX-1183 r2: a failed refresh is a quiet note with when it last worked, not a red line. */
+        lastChecked: (minutes: number) => (minutes < 1 ? 'Last checked just now' : minutes === 1 ? 'Last checked 1 min ago' : `Last checked ${minutes} min ago`), neverChecked: 'Not checked yet', retry: 'Retry',
         paused: (names: string) => `Likely paused here: ${names}`, pausedNone: 'No chat looks stopped by it right now.',
         /** IDX-1183: no CLI reports which chats a limit paused; IDX works it out from chat states, so it says "likely" and why. */
         pausedWhy: 'Inferred by IDX, not reported by the CLI: chats on this account that are working, waiting for you or failed while the limit is reached, plus chats whose own transcript says the limit was hit.',
@@ -10674,14 +10676,14 @@ export const USAGE_ACTIVITY = {
         chipRemove: (what: string) => `Remove filter ${what}`, bypass: 'Bypass only',
       },
       scheduled: {
-        title: 'Scheduled', count: (n: number) => `(${n})`, none: 'No scheduled tasks in running chats.', openChat: 'Open a running chat to see its tasks.',
+        title: 'Scheduled', count: (n: number) => `${n}`, none: 'No scheduled tasks in running chats.', openChat: 'Open a running chat to see its tasks.',
         repeats: 'Repeats', once: 'Once', wakeup: 'Wake-up', next: (when: string) => `next ${when}`, nextUnknown: 'next time not known',
         cancel: 'Cancel', cancelAsk: 'Cancel this task?', cancelYes: 'Cancel task', cancelKeep: 'Keep', cancelHint: 'Asks the CLI to cancel this task with its own command.',
         failed: (why: string) => `Could not read scheduled tasks: ${why}`, noProject: 'No project',
       },
       time: {
         title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Not measured',
-        empty: 'No time recorded in this range.', recordingOff: 'Recording is off.',
+        empty: 'No time recorded in this range.', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.',
         byProject: 'By project', byChat: 'By chat', byCli: 'By CLI', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
         ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
       },

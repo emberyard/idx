@@ -37,7 +37,8 @@ const host = (tracker?: string) => {
 };
 const ui = <><ActivityPage /><ToastViewport /></>;
 const timeState = { state: { view: 'activity' as const } };
-const openFold = async (): Promise<void> => { await userEvent.click(await screen.findByRole('button', { name: USAGE_ACTIVITY.page.copy.time.worklog })); };
+const openDetails = async (): Promise<void> => { const d = await screen.findAllByRole('button', { name: 'Details' }); await userEvent.click(d[0]!); };
+const openFold = async (): Promise<void> => { await openDetails(); await userEvent.click(await screen.findByRole('button', { name: USAGE_ACTIVITY.page.copy.time.worklog })); };
 const card = async (key: string) => waitFor(() => { const el = document.querySelector(`[data-worklog-card="${key}"]`); if (!el) throw new Error(`no card ${key}`); return el as HTMLElement; });
 
 describe('Worklog suggestions (ticket 732 P3)', () => {

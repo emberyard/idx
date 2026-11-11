@@ -36,7 +36,8 @@ const host = (t: UsageTimeline) => createFakeHost({ 'usage.timeline': () => t, '
 const timeState = { state: { view: 'activity' as const } };
 
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); setFeatureSink(null); });
-const openHow = async (): Promise<void> => { await userEvent.click(await screen.findByRole('button', { name: USAGE_TIMELINE.copy.section(productName()) })); };
+const openDetails = async (): Promise<void> => { const d = await screen.findAllByRole('button', { name: 'Details' }); await userEvent.click(d[0]!); };
+const openHow = async (): Promise<void> => { await openDetails(); await userEvent.click(await screen.findByRole('button', { name: USAGE_TIMELINE.copy.section(productName()) })); };
 const setLab = (state: 'off' | 'on') => act(() => useLabsStore.setState({ snapshot: { features: [labRow(state)] }, load: 'ready' }));
 
 describe('How I use <product> (ticket 540)', () => {

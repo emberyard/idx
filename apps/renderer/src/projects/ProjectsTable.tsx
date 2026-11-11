@@ -13,7 +13,7 @@ import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
 import { type BrowserSort, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
-import { Button, EmptyState, IconButton, Segmented, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList, WaitingMark } from '../ui';
+import { Button, EmptyState, IconButton, Segmented, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList } from '../ui';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
@@ -26,28 +26,50 @@ const COL = {
   working: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @lg:flex',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
   activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',
-  state: 'hidden w-32 shrink-0 @4xl:block',
+  state: 'hidden w-28 shrink-0 @4xl:block',
   path: 'hidden min-w-0 flex-[2] @6xl:block',
+  /** The row's own actions: a slot in the row (never drawn over a column), wide enough for Open, Pin and the menu. */
+  actions: 'flex w-28 shrink-0 items-center justify-end gap-1',
   window: 'hidden w-36 shrink-0 @5xl:block',
 } as const;
 
+/** The project's own words only: no filler for a missing description, and "No git" is not worth a line. */
+function quietMeta(card: ProjectCard | undefined): string {
+  const m = metaLine(card);
+  return m === PROJECT_CARDS.copy.noGit ? '' : m.replace(new RegExp(` · ${PROJECT_CARDS.copy.noGit}$`), '');
+}
+
 function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }) {
-  const meta = metaLine(card);
+  const meta = quietMeta(card);
+  const text = !card || card.computedAt === null || card.folderMissing ? aboutLine(card) : card.description ?? '';
   return (
     <span className={cn(COL.about, 'flex-col justify-center')} data-project-about title={hoverText(card, now) || undefined}>
-      <Truncate text={aboutLine(card)} className={cn('block text-sm', card?.description ? 'text-foreground' : 'text-muted-foreground')} />
+      {text ? <Truncate text={text} className={cn('block text-sm', card?.description ? 'text-foreground' : 'text-muted-foreground')} /> : null}
       {meta ? <Truncate text={meta} className="block text-xs text-muted-foreground" /> : null}
+    </span>
+  );
+}
+
+/** A path that keeps its last folder: the front is cut with "…", never the end (the folder is what tells two projects apart). */
+function MiddlePath({ path, className }: { path: string; className?: string }) {
+  const i = path.lastIndexOf('/');
+  const head = i > 0 ? shortPath(path.slice(0, i)) + '/' : '';
+  const tail = i >= 0 ? path.slice(i + 1) : path;
+  return (
+    <span title={path} className={cn('flex min-w-0 text-xs text-muted-foreground', className)}>
+      <span className="min-w-0 truncate">{head}</span><span className="max-w-[70%] shrink-0 truncate">{tail}</span>
     </span>
   );
 }
 
 function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: number; name: string }) {
   const actions = useActions();
+  // ticket 1183 r2: "Active" on every row says nothing; only another state (and unsaved work) is written.
   if (!card || card.computedAt === null) return <span className={COL.state} />;
   const why = unsavedWhy(card).join('; ');
   return (
     <span className={cn(COL.state, 'min-w-0')} data-project-state={card.state}>
-      <span title={sinceLine(card, now)} className="block truncate text-xs text-muted-foreground">{PROJECT_CARDS.copy.states[card.state]}</span>
+      {card.state === 'active' ? null : <span title={sinceLine(card, now)} className="block truncate text-xs text-muted-foreground">{PROJECT_CARDS.copy.states[card.state]}</span>}
       {card.unsaved ? <span data-project-unsaved title={why} className="block truncate text-xs font-medium text-foreground">{PROJECT_CARDS.copy.unsaved}</span> : null}
       {card.suggestArchive ? (
         <Tooltip label={PROJECT_CARDS.copy.suggestArchiveHint}>
@@ -69,7 +91,7 @@ function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
   const name = projectLabel(i.project);
   return (
     <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover}
-      className="group relative flex h-full items-center gap-3 rounded-md pl-3 pr-12 text-sm transition-quick state-fill data-[active]:bg-overlay-selected">
+      className="group relative flex h-full items-center gap-4 rounded-md pl-3 pr-2 text-sm transition-quick state-fill data-[active]:bg-overlay-selected">
       <span className={COL.status}>
         {r.needs > 0 ? <StatusGlyph kind="approval" mark="dot" label={statusText(i)} /> : r.working > 0 ? <StatusGlyph kind="working" label="Working" /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -80,19 +102,18 @@ function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
         {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
       </button>
       <AboutCell card={card} now={now} />
-      <span className={COL.needs} data-testid="projects-col-needs" data-count={r.needs}>{r.needs > 0 ? <WaitingMark count={r.needs} label={PROJECTS_PAGE.needsCount(r.needs)} /> : null}</span>
+      <span className={COL.needs} data-testid="projects-col-needs" data-count={r.needs}>{r.needs > 0 ? <><StatusGlyph kind="approval" label={PROJECTS_PAGE.needsCount(r.needs)} /><span className="text-xs text-foreground">{r.needs}</span></> : null}</span>
       <span className={COL.working} data-testid="projects-col-working" data-count={r.working}>
         {r.working > 0 ? <><StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} /><span className="text-xs text-foreground">{r.working}</span></> : null}
       </span>
       <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
       <span className={cn(COL.activity, 'text-xs text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
       <StateCell card={card} now={now} name={name} />
-      <span title={i.project.path} className={cn(COL.path, 'truncate text-xs text-muted-foreground')}>{shortPath(i.project.path)}</span>
+      <MiddlePath path={i.project.path} className={cn(COL.path, 'min-w-0')} />
       {showWindow ? <span className={cn(COL.window, 'text-xs text-muted-foreground')}>{where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : where === 'here' ? PROJECTS_PAGE.window.here : PROJECTS_PAGE.window.closed}</span> : null}
-      {/* Actions float over the row's right edge on hover or focus: they never take a column's width (R3). */}
-      {/* ticket 1183: the ⋯ menu is on every row at rest (quiet); Open and Pin join it on hover, focus or the selected row. */}
-      <div className="absolute right-2 flex items-center gap-1 rounded-md pl-2" data-row-actions>
-        <span className="flex items-center gap-1 rounded-md bg-card pl-1 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100">
+      {/* The row's actions have a slot of their own (no column is ever drawn over): the menu is always there, Open and Pin join it on hover, focus or the selected row. */}
+      <div className={COL.actions} data-row-actions>
+        <span className="flex items-center gap-1 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100">
           <Button size="xs" variant="secondary" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
           <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
             <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="quiet" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
@@ -121,7 +142,7 @@ function NoProjectRow({ count, active, onOpen, onHover }: { count: number; activ
 function TableHeader({ showWindow }: { showWindow: boolean }) {
   const head = 'whitespace-nowrap text-xs font-medium text-muted-foreground';
   return (
-    <div role="row" className={cn('flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1', head)}>
+    <div role="row" className={cn('flex items-center gap-4 border-b border-border pb-1.5 pl-4 pr-3 pt-1', head)}>
       <span aria-hidden className={COL.status} />
       <span role="columnheader" className={COL.name}>{PROJECTS_PAGE.columns.name}</span>
       <span role="columnheader" className={COL.about}>{PROJECT_CARDS.copy.column}</span>
@@ -132,12 +153,13 @@ function TableHeader({ showWindow }: { showWindow: boolean }) {
       <span role="columnheader" className={COL.state}>{PROJECTS_PAGE.statesColumn}</span>
       <span role="columnheader" className={COL.path}>{PROJECTS_PAGE.columns.path}</span>
       {showWindow ? <span role="columnheader" className={COL.window}>{PROJECTS_PAGE.columns.window}</span> : null}
+      <span aria-hidden className={COL.actions} />
     </div>
   );
 }
 
-/** Search, the count and the sort (Recent · Name · Needs you). The sort ids are the window's stored `homeSort` values. */
-function TableHead({ query, setQuery, sort, setSort, count, onKeyDown }: { query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void; count: number; onKeyDown(e: KeyboardEvent<HTMLInputElement>): void }) {
+/** Search and the sort (Recent · Name · Needs you). The sort ids are the window's stored `homeSort` values. */
+function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void; onKeyDown(e: KeyboardEvent<HTMLInputElement>): void }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
       <label className="relative flex min-w-48 flex-1 basis-48 items-center">
@@ -145,7 +167,6 @@ function TableHead({ query, setQuery, sort, setSort, count, onKeyDown }: { query
         <input type="search" aria-label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} autoFocus onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
           className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:border-[var(--idx-focus)] focus-visible:shadow-[0_0_0_1px_var(--idx-focus)] focus-visible:outline-none" />
       </label>
-      <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{count}</span>
       <Segmented label={`Sort ${PROJECTS_PAGE.searchLabel}`} value={sort} onValueChange={setSort} options={PROJECTS_PAGE.sorts.map((o) => ({ value: o.id, label: o.label }))} />
     </div>
   );
@@ -191,8 +212,9 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-project-browser data-projects-table>
-      <TableHead query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
-        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} count={list.length} />
+      {/* ticket 1183 r2: with no project there is nothing to search or sort. */}
+      {infos.length === 0 && !firstLoad ? null : <TableHead query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
+        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} />}
       {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : items.length === 0 ? (
         infos.length === 0 ? (
           // First launch: one centred block with the two ways to start (the polish pass's empty state).

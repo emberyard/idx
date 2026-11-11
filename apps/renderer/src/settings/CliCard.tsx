@@ -3,7 +3,7 @@ import { EllipsisVertical } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { resetCliMemory } from '../composer/cliMemory';
 import { agentOf } from '../store/modes';
-import { Badge, Button, DropdownMenu, FoldToggle, IconButton, type MenuEntry, Card as KitCard } from '../ui';
+import { Button, DropdownMenu, FoldToggle, IconButton, type MenuEntry, Card as KitCard } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { type AnyCliPath, CliPathLine } from './CliPathField';
 import { useSettingReveal } from './reveal';
@@ -13,8 +13,9 @@ const C = SETTINGS_NAV.copy;
 /** What the header says about the CLI: its version when found, "Not found" when not, nothing while the first check runs. */
 function CliChip({ cli }: { cli: AnyCliPath | null }) {
   if (!cli || !cli.check) return null;
-  if (!cli.check.found) return <Badge tone="neutral" data-testid="cli-chip" data-found="false">Not found</Badge>;
-  return <Badge tone="neutral" data-testid="cli-chip" data-found="true">{cli.check.version ? `v${cli.check.version}` : 'Found'}</Badge>;
+  // ticket 1183 r2: a plain fact is text, not a pill.
+  if (!cli.check.found) return <span className="type-meta text-muted-foreground" data-testid="cli-chip" data-found="false">Not found</span>;
+  return <span className="type-meta tabular-nums text-muted-foreground" data-testid="cli-chip" data-found="true">{cli.check.version ? `v${cli.check.version}` : 'Found'}</span>;
 }
 
 /** The inline confirm under a card's header: names what is cleared, for this CLI only. */

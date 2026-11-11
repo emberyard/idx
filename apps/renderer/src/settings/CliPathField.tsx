@@ -4,7 +4,7 @@ import { createContext, useContext, useState } from 'react';
 import type { HostClient } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Input, toast } from '../ui';
+import { Fold, Input, toast } from '../ui';
 import { SettingRow, useHomeValue, useHostSettings } from './row';
 
 /** The part of every CLI check the path line needs. */
@@ -99,6 +99,11 @@ export function pathStatus<C extends CheckLike>(h: CliPathHandle<C>): string {
   return h.checking ? 'Checking…' : h.check ? h.spec.statusLine(h.check) : h.checkError ?? '';
 }
 
+/** One "Details" disclosure holding developer text. */
+function Details({ id, children }: { id: string; children: React.ReactNode }) {
+  return <Fold id={id} label="Details"><div className="pt-1">{children}</div></Fold>;
+}
+
 /**
  * ticket 792 (S13), ticket 1165: one path line for every CLI, the home row of its `<cli>Path` key. The status line is left-aligned under it. A CLI that is not
  * installed and has no path says so in one quiet line; "Set path…" in the card menu opens the field.
@@ -110,12 +115,20 @@ export function CliPathLine<C extends CheckLike>({ cli }: { cli: CliPathHandle<C
   const status = pathStatus(cli);
   const found = cli.check ? cli.check.found : undefined;
   const warnLine = cli.check ? (spec.warn ? spec.warn(cli.check) : !cli.check.found) : false;
+  // ticket 1183 r2: developer text (a path, where it came from, an env name) sits behind Details; only a problem or a quiet "not installed" line stays in view.
+  const shown = found === true && !warnLine;
   const quiet = !cli.editing && !cli.value && found === false && status === CLI_PATH.missingHere;
   return (
-    <SettingRow k={spec.pathKey}
-      below={(
-        <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)}
-          title={status} className={warnLine && status !== CLI_PATH.missingHere ? 'w-full truncate text-left type-meta text-foreground' : 'w-full truncate text-left type-meta text-muted-foreground'}>
+    <SettingRow k={spec.pathKey} help=""
+      below={shown ? (
+        <Details id={`cli-path-${spec.id}`}>
+          <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)}
+            title={status} className="w-full break-all text-left type-meta text-muted-foreground">{status}</p>
+        </Details>
+      ) : (
+        // A CLI that is not found says so in one quiet line; the full status (with the path and where it came from) is behind Details.
+        <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)} title={status}
+          className="w-full truncate text-left type-meta text-muted-foreground">
           {warnLine && status !== CLI_PATH.missingHere ? <TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{status}
         </p>
       )}>

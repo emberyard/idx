@@ -57,7 +57,7 @@ function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { C
         <Truncate text={flags || shortPath(f.path)} data-found-flags={flags ? '' : undefined} className={cn('block text-xs', flags ? 'text-foreground' : 'text-muted-foreground')} />
       </span>
       <span className={COL.about} data-found-about title={[aboutLine(f.card), meta, unsaved, f.path].filter(Boolean).join('\n')}>
-        <Truncate text={f.card.computedAt === null ? PROJECT_CARDS.copy.reading : f.card.description ?? (f.kind === 'folder' && !f.card.git ? C.folderOnly : PROJECT_CARDS.copy.noDescription)} className={cn('block text-sm', f.card.description ? 'text-foreground' : 'text-muted-foreground')} />
+        <Truncate text={f.card.computedAt === null ? PROJECT_CARDS.copy.reading : f.card.description ?? ''} className={cn('block text-sm', f.card.description ? 'text-foreground' : 'text-muted-foreground')} />
         {meta ? <Truncate text={meta} className="block text-xs text-muted-foreground" /> : null}
       </span>
       <span className={COL.clis} data-found-clis={f.clis.map((c) => c.cli).join(',')}>
@@ -84,7 +84,7 @@ function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { C
 
 function Worktrees({ f, now }: { f: FoundFolder; now: number }) {
   return (
-    <ul data-found-worktrees={f.path} className="mb-1 ml-10 flex flex-col gap-px border-l border-border pl-3">
+    <ul data-found-worktrees={f.path} className="mb-1 ml-10 flex flex-col gap-px pl-3">
       {f.worktrees.map((w) => (
         <li key={w.path} data-found-worktree={w.path} className="flex h-8 items-center gap-3 text-xs text-muted-foreground">
           <span className="w-40 shrink-0 truncate text-muted-foreground">{C.worktreeOf} {f.path.split("/").pop()}</span>
@@ -155,12 +155,13 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
             <Button size="xs" variant="ghost" data-found-restore onClick={() => void run(() => client.call('found.restore', {}))}>{C.restoreIgnored}</Button>
           </span>
         ) : null}
-        <Button size="xs" variant="secondary" data-found-scan disabled={s.running} onClick={() => void run(() => client.call('found.scan', {}))}>{s.running ? <Loader /> : <RefreshCw aria-hidden />}{C.scanNow}</Button>
+        {/* One state at a time: while it looks, the status says so (and the spinner); the button is there when it is not. */}
+        {s.running ? <Loader /> : <Button size="xs" variant="secondary" data-found-scan onClick={() => void run(() => client.call('found.scan', {}))}><RefreshCw aria-hidden />{C.scanNow}</Button>}
       </div>
       {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-muted-foreground">{C.partial}</p> : null}
       {res.cap !== null ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.limited(res.cap)}</p> : null}
       {res.folders.length === 0 ? (
-        <p role="status" data-found-empty className="px-4 py-6 text-sm text-muted-foreground">{s.running || s.finishedAt === null ? '' : C.empty}</p>
+        s.running || s.finishedAt === null ? null : <p role="status" data-found-empty className="px-4 py-6 text-sm text-muted-foreground">{C.empty}</p>
       ) : (
         <div role="table" aria-label={C.tab} className="flex min-h-0 flex-1 flex-col">
           <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-muted-foreground">
