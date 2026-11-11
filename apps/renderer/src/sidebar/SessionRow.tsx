@@ -45,10 +45,10 @@ import { useTurn } from '../store/useTurn';
 import { setSmartTag, useSmartTag } from './smartTag';
 import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { aboutLine, aboutPlacement, labelsMeta, withLabelTicket } from './aboutLine';
+import { aboutLine, aboutPlacement, labelsMeta } from './aboutLine';
 import { useSimpler } from '../store/labs';
 import { ROW_NESTED } from './geometry';
-import { rowTitleFor } from './rawTitle';
+import { displayedChatTitle } from './displayedTitle';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
 
@@ -178,8 +178,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
   // ticket 599: an auto title gives line 1 to the about line; a name you gave, a CLI title and a pinned chat keep it (the line goes beneath).
   const fullName = sessionLabel(session);
-  const named = rowTitleFor(session, fullName, messagesHere);
-  const title = about && placement === 'title' ? withLabelTicket(session, about) : named;
+  const title = displayedChatTitle(session, messagesHere, { about: aboutOn && !slim, wide, chars: aboutChars });
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.
   const said = preview ? distinctPreview(title, preview) : '';
   const beneath = about && (simpler || placement === 'beneath') ? distinctPreview(title, about) : '';

@@ -1,9 +1,10 @@
 import type { CSSProperties } from 'react';
-import { ATTENTION, RENDERER, RESTART_RESUME } from '#config';
+import { ATTENTION, keysFor, RENDERER, RESTART_RESUME } from '#config';
 import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useSessionActions } from '../store/sessionActions';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
+import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdx } from '../store/context';
 import type { TerminalTab } from '../store/store';
 import { TerminalView } from '../terminal';
@@ -56,10 +57,17 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   // the shell stays in the project folder until Continue.
   const autoResume = autoResumePref && session?.kind === 'claude';
   const hookless = session !== undefined && session.kind !== 'claude' && !agy;
+  const back = () => { if (sessionId) void actions.returnToChat(sessionId); };
+  useShortcuts({ 'chat.back': back }, sessionId !== undefined);
   const open = { projectId, cwd, ...RENDERER.terminalInitial, ...(tab.launch ? { launch: tab.launch } : {}), ...(tab.restored ? { restore: true } : {}) };
   return (
     <div data-testid="chat-terminal" data-terminal-id={tab.id} data-attention={attention ?? undefined} data-attn-flash={flash ?? undefined}
       style={{ '--attn-flash-ms': `${ATTENTION.flashMs}ms` } as CSSProperties} className="attn-flash relative flex min-h-0 flex-1 flex-col bg-well p-3">
+      {sessionId ? (
+        <div className="mb-2 flex">
+          <Tooltip label="Back to chat" keys={keysFor('chat.back')}><Button size="sm" variant="quiet" data-action="back-to-chat" onClick={back}>Back to chat</Button></Tooltip>
+        </div>
+      ) : null}
       {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} hookless={hookless} /> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}

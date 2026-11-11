@@ -124,14 +124,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
       <LockToggle />
-      {/* ticket 1163: the one visible way to search (the same as the palette key); the menu row stays. */}
-      {sidebarHere ? (
-      <Tooltip label={TOP_BAR.copy.search} keys={keysFor('palette')}>
-        <IconButton label={TOP_BAR.copy.search} size="sm" variant="quiet" data-testid="topbar-search" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
-          <Search />
-        </IconButton>
-      </Tooltip>
-      ) : null}
+      {/* R3-27: search stays on ⌘K and in the page menu. A second icon in the bar pushed the header past 7 items. */}
       {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. ticket 1183 (RM-23): only while the sidebar is hidden (its Inbox row carries the count). */}
       {sidebarHere ? null : <NeedsYouCount />}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
