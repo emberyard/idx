@@ -215,6 +215,14 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.82', date: '2026-11-11',
+    headlines: [
+      'A calmer app: Inbox, a quieter sidebar and header, settings in ten entries, Activity and Projects pages, review, commit and pull request from the chat.',
+      'Low-risk requests are no longer allowed without your press when you are not looking at the chat.',
+    ],
+  },
   {
     version: '0.1.81', date: '2026-11-09',
     headlines: [
