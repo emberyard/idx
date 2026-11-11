@@ -1,10 +1,12 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makePermission, makeSession } from '../test/fixtures';
+import { IdxProvider } from '../store/context';
 import { renderWithIdx } from '../test/render';
 import { PermissionCard } from './PermissionCard';
 import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { stoppedAnswerText } from './stoppedAsk';
+import { questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { makeProject } from '../test/fixtures';
 
 /** ticket 371: a question / approval whose chat is not running is answered by ONE click that resumes it and sends the answer as the next message. */
@@ -38,6 +40,20 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     await user.click(send);
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false); // never the dead path
     expect(sends(client.calls)).toEqual([expect.objectContaining({ text: 'Re: your question "Token hook" — my answer: Disable it' })]);
+  });
+  it('a new permission id still restores the choice when the question text matches', () => {
+    saveAnswerDraft(questionDraftId('s1', ['Token hook']), [{ labels: ['Disable it'], other: false, otherText: '' }]);
+    const renamed = { ...question, id: 'q-restored' };
+    renderWithIdx(<PermissionCard permission={renamed} active />, { state: stoppedState(renamed) });
+    expect(screen.getByLabelText(/Disable it/)).toBeChecked();
+  });
+  it('a first paint with no questions does not drop a saved choice', () => {
+    saveAnswerDraft('q1', [{ labels: ['Disable it'], other: false, otherText: '' }]);
+    const bare = { ...question, input: {} };
+    const view = renderWithIdx(<PermissionCard permission={bare} active />, { state: stoppedState(bare) });
+    expect(localStorage.getItem('idx.answerDraft.q1')).toContain('Disable it');
+    view.rerender(<IdxProvider store={view.store} client={view.client}><PermissionCard permission={question} active /></IdxProvider>);
+    expect(screen.getByLabelText(/Disable it/)).toBeChecked();
   });
   it('the choice is kept for the next launch (draft), and cleared once sent', async () => {
     const first = renderWithIdx(<PermissionCard permission={question} active />, { state: stoppedState() });

@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, shell, systemPreferences, webContents } from 'electron';
+import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
 import { createPermissions } from './permissions';
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -56,6 +56,7 @@ import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
 import { mayQuit, noteQuitAnswer } from './quit-guard';
+import { flushRendererStorage } from './windows/flush-storage';
 import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
@@ -780,18 +781,19 @@ async function main(): Promise<void> {
   let quitConfirmed = false;
   let quitAsking = false;
   app.on('before-quit', (event) => {
-    if (shutdown.done) { quitting = true; return; }
+    if (shutdown.done) { flushRendererStorage(session); quitting = true; return; }
     event.preventDefault();
     if (quitAsking) return;
     if (!quitConfirmed) {
       quitAsking = true;
       noteQuitAnswer(confirmStopChats(C.QUIT_GUARD.quitButton), (ok) => {
         quitAsking = false;
-        if (ok) { quitConfirmed = true; app.quit(); }
+        if (ok) { quitConfirmed = true; flushRendererStorage(session); app.quit(); }
       });
       return;
     }
     quitting = true;
+    flushRendererStorage(session);
     void shutdown.run().finally(() => { app.quit(); });
   });
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });

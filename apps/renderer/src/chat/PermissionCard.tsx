@@ -11,7 +11,7 @@ import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { type Question, parseQuestions, str } from './toolSteps';
 import { plural } from '../lib/format';
-import { loadAnswerDraft, type Picked, saveAnswerDraft } from '../store/answerDrafts';
+import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
 import { riskStyle, type RiskLevel } from './risk';
 import { focusCardIfIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
@@ -153,8 +153,19 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
   const agent = useAgent(permission.sessionId);
   const qs = parseQuestions(permission.input);
   // ticket 371: what you chose is kept (per request) until it is sent, so a stopped chat's card still has it after a restart.
-  const [picks, setPicks] = useState<Picked[]>(() => loadAnswerDraft(permission.id, qs.length) ?? qs.map(() => EMPTY_PICK));
-  useEffect(() => { saveAnswerDraft(permission.id, picks); }, [permission.id, picks]);
+  // The permission id and the question text are both keys: a restore that mints a new id still finds the choice, and a first
+  // paint with no questions yet must not delete the draft (an empty list would, because nothing is picked).
+  const draftIds = [permission.id, questionDraftId(permission.sessionId, qs.map((q) => q.question))];
+  const [picks, setPicks] = useState<Picked[]>(() => draftIds.map((id) => loadAnswerDraft(id, qs.length)).find((d) => d !== null) ?? qs.map(() => EMPTY_PICK));
+  useEffect(() => {
+    if (qs.length === 0) return;
+    const saved = draftIds.map((id) => loadAnswerDraft(id, qs.length)).find((d) => d !== null);
+    if (saved && picks.every((p) => !answered(p))) setPicks(saved);
+  }, [permission.id, qs.length]);
+  useEffect(() => {
+    if (qs.length === 0 || picks.length !== qs.length) return;
+    for (const id of draftIds) saveAnswerDraft(id, picks);
+  }, [permission.id, picks, qs.length]);
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const [current, setCurrent] = useState(0);
   const [reason, setReason] = useState(false);

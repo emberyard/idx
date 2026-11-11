@@ -14,7 +14,7 @@ import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
-import { clearAnswerDraft } from './answerDrafts';
+import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
@@ -751,6 +751,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     try {
       await client.call('session.send', { sessionId, text: stoppedAnswerText(permission, decision, extra), attachments: [] });
       clearAnswerDraft(permission.id);
+      clearQuestionDrafts(permission.sessionId);
       toast({ title: STOPPED_ASK.copy.sent, description: STOPPED_ASK.copy.sentDetail, tone: 'success' });
       return true;
     } catch (e) {
@@ -2043,6 +2044,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       try {
         await client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra });
         clearAnswerDraft(permissionId);
+        clearQuestionDrafts(sessionId);
       } catch (e) {
         // The list said it ran but it had stopped meanwhile: the card flips to its stopped state and keeps the answer.
         if (permission && /not running/i.test(e instanceof Error ? e.message : String(e))) {

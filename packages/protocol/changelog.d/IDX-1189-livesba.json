@@ -1,0 +1,6 @@
+{
+  "headline": "A stopped question keeps the choice you had not sent, and the live checks follow the new limit, usage and to-do places.",
+  "behind": [
+    "An unsent answer is stored by the question as well as the request id, and quit writes local storage before the app goes."
+  ]
+}
