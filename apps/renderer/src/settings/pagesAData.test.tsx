@@ -58,10 +58,10 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     });
   }
 
-  it('Labs has 11 rows, one line each, and no row for the Connections master switch', async () => {
+  it('Labs has 12 rows, one line each, and no row for the Connections master switch', async () => {
     await page('labs');
     const rows = document.querySelectorAll('[data-lab]');
-    expect(rows).toHaveLength(11);
+    expect(rows).toHaveLength(12);
     expect(document.querySelector(`[data-lab="${CLI_BRIDGE.labId}"]`)).toBeNull();
     for (const li of rows) expect(within(li as HTMLElement).getAllByRole('radio')).toHaveLength(3);
     expect(screen.getAllByText(LABS.copy.limitedNote)).toHaveLength(1);
