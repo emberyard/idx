@@ -25,6 +25,8 @@ export interface RowProps {
   title: string;
   /** The uncut title (a chat's full name): the hover text whenever it differs from `title`. */
   titleFull?: string | undefined;
+  /** `data-*` hooks for the title element (a test or a script reads them there). */
+  titleData?: Record<`data-${string}`, string | undefined>;
   description?: string;
   leading?: ReactNode;
   meta?: ReactNode;
@@ -36,7 +38,7 @@ export interface RowProps {
   loading?: boolean;
   href?: string;
   onClick?: (e: MouseEvent<HTMLElement>) => void;
-  className?: string;
+  className?: string | undefined;
   /** Extra attributes for the row's control (a `data-testid`, an `aria-label`, a drag handler). */
   controlProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement> & AnchorHTMLAttributes<HTMLAnchorElement>, 'className'> & Record<`data-${string}`, string | undefined>;
   testId?: string;
@@ -46,13 +48,13 @@ export interface RowProps {
   /** Content under the row on its own full-width line (sub-agents, tags); never inside the control. */
   children?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
   const inner = (
     <>
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
       <span className="flex min-w-0 flex-1 flex-col">
-        <Truncate text={title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" />
+        <Truncate text={title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
         {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
       </span>
       {meta ? <span data-row-meta className="ml-auto shrink-0 pl-2 text-right text-meta tabular-nums text-muted-foreground">{meta}</span> : null}

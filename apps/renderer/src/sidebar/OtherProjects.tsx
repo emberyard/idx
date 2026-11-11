@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, StatusGlyph, Truncate } from '../ui';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -111,14 +111,10 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
     <div data-closed-running className="mt-1 flex flex-col gap-px">
       <p className={cn(LABEL_PAD, 'pr-2 pt-1 text-2xs font-medium text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.closedRunning}</p>
       {rows.map((r) => (
-        <button key={r.projectId} type="button" data-closed-running-row={r.projectId} onClick={() => void actions.openChat(r.projectId, r.sessionId)}
-          title={`${projectLabel(projects[r.projectId]!)} is closed; ${r.n === 1 ? 'a chat is' : `${r.n} chats are`} still working. Click to reopen it.`}
-          className={cn('flex h-control-sm items-center gap-2 rounded-md pr-2 text-left text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground', ROW_PAD)}>
-          <span className={ICON_SLOT}><PlaceIcon project={projects[r.projectId]!} className="size-icon" /></span>
-          <Truncate text={projectLabel(projects[r.projectId]!)} className="min-w-0 flex-1" />
-          <StatusGlyph kind="running" label="Working" />
-          <span className="tabular-nums">{r.n}</span>
-        </button>
+        <Row key={r.projectId} variant="list" size="sm" title={projectLabel(projects[r.projectId]!)} leading={<PlaceIcon project={projects[r.projectId]!} className="size-icon" />}
+          meta={<span className="flex items-center gap-1.5"><StatusGlyph kind="running" label="Working" /><span className="tabular-nums">{r.n}</span></span>}
+          onClick={() => void actions.openChat(r.projectId, r.sessionId)}
+          controlProps={{ 'data-closed-running-row': r.projectId, 'aria-description': `${projectLabel(projects[r.projectId]!)} is closed; ${r.n === 1 ? 'a chat is' : `${r.n} chats are`} still working. Click to reopen it.` }} />
       ))}
     </div>
   );

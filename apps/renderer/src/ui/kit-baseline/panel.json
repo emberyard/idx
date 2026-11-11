@@ -1,21 +1,17 @@
 {
   "panel/BrowserAnnotate.tsx": {
-    "deprecated-variant": 7,
     "raw-button": 2
   },
   "panel/BrowserReports.tsx": {
-    "deprecated-variant": 3,
     "raw-button": 2,
     "raw-input": 1,
     "title-on-control": 1
   },
   "panel/BrowserSideTabs.tsx": {
-    "deprecated-variant": 1,
     "hand-tablist": 1,
     "raw-button": 2
   },
   "panel/BrowserTabPicker.tsx": {
-    "deprecated-variant": 1,
     "hand-card": 1,
     "hand-dialog": 1,
     "hand-menu": 1,
@@ -30,25 +26,13 @@
     "title-on-control": 1
   },
   "panel/FilesView.tsx": {
-    "deprecated-variant": 2,
     "kit-override": 1,
     "raw-button": 1
   },
   "panel/LineWhy.tsx": {
-    "deprecated-variant": 1,
     "xs-outside-row": 1
   },
-  "panel/PanelRail.tsx": {
-    "deprecated-variant": 2
-  },
-  "panel/RightPanel.tsx": {
-    "deprecated-variant": 3
-  },
-  "panel/TerminalDrawer.tsx": {
-    "deprecated-variant": 3
-  },
   "panel/TerminalPanel.tsx": {
-    "deprecated-variant": 5,
     "hand-tablist": 1,
     "raw-button": 1
   }

@@ -1,16 +1,13 @@
 {
   "startfailure/RecoveryScreen.tsx": {
-    "deprecated-variant": 4,
     "hand-card": 2,
     "raw-button": 1,
     "title-on-control": 1
   },
   "startfailure/StartFailure.tsx": {
-    "deprecated-variant": 3,
     "xs-outside-row": 2
   },
   "startfailure/StartFailureView.tsx": {
-    "deprecated-variant": 3,
     "hand-card": 1
   }
 }

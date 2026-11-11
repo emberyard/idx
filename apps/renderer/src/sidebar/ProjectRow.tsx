@@ -14,7 +14,7 @@ import { Badge, IconButton, Row, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { Age, ModeBadge } from './marks';
-import { ICON_SLOT, LABEL_PAD, LABEL_PAD_NESTED } from './geometry';
+import { ICON_SLOT, ROW_NESTED } from './geometry';
 import { modeBadge } from './rowDetail';
 import { glyphFor } from './status';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -186,10 +186,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
-            <button type="button" data-new-chat-in={project.id} aria-label={newChat.label} title={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))}
-              onClick={newChat.run} className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground focus-ring-inset', LABEL_PAD_NESTED)}>
-              {SIDEBAR_NAV.copy.noChatsNewChat}
-            </button>
+            <Row variant="list" size="sm" className={ROW_NESTED} title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
+              onClick={newChat.run} controlProps={{ 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
           ) : null}
         </div>
       ) : null}
@@ -201,9 +199,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
 export function ShowAllChats({ projectId, total, nested = false }: { projectId: string | null; total: number; nested?: boolean }) {
   const actions = useActions();
   return (
-    <button type="button" data-show-all-chats={projectId ?? 'quick'} onClick={() => actions.openBrowser({ kind: 'chats', projectId })}
-      className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset', nested ? LABEL_PAD_NESTED : LABEL_PAD)}>
-      {CHAT_LIST.copy.viewAll(total)}
-    </button>
+    <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={CHAT_LIST.copy.viewAll(total)} leading={<span aria-hidden />}
+      onClick={() => actions.openBrowser({ kind: 'chats', projectId })} controlProps={{ 'data-show-all-chats': projectId ?? 'quick' }} />
   );
 }

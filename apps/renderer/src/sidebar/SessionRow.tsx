@@ -18,7 +18,7 @@ import { type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { type GlyphKind, type MenuEntry, Row, toast } from '../ui';
+import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
 import { useItemShown } from './layout';
@@ -253,12 +253,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
       {session.smart && session.smart.tags.length > 0 ? (
         <span data-smart-tags className={cn('flex w-full min-w-0 flex-wrap items-center gap-1 pb-1 pl-8', nested && ROW_NESTED)}>
           {session.smart.tags.map((tag) => (
-            <span key={tag} role="button" tabIndex={0} data-smart-tag={tag} aria-pressed={activeTag === tag} title={SMART_TITLES.copy.filterTag(tag)}
-              onClick={(e) => { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); }}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); } }}
-              className="inline-flex h-badge items-center rounded-xs bg-overlay-hover px-1.5 text-xs text-muted-foreground hover:text-foreground">
-              {tag}
-            </span>
+            <Chip key={tag} variant="filter" size="sm" label={tag} selected={activeTag === tag} onClick={() => setSmartTag(tag)} testId={`smart-tag-${tag}`} />
           ))}
           <span className="text-xs text-subtle-foreground">{SMART_TITLES.copy.updatedWhen}</span>
           <Age at={session.smart.updatedAt} now={now} />

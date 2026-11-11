@@ -7,7 +7,6 @@
     "raw-button": 2
   },
   "newchat/TicketStart.tsx": {
-    "deprecated-variant": 2,
     "title-on-control": 1
   },
   "newchat/WhereRow.tsx": {
