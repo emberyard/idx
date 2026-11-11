@@ -5,6 +5,7 @@ import { BrandMark, isBrandIcon } from '../BrandMark';
 import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
 import { Badge } from './Chip';
+import { Loader } from './Surfaces';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native Row on the shared contract (`KIT.Row`): `list` and `nav` (a chevron), `selectable` (a check when picked) and
@@ -22,7 +23,7 @@ export function CliMark({ kind: raw }: { kind: string }) {
   const kind = raw === 'shell' ? 'terminal' : raw;
   const name = (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[kind] ?? (CLI_MARK.names as Readonly<Record<string, string>>)[kind] ?? kind;
   if (!isBrandIcon(kind)) return <T style={[TYPE.caption, { color: c['muted-foreground'] }]} numberOfLines={1}>{name.slice(0, 2)}</T>;
-  return <BrandMark id={kind} size={14} />;
+  return <BrandMark id={kind} size={14} mono={c['muted-foreground']} />;
 }
 
 /** Bold the matched words inside a snippet. The rest stays plain. */
@@ -53,7 +54,8 @@ export interface RowProps {
  */
 export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button', footer }: RowProps) {
   const { c } = useTheme();
-  const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : detailTone === 'new' ? c.foreground : detailTone === 'running' ? c['muted-foreground'] : null;
+  // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
+  const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : null;
   const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'new' ? c['foreground-strong'] : c['muted-foreground'];
   const trailing = accessory !== undefined ? accessory
     : variant === 'setting' ? null
@@ -69,6 +71,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
               <T style={[TYPE.body, strong ? SEMIBOLD : MEDIUM, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
               {flag ? <Badge text={flag} tone={detailTone === 'error' ? 'danger' : 'attn'} /> : null}
               {age ? <T style={[TYPE.footnote, TYPE.num, st.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
+              {detailTone === 'new' ? <View style={[st.unread, { backgroundColor: c.foreground }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`${testID}-unread`} /> : null}
             </View>
             {eyebrow || (kind && !detail) ? (
               <View style={st.meta}>
@@ -79,7 +82,9 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
             {detail ? (
               <View style={st.meta}>
                 {kind && !eyebrow ? <View style={[st.lead, st.leadTop]}><CliMark kind={kind} /></View> : null}
-                <View style={[st.lead, st.leadTop]}>{dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : null}</View>
+                <View style={[st.lead, st.leadTop]}>
+                  {dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : detailTone === 'running' ? <View style={st.spin}><Loader /></View> : null}
+                </View>
                 <T style={[TYPE.subhead, st.grow, { color: detailColor }]} numberOfLines={detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T>
               </View>
             ) : null}
@@ -136,4 +141,7 @@ const st = StyleSheet.create({
   leadTop: { alignSelf: 'flex-start', height: TYPE.subhead.lineHeight },
   age: { marginTop: (TYPE.body.lineHeight! - TYPE.footnote.lineHeight!) / 2 },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
+  /** The loader is 20 pt; it sits in the 16 pt dot column at 0.75. */
+  spin: { transform: [{ scale: 0.75 }] },
+  unread: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.body.lineHeight! - SPACE.sm) / 2 },
 });
