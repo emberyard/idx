@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { PERMISSION_ANSWER, PHONE_USAGE } from '@idx/protocol/config';
+import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import {
+  APPROVAL_TEST_IDS,
+  MEDIUM_APPROVAL,
+  allowingRow,
+  answerQuestion,
+  approvalButtons,
+  denyNoteMessage,
+  lowRiskBatch,
+  needsYouCount,
+  usageResetLine,
+  usageUsedLine,
+} from '../src/index.ts';
+import { allowPath } from '../src/chatv2.ts';
+
+const layout = (kind: 'low' | 'medium' | 'high' | 'plan') => approvalButtons(kind).map(({ side, emphasis }) => ({ side, emphasis }));
+
+describe('approval buttons (IDX-1185 PH-03, PH-18)', () => {
+  it('is the same placement for low, medium and high: secondary left, primary right', () => {
+    const low = layout('low');
+    expect(layout('medium')).toEqual(low);
+    expect(layout('high')).toEqual(low);
+    expect(low).toEqual([{ side: 'left', emphasis: 'secondary' }, { side: 'right', emphasis: 'primary' }]);
+    expect(approvalButtons('low')[0].action).toBe('deny');
+    expect(approvalButtons('low')[1].action).toBe('allow');
+    expect(approvalButtons('medium')[1].action).toBe('allow');
+    expect(approvalButtons('high')[1].action).toBe('review');
+  });
+
+  it('puts Approve plan on the right', () => {
+    expect(approvalButtons('plan')).toEqual([
+      { side: 'left', emphasis: 'secondary', action: 'keepPlanning' },
+      { side: 'right', emphasis: 'primary', action: 'approvePlan' },
+    ]);
+  });
+});
+
+describe('medium friction flag (IDX-1185 PH-16)', () => {
+  it('stays two presses until the owner says otherwise, so medium still confirms', () => {
+    expect(MEDIUM_APPROVAL).toEqual({ presses: 2, oneTap: false });
+    expect(allowPath({ risk: { level: 'caution', reason: 'r' } })).toBe('confirm');
+  });
+});
+
+describe('undo copy (IDX-1185 PH-21)', () => {
+  it('says Allowing in N s, with Undo and Run now', () => {
+    expect(allowingRow(4)).toEqual({ line: 'Allowing in 4 s', undo: 'Undo', runNow: 'Run now' });
+    expect(allowingRow(4).line).toBe(APPROVAL_FLOW.copy.allowing(4));
+    expect(PHONE_V2.copy.undoAllow).toBe(APPROVAL_FLOW.copy.allowing(5));
+    expect(PHONE_V2.copy.runNow).toBe(APPROVAL_FLOW.copy.sendNow);
+  });
+});
+
+describe('questions and deny notes (IDX-1185 PH-17, PH-20)', () => {
+  it('builds a multi-select answer and a free-text answer, and refuses an empty one', () => {
+    expect(answerQuestion([
+      { question: 'Which crop?', multi: true, picked: ['Centre'], other: 'Top third' },
+    ])).toEqual({ ok: true, decision: 'allow', answers: { 'Which crop?': ['Centre', 'Top third'] } });
+    expect(answerQuestion([
+      { question: 'Ship it?', multi: false, picked: [], other: 'Tomorrow' },
+    ])).toEqual({ ok: true, decision: 'allow', answers: { 'Ship it?': 'Tomorrow' } });
+    expect(answerQuestion([{ question: 'Ship it?', multi: false, picked: [], other: '  ' }]).ok).toBe(false);
+  });
+
+  it('prefixes a deny note and keeps an empty note as the default deny', () => {
+    expect(denyNoteMessage('  ')).toBe(PERMISSION_ANSWER.denyDefault);
+    expect(denyNoteMessage('use the other file')).toContain('use the other file');
+    expect(denyNoteMessage('use the other file').startsWith(PERMISSION_ANSWER.denyReasonPrefix)).toBe(true);
+  });
+});
+
+describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
+  it('keeps only low risk in Allow all', () => {
+    expect(lowRiskBatch([
+      { requestId: 'a', sessionId: 's', risk: 'low' },
+      { requestId: 'b', sessionId: 's', risk: 'medium' },
+      { requestId: 'c', sessionId: 's', risk: 'high' },
+    ])).toEqual([{ requestId: 'a', sessionId: 's' }]);
+  });
+
+  it('says 1 needs you and 2 need you', () => {
+    expect(needsYouCount(1)).toBe('1 needs you');
+    expect(needsYouCount(2)).toBe('2 need you');
+    expect(PHONE_V2.copy.projects.needs(2)).toBe('2 need you');
+  });
+
+  it('formats percent used and a reset clock', () => {
+    expect(usageUsedLine(63)).toBe(PHONE_USAGE.copy.used(63));
+    expect(usageUsedLine(null)).toBe('Unknown');
+    const at = new Date(2026, 0, 2, 14, 20, 0).getTime();
+    expect(usageResetLine(at)).toBe('Resets 14:20');
+    expect(usageResetLine(null)).toBeNull();
+  });
+});
+
+describe('approval test ids (IDX-1185 PH-69)', () => {
+  it('uses one hold id for both apps', () => {
+    expect(APPROVAL_TEST_IDS.hold).toBe('allow-confirm-send');
+    expect(APPROVAL_TEST_IDS.undo).toBe('allow-undo');
+    expect(new Set(Object.values(APPROVAL_TEST_IDS)).size).toBe(Object.values(APPROVAL_TEST_IDS).length);
+  });
+});
