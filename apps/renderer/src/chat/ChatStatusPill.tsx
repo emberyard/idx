@@ -27,7 +27,7 @@ const TONE: Record<ChatPillState, string> = {
   done: 'bg-ok-surface text-ok-text',
 };
 /** The same mark the chat wears in the sidebar, the pinned group and the palette (StatusGlyph), so one state is one mark everywhere. */
-const MARK: Record<ChatPillState, GlyphKind> = { working: 'working', needs_you: 'approval', limit: 'limit', error: 'error', done: 'done' };
+export const PILL_GLYPH: Record<ChatPillState, GlyphKind> = { working: 'working', needs_you: 'approval', limit: 'limit', error: 'error', done: 'done' };
 
 /** The state the pill would show (null = no pill), for a sibling that must not show beside it. */
 export function usePillState(sessionId: string | null): ChatPillState | null {
@@ -45,8 +45,8 @@ export function ChatStatusPill({ sessionId, className }: { sessionId: string | n
   const state = pillState(session?.status, reach !== null);
   if (!state) return null;
   return (
-    <span data-testid="chat-status-pill" data-state={state} {...(state === 'limit' && limitTip ? { title: limitTip } : {})} data-glyph-kind={MARK[state]} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', TONE[state], className)}>
-      <span aria-hidden className="inline-flex"><StatusGlyph kind={MARK[state]} label={CHAT_PILL.label[state]} /></span>
+    <span data-testid="chat-status-pill" data-state={state} {...(state === 'limit' && limitTip ? { title: limitTip } : {})} data-glyph-kind={PILL_GLYPH[state]} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', TONE[state], className)}>
+      <span aria-hidden className="inline-flex"><StatusGlyph kind={PILL_GLYPH[state]} label={CHAT_PILL.label[state]} /></span>
       {CHAT_PILL.label[state]}
     </span>
   );

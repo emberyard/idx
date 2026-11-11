@@ -56,25 +56,40 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));
   const closed = useClosedRunning(here, currentId);
   if (!anyProject && !anyWorking) return null;
+  const body = (
+    <>
+      {pinned.length > 0 ? (
+        <ul aria-label="Pinned projects" className="flex flex-col gap-px">
+          {pinned.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.pinnedProjects, visible: pinnedIds }} />)}
+        </ul>
+      ) : null}
+      {active.length > 0 ? (
+        <ul aria-label={label} className="flex flex-col gap-px">
+          {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
+        </ul>
+      ) : null}
+      {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
+      {ordered.length === 0 && !currentId && closed.length === 0 ? <p data-open-projects-empty className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.noneOpen}</p> : null}
+      <ClosedRunning rows={closed} />
+    </>
+  );
+  // ticket 1183 (R2A2, UX-06): the header earns its place only where it tells two lists apart: under "This project". With no project in front the list is the one list, and its name just repeated the Projects row above;
+  // its menu (sort, Put away, collapse, new sandbox) is then a quiet ⋯ that shows on hover or focus, at the list's corner.
+  if (!currentId) {
+    return (
+      <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0.5">
+        <div data-header-actions-corner className="absolute -top-1 right-0 z-10 opacity-0 transition-quick group-hover/other:opacity-100 group-focus-within/other:opacity-100"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
+        <div className="flex flex-col gap-px">{body}</div>
+      </section>
+    );
+  }
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen className="[&_[data-header-actions]]:opacity-0 [&_[data-fold-head]:hover_[data-header-actions]]:opacity-100 [&_[data-fold-head]:focus-within_[data-header-actions]]:opacity-100" title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
         label={<SectionLabel label={label} count={ordered.length === 0 && closed.length > 0 ? undefined : ordered.length > 0 ? SIDEBAR_NAV.copy.sectionCount(ordered.length) : undefined} />}
         headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-px"
         actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
-        {pinned.length > 0 ? (
-          <ul aria-label="Pinned projects" className="flex flex-col gap-px">
-            {pinned.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.pinnedProjects, visible: pinnedIds }} />)}
-          </ul>
-        ) : null}
-        {active.length > 0 ? (
-          <ul aria-label={label} className="flex flex-col gap-px">
-            {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
-          </ul>
-        ) : null}
-        {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
-        {ordered.length === 0 && !currentId && closed.length === 0 ? <p data-open-projects-empty className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.noneOpen}</p> : null}
-        <ClosedRunning rows={closed} />
+        {body}
       </Fold>
     </section>
   );
