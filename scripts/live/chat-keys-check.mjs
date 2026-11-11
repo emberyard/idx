@@ -159,7 +159,7 @@ try {
 
   // 10. Vim keys (IDX-359): off until the Settings switch, then Esc / motions / dd / Enter.
   await press(M, ',', { mods: 4, code: 'Comma', vk: 188 });
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'chats' })`);
+  await M.eval(`window.__idxTest.actions.openSettings('shortcuts')`);
   const vimRow = await until('vim setting', () => M.eval(`!!document.querySelector('input[aria-label="Vim keys in the message box"]')`), 8000).catch(() => false);
   const vimWasOff = vimRow && await M.eval(`document.querySelector('input[aria-label="Vim keys in the message box"]').checked === false`);
   if (vimRow) await M.eval(`document.querySelector('input[aria-label="Vim keys in the message box"]').click()`);

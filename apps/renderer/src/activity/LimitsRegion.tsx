@@ -1,4 +1,4 @@
-import { ACCOUNTS, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACCOUNTS, USAGE_ABSENT, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
 import { CircleAlert, Ellipsis, Info, RefreshCw, TriangleAlert } from 'lucide-react';
@@ -191,7 +191,8 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
   const { busy, run } = useRecheck();
   useEffect(() => startAccountMetaFeed(client), [client]);
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
-  const { cards } = useMemo(() => limitCards(accounts, profiles), [accounts, profiles]);
+  const { cards, noLimit } = useMemo(() => limitCards(accounts, profiles), [accounts, profiles]);
+  const noPlan = noLimit.filter((a) => a.check !== undefined || a.asOf !== undefined);
   const metered = cards.some((c) => c.kind === 'metered');
   const daily = useAsync(() => (metered ? client.call('usage.daily', { days: USAGE_PAGE.dailyDays }).catch(() => [] as UsageDailyRow[]) : Promise.resolve([] as UsageDailyRow[])), [client, metered, nonce]);
   const checked = newestCheck(accounts);
@@ -210,6 +211,11 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
           {cards.map((c) => <Card key={c.account.id} c={c} now={now} busy={busy === c.account.id || busy === 'all'} onRecheck={() => void run(c.account.id)} daily={daily.data ?? []} />)}
         </div>
       )}
+      {noPlan.length > 0 ? (
+        <ul className="flex flex-col gap-1 type-meta text-muted-foreground" data-testid="activity-no-plan">
+          {noPlan.map((a) => <li key={a.id}>{a.label} · {USAGE_ABSENT.notReported}</li>)}
+        </ul>
+      ) : null}
     </Region>
   );
 }

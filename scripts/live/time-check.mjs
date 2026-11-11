@@ -126,13 +126,11 @@ try {
 
   // ---------- 5. the view ----------
   // The sidebar clock is gone. Diagnostics is its own Settings section (not a tab under About). The time card there opens the view.
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
-  await until('about settings', () => M.eval(`!!document.querySelector('[role=tab]')`), 4000);
-  check('5 About has no Diagnostics tab', await M.eval(`![...document.querySelectorAll('[role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
-  await until('time card', () => M.eval(`!!document.querySelector('[data-testid=time-open]')`), 10000);
-  await M.eval(`document.querySelector('[data-testid=time-open]')?.click()`);
-  await until('view', () => M.eval(`!!document.querySelector('[data-time-view] [data-time-tile=focus]')`), 15000);
+  await M.eval(`window.__idxTest.actions.openSettings('about')`);
+  await until('about settings', () => M.eval(`document.querySelector('h1')?.textContent === 'About'`), 8000);
+  check('5 About has no Diagnostics tab', await M.eval(`document.querySelector('h1')?.textContent === 'About' && ![...document.querySelectorAll('[role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
+  await M.eval(`window.__idxTest.actions.openSettings('time')`);
+  await until('view', () => M.eval(`!!document.querySelector('[data-testid="activity-time"] [data-time-tile=focus]')`), 15000);
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
   check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0, tiles);
   const gaps = await M.eval(`[...new Set([...document.querySelectorAll('[data-time-gap]')].map((g) => g.dataset.timeGap))]`);
@@ -151,10 +149,10 @@ try {
   };
   await auditAt(1440, 900);
   await auditAt(3840, 2160);
-  await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Week')?.click()`);
-  await until('week', () => M.eval(`document.querySelectorAll('[data-time-day]').length === 7`), 10000);
+  await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => (b.innerText || b.getAttribute('aria-label') || '').trim() === '7 days')?.click()`);
+  await until('week', () => M.eval(`document.querySelector('[role=radio][aria-checked=true], [role=radio][data-state=checked]')?.textContent?.includes('7 days') && document.querySelectorAll('[data-time-day]').length >= 1`), 10000);
   await M.shot(join(OUT, 'time-view-week-3840.png'));
-  check('5 Week shows seven day rows', (await M.eval(`document.querySelectorAll('[data-time-day]').length`)) === 7);
+  check('5 the 7-day range shows the measured day (days before recording began are not drawn as empty rows)', (await M.eval(`document.querySelectorAll('[data-time-day]').length`)) >= 1);
   await auditAt(1440, 900);
 
   // ---------- 6. header tooltip + export ----------
@@ -176,10 +174,11 @@ try {
   }
   const td = (await summary()).ticketDays.find((t) => t.ticketKey === 'IDX-732');
   check('7 the day holds a ticket row for IDX-732 with a minute or more of your time and agent time', td && td.focus >= 60_000 && td.agent > 0 && td.chats >= 1, td);
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'time' }); true`);
-  await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Week')?.click()`);
-  await sleep(400);
-  await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Day')?.click()`);
+  await M.eval(`window.__idxTest.actions.openSettings('time')`);
+  await until('time view', () => M.eval(`!!document.querySelector('[data-testid="activity-time"]')`), 8000);
+  const openFold = (id) => M.eval(`(() => { const f = document.querySelector('[data-fold="${id}"]'); const b = f?.querySelector(':scope > [data-fold-head] button[aria-expanded]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return !!b; })()`);
+  await openFold('activity-time-details');
+  await openFold('activity-time-worklog');
   const cardTxt = await until('worklog card', () => M.eval(`document.querySelector('[data-worklog-card="IDX-732"]')?.innerText ?? ''`), 20000).catch(() => '');
   check('7 a worklog card for IDX-732 shows your time and agent time apart (a dash when agents did not work a minute) and a one-line comment', /Your time/.test(cardTxt) && /Agent time/.test(cardTxt) && /IDX-732: .* of my time/.test(cardTxt), cardTxt);
   await auditAt(1440, 900);
@@ -205,8 +204,11 @@ try {
   check('8 waits: the approval is one wait, a permission, answered on the Mac (not the phone)', ins.waits.total.n === 1 && ins.waits.byCause.permission.n === 1 && ins.waits.byWhere.phone.n === 0, ins.waits);
   check('8 releases: started, installed (from 0.1.56), found, downloaded with a time, failed', ['started', 'installed', 'found', 'ready', 'failed'].every((k) => ins.releases.some((r) => r.kind === k)) && ins.releases.find((r) => r.kind === 'ready')?.tookMs >= 0 && ins.releases.find((r) => r.kind === 'installed')?.fromVersion === '0.1.56', ins.releases.map((r) => [r.kind, r.version, r.tookMs]));
   check('8 coverage: today has elapsed time since recording began, with some of it measured', ins.coverage.length >= 1 && ins.coverage.at(-1).elapsed > 0 && ins.coverage.at(-1).measured > 0 && ins.coverage.at(-1).measured <= ins.coverage.at(-1).elapsed, ins.coverage);
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
-  await sleep(400);
+  await M.eval(`window.__idxTest.actions.openSettings('time')`);
+  await until('time view for history', () => M.eval(`!!document.querySelector('[data-fold="activity-time-details"]')`), 8000);
+  const openHistory = (id) => M.eval(`(() => { const f = document.querySelector('[data-fold="${id}"]'); const b = f?.querySelector(':scope > [data-fold-head] button[aria-expanded]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return !!b; })()`);
+  await openHistory('activity-time-details');
+  await openHistory('activity-time-history');
   await until('history cards', () => M.eval(`!!document.querySelector('[data-diag=turns]') && !!document.querySelector('[data-diag=waits]') && !!document.querySelector('[data-diag=releases]') && !!document.querySelector('[data-diag=coverage]')`), 20000).catch(() => undefined);
   const cards = await M.eval(`Object.fromEntries(['turns', 'waits', 'releases', 'coverage'].map((k) => [k, document.querySelector('[data-diag=' + k + ']')?.innerText ?? '']))`);
   check('8 the Diagnostics cards render: turn row, wait row, release rows, coverage percent', /Finished|Needed you|running/.test(cards.turns) && /Answered on Mac/.test(cards.waits) && /Update failed/.test(cards.releases) && /\d+%/.test(cards.coverage), cards);
@@ -227,7 +229,9 @@ try {
   const on = await host.call('usage.timeline', wide);
   const cov = (t, id) => t.coverage.find((r) => r.id === id);
   check('9 the timeline counts the panels that were opened (the switch cannot be off)', (cov(on, 'panel.diff')?.uses ?? 0) >= 1 && (cov(on, 'panel.files')?.uses ?? 0) >= 1, [cov(on, 'panel.diff'), cov(on, 'panel.files')]);
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'time' }); true`);
+  await M.eval(`window.__idxTest.actions.openSettings('time')`);
+  await until('time view for how', () => M.eval(`!!document.querySelector('[data-fold="activity-time-details"]')`), 8000);
+  await M.eval(`(() => { for (const id of ['activity-time-details', 'activity-time-how']) { const f = document.querySelector('[data-fold="' + id + '"]'); const b = f?.querySelector(':scope > [data-fold-head] button[aria-expanded]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); } })()`);
   await until('how I use page', () => M.eval(`!!document.querySelector('[data-how-i-use] [data-how-heatmap]') && !!document.querySelector('[data-how-coverage]')`), 20000).catch(() => undefined);
   const how = await M.eval(`({ cells: document.querySelectorAll('[data-heat-cell]').length, used: document.querySelector('[data-coverage-count=used]')?.innerText ?? '', never: document.querySelector('[data-coverage-count=never]')?.innerText ?? '', since: document.querySelector('[data-how-since]')?.innerText ?? '' })`);
   check('9 the page draws 7 x 24 heatmap cells, coverage counts and the counting-since line', how.cells === 168 && /\d/.test(how.used) && /\d/.test(how.never) && /Counting since/.test(how.since), how);

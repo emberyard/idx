@@ -50,10 +50,10 @@ try {
   // IDX-790: the account, CLI and next-step dump left this page. Tool servers stay; Accounts and Phone are links.
   check('account and CLI dump is gone', !/Work/.test(text) && !/Not checked yet/.test(text) && !/Update Claude/.test(text) && !/Gemini · 9\.9\.9/.test(text), text.slice(0, 400));
   check('project server is saved, not started', text.includes('Demo') && text.includes('github') && text.includes('Saved in the project'));
-  check('phone line is present', /Phone pairing is on Phone/.test(text) && /Sign-in and plan are on Accounts/.test(text));
+  check('phone line is present', await C.eval(`!!document.querySelector('[data-testid="settings-nav-phone"]') && !!document.querySelector('[data-testid="settings-nav-profiles"]')`));
   const next = await C.eval(`document.querySelector('[data-testid=connections-next]')`);
   check('the next-step line is gone from this page', next === null, next);
-  check('Accounts and Phone buttons are the way out', await C.eval(`(() => { const b = [...document.querySelectorAll('[data-connections-overview] button')].map((x) => x.innerText.trim()); return b.includes('Accounts') && b.includes('Phone'); })()`));
+  check('Accounts and Phone buttons are the way out', await C.eval(`(() => { const nav = document.querySelector('[data-testid="settings-nav"]'); const phone = document.querySelector('[data-testid="settings-nav-phone"]'); const accounts = document.querySelector('[data-testid="settings-nav-profiles"]'); return !!nav && !!phone && !!accounts && /Phone/.test(phone.innerText) && /Accounts/.test(accounts.innerText); })()`));
   const methods = await host.call('host.ping', {}).then(() => true);
   check('host still answers', methods === true);
   check('project id came back', typeof project.id === 'string');
