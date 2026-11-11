@@ -1,8 +1,7 @@
-import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_SAMPLES, USAGE_STRIP, usageAbsentCommand } from '#config';
+import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand } from '#config';
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
-import { meterTone } from '../accounts/parts';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
 import { Loader } from '../ui/Loader';
@@ -10,8 +9,10 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { bestNow, checkedAt, checkedText, headlineWindow, newestCheck } from './barModel';
+import { PaceMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
+import { Button, IconButton, Row, TextLink } from '../ui';
 
 const C = USAGE_BAR.copy;
 const S = USAGE_STRIP.copy;
@@ -20,15 +21,9 @@ const S = USAGE_STRIP.copy;
 const clampPct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0);
 
 function Bar({ w, className }: { w: StripWindow; className?: string }) {
-  const p = w.percent ?? 0;
-  const fill = clampPct(p);
-  const pace = w.evenPace === undefined ? undefined : clampPct(w.evenPace);
   return (
-    <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.percent === undefined ? undefined : p}
-      aria-valuetext={w.percent === undefined ? S.notReported : S.used(p)} data-testid="usage-bar-meter" className={cn('relative h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-muted', className)}>
-      {w.percent !== undefined ? <span className={cn('absolute inset-y-0 left-0 max-w-full rounded-full', meterTone(p))} style={{ width: `${fill}%` }} /> : null}
-      {pace !== undefined && w.evenPace !== undefined ? <span aria-hidden data-testid="usage-bar-even-pace" data-pace={w.evenPace} title={S.paceTick(w.evenPace)} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${pace}%` }} /> : null}
-    </span>
+    <PaceMeter percent={w.percent} evenPace={w.evenPace} label={`${w.label} usage`} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)}
+      paceLabel={w.evenPace === undefined ? undefined : S.paceTick(w.evenPace)} testId="usage-bar-meter" paceTestId="usage-bar-even-pace" {...(className ? { className } : {})} />
   );
 }
 
@@ -148,20 +143,18 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
       </button>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
       {/* ticket 1183: the sidebar footer has no room for an underlined link beside the name (it clipped the name to one letter); "Accounts" is in the panel's failure row. */}
-      {checksFailed && place !== 'sidebar' ? <button type="button" className="shrink-0 rounded-sm underline focus-ring" onClick={openAccounts}>{C.openAccounts}</button> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {checksFailed && place !== 'sidebar' ? <TextLink className="shrink-0" onClick={openAccounts}>{C.openAccounts}</TextLink> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">
             <span>{C.panelTitle}</span>
-            <button type="button" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal state-fill disabled:text-muted-foreground disabled:opacity-100">
+            <Button variant="quiet" size="sm" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()}>
               {busy === 'all' ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}{busy === 'all' ? C.rechecking : C.recheckAll}
-            </button>
+            </Button>
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
           {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onOpenAccounts={openAccounts} onOpenUsage={openUsage} {...(accounts.length >= 2 ? { onRecheck: () => void run(a.id) } : {})} />)}
-          <button type="button" data-testid="usage-bar-open-activity" onClick={openUsage} className="mt-1 flex h-control-sm w-full items-center justify-between gap-2 rounded-md border-t border-border px-2 pt-1 text-left text-sm text-foreground state-fill focus-ring">
-            <span>{C.openActivity}</span><ArrowUpRight aria-hidden className="size-icon-sm text-muted-foreground" />
-          </button>
+          <Row variant="nav" size="sm" title={C.openActivity} meta={<ArrowUpRight aria-hidden className="size-icon-sm" />} onClick={openUsage} className="mt-1 border-t border-border" controlProps={{ 'data-testid': 'usage-bar-open-activity' }} />
         </div>
       </Popover>
     </div>
@@ -180,18 +173,17 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
         <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
           {a.cli}
           {readable && onRecheck ? (
-            <button type="button" aria-label={C.recheckOne(a.label)} title={C.recheckOne(a.label)} disabled={disabled} onClick={onRecheck}
-              className="inline-flex size-control-xs items-center justify-center rounded-md state-fill hover:text-foreground disabled:text-muted-foreground disabled:opacity-100">
+            <IconButton label={C.recheckOne(a.label)} tooltip size="xs" variant="quiet" disabled={disabled} onClick={onRecheck}>
               {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
-            </button>
+            </IconButton>
           ) : null}
         </span>
       </p>
-      {failed ? <p data-testid="usage-bar-failure" className="text-xs text-muted-foreground">{C.unavailable(a.label)} <button type="button" className="underline" onClick={onOpenAccounts}>{C.openAccounts}</button></p> : null}
+      {failed ? <p data-testid="usage-bar-failure" className="text-xs text-muted-foreground">{C.unavailable(a.label)} <TextLink onClick={onOpenAccounts}>{C.openAccounts}</TextLink></p> : null}
       {absent !== undefined ? (
         <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">
           {USAGE_ABSENT.notReported}
-          <button type="button" data-testid="usage-bar-command" className="mt-0.5 block underline" onClick={onOpenUsage}>{USAGE_ABSENT.open}</button>
+          <TextLink data-testid="usage-bar-command" className="mt-0.5 block" onClick={onOpenUsage}>{USAGE_ABSENT.open}</TextLink>
         </p>
       ) : !a.reported ? (!failed ? <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">{a.planWindows ? S.notReported : S.notReportedBy(a.cli)}</p> : null) : (
         <ul className="flex flex-col gap-2">

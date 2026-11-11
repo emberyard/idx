@@ -5,6 +5,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
+import { Button, Notice } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -33,8 +34,8 @@ export function FailedOutput({ output }: { output: string }) {
     <div className="output output-failed" data-testid="failed-output">
       <pre><code>{all ? output.replace(/\s+$/, '') : t.lines.join('\n')}</code></pre>
       <div className="output-bar">
-        {t.hidden > 0 ? <button type="button" className="btn btn-small btn-quiet" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</button> : <span />}
-        <button type="button" className="btn btn-small btn-quiet" onClick={() => { copyText(output); setCopied(true); }}>{copied ? O.copied : O.copy}</button>
+        {t.hidden > 0 ? <Button small variant="quiet" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</Button> : <span />}
+        <Button small variant="quiet" onClick={() => { copyText(output); setCopied(true); }}>{copied ? O.copied : O.copy}</Button>
       </div>
     </div>
   );
@@ -56,11 +57,11 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
       );
     }
     case 'notice':
-      return <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
+      return <Notice key={key} variant={p.tone === 'error' ? 'error' : 'info'}>{p.title}</Notice>;
     case 'files_changed':
-      return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;
+      return <Notice key={key}>{A.changedFiles(p.files.length)}</Notice>;
     case 'worked':
-      return <p key={key} className="notice">{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</p>;
+      return <Notice key={key}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</Notice>;
     case 'task':
       return <p key={key} className="step"><span className="step-dot" aria-hidden />{p.description ?? p.subagentType ?? p.taskType}</p>;
     default:
@@ -113,7 +114,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
         {note ? (
           <details className="agent-note" data-testid="agent-note">
             <summary>{note.label}</summary>
-            <p className="notice">{note.note}</p>
+            <Notice>{note.note}</Notice>
           </details>
         ) : null}
         {text ? (

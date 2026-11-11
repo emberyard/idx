@@ -2,7 +2,7 @@ import { SETTINGS_SEARCH } from '#config';
 import { Search, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { moveActive, optionDomId } from '../ui';
+import { Badge, IconButton, moveActive, optionDomId } from '../ui';
 import { iconNameOf } from './settingsIndex';
 import { navIcon } from './navIcons';
 import { useOpenSetting, useSettingSearch } from './useSettingSearch';
@@ -46,10 +46,9 @@ export function SettingsSearch({ query, onQuery, autoFocus = false }: { query: s
           onChange={(e) => { onQuery(e.target.value); setActive(null); }} onKeyDown={onKeyDown}
           className="h-full min-w-0 flex-1 bg-transparent type-ui outline-none placeholder:text-sidebar-muted-foreground [&::-webkit-search-cancel-button]:hidden" />
         {query ? (
-          <button type="button" aria-label={C.clear} onClick={() => { onQuery(''); setChosen(null); input.current?.focus(); }}
-            className="flex size-control-xs shrink-0 items-center justify-center rounded-sm text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground focus-ring">
-            <X aria-hidden className="size-icon-sm" />
-          </button>
+          <IconButton label={C.clear} size="xs" variant="quiet" onClick={() => { onQuery(''); setChosen(null); input.current?.focus(); }}>
+            <X aria-hidden />
+          </IconButton>
         ) : null}
       </div>
       {typing ? (
@@ -73,7 +72,7 @@ export function SettingsSearch({ query, onQuery, autoFocus = false }: { query: s
                   <span className="flex min-w-0 items-baseline gap-2">
                     <span className="min-w-0 flex-1 truncate" title={r.entry.title}>{r.entry.title}</span>
                     {/* The value is set apart (as in ⌘K), so it reads as the setting's state, not more of its name. */}
-                    {r.value ? <span data-setting-value className="max-w-1/2 shrink-0 truncate rounded-sm border border-sidebar-border px-1.5 text-xs text-sidebar-muted-foreground" title={r.value}>{r.value}</span> : null}
+                    {r.value ? <Badge data-setting-value className="max-w-1/2 shrink-0 truncate" title={r.value}>{r.value}</Badge> : null}
                   </span>
                   {r.where ? <span className="line-clamp-2 text-xs text-sidebar-muted-foreground" title={r.where}>{r.where}</span> : null}
                 </span>
