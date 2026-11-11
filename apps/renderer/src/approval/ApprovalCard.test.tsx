@@ -81,7 +81,7 @@ describe('words', () => {
       expect(tid('approval-risk')).toHaveTextContent(word);
       expect(tid('approval-risk').querySelector('svg')).not.toBeNull();
       expect(screen.getByText(`Because ${p.id}`)).toHaveAttribute('data-risk-reason');
-      expect(document.querySelector('[data-step-tag]')).not.toBeNull();
+      expect(document.querySelector('[data-step-tag]')).toBeNull(); // IDX-1183: the risk chip is the one tag (no "deletes" / "reads" chip beside the command)
       unmount();
     }
   });
@@ -435,7 +435,7 @@ describe('polish (IDX-1179)', () => {
     show(HIGH);
     mouse(tid('approval-review'));
     expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
-    expect(document.querySelector('[data-risk-reason]')!.className).toMatch(/text-error-foreground/);
+    expect(document.querySelector('[data-risk-reason]')!.className).not.toMatch(/error|danger/); // IDX-1183: the reason is plain ink, the chip carries the red
     expect(tid('approval-hold').className).toMatch(/bg-error/);
     expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
     expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
@@ -453,7 +453,7 @@ describe('polish (IDX-1179)', () => {
     const card = tid('approval-card');
     expect(card.className).toMatch(/bg-card/);
     expect(card.className).not.toMatch(/bg-popover|shadow-/);
-    expect(card.querySelector('[data-accent-rail]')?.className).toMatch(/accent-rail/);
+    expect(card.querySelector('[data-accent-rail]')).toBeNull(); // IDX-1183: no rail on any card
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });

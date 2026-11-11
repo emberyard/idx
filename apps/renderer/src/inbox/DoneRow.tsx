@@ -37,7 +37,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
   const canReview = f.count > 0 && !!result.summaryId;
   return (
     <li ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined}
-      className={cn('group/row flex h-14 min-w-0 flex-col justify-center pr-4 pl-5 transition-quick hover:bg-overlay-hover', active && 'bg-overlay-selected')}>
+      className={cn('group/row flex h-10 min-w-0 flex-col justify-center pr-4 pl-5 transition-quick hover:bg-overlay-hover', active && 'bg-overlay-selected')}>
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? C.failed : 'Done'} /></span>
         <button type="button" data-testid="row-title" onClick={open} title={`${sessionLabel(session)}\n${placeOf(project)}`}

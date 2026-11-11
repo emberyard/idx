@@ -74,7 +74,7 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(within(row).getByTestId('approval-risk')).toHaveTextContent('Low risk');
     expect(row.querySelector('[data-risk-reason]')).toHaveTextContent('Reads files inside the project');
     expect(within(row).getByTestId('approval-command')).toHaveTextContent('ls -la src');
-    expect(within(row).getByTestId('approval-row-head')).toHaveTextContent('idx');
+    expect(within(row).getByTestId('approval-row-head')).not.toHaveTextContent('idx'); // IDX-1183: one project in the list, so no project name on the card
     expect(within(row).getByTestId('approval-row-head')).toHaveTextContent('Chat a');
     const deny = within(row).getByTestId('approval-deny');
     const allow = within(row).getByTestId('approval-allow');
@@ -256,7 +256,7 @@ describe('the Inbox page (IDX-1163)', () => {
     const ghost = await screen.findByTestId('inbox-row-answered');
     expect(ghost).toHaveTextContent('Allowed');
     // ticket 1183: the answered row is the card's place with its context, not an empty box: it names the project and the chat.
-    expect(ghost).toHaveTextContent('idx');
+    expect(ghost).not.toHaveTextContent('idx'); // IDX-1183: one project in the list, so no project name on a card
     expect(ghost).toHaveTextContent('Chat a');
     expect(ghost).toHaveAttribute('data-session', 'a');
     expect(screen.getAllByTestId('inbox-row')).toHaveLength(1);
@@ -314,14 +314,12 @@ describe('the Inbox page (IDX-1163)', () => {
     field.remove();
   });
 
-  it('columns: three side by side at the owner main width, two at 1664, one at 1184', () => {
+  it('one 960 px column at every width: Needs you, Working, Done today in that order (IDX-1183)', () => {
     const ro = installResizeObserver();
     try {
       seed({ sessions: [makeSession({ id: 'i', projectId: 'p1' })] });
       const cols = () => screen.getByTestId('inbox-columns').getAttribute('data-columns');
-      ro.resizeAll(1926); expect(cols()).toBe('3');
-      ro.resizeAll(1664); expect(cols()).toBe('2');
-      ro.resizeAll(1184); expect(cols()).toBe('1');
+      for (const w of [1926, 1664, 1184]) { ro.resizeAll(w); expect(cols()).toBe('1'); }
       // Needs you is first in the DOM in every layout.
       const order = [...screen.getByTestId('inbox-columns').querySelectorAll('[data-testid^="inbox-col-"]')].map((e) => e.getAttribute('data-testid'));
       expect(order).toEqual(['inbox-col-needs', 'inbox-col-working', 'inbox-col-done']);
@@ -420,12 +418,10 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     expect(screen.getByTestId('home-open-folder')).toHaveTextContent(HOME_PAGE.copy.calm.addProject);
   });
 
-  it('with nothing waiting but other rows, Needs you shrinks to a calm block and the others take the room', () => {
+  it('with nothing waiting but other rows, Needs you is one quiet line above them (IDX-1183: one column, no calm block)', () => {
     seed({ sessions: [makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
     const col = screen.getByTestId('inbox-col-needs');
-    expect(col).toHaveAttribute('data-calm');
-    expect(col.style.flex).toContain(`${HOME_PAGE.calmColumnPx}px`);
-    expect(within(col).getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.calm.title);
+    expect(within(col).getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.empty.needs);
   });
 
   it('the counts line is read aloud but only drawn when the page is stacked; the three heads share one height', () => {
@@ -437,7 +433,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
       const heads = ['needs', 'working', 'done'].map((c) => screen.getByTestId(`inbox-col-${c}`).querySelector('h2')!.parentElement!);
       for (const h of heads) expect(h.className).toMatch(/\bh-8\b/);
       ro.resizeAll(1184);
-      expect(screen.getByTestId('inbox-counts').className).not.toMatch(/sr-only/);
+      expect(screen.getByTestId('inbox-counts').className).toMatch(/sr-only/); // IDX-1183: each head carries its count, the line is never drawn
     } finally { ro.restore(); }
   });
 

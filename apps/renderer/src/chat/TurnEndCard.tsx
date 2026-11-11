@@ -27,9 +27,9 @@ export type CardFile = ChangedFile & { status?: 'added' | 'modified' | 'deleted'
 
 function Counts({ add, del }: { add: number; del: number }) {
   return (
-    <span className="inline-flex shrink-0 items-baseline gap-1.5 tabular-nums">
-      <span className="text-success-foreground">+{add}</span>
-      <span className="text-diff-del">−{del}</span>
+    <span data-testid="card-counts" className="inline-flex shrink-0 items-baseline gap-1.5 tabular-nums">
+      {add > 0 || del === 0 ? <span className="text-success-foreground">+{add}</span> : null}
+      {del > 0 ? <span className="text-diff-del">−{del}</span> : null}
     </span>
   );
 }
@@ -53,7 +53,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
     </>
   );
   return (
-    <li ref={menu.ref} data-changed-file={rel} data-reverted={reverted || undefined} className="group/row flex items-center gap-1" onContextMenu={menu.onContextMenu}>
+    <li ref={menu.ref} data-changed-file={rel} data-reverted={reverted || undefined} className="group/row relative flex items-center" onContextMenu={menu.onContextMenu}>
       <div className="min-w-0 flex-1">
         {diffAvailable ? (
           <button type="button" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
@@ -62,7 +62,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
           </button>
         ) : <div className={`${row} px-2`}>{body}</div>}
       </div>
-      <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)} className="w-control-xs px-0 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><PanelRight aria-hidden /></OpenChip>
+      <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)} className="absolute top-1/2 right-1 w-control-xs -translate-y-1/2 bg-card px-0 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><PanelRight aria-hidden /></OpenChip>
       {menu.menu}
     </li>
   );
@@ -165,17 +165,17 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
         {!unknown && !undone ? <Counts add={add} del={del} /> : null}
-        <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-1">
+        <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-2">
           {!unknown && !undone && snaps ? (
-            <Button size="xs" variant="ghost-muted" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
-              onClick={() => setUndoOpen((v) => !v)}>{C.undo}</Button>
+            <Button size="sm" variant="ghost" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
+              onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>
           ) : null}
           {unknown ? (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
           ) : undone ? (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
           ) : (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
           )}
         </span>
       </header>

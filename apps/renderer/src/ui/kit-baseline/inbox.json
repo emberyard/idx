@@ -10,12 +10,9 @@
     "title-on-control": 2
   },
   "inbox/InboxPage.tsx": {
-    "hand-card": 2,
     "raw-button": 2
   },
   "inbox/NeedsRow.tsx": {
-    "deprecated-variant": 1,
-    "hand-card": 1,
     "raw-button": 4,
     "title-on-control": 2
   },

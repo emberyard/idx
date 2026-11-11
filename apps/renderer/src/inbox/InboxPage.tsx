@@ -12,9 +12,9 @@ import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOr
 import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { isListedProject, placeOf, sessionLabel } from '../store/selectors';
+import { isListedProject, sessionLabel } from '../store/selectors';
 import { Check, CircleCheck, X } from 'lucide-react';
-import { Button, EmptyState, Kbd } from '../ui';
+import { Button, Card, EmptyState, Kbd } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { useAnswered } from './answered';
@@ -22,7 +22,7 @@ import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
-import { columnsFor, doneRows, listed, needsKind, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { doneRows, listed, needsKind, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
 import { usePendingRequests } from './usePendingRequests';
@@ -39,7 +39,7 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
   return order.flatMap((k) => (by.has(k) ? [by.get(k)!] : []));
 }
 
-/** One head for all three columns: the same height, so the three titles share one baseline and the three lists share one top edge. */
+/** One head for each group: the same height and the same left edge. */
 function ColumnHead({ label, count, children }: { label: string; count: number; children?: ReactNode }) {
   return (
     <div className="sticky top-0 z-10 flex h-8 shrink-0 items-center gap-2 bg-background">
@@ -53,8 +53,8 @@ function ColumnHead({ label, count, children }: { label: string; count: number; 
 
 const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`inbox-empty-${id}`} className="pt-2 type-meta text-muted-foreground">{text}</p>;
 
-/** Working and Done today: one quiet group, rows on a shared 4 px hairline rhythm (card fill, one separator per boundary). */
-const GROUP = 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card';
+/** Working and Done today: plain lists on the window (ticket 1183: no card, no divider; the row fill on hover is the only edge). */
+const GROUP = 'flex flex-col';
 const MORE = 'h-8 w-full px-5 text-left type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring-inset';
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
@@ -118,19 +118,19 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
 
 /** The answered row keeps its card and its place: who asked (project, chat) and what you did, in a word with its mark. It is what the card became, not an empty box. */
 function GhostRow({ g }: { g: Ghost }) {
-  const project = useIdx((st) => st.projects[g.entry.projectId]);
   const allowed = g.decision === 'allow';
   const Mark = allowed ? Check : X;
   return (
-    <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-leaving={g.leaving || undefined} style={{ minHeight: g.height }}
-      className="row-leave flex flex-col gap-2 rounded-lg border border-border bg-card p-4 pl-5">
-      <div className="flex min-w-0 items-center gap-2 type-meta text-muted-foreground">
-        <span className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
-        <span className="card-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
-      </div>
-      <p role="status" className={cn('flex items-center gap-2 text-sm font-medium', allowed ? 'text-ok-text' : 'text-muted-foreground')}>
-        <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{allowed ? C.allowed : C.denied}</span>
-      </p>
+    <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-leaving={g.leaving || undefined}
+      className="row-leave">
+      <Card className="flex flex-col gap-2" style={{ minHeight: g.height }}>
+        <div className="flex min-w-0 items-center gap-2 type-meta text-muted-foreground">
+          <span className="card-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
+        </div>
+        <p role="status" className={cn('flex items-center gap-2 text-sm font-medium', allowed ? 'text-ok-text' : 'text-muted-foreground')}>
+          <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{allowed ? C.allowed : C.denied}</span>
+        </p>
+      </Card>
     </li>
   );
 }
@@ -172,8 +172,11 @@ function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked,
     const id = window.setTimeout(() => setDisarmed(false), APPROVALS.armMs);
     return () => window.clearTimeout(id);
   }, [shape]);
+  // ticket 1183: the project is named on a card only when the waiting requests span several projects; only the focused card (the first, until a key moves) has the filled button.
+  const showProject = new Set(entries.map((e) => e.projectId)).size > 1;
+  const focusId = activeKey?.startsWith('n:') ? activeKey.slice(2) : activeKey === null ? entries[0]?.sessionId : undefined;
   const items: ReactNode[] = entries.map((e) => (
-    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} onCopied={onCopied} />
+    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
   ));
   for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} />);
   const calm = entries.length === 0 && ghosts.length === 0 && otherRows && !stacked;
@@ -299,7 +302,6 @@ function Body({ width }: { width: number | null }) {
   const unsaved = useMemo(() => unsavedRows({ cards, projects }), [cards, projects]);
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 
-  const columns = columnsFor(width);
   const narrow = width !== null && width < HOME_PAGE.narrowPx;
 
   // The keyboard: one row at a time across the columns, top to bottom (Needs you, Working, Done today).
@@ -350,28 +352,18 @@ function Body({ width }: { width: number | null }) {
   const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
   if (nothing && done.loaded) return <CalmEmpty />;
 
-  const needs = <NeedsColumn list={needsList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked={columns === 1} copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
-  const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked={columns !== 3} />;
-  const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked={columns !== 3} />;
+  const needs = <NeedsColumn list={needsList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
+  const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked />;
+  const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked />;
   const counts = C.counts(needsList.length, working.length, doneList.length);
   return (
     <>
-      {/* The counts line is for the stacked page only: with columns showing, each column head already carries its count. */}
+      {/* ticket 1183: one 960 px column, Needs you then Working then Done today. Each head carries its count, so the counts line is for screen readers only. */}
       <h1 className="sr-only">{C.title}</h1>
-      <p data-testid="inbox-counts" aria-live="polite" className={columns === 1 ? 'px-page-gutter pt-3 type-meta text-muted-foreground' : 'sr-only'}>{counts}</p>
-      {columns === 3 ? (
-        <div data-testid="inbox-columns" data-columns={3} className="flex min-h-0 flex-1 gap-6 px-page-gutter pt-3">{needs}{work}{finished}</div>
-      ) : columns === 2 ? (
-        <div data-testid="inbox-columns" data-columns={2} className="flex min-h-0 flex-1 gap-6 px-page-gutter pt-3">
-          {needs}
-          <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto pr-1" style={{ flex: HOME_PAGE.columnFlex.working + HOME_PAGE.columnFlex.done }}>{work}{finished}</div>
-        </div>
-      ) : (
-        <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-page-gutter pt-3">
-          {/* One column: a reading width, so Allow and Deny stay beside the command they answer instead of at the far edge of a wide page. */}
-          <div className="flex w-full max-w-3xl flex-col gap-4">{needs}{work}{finished}</div>
-        </div>
-      )}
+      <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
+      <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-page-gutter pt-3">
+        <div className="flex w-full max-w-chat-max flex-col gap-6 pb-6">{needs}{work}{finished}</div>
+      </div>
     </>
   );
 }

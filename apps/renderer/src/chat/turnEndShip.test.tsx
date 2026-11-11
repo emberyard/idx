@@ -126,7 +126,7 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(within(row).getByTestId('turn-end-ship-text')).toHaveTextContent('PR #894 · 2 checks failing: build, lint');
     expect(within(row).getByTestId('check-glyph')).toHaveAttribute('data-glyph', 'fail');
     const slot = [...row.querySelectorAll('button')].map((b) => b.textContent);
-    expect(slot.slice(-2)).toEqual(['Re-run failed', 'Send failure to agent']);
+    expect(slot.slice(-2)).toEqual(['Re-run failed checks', 'Send failure to agent']);
   });
 
   it('PR merged and closed: the words, and no action', async () => {

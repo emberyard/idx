@@ -1,4 +1,5 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
@@ -60,13 +61,15 @@ const ACTION_WORD = { commit: C.card.commit, 'push-pr': C.card.pushAndOpenPr, 'o
 /** The ship row's one action slot. */
 export function ShipAction({ sessionId, state, fixSends }: { sessionId: string; state: ShipState; fixSends: number }) {
   const run = useShipRun(sessionId, state, fixSends);
-  const { sheet } = useShipUi(sessionId);
+  const { sheet, fixSentAt } = useShipUi(sessionId);
   // While a sheet is open it carries the one confirming button; a second primary in the footer would compete with it.
   if (state.action === null || run === null || sheet !== null) return null;
-  return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action onClick={run}>{ACTION_WORD[state.action]}</Button>;
+  // ticket 1183 (R2-43): while a fix from the last send is still being worked on, the send button says so instead of offering the same send again.
+  const fixing = state.action === 'send-failure' && fixSentAt !== null;
+  return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action disabled={fixing} onClick={run}>{fixing ? C.card.fixRunning : ACTION_WORD[state.action]}</Button>;
 }
 
-/** "Re-run failed" as a quiet button left of the action (Medium: it spends CI minutes): the same look as Undo and Undo commit. */
+/** "Re-run failed checks" as a quiet button left of the action (Medium: it spends CI minutes): the same look as Undo and Undo commit. */
 export function RerunLink({ sessionId }: { sessionId: string }) {
   const { sheet } = useShipUi(sessionId);
   if (sheet !== null) return null;
@@ -90,7 +93,7 @@ function FixConfirm({ sessionId, fixSends }: { sessionId: string; fixSends: numb
 export function ReportFold({ text, error, open }: { text: string | null; error?: string | null; open?: boolean }) {
   return (
     <details data-testid="report-fold" open={open} className="type-meta">
-      <summary className="cursor-pointer type-meta text-muted-foreground hover:text-foreground">{C.whatAgentGets}</summary>
+      <summary className="flex cursor-pointer list-none items-center gap-1 type-meta text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden className="size-icon-sm transition-quick [details[open]_&]:rotate-90" />{C.whatAgentGets}</summary>
       {error ? <p role="alert" className="mt-1 text-error-foreground">{error}</p> : <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{text ?? ''}</pre>}
     </details>
   );
@@ -103,7 +106,7 @@ export function WhatAgentGets({ sessionId }: { sessionId: string }) {
   const report = useAsync(() => (open ? client.call('pr.failureReport', { sessionId }) : Promise.resolve(null)), [client, sessionId, open]);
   return (
     <details data-testid="report-lazy" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} className="type-meta">
-      <summary className="cursor-pointer type-meta text-muted-foreground hover:text-foreground">{C.whatAgentGets}</summary>
+      <summary className="flex cursor-pointer list-none items-center gap-1 type-meta text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden className="size-icon-sm transition-quick [details[open]_&]:rotate-90" />{C.whatAgentGets}</summary>
       {open ? <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{report.data?.text ?? report.error ?? '…'}</pre> : null}
     </details>
   );
@@ -155,9 +158,9 @@ export function FixStatus({ sessionId, sentAt, held, tries }: { sessionId: strin
     <div data-testid="fix-status" className="flex min-w-0 flex-col gap-0.5 type-meta text-muted-foreground">
       {sentAt !== null ? <span data-testid="fix-sent">{C.fixSent(formatAge(Math.max(0, now - sentAt)), tries)}</span> : null}
       {held ? (
-        <span data-testid="ship-held" className="flex min-w-0 flex-wrap items-center gap-2">
-          <span>{SHIP_UI.heldPush}</span>
-          <Button size="sm" variant="quiet" data-testid="ship-let-push"
+        <span data-testid="ship-held" className="flex min-w-0 items-center justify-between gap-2">
+          <span className="min-w-0">{SHIP_UI.heldPush}</span>
+          <Button size="sm" variant="ghost" data-testid="ship-let-push"
             onClick={() => { void client.call('pr.shipHold', { sessionId, on: false }).then(() => refreshShip(sessionId), (e: unknown) => toast({ title: errorMessage(e), tone: 'error' })); }}>{C.chip.letAgentPush}</Button>
         </span>
       ) : null}

@@ -1,6 +1,6 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { CommitPlan, CommitPlanFile, SecretFinding } from '@idx/protocol/schemas';
-import { ShieldAlert } from 'lucide-react';
+import { CircleAlert, ShieldAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -17,13 +17,19 @@ import { Radio } from './Radio';
 const S = REVIEW.copy.sheet;
 
 /** A file row's tags, in the spec's words. */
-function Tags({ f }: { f: CommitPlanFile }) {
+function Tags({ f, secret }: { f: CommitPlanFile; secret: boolean }) {
+  // ticket 1183 (R2-38/39): one plain-sans word per row (never several chips in mono). A secret finding marks the row itself, in the one red of the sheet.
   const t: string[] = [];
   if (!f.fromChat) t.push(REVIEW.copy.notFromChat);
   // Hunks to accept exist only in a tracked file this chat changed. "Not from this chat" and "Untracked" already say all there is to say about the rest.
   if (f.fromChat && !f.untracked && f.unreviewed > 0) t.push(REVIEW.copy.notReviewed(f.unreviewed));
   if (f.untracked) t.push(REVIEW.copy.untracked);
-  return <>{t.map((x) => <span key={x} data-testid="commit-tag" className="shrink-0 rounded-xs bg-muted px-1.5 type-caption text-muted-foreground">{x}</span>)}</>;
+  return (
+    <>
+      {secret ? <span data-testid="commit-secret-mark" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-danger-text"><CircleAlert aria-hidden className="size-icon-sm" />{S.secretWord}</span> : null}
+      {t.length > 0 ? <span data-testid="commit-tag" className="shrink-0 font-sans type-caption text-muted-foreground">{t.join(' · ')}</span> : null}
+    </>
+  );
 }
 
 const letter = (f: CommitPlanFile): string => REVIEW.copy.status[f.status].letter;
@@ -47,7 +53,7 @@ export function CommitSheet({ sessionId }: { sessionId: string }) {
 
 export function SheetShell({ children, testid = 'commit-sheet', label = SHIP_UI.commitSheet }: { children: React.ReactNode; testid?: string; label?: string }) {
   return (
-    <section data-testid={testid} aria-label={label} className="flex min-w-0 flex-col gap-3 pt-2">{children}</section>
+    <section data-testid={testid} aria-label={label} className="flex min-w-0 flex-col gap-4 pt-2">{children}</section>
   );
 }
 
@@ -103,7 +109,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
   };
 
   const label = S.commitN(chosen.length);
-  const headline = findings.length > 0 ? S.secretsTitle : S.confirmOnProtected(plan.branch.name);
+  const headline = findings.length > 0 ? S.secretsConfirm : S.confirmOnProtected(plan.branch.name);
   return (
     <SheetShell>
       <div className="flex min-w-0 items-baseline justify-between gap-2">
@@ -144,7 +150,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
                 <Check checked={ticked.has(f.path)} onChange={() => toggle(f.path)} aria-label={f.path} data-testid="commit-tick" />
                 <span aria-hidden title={REVIEW.copy.status[f.status].word} className="w-3 shrink-0 text-center text-muted-foreground">{letter(f)}</span>
                 <span className="min-w-0 flex-1 truncate text-foreground" title={f.path}>{f.path}</span>
-                <Tags f={f} />
+                <Tags f={f} secret={findings.some((x) => x.path === f.path)} />
                 <span className="shrink-0 tabular-nums"><span className="text-success-foreground">+{f.add}</span> <span className="text-diff-del">−{f.del}</span></span>
               </li>
             ))}
@@ -153,9 +159,9 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
       </div>
 
       {findings.length > 0 ? (
-        <div data-testid="commit-secrets" role="alert" className="rounded-md border border-error/60 bg-error-surface p-3">
-          <p className="text-sm font-medium text-error-foreground">{S.secretsTitle}</p>
-          <ul className="mt-1 flex flex-col gap-0.5 type-code text-error-foreground">
+        <div data-testid="commit-secrets" role="alert" className="rounded-md bg-danger-surface p-3">
+          <p className="flex items-center gap-1.5 text-sm font-medium text-danger-text"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{S.secretsTitle}</p>
+          <ul className="mt-1 flex flex-col gap-0.5 type-code text-foreground">
             {findings.map((f, i) => <li key={`${f.path}:${f.line}:${i}`} data-testid="commit-secret">{S.secretLine(f.path, f.line, f.kind, f.match)}</li>)}
           </ul>
         </div>
@@ -173,9 +179,8 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
 
       {blocked ? <p data-testid="commit-blocked" role="status" className="type-meta text-muted-foreground">{blocked}</p> : null}
 
-      <ShipConfirm id={`commit:${sessionId}`} sessionId={sessionId} action="commit" ctx={{ 'protected-branch': onProtected, 'secret-finding': findings.length > 0 }}
+      <ShipConfirm nested id={`commit:${sessionId}`} sessionId={sessionId} action="commit" ctx={{ 'protected-branch': onProtected, 'secret-finding': findings.length > 0 }}
         headline={headline} label={label} disabled={blocked !== null} describeError={describe}
-        {...(findings.length > 0 ? { consequence: findings.map((f) => S.secretLine(f.path, f.line, f.kind, f.match)).join('\n') } : {})}
         detail={(
           <div className="flex flex-col gap-1 text-sm">
             <ul data-testid="ship-detail-files" className="type-code text-muted-foreground">{chosen.map((f) => <li key={f.path}>{letter(f)} {f.path}</li>)}</ul>

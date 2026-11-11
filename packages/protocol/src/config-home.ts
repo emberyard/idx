@@ -17,7 +17,7 @@ export const HOME_PAGE = {
   calmColumnPx: 320,
   /** Working shows this many rows, Done today this many; "Show n more" adds the rest. */
   workingShown: 12,
-  doneShown: 10,
+  doneShown: 5,
   /** Needs you shows every row; past this many the column is windowed (`ui/VirtualList`). */
   needsVirtualiseOver: 20,
   /** A virtual row's height (px): the row is a fixed height only in the windowed case. */
@@ -30,7 +30,7 @@ export const HOME_PAGE = {
   ticketWindowMs: 30 * DAY,
   /** Unsaved work / My tickets: at most this many rows each; the rest are counted. */
   foldRowsMax: 12,
-  /** A Working row shows "quiet 2m" after this long without output, and in amber after the second figure. */
+  /** A Working row says "No output 6m" (in ink, never amber) once output has been silent this long; before that it says nothing. */
   quietAfterMs: 30_000,
   quietAmberMs: 5 * 60_000,
   /** ticket 1183: a working row shows "quiet" only when output stopped this long after the run began (else it repeats the elapsed time beside it). */
@@ -92,7 +92,7 @@ export const HOME_PAGE = {
     working: 'Working',
     stop: 'Stop this chat',
     elapsed: (t: string) => t,
-    quiet: (t: string) => `quiet ${t}`,
+    quiet: (t: string) => `No output ${t}`,
     /** Needs you row. */
     moreInChat: (n: number) => `+${n} more in this chat`,
     denyNote: 'Deny with a note…',

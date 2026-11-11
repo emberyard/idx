@@ -13,7 +13,7 @@ import type { Permission } from '../host/rpc';
 import type { NeedsYouEntry } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, Kbd, type MenuEntry, Skeleton, StatusGlyph, Tooltip } from '../ui';
+import { Button, Card, DropdownMenu, IconButton, Kbd, type MenuEntry, Skeleton, StatusGlyph, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { decisionOfTarget, useAnswered } from './answered';
 import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
@@ -73,16 +73,15 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
   );
 }
 
-export interface NeedsRowProps { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; /** The list just changed shape: answer buttons and keys are off for the arming window. */ disarmed?: boolean; /** The row joined the list after the page opened: it rises in once. */ arrived?: boolean; onCopied(ok: boolean): void }
+export interface NeedsRowProps { entry: NeedsYouEntry; /** The project name shows only when the waiting requests come from more than one project. */ showProject?: boolean; /** This row holds the page's one filled button (the keyboard row, else the first). */ primary?: boolean; kind: NeedsKind; now: number; active: boolean; /** The list just changed shape: answer buttons and keys are off for the arming window. */ disarmed?: boolean; /** The row joined the list after the page opened: it rises in once. */ arrived?: boolean; onCopied(ok: boolean): void }
 
-export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disarmed = false, arrived = false, onCopied }: NeedsRowProps) {
+export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disarmed = false, arrived = false, showProject = true, primary = true, onCopied }: NeedsRowProps) {
   const actions = useActions();
   const { session, sessionId, projectId, waiting } = entry;
   const project = useIdx((s) => s.projects[projectId]);
   const request = waiting.requests[0];
   const more = waiting.requests.length - 1;
   const tier = request && (kind === 'tool' || kind === 'edit') ? riskTier(request) : null;
-  const danger = kind === 'error' || tier === 'high';
   const open = (): void => void actions.openChat(projectId, sessionId);
   const [menu, setMenu] = useState(false);
   const anchor = useRef<HTMLElement | null>(null);
@@ -125,8 +124,8 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
     return (
       <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
         className={cn('group/row relative flex flex-col gap-1 rounded-lg outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
-        <ApprovalCard permission={request} variant="row" active={active && !disarmed} />
-        {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start px-5 type-meta text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
+        <ApprovalCard permission={request} variant="row" active={active && !disarmed} showProject={showProject} primary={primary} />
+        {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start px-4 type-meta text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
@@ -139,11 +138,11 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
   return (
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
       onClickCapture={capture}
-      className={cn('group/row relative flex flex-col gap-1 rounded-lg border border-border bg-card p-4 pl-5 outline-none transition-quick', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
-      <span aria-hidden data-accent-rail={danger ? 'danger' : 'needs'} className={cn('accent-rail pointer-events-none absolute inset-0 rounded-[inherit]', danger ? 'text-danger' : 'text-attn')} />
+      className={cn('group/row relative rounded-lg outline-none transition-quick', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
+      <Card className="flex flex-col gap-1">
       {arming}
       <div className="flex min-h-6 min-w-0 items-center gap-2 type-meta text-muted-foreground">
-        <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
+        {showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
         <CliMark session={session} surface="panel" />
         <button type="button" data-testid="row-title" onClick={open} title={sessionLabel(session)}
           className="card-title min-w-0 flex-1 truncate text-left focus-ring">{sessionLabel(session)}</button>
@@ -169,7 +168,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
           </div>
           {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className={cn('line-clamp-2 text-sm', kind === 'error' ? 'text-danger-text' : 'text-foreground')}>{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
           <div className="flex items-center justify-end gap-2">
-            <Button size="sm" variant={kind === 'error' ? 'outline' : 'primary'} data-testid="inbox-open" onClick={open}>
+            <Button size="sm" variant={primary && kind !== 'error' ? 'primary' : 'secondary'} data-testid="inbox-open" onClick={open}>
               {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}
             </Button>
           </div>
@@ -177,6 +176,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
       )}
       {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start type-meta text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
       {menuNode}
+      </Card>
     </li>
   );
 });
