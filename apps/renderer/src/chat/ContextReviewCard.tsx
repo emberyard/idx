@@ -50,10 +50,10 @@ export function ContextReviewCard({
       ) : null}
       {missing.length > 0 ? (
         <div data-testid="context-review-missing" className="text-xs">
-          <button type="button" data-testid="context-review-missing-toggle" aria-expanded={showMissing}
-            className="underline underline-offset-2" onClick={() => setShowMissing((v) => !v)}>
+          <Button variant="quiet" size="sm" data-testid="context-review-missing-toggle" aria-expanded={showMissing}
+             onClick={() => setShowMissing((v) => !v)} className="underline underline-offset-2">
             {C.missingPaths(missing.length)}
-          </button>
+          </Button>
           {showMissing ? (
             <ul className="mt-1 list-disc pl-4">
               {missing.map((f) => <li key={f.detail}>{f.detail}</li>)}

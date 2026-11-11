@@ -95,10 +95,9 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
               {copied ? <Check /> : <Copy />}{copied ? PASTE_CHIP.copied : PASTE_CHIP.copyShort}
             </Button>
             {onInline ? (
-              <button type="button" onClick={() => { setOpen(null); onInline(expanded); }}
-                className="rounded-md px-2 py-0.5 text-xs text-muted-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
+              <Button variant="quiet" size="sm" onClick={() => { setOpen(null); onInline(expanded); }} className="text-muted-foreground">
                 {PASTE_CHIP.inline}
-              </button>
+              </Button>
             ) : null}
           </div>
         </section>

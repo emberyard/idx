@@ -404,12 +404,11 @@ function Changes({ projectId }: { projectId: string }) {
   const list = showFiles ? (
     <div data-testid="file-list-wrap" className={cn('flex min-h-0 shrink-0 flex-col', column ? 'w-(--changes-column) border-r border-border' : 'border-b border-border')}
       style={column ? ({ '--changes-column': `${VIEW.column}px` } as CSSProperties) : undefined}>
-      <button type="button" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle"
-        className="flex h-7 shrink-0 items-center gap-2 px-3 text-left type-meta text-muted-foreground hover:bg-overlay-hover focus-ring-inset">
+      <Button variant="quiet" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle" className="flex shrink-0 items-center gap-2 text-left text-muted-foreground">
         {listOpen ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}
         <span className="text-foreground">{plural(parsed.models.length || files?.length || 0, 'file')} changed</span>
         <Counts add={add} del={del} />
-      </button>
+      </Button>
       {listOpen ? (
         <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRow, maxHeight: `${VIEW.listMaxPercent}vh` }}>
           <FileList models={parsed.models} current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}

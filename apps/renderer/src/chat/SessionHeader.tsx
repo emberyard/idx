@@ -66,12 +66,10 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
   const tip = phone.status === 'error' ? `Phone access failed${phone.error ? `: ${phone.error}` : ''}`
     : phone.status === 'connecting' ? 'Connecting phone access…' : 'Open this chat on your phone or in the Claude app';
   return (
-    <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
-      disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
-      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-foreground', className)}>
+    <Button variant="quiet" size="sm" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
+      disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }} className={cn('shrink-0', phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-foreground', className)}>
       <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
-    </button>
+    </Button>
   );
 }
 

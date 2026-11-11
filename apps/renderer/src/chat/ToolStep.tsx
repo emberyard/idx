@@ -248,9 +248,9 @@ export function CommandSection({ command }: { command: string }) {
   return (
     <div data-command-section className="group/cmd min-w-0">
       <div className="flex items-center gap-1">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(FOLD_HEADER, 'w-auto gap-1.5 py-0.5 text-muted-foreground hover:text-foreground')}>
+        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="justify-start gap-1.5 font-normal text-muted-foreground min-w-0">
           <FoldChevron open={open} /><span>{QUIET_WORK.commandLabel}</span>
-        </button>
+        </Button>
         <Button size="sm" variant="quiet" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="opacity-0 transition-quick group-hover/cmd:opacity-100 group-focus-within/cmd:opacity-100">
           {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
         </Button>
