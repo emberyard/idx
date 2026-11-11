@@ -1,6 +1,0 @@
-{
-  "headline": "Small fixes.",
-  "behind": [
-    "Pull requests into dev that change the renderer now run its tests in four parallel parts, so the quick check finishes in minutes instead of a quarter of an hour."
-  ]
-}

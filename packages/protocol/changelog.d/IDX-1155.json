@@ -1,9 +1,0 @@
-{
-  "headline": "Low-risk requests are no longer allowed without your press when you are not looking at the chat.",
-  "improved": [
-    "Your message in a chat is now a bubble on the right, so you can see where each of your turns starts. The reply stays plain text on the left."
-  ],
-  "new": [
-    "Your own messages now stand out in the chat."
-  ]
-}

@@ -1,9 +1,0 @@
-{
-  "headline": "One confirm to open a pull request, one send to the agent, and every approval is written into the chat.",
-  "improved": [
-    "Opening a pull request in a private repository takes one press: the sheet shows the exact push and gh commands, and its button runs them. A public repository still asks for Review and a hold.",
-    "Failing checks and the review comments you have not sent go to the agent in one message, and the button says so. While a fix is still running it says \"Fix running…\".",
-    "Every approval you give or deny, from your Mac or your phone, is a quiet line in the chat with the command, who, where and when, and it stays after a reload.",
-    "Deny with a note shows one Deny, the one that sends your note. Revert file appears once per file."
-  ]
-}

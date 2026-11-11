@@ -1,7 +1,0 @@
-{
-  "headline": "Settings, Activity and Projects now use the same buttons, fields, cards and bars as the rest of the app.",
-  "behind": [
-    "Buttons, links, fold toggles, filters, tables, cards and usage bars on these pages come from one set of parts, so they look and behave the same on every screen.",
-    "Activity filters are pickers with keyboard type-ahead; the Projects tabs, the usage bars and the plan limit cards are redrawn from the shared parts. Nothing you stored changed."
-  ]
-}

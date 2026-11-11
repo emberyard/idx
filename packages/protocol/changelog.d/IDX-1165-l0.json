@@ -1,9 +1,0 @@
-{
-  "headline": "Settings: ten entries in one 760 column, with Activity and Archived out of Settings",
-  "improved": [
-    "Settings is now ten entries (General, Notifications, Appearance, Keyboard, Accounts & CLIs, Connections, Phone, Rules & memory, Trust, Data) and one closed Advanced group (Labs, Diagnostics, About). The sub-tabs are gone.",
-    "Each setting now sits next to its label in a 760-wide column, with one line of help. A value you changed shows a dot, and a reset icon appears when you point at the row.",
-    "Appearance is the first page built this way. Esc, Command-W and Back leave Settings for where you came from.",
-    "Usage and Time open Activity (the icon left of the gear, or Command-Shift-Y), and the Archive is now a tab of Projects."
-  ]
-}

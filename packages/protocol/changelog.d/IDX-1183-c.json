@@ -1,9 +1,0 @@
-{
-  "headline": "The commit and pull request sheets, the turn-end card and the Changes view now look and read the same.",
-  "behind": [
-    "The turn-end card keeps its status line whole, shows Undo commit and Re-run failed as buttons beside the main action, and marks Review as the main action.",
-    "The commit and pull request sheets use one surface, drawn radio buttons and select, equal field heights, and say a missing ticket key once.",
-    "The third Send failure to agent says both the tries so far and the one being asked about; a sent fix shows as one line in the chat.",
-    "The Changes view remembers folded files per chat, shows the size of binary and very large files, explains why a change cannot be reverted, and has one undo for a revert."
-  ]
-}

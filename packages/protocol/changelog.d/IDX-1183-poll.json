@@ -1,5 +1,0 @@
-{
-  "behind": [
-    "Pull-request checks for the chat you are looking at are read every 10 seconds while they run. Only that chat uses the faster read. Every other open pull request is read every 3 minutes."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "headline": "Details tabs can be closed from the keyboard, and the checklist bar, rewind choices and picture chips use the same parts as the rest of the app.",
-  "behind": [
-    "A tab can now carry its own close button. Delete, Backspace or the platform close key closes the tab you are on, and focus moves to the next one. The checklist bar stays ink instead of turning amber or red when it fills up. Rewind's prompt list and restore choices, and the picture and sub-agent chips in Details, are the shared parts. Nothing you stored changed."
-  ]
-}

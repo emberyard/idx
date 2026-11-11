@@ -1,8 +1,0 @@
-{
-  "headline": "New chat and the message box are calmer.",
-  "behind": [
-    "The New chat screen is a centred heading over the box; the one-time Bypass offer is gone from it (the choice stays in Settings, Trust).",
-    "Pressing Escape to close a menu no longer opens Rewind, and Rewind opens above the message box instead of over it.",
-    "The limit banner, the stopped-agent card and the turn summary say less: one title, one main action, no red bar, no \"−0\"."
-  ]
-}

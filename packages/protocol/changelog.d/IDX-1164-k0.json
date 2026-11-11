@@ -1,6 +1,0 @@
-{
-  "headline": "One component kit for every screen, starting with the core.",
-  "behind": [
-    "A shared kit contract and eleven new building blocks (card, row, notice, chip, meter, table, field, textarea, select, search field, popover), with three guards that stop hand-built controls from growing."
-  ]
-}

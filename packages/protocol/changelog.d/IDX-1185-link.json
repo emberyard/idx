@@ -1,6 +1,0 @@
-{
-  "headline": "A new cryptography package holds the remote link, and nothing is wired to it yet.",
-  "behind": [
-    "packages/link speaks Noise IK and IKpsk2 with the audited noble primitives, plus the pairing QR, the four-word fingerprint and the step-up challenge. The phone, the Mac and the relay do not use it until a separate review."
-  ]
-}

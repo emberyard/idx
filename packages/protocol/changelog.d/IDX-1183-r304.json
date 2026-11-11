@@ -1,9 +1,0 @@
-{
-  "headline": "Safe requests no longer run by themselves when you are not looking.",
-  "behind": [
-    "A low-risk request in a chat you did not have open (or while you were in the Inbox) was allowed at once, even with \"If I don't answer\" set to Never. Now nothing is answered without your press unless you chose a rule for it.",
-    "\"If I don't answer\" now starts at Never. A number you picked before is kept and now waits that long whoever is looking.",
-    "The 5-second Undo after Allow stops, sending nothing, when you leave the card, switch chats, the window loses focus or the request changes. The same goes for Allow all safe.",
-    "An answer IDX gives by a rule you chose says so in the chat: your \"If I don't answer\" setting, the past chats tool, or another chat acting for you."
-  ]
-}
