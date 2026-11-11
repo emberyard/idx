@@ -250,6 +250,17 @@ export const WIDGETS = {
    * here (values unchanged): `SERIOUS_APPROVAL.holdMs` on the desktop, `PHONE_WEB.holdMs` and `MOTION.hold` on the phones.
    */
   approvalCard: { order: ['deny', 'allow'], rightmost: ['allow', 'review', 'hold'], laterOnlyIn: 'inbox' },
+  /**
+   * IDX-1185 PH-64: list status marks. One shape per meaning, still (no spin).
+   * Web draws the Lucide name; native draws the SF Symbol. 12 pt.
+   * Keys equal `STATUS_GLYPH_KEYS`.
+   */
+  statusGlyph: {
+    keys: ['waiting', 'failed', 'working'],
+    waiting: { shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', tone: 'attn', sizePt: 12, motion: 'still' },
+    failed: { shape: 'x', lucide: 'x', sfSymbol: 'xmark', tone: 'danger', sizePt: 12, motion: 'still' },
+    working: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: 'neutral', sizePt: 12, motion: 'still' },
+  },
   /** Usage meter: `ACCOUNTS.usage.warnAtPercent` (protocol) is the near threshold; 100 is reached; a missing value is `unknown` ("Not reported by <CLI>"), never 0. */
   usageMeter: { nearAt: 80, reachedAt: 100, unknown: 'unknown' },
   /** Mac card (phones only): its states and the one action each offers. */

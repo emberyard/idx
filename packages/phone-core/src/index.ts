@@ -15,3 +15,7 @@ export * from './compat.ts';
 export * from './markdown.ts';
 export * from './ship.ts';
 export * from './diff.ts';
+export * from './pending-allow.ts';
+export * from './approval-rules.ts';
+export * from './approval-test-ids.ts';
+export * from './outbox.ts';
