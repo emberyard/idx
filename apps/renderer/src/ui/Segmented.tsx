@@ -19,6 +19,9 @@ export interface SegmentedProps<V extends string> {
  * `overlay-selected` fill (11%, the one selected look everywhere) with strong text, never a near-white pill; the default size is `sm` (28),
  * the height of the controls beside it in a settings row. ←/→ move the choice (roving focus).
  */
+/** ticket 1164: text segments; sizes `sm` 28 and `xs` 24 are the control tokens. */
+export const SEGMENTED_VARIANTS = ['text'] as const;
+export const SEGMENTED_SIZE_TOKENS = { sm: 'control-sm', xs: 'control-xs' } as const;
 export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', className }: SegmentedProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
@@ -33,7 +36,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
   };
   const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown}
+    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size}
       className={cn('inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-control border border-border bg-input/40 p-0.5', className)}>
       {options.map((o) => {
         const on = o.value === value;

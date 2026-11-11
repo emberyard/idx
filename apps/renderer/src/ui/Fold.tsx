@@ -92,6 +92,8 @@ export function FoldChevron({ open, className }: { open: boolean; className?: st
 /** Classes of a header button: the whole row, at least control-sm tall, left aligned. */
 export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center gap-1.5 text-left text-sm transition-quick focus-ring-inset disabled:cursor-default';
 
+export const FOLD_VARIANTS = ['default'] as const;
+
 export interface FoldProps {
   /** Stable fold id (see foldMemory). Omit for local, forgotten state. */
   id?: string | undefined;
@@ -116,7 +118,7 @@ export interface FoldProps {
 export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, ...rest }: FoldProps) {
   const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
   return (
-    <div data-fold={id} data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
+    <div data-fold={id} data-kit="fold" data-variant="default" data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
       <div data-fold-head className="flex min-w-0 items-center gap-1">
         <button {...fold.buttonProps} disabled={disabled} title={title}
           className={cn(FOLD_HEADER, 'text-muted-foreground hover:text-foreground', headerClassName)}>

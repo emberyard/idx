@@ -32,6 +32,7 @@ export function resetTooltipWarmth(): void { lastClosedAt = -Infinity; }
  * Kbd tone. It used to be the inverted foreground colour, the brightest object on screen in dark. It fades out (120, ease in) instead of vanishing.
  *
  * `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row. */
+export const TOOLTIP_VARIANTS = ['label', 'label-key'] as const;
 export function Tooltip({ label, keys, side = 'top', className, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; children: ReactElement<Record<string, unknown>> }) {
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -74,6 +75,7 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
             ref={floating}
             id={id}
             role="tooltip"
+            data-kit="tooltip" data-variant={keys ? 'label-key' : 'label'}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-tooltip-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
             data-closing={closing || undefined}
             className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-2 rounded-sm border border-border bg-popover px-2 py-1 text-meta text-foreground shadow-menu data-[closing]:animate-tooltip-out"

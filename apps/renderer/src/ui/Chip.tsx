@@ -1,0 +1,71 @@
+import { ChevronDown, X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { cn } from '../lib/cn';
+import { IconButton } from './Button';
+
+/**
+ * ticket 1164 (wave 3 kit): the one chip. `filter` toggles (`aria-pressed`), `value` is a picker trigger (`aria-haspopup`, a chevron), `removable` carries an x button
+ * named `Remove <name>`, `status` and `risk` are read-only marks that take their tone from the shared widgets (`WIDGETS.statusChip` / `riskChip` in @idx/tokens): a
+ * glyph and a word, never a colour alone. Heights: `sm` 24, `md` 28. Round (radius full), muted ink, the shared state fills, the shared focus ring.
+ */
+export const CHIP_VARIANTS = ['filter', 'value', 'removable', 'status', 'risk'] as const;
+export type ChipVariant = (typeof CHIP_VARIANTS)[number];
+export const CHIP_SIZE_TOKENS = { sm: 'control-xs', md: 'control-sm' } as const;
+const heights = { sm: 'h-control-xs', md: 'h-control-sm' } as const;
+/** `quiet` is ink; `attn` waits on you; `danger` stopped; `ok` done (the meaning map). Status and risk chips pick one. */
+export type ChipTone = 'quiet' | 'neutral' | 'attn' | 'danger' | 'ok';
+const tones: Record<ChipTone, string> = {
+  quiet: 'bg-overlay-hover text-muted-foreground',
+  neutral: 'bg-overlay-hover text-muted-foreground',
+  attn: 'bg-attn-surface text-attn-text',
+  danger: 'bg-danger-surface text-danger-text',
+  ok: 'bg-ok-surface text-ok-text',
+};
+const base = 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 type-caption [&_svg]:size-icon-sm [&_svg]:shrink-0';
+const interactive = 'border border-field-border text-muted-foreground transition-quick focus-ring hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity) aria-pressed:border-transparent aria-pressed:bg-overlay-selected aria-pressed:text-foreground-strong';
+
+export interface ChipProps {
+  variant?: ChipVariant;
+  size?: keyof typeof heights;
+  /** The text. Required: a chip is a word. */
+  label: string;
+  icon?: ReactNode;
+  selected?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+  /** `removable`: called by the x button. */
+  onRemove?: () => void;
+  /** `status` and `risk`: the meaning tone. */
+  tone?: ChipTone;
+  /** `value`: the popup this chip opens. */
+  haspopup?: 'listbox' | 'menu' | 'dialog';
+  expanded?: boolean;
+  className?: string;
+  testId?: string;
+}
+export function Chip({ variant = 'filter', size = 'md', label, icon, selected = false, disabled = false, onClick, onRemove, tone = 'quiet', haspopup = 'listbox', expanded, className, testId }: ChipProps) {
+  const data = { 'data-kit': 'chip', 'data-variant': variant, 'data-size': size, 'data-testid': testId } as const;
+  if (variant === 'status' || variant === 'risk') {
+    return <span {...data} data-tone={tone} className={cn(base, heights[size], tones[tone], className)}>{icon}{label}</span>;
+  }
+  if (variant === 'removable') {
+    return (
+      <span {...data} className={cn(base, heights[size], 'border border-field-border pr-0.5 text-muted-foreground', disabled && 'opacity-(--idx-effect-disabled-opacity)', className)}>
+        {icon}{label}
+        <IconButton label={`Remove ${label}`} size="xs" variant="quiet" shape="round" disabled={disabled} onClick={onRemove}><X aria-hidden /></IconButton>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button" {...data} disabled={disabled} onClick={onClick}
+      aria-pressed={variant === 'filter' ? selected : undefined}
+      aria-haspopup={variant === 'value' ? haspopup : undefined}
+      aria-expanded={variant === 'value' ? (expanded ?? false) : undefined}
+      className={cn(base, heights[size], interactive, className)}
+    >
+      {icon}{label}
+      {variant === 'value' ? <ChevronDown aria-hidden /> : null}
+    </button>
+  );
+}

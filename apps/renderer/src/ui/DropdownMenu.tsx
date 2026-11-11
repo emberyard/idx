@@ -42,6 +42,10 @@ export function typeaheadMatch(labels: readonly string[], active: number, state:
   return null;
 }
 
+/** ticket 1164: a plain menu, or one with labelled sections; item height is `size.menu-item` (28). */
+export const DROPDOWN_MENU_VARIANTS = ['menu', 'sections'] as const;
+export const DROPDOWN_MENU_SIZE_TOKENS = { md: 'menu-item' } as const;
+
 export interface MenuTriggerProps {
   ref: (el: HTMLElement | null) => void;
   'aria-haspopup': 'menu';
@@ -259,6 +263,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
           <div
             ref={menu}
             role="menu"
+            data-kit="dropdown-menu" data-variant={rows.some((e) => e.kind === 'label') ? 'sections' : 'menu'}
             data-closing={closing || undefined}
             aria-hidden={closing || undefined}
             aria-label={label}

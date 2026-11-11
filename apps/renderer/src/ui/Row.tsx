@@ -1,0 +1,80 @@
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
+import { cn } from '../lib/cn';
+import { Loader } from './Loader';
+import { Truncate } from './Truncate';
+
+/**
+ * ticket 1164 (wave 3 kit): the one row. Heights are the polish rule R2: `sm` 28 for a list, `md` 32 for navigation and settings, `lg` 40 when there is a second line.
+ * The whole row is ONE control (a `button`, or an `a` when `href` is given) or a plain `div` with nothing clickable in it; trailing actions sit beside that
+ * control, never inside it, and appear on hover or focus without reserving width. Slots: a 16 px `leading` glyph, the `title` (one line, ellipsis, a tooltip
+ * only when it is cut), a quiet `description` line under it, `meta` (tabular, on one right edge per column) and `trailing`.
+ * States: rest, hover, pressed, focus (inset: rows sit in clipping lists), selected, disabled, loading (the leading slot becomes a 12 px Loader).
+ * A plain function component: no ref forwarding, no context, no timers per row.
+ */
+export const ROW_VARIANTS = ['list', 'setting', 'selectable', 'nav'] as const;
+export type RowVariant = (typeof ROW_VARIANTS)[number];
+export const ROW_SIZES = ['sm', 'md', 'lg'] as const;
+export type RowSize = (typeof ROW_SIZES)[number];
+/** Row height per size, as a token name (`size.control-sm` 28, `size.control` 32) or a spacing step (lg: 10 steps of 4 = 40). */
+export const ROW_SIZE_TOKENS = { sm: 'control-sm', md: 'control', lg: 5 * 2 } as const satisfies Record<RowSize, string | number>;
+const heights: Record<RowSize, string> = { sm: 'min-h-control-sm', md: 'min-h-control', lg: 'min-h-10' };
+
+export interface RowProps {
+  variant?: RowVariant;
+  size?: RowSize;
+  title: string;
+  description?: string;
+  leading?: ReactNode;
+  meta?: ReactNode;
+  trailing?: ReactNode;
+  /** Trailing actions show only on hover or keyboard focus of the row. */
+  trailingOnHover?: boolean;
+  selected?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
+  href?: string;
+  onClick?: () => void;
+  className?: string;
+  /** Extra attributes for the row's control (a `data-testid`, an `aria-label`, a drag handler). */
+  controlProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement> & AnchorHTMLAttributes<HTMLAnchorElement>, 'className'> & Record<`data-${string}`, string | undefined>;
+  testId?: string;
+}
+export function Row({ variant = 'list', size = 'sm', title, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId }: RowProps) {
+  const interactive = onClick !== undefined || href !== undefined;
+  const inner = (
+    <>
+      {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg]:size-icon">{leading}</span> : null}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <Truncate text={title} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" />
+        {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
+      </span>
+      {meta ? <span data-row-meta className="ml-auto shrink-0 pl-2 text-right text-meta tabular-nums text-muted-foreground">{meta}</span> : null}
+    </>
+  );
+  const frame = cn('flex w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-quick', heights[size], size === 'lg' && 'py-1');
+  const state = cn(
+    interactive && !disabled && 'state-fill focus-ring-inset',
+    selected && 'bg-overlay-selected',
+    disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)',
+  );
+  const common = {
+    'data-selected': selected || undefined,
+    'aria-current': selected && variant !== 'selectable' ? ('true' as const) : undefined,
+    'aria-busy': loading || undefined,
+    className: cn(frame, state),
+    ...controlProps,
+  };
+  const control = href !== undefined
+    ? <a href={href} aria-disabled={disabled || undefined} {...common}>{inner}</a>
+    : onClick !== undefined
+      ? <button type="button" disabled={disabled} aria-pressed={variant === 'selectable' ? selected : undefined} onClick={onClick} {...common}>{inner}</button>
+      : <div {...(common as object)}>{inner}</div>;
+  return (
+    <div data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} className={cn('group/row relative flex min-w-0 items-center', className)}>
+      {control}
+      {trailing ? (
+        <div data-row-trailing className={cn('absolute inset-y-0 right-1 flex items-center gap-1', trailingOnHover && 'opacity-0 transition-quick group-focus-within/row:opacity-100 group-hover/row:opacity-100')}>{trailing}</div>
+      ) : null}
+    </div>
+  );
+}

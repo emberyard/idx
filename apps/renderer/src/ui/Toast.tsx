@@ -26,6 +26,8 @@ export interface ToastInput {
   durationMs?: number;
   /** ticket 183: 'bottom' = a calm tip near the bottom edge (shortcut hints); default is the top-right stack. */
   placement?: 'top' | 'bottom';
+  /** ticket 1164: marks an Undo toast (its action takes the thing back); only the contract variant changes, never the timing. */
+  undo?: boolean;
 }
 interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticket 61) before it is removed. */ leaving?: boolean }
 
@@ -68,6 +70,8 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
 }));
 export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 
+/** ticket 1164: the contract's variants. A toast with an Undo action is `undo` (the phones draw it with the same 5 s window); every non-error tone is `info`. */
+export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;
 const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, attn: TriangleAlert, error: CircleAlert } as const;
 const TINT = { neutral: 'text-muted-foreground', success: 'text-ok-text', warning: 'text-muted-foreground', attn: 'text-attn-text', error: 'text-danger-text' } as const;
 /** The lead word a screen reader hears before the title, so the tone is never colour alone. */
@@ -162,7 +166,7 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
   const tone = t.tone ?? 'neutral';
   const Icon = ICON[tone];
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} data-closing={t.leaving || undefined}
+    <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
       className="pointer-events-auto flex animate-toast-in gap-2.5 rounded-lg border border-border bg-popover p-3 shadow-none data-[closing]:pointer-events-none data-[closing]:animate-toast-out">

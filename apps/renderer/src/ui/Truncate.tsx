@@ -56,6 +56,7 @@ type TruncateProps = { text: string; /** ticket 180: more text than is shown (a 
  * actually cut off (a title on text you can already read is noise). Memoised: a parent re-render with the
  * same text does not re-render (or re-measure) it.
  */
+export const TRUNCATE_VARIANTS = ['one-line', 'multi-line'] as const;
 export const Truncate = memo(function Truncate({ text, full, lines = 1, children, className, ...data }: TruncateProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const over1 = useOverflowing(lines === 1 ? [ref] : [], [text, className, lines]);
@@ -71,7 +72,7 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
   }, [text, className, lines]);
   const over = lines > 1 ? over2 : over1;
   const title = full && full !== text ? full : over ? text : undefined;
-  return <span ref={ref} {...data} title={title} className={cn('min-w-0', lines > 1 ? 'line-clamp-2 text-ellipsis whitespace-normal break-words' : 'truncate', className)}>{children ?? text}</span>;
+  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} title={title} className={cn('min-w-0', lines > 1 ? 'line-clamp-2 text-ellipsis whitespace-normal break-words' : 'truncate', className)}>{children ?? text}</span>;
 });
 
 /** Splits a path into its folder part (with the trailing slash) and its last segment. */

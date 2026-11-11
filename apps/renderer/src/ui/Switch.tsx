@@ -7,9 +7,12 @@ import { cn } from '../lib/cn';
  * and the bare checkboxes. It is a real checkbox with `role="switch"` (Space toggles it, `checked` / `onChange` as a checkbox), stretched
  * over a control-sized target; the drawn track and thumb follow its state through `peer-*`.
  */
+/** ticket 1164: one variant, one size (the track is `size.switch-h` high inside a `size.control-sm` target). */
+export const SWITCH_VARIANTS = ['switch'] as const;
+export const SWITCH_SIZE_TOKENS = { sm: 'control-sm' } as const;
 export function Switch({ className, disabled, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role'>) {
   return (
-    <label data-switch className={cn('relative inline-flex h-control-sm w-switch-w shrink-0 items-center rounded-full group/sw', disabled ? 'cursor-default' : 'cursor-pointer', className)}>
+    <label data-switch data-kit="switch" data-variant="switch" data-size="sm" className={cn('relative inline-flex h-control-sm w-switch-w shrink-0 items-center rounded-full group/sw', disabled ? 'cursor-default' : 'cursor-pointer', className)}>
       <input type="checkbox" role="switch" disabled={disabled} className="peer absolute inset-0 m-0 size-full cursor-[inherit] appearance-none opacity-0" {...props} />
       {/* ticket 1181 (1b-14): rest, hover, pressed are three different fills, OFF and ON. Hover and press come from the whole `group/sw` (the control, or the settings row around it). */}
       <span aria-hidden className={cn('pointer-events-none block h-switch-h w-switch-w rounded-full border border-field-border bg-input transition-quick',

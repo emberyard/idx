@@ -19,6 +19,12 @@ export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-ser
  *   stopped   (`hollow`, ticket 232) an empty ring: the chat's process is not running
  * Every glyph sits in the same `icon-status` box so rows line up whatever the state.
  */
+/** ticket 1164: the meaning each glyph kind carries (`attn` waits on you, `danger` stopped, `ok` done, everything else ink); the contract's variants. */
+export const STATUS_GLYPH_TONE: Readonly<Record<GlyphKind, 'attn' | 'danger' | 'ok' | 'neutral'>> = {
+  working: 'neutral', approval: 'attn', 'approval-safe': 'attn', 'approval-serious': 'danger', input: 'attn', plan: 'attn', done: 'ok', error: 'danger', idle: 'neutral', running: 'neutral', unread: 'neutral', answer: 'attn', limit: 'attn',
+};
+export const STATUS_GLYPH_VARIANTS = ['attn', 'danger', 'ok', 'neutral'] as const;
+export const STATUS_GLYPH_SIZE_TOKENS = { sm: 'icon-status', md: 'icon' } as const;
 const shape: Record<GlyphKind, string> = {
   idle: 'size-1.5 rounded-full bg-status-idle',
   working: '',
@@ -73,7 +79,7 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
           : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} className="size-icon-status text-foreground/70" /></span>
           : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
-    <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(dot ? { 'data-mark': 'dot' } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}
+    <span role="img" aria-label={label} data-kit="status-glyph" data-variant={STATUS_GLYPH_TONE[kind]} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(dot ? { 'data-mark': 'dot' } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}
       className="inline-flex size-icon-status shrink-0 items-center justify-center">
       {inner}
     </span>
