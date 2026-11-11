@@ -16,10 +16,10 @@ describe('IDX-1183: every decision a person made is a quiet line in the transcri
     d.requestPermission({ id: 'p2', tool: 'Bash', input: { command: 'rm -rf build' } });
     d.requestPermission({ id: 'p3', tool: 'Bash', input: { command: 'ls' } });
     await env.sessions.answerPermission(s.id, 'p1', 'allow', { via: 'mac' });
-    await env.sessions.answerPermission(s.id, 'p2', 'deny', { via: 'phone' });
+    await env.sessions.answerPermission(s.id, 'p2', 'deny', { via: 'phone', phoneName: "Rahul's iPhone", phonePath: 'tailscale' });
     await env.sessions.answerPermission(s.id, 'p3', 'allow'); // the app's own answer (Bypass, away): no line
     const lines = notices(s.id);
-    expect(lines.map((l) => l.title)).toEqual(['Allowed by you from your Mac: pnpm test --filter cart', 'Denied by you from your phone: rm -rf build']);
+    expect(lines.map((l) => l.title)).toEqual(['Allowed by you from your Mac: pnpm test --filter cart', "Denied by you from Rahul's iPhone through Tailscale: rm -rf build"]);
     expect(Number.isNaN(Date.parse(lines[0]!.detail ?? ''))).toBe(false);
   });
 });

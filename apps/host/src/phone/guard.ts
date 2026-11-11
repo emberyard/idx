@@ -15,6 +15,8 @@ export const GUARD_COPY = {
   kind: 'This kind of chat cannot be started from a phone.',
   mode: 'From a phone a chat can ask, accept edits, plan or run in Bypass.',
   bypassConfirm: 'Bypass needs your confirmation on the phone first.',
+  /** IDX-1185: `PHONE_REMOTE.bypassFromPhone === 'mac-only'`. The Face ID lane replaces that constant. */
+  bypassOnMac: PHONE_REMOTE.copy.bypassOnMac,
   deferStart: 'Terminal chats cannot be started from a phone.',
   metered: 'This account is billed per token. Start it on the Mac the first time.',
   images: 'Pictures cannot be sent from a phone yet.',
@@ -43,8 +45,10 @@ export interface GuardContext {
  * desktop does and strips the flag before forwarding.
  */
 function bypassGate(mode: unknown, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
-  const { confirmBypass, ...rest } = p;
+  const { confirmBypass, phoneName: _phoneName, phonePath: _phonePath, ...rest } = p;
   if (mode !== 'bypass') return { ok: true, rest };
+  // IDX-1185: one constant. 'mac-only' refuses moving into Bypass and records nothing. 'face-id' is the later lane.
+  if (PHONE_REMOTE.bypassFromPhone === 'mac-only') return { ok: false, message: GUARD_COPY.bypassOnMac };
   const confirmed = projectId !== null && ctx.bypass ? bypassConfirmedFor(ctx.bypass.facts(), projectId) : false;
   if (!confirmed) {
     if (confirmBypass !== true || projectId === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
@@ -94,7 +98,8 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     }
     case 'session.answerPermission': {
       if (p.mode !== undefined && (typeof p.mode !== 'string' || !MODES.has(p.mode))) return refuse(GUARD_COPY.mode);
-      const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
+      const { phoneName: _n, phonePath: _path, ...clean } = p;
+      const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, clean, ctx);
       return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
     }
     case 'session.setMode': {

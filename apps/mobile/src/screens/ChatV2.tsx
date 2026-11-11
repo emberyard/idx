@@ -172,8 +172,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     try {
       upsertSession(await conn.call('session.setMode', { id, mode, ...(confirmBypass ? { confirmBypass: true } : {}) }));
       void loadSafety(conn);
-    } catch {
-      setSheetError(C.settingsFailed);
+    } catch (e) {
+      // IDX-1185: the host's refusal (for example "Change to Bypass on the Mac") is the message. A failure with no words stays generic.
+      setSheetError(e instanceof Error && e.message ? e.message : C.settingsFailed);
     }
   };
 
