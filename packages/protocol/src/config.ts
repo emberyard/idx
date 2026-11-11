@@ -7915,6 +7915,10 @@ export const CHAT_PROCESSES = {
  * restarts the chat), Copy error, Diagnostics. It replaces a grey "This chat stopped: <raw text>" line with no action. Pure logic: `describeStopError`.
  */
 export const STOP_ERROR = {
+  /** IDX-1183 (UX-55): the CLI no longer has this chat's conversation: Retry cannot work, so the card offers a fresh start with notes. */
+  conversationGonePattern: /conversation .{1,80} was not found on this Mac/i,
+  startFresh: 'Start fresh with notes',
+  startFreshHint: 'Open a new chat in this project with the key points of this one in the box',
   title: 'The agent stopped',
   retry: 'Retry',
   retryHint: 'Send your last message again (this restarts the chat)',
@@ -9096,6 +9100,28 @@ export const RESTART_RESUME = {
  * Keys: ↵ on a prompt row's "Rewind to here" or the /rewind command; Esc Esc (idle, empty message box) opens the panel;
  * while a turn runs Esc keeps meaning "Stop this turn?" (INTERRUPT), so the two never compete.
  */
+/** IDX-1183 (UX-31): edit a prompt in its own bubble and resend it. */
+/** IDX-1183 (R2-13): the compact card under an answer that waits on a plain-words reply. */
+export const REPLY_CARD = {
+  title: 'Reply to go ahead',
+  goAhead: 'Go ahead',
+  notNow: 'Not now',
+  /** What each button sends, in the person's voice. */
+  goAheadText: 'Go ahead.',
+  notNowText: 'Not now.',
+  failed: "Couldn't send",
+} as const;
+
+export const EDIT_PROMPT = {
+  edit: 'Edit and resend',
+  label: 'Edit message',
+  resend: 'Resend',
+  cancel: 'Cancel',
+  /** Said plainly next to the field: what happens to the turns after this prompt. */
+  note: 'Resend starts a new chat from this message. This chat keeps its answer and everything after it.',
+  failed: "Couldn't resend",
+} as const;
+
 export const REWIND = {
   /** Claude Code sweeps file snapshots after about this long (its `cleanupPeriodDays`, default 30). */
   retentionDays: 30,

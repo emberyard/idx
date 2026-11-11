@@ -102,3 +102,5 @@ export { PALETTE_MATCH, SETTINGS_SEARCH } from '@idx/protocol/config-settings-se
 export { SETTING_HOMES, homeKeys, settingsOf, type Home, type HomePlace, type SettingsEntryId } from '@idx/protocol/config-settings-homes';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
 export { DATA_PAGE } from '@idx/protocol/config';
+export { EDIT_PROMPT } from '@idx/protocol/config';
+export { REPLY_CARD } from '@idx/protocol/config';
