@@ -448,12 +448,12 @@ describe('polish (IDX-1179)', () => {
     expect(fill.style.width).toBe('');
     expect(fill.className).toMatch(/origin-left/);
   });
-  it('an in-flow card: card fill, a rail that follows the corner, and quiet secondary actions', () => {
+  it('an in-flow card: card fill, no rail, and quiet secondary actions', () => {
     show(MEDIUM);
     const card = tid('approval-card');
     expect(card.className).toMatch(/bg-card/);
     expect(card.className).not.toMatch(/bg-popover|shadow-/);
-    expect(card.querySelector('[data-accent-rail]')?.className).toMatch(/accent-rail/);
+    expect(card.querySelector('[data-accent-rail]')).toBeNull(); // ticket 1183: no rail
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });

@@ -77,7 +77,7 @@ function ItemRow({ item, onSave }: { item: LayeredItemView; onSave: (text: strin
   return (
     <div data-layered-id={item.id} data-source={item.source} className="border-b border-border/70 last:border-b-0">
       <SettingRow label={item.title} legacyHelp={item.summary} changed={item.ownText !== undefined} defaultLabel={C.layerLabel['built-in']} onReset={() => void onSave(null)} below={below}>
-        <Badge tone={item.source === 'built-in' ? 'neutral' : 'primary'}>{C.layerLabel[item.source]}</Badge>
+        <Badge tone={'neutral'}>{C.layerLabel[item.source]}</Badge>
         <DropdownMenu label={`${item.title} menu`} align="end"
           entries={[
             { kind: 'item', id: 'edit', label: `${C.edit}…`, onSelect: () => setEditing(!editing) },

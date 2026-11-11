@@ -15,6 +15,6 @@ export function AutoText({ className, value, ...rest }: Omit<ComponentProps<'tex
   }, [value]);
   return (
     <textarea ref={ref} rows={3} value={value}
-      className={cn('max-h-64 min-h-16 w-full resize-none rounded-control border border-field-border bg-transparent px-3 py-1.5 text-sm text-foreground transition-quick hover:border-foreground/40 focus-ring', className)} {...rest} />
+      className={cn('max-h-64 min-h-16 w-full resize-none rounded-md border border-field-border bg-transparent px-3 py-1.5 text-sm text-foreground transition-quick hover:border-foreground/40 focus-ring', className)} {...rest} />
   );
 }

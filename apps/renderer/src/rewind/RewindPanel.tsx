@@ -59,7 +59,7 @@ function PanelBody({ sessionId, messageId, boundary }: { sessionId: string; mess
     <div ref={root} role="dialog" aria-label={C.panelTitle} data-testid="rewind-panel" data-anchored={messageId ? 'prompt' : 'composer'}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); done(); } }}
       style={{ ...pos, visibility: pos ? 'visible' : 'hidden' }}
-      className="absolute left-1/2 z-30 w-rewind-panel max-w-full -translate-x-1/2 rounded-lg border border-border bg-popover p-3 text-sm text-foreground shadow-lg">
+      className="absolute left-1/2 z-30 w-rewind-panel max-w-full -translate-x-1/2 rounded-lg border border-border bg-popover p-3 text-sm text-foreground shadow-menu">
       {messageId ? <Detail sessionId={sessionId} messageId={messageId} done={done} /> : <Picker sessionId={sessionId} />}
     </div>
   );

@@ -128,7 +128,7 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
 }
 
 /** ticket 1177 1b-17: hover darkens the text and the underline; pressed paints the pressed fill behind the words (radius xs); keyboard focus is the 2 px ring. */
-const LINK_CLASS = 'rounded-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick [box-decoration-break:clone] hover:text-foreground-strong hover:decoration-foreground active:bg-overlay-pressed focus-ring';
+const LINK_CLASS = 'rounded-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick [box-decoration-break:clone] hover:text-foreground-strong hover:decoration-foreground active:bg-overlay-pressed focus-ring';
 
 /** The context menu a link opens on right-click (Ctrl-click). */
 function LinkMenu({ anchor, open, onOpenChange, entries, label }: {

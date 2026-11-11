@@ -97,8 +97,8 @@ export function ActivityPage() {
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         {custom ? (
           <span className="flex flex-wrap items-center gap-2" data-activity-custom>
-            <input type="date" aria-label={A.copy.from} value={filters.from} max={dayString(anchor)} onChange={(e) => set({ from: e.target.value })} className="h-control-sm rounded-control border border-border bg-background px-2 type-ui focus-ring" />
-            <input type="date" aria-label={A.copy.to} value={filters.to} max={dayString(anchor)} onChange={(e) => set({ to: e.target.value })} className="h-control-sm rounded-control border border-border bg-background px-2 type-ui focus-ring" />
+            <input type="date" aria-label={A.copy.from} value={filters.from} max={dayString(anchor)} onChange={(e) => set({ from: e.target.value })} className="h-control-sm rounded-md border border-border bg-background px-2 type-ui focus-ring" />
+            <input type="date" aria-label={A.copy.to} value={filters.to} max={dayString(anchor)} onChange={(e) => set({ to: e.target.value })} className="h-control-sm rounded-md border border-border bg-background px-2 type-ui focus-ring" />
           </span>
         ) : null}
         <span className="flex items-center gap-0.5">

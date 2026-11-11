@@ -331,7 +331,8 @@ export const typeRoles = {
 export const titles = {
   page: { text: 'title-page', weight: '600' },
   section: { text: 'title-section', weight: '600' },
-  card: { text: 'title-card', weight: '500' },
+  /* IDX-1183 (direction 1.5): a card title is 14/500: one size fewer on every page, weight carries it. */
+  card: { text: 'ui', weight: '500' },
 } as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600' | '700' }>;
 
 /**
@@ -400,8 +401,7 @@ export const phoneType = {
 } as const satisfies Record<string, { step: keyof typeof ios.text; weight: '400' | '500' | '600' | '700'; numerals: 'tabular' | 'proportional' }>;
 
 export const radius = {
-  xs: '4px', sm: '6px', md: '8px', control: '8px', lg: '12px', xl: '16px', full: '9999px',
-  '2xl': '18px', '3xl': '22px', code: '12px',
+  sm: '6px', md: '8px', lg: '12px', xl: '16px', full: '9999px',
 } as const;
 
 export const size = {
@@ -587,20 +587,19 @@ export const themed: Record<ThemeName, Record<'glass-blur' | 'glass-saturate' | 
  */
 export const GRAIN_EFFECTIVE = 'rgb(185 185 185 / 0)';
 
-export const shadow: Record<ThemeName, Record<'xs' | 'composer' | 'menu' | 'dialog' | 'control-highlight', string>> = {
+/**
+ * IDX-1183 (direction 1.3): shadows exist only on things that float, one recipe each: `menu` (menus, popovers, selects, tooltips, toasts, the palette) and
+ * `dialog` (dialogs, sheets, overlay panels). No in-flow shadow (the old `xs` and `composer`), no inner shadow or top-edge highlight (`control-highlight`,
+ * the dialog's inset line), no 1 px ring in the shadow (the menu's border token is its edge).
+ */
+export const shadow: Record<ThemeName, Record<'menu' | 'dialog', string>> = {
   light: {
-    xs: '0 1px 2px rgb(40 30 10 / 0.05)',
-    composer: '0 4px 20px -4px rgb(40 30 10 / 0.1)',
     menu: '0 8px 24px rgb(40 30 10 / 0.12), 0 2px 6px rgb(40 30 10 / 0.08)',
     dialog: '0 24px 64px -24px rgb(40 30 10 / 0.35)',
-    'control-highlight': 'inset 0 1px 0 rgb(255 255 255 / 0.16)',
   },
   dark: {
-    xs: '0 1px 2px rgb(0 0 0 / 0.25)',
-    composer: '0 8px 28px -8px rgb(0 0 0 / 0.45)',
-    menu: '0 0 0 1px rgb(0 0 0 / 0.35), 0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3)',
-    dialog: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.7)',
-    'control-highlight': 'inset 0 1px 0 rgb(255 255 255 / 0.1)',
+    menu: '0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3)',
+    dialog: '0 24px 72px -20px rgb(0 0 0 / 0.7)',
   },
 };
 

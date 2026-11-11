@@ -114,7 +114,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {strip ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : crumb ? (
         <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))} title={crumb.path}
           onClick={() => actions.setPaletteOpen(true, 'projects')}
-          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
+          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
           <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
           <Truncate text={projectLabel(crumb)} />
         </button>

@@ -10,7 +10,7 @@ import { ListFilter } from 'lucide-react';
 
 const C = USAGE_ACTIVITY.copy;
 const NONE = '__none';
-const FIELD = 'h-control-sm min-w-0 w-full rounded-control border border-border bg-background px-2 type-ui text-foreground focus-ring';
+const FIELD = 'h-control-sm min-w-0 w-full rounded-md border border-border bg-background px-2 type-ui text-foreground focus-ring';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="flex min-w-0 flex-col gap-1 type-meta text-muted-foreground">{label}{children}</label>;

@@ -241,7 +241,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
               <span key={tag} role="button" tabIndex={0} data-smart-tag={tag} aria-pressed={activeTag === tag} title={SMART_TITLES.copy.filterTag(tag)}
                 onClick={(e) => { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); setSmartTag(tag); } }}
-                className="inline-flex h-badge items-center rounded-xs bg-sidebar-row-hover px-1.5 text-xs text-sidebar-muted-foreground hover:text-sidebar-foreground">
+                className="inline-flex h-badge items-center rounded-sm bg-sidebar-row-hover px-1.5 text-xs text-sidebar-muted-foreground hover:text-sidebar-foreground">
                 {tag}
               </span>
             ))}

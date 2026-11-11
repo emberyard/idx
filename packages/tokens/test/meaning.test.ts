@@ -218,7 +218,7 @@ describe('IDX-1170 stated rules match what the tokens file exports', () => {
       expect(tokensSrc, role).toContain(`\`${role}\` ${size}/${line}`);
       expect(text[role], role).toEqual([`${size}px`, `${line}px`]);
     }
-    expect([titles.page.text, titles.section.text, titles.card.text]).toEqual(['title-page', 'title-section', 'title-card']);
+    expect([titles.page.text, titles.section.text, titles.card.text]).toEqual(['title-page', 'title-section', 'ui']);
   });
   it('the hairline rule in look.ts is the hairline it exports: dark 12% (1.38 on the window, 1.41 on a card), light 10%', () => {
     expect(HAIRLINE_PCT).toEqual({ dark: 12, light: 10 });

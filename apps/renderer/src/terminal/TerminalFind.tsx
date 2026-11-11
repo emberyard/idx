@@ -59,11 +59,11 @@ export function TerminalFind({ terminalId, seq, onClose }: { terminalId: string;
       <span role="status" data-testid="terminal-find-status" className="min-w-find-count px-1 text-center text-xs tabular-nums text-muted-foreground">{status}</span>
       <Tooltip label={C.caseLabel}>
         <IconButton label={C.caseLabel} size="xs" variant="ghost-muted" aria-pressed={matchCase} data-testid="terminal-find-case"
-          className={cn(matchCase && 'bg-hover text-foreground')} onClick={() => setMatchCase((v) => !v)}><span aria-hidden className="text-xs font-semibold">Aa</span></IconButton>
+          className={cn(matchCase && 'bg-hover text-foreground')} onClick={() => setMatchCase((v) => !v)}><span aria-hidden className="text-xs font-medium">Aa</span></IconButton>
       </Tooltip>
       <Tooltip label={C.regexLabel}>
         <IconButton label={C.regexLabel} size="xs" variant="ghost-muted" aria-pressed={regex} data-testid="terminal-find-regex"
-          className={cn(regex && 'bg-hover text-foreground')} onClick={() => setRegex((v) => !v)}><span aria-hidden className="type-code font-semibold">.*</span></IconButton>
+          className={cn(regex && 'bg-hover text-foreground')} onClick={() => setRegex((v) => !v)}><span aria-hidden className="type-code font-medium">.*</span></IconButton>
       </Tooltip>
       <Tooltip label={C.previous} keys={keysFor('find.prev')}><IconButton label={C.previous} size="xs" variant="ghost-muted" disabled={count <= 0} onClick={() => step('previous')}><ChevronUp /></IconButton></Tooltip>
       <Tooltip label={C.next} keys={keysFor('find.next')}><IconButton label={C.next} size="xs" variant="ghost-muted" disabled={count <= 0} onClick={() => step('next')}><ChevronDown /></IconButton></Tooltip>

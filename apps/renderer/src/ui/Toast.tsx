@@ -175,7 +175,7 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
     <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className="pointer-events-auto flex animate-toast-in gap-2.5 rounded-lg border border-border bg-popover p-3 shadow-none data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
+      className="pointer-events-auto flex animate-toast-in gap-2.5 rounded-lg border border-border bg-popover p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
       {tone === 'attn'
         ? <span aria-hidden data-toast-mark="attn" className="mt-0.5 inline-flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind="approval" label="Needs you" /></span>
         : <Icon aria-hidden data-toast-mark={tone} className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />}

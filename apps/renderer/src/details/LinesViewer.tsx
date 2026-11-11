@@ -67,7 +67,7 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
           {query ? <IconButton label="Clear search" size="xs" variant="ghost-muted" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setQuery('')}><X /></IconButton> : null}
         </div>
         <Tooltip label={DETAILS.copy.wrap}><IconButton label={DETAILS.copy.wrap} size="sm" variant="ghost-muted" aria-pressed={wrap} className={cn(wrap && 'bg-hover text-foreground')} onClick={() => setWrap(!wrap)}><WrapText /></IconButton></Tooltip>
-        <label className="flex h-control-sm cursor-pointer select-none items-center gap-1.5 rounded-control px-1.5 text-xs text-muted-foreground hover:text-foreground">
+        <label className="flex h-control-sm cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:text-foreground">
           <Check aria-label={DETAILS.copy.errorsOnly} checked={errorsOnly} onChange={(e) => { setErrorsOnly(e.target.checked); setPages(1); }} className="size-auto" />{DETAILS.copy.errorsOnly}
         </label>
         <Tooltip label={DETAILS.copy.copyOutput}><IconButton label={DETAILS.copy.copyOutput} size="sm" variant="ghost-muted" disabled={text === ''} onClick={() => void copyText(text, 'the text')}><Copy /></IconButton></Tooltip>

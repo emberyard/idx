@@ -112,7 +112,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         <dt className="text-muted-foreground">{SHIP_UI.base}</dt>
         <dd className="relative w-fit min-w-40">
           <select data-testid="ship-base" aria-label={SHIP_UI.base} value={base} onChange={(e) => setBase(e.target.value)}
-            className="h-input w-full cursor-pointer appearance-none rounded-control border border-field-border bg-transparent pr-8 pl-3 type-code text-foreground transition-quick hover:border-foreground/40 focus-ring">
+            className="h-input w-full cursor-pointer appearance-none rounded-md border border-field-border bg-transparent pr-8 pl-3 type-code text-foreground transition-quick hover:border-foreground/40 focus-ring">
             {(plan.bases.includes(base) ? plan.bases : [base, ...plan.bases]).map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
           <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2 size-icon-sm -translate-y-1/2 text-muted-foreground" />

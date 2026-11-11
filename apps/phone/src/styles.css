@@ -259,7 +259,7 @@ a { color: inherit; text-decoration: none; }
 .chat-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .load-earlier { align-self: center; }
 .msg { max-width: var(--full); min-width: 0; overflow-wrap: anywhere; }
-.msg-user { align-self: flex-end; max-width: var(--idx-size-phone-bubble-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 3.5); border-radius: var(--idx-radius-2xl) var(--idx-radius-2xl) var(--idx-radius-sm) var(--idx-radius-2xl); background: var(--idx-message); }
+.msg-user { align-self: flex-end; max-width: var(--idx-size-phone-bubble-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 3.5); border-radius: var(--idx-radius-xl) var(--idx-radius-xl) var(--idx-radius-sm) var(--idx-radius-xl); background: var(--idx-message); }
 .msg-agent { display: flex; flex-direction: column; gap: calc(var(--s) * 2); max-width: 100%; }
 .msg-streaming { color: var(--idx-muted-foreground); }
 .msg-meta { display: block; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
@@ -287,7 +287,7 @@ a { color: inherit; text-decoration: none; }
 .rich th { font-weight: 600; background: var(--idx-muted); white-space: nowrap; }
 .rich th:first-child, .rich td:first-child, .md-sticky { position: sticky; left: 0; z-index: 1; }
 /* Code wraps on a phone: the whole line is readable without scrolling sideways. */
-.rich .md-code { margin: 0 0 calc(var(--s) * 2); border-radius: var(--idx-radius-code); background: var(--code-background); color: var(--code-foreground); overflow: hidden; border: var(--line); }
+.rich .md-code { margin: 0 0 calc(var(--s) * 2); border-radius: var(--idx-radius-lg); background: var(--code-background); color: var(--code-foreground); overflow: hidden; border: var(--line); }
 .rich .md-code-bar { display: flex; align-items: center; gap: calc(var(--s) * 2); padding: 0 calc(var(--s) * 1) 0 calc(var(--s) * 3); font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); border-bottom: var(--line); }
 .rich .md-code-bar span { flex: 1; }
 .rich .md-copy { border: 0; background: none; color: inherit; min-height: var(--touch); padding: 0 calc(var(--s) * 3); font-family: var(--idx-font-sans); font-weight: 600; }
@@ -307,7 +307,7 @@ a { color: inherit; text-decoration: none; }
 .step-dot { flex: none; width: var(--idx-size-phone-dot); height: var(--idx-size-phone-dot); border-radius: var(--idx-size-phone-round); background: currentColor; opacity: 0.7; }
 .step-failed { color: var(--idx-danger-text); }
 .step-failed .step-dot { opacity: 1; }
-.output { border-radius: var(--idx-radius-code); background: var(--code-background); color: var(--code-foreground); border: var(--line); overflow: hidden; }
+.output { border-radius: var(--idx-radius-lg); background: var(--code-background); color: var(--code-foreground); border: var(--line); overflow: hidden; }
 .output-failed { border-color: color-mix(in srgb, var(--idx-danger) 45%, transparent); }
 .output pre { margin: 0; padding: calc(var(--s) * 3); font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow-y: auto; }
 .output-bar { display: flex; justify-content: space-between; border-top: var(--line); }
@@ -328,7 +328,7 @@ a { color: inherit; text-decoration: none; }
 .pulse { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-foreground); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }
 
 /* Requests: a card above the message box. The risk is a word on a tinted pill; high risk has a red edge. */
-.card { padding: calc(var(--s) * 4); border-radius: var(--idx-radius-2xl); border: var(--line); background: var(--idx-card); display: flex; flex-direction: column; gap: calc(var(--s) * 3); box-shadow: var(--idx-shadow-composer); }
+.card { padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); border: var(--line); background: var(--idx-card); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
 .card-medium { border-color: color-mix(in srgb, var(--idx-attn) 55%, transparent); }
 .card-high { border: calc(var(--idx-size-phone-hairline) * 2) solid var(--idx-danger); }
 .card-serious { border-color: var(--idx-danger); }
@@ -361,7 +361,7 @@ a { color: inherit; text-decoration: none; }
 .round-btn.is-hot { color: var(--idx-foreground); background: var(--idx-muted); }
 .btn:focus-visible, .tab:focus-visible, .seg:focus-visible, .row:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--idx-ring); outline-offset: 2px; }
 .composer-row { display: flex; align-items: flex-end; gap: calc(var(--s) * 2); }
-.composer textarea { flex: 1; min-width: 0; min-height: var(--touch); max-height: var(--idx-size-phone-panel-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 4); border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); resize: none; field-sizing: content; font-size: var(--idx-ios-body); }
+.composer textarea { flex: 1; min-width: 0; min-height: var(--touch); max-height: var(--idx-size-phone-panel-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 4); border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); resize: none; field-sizing: content; font-size: var(--idx-ios-body); }
 .composer-note { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
 
 /* IDX-624 S2: switches on the Alerts screen. */
@@ -392,7 +392,7 @@ a { color: inherit; text-decoration: none; }
 .choice.mode-danger[aria-pressed='true'] { background: var(--idx-danger-surface); color: var(--idx-danger-text); }
 .mode-btn { gap: calc(var(--s) * 1.5); }
 .sheet-back { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; background: var(--idx-overlay, rgb(0 0 0 / 0.45)); }
-.sheet { width: var(--full); max-width: var(--column); max-height: calc(88dvh / var(--text-zoom, 1)); overflow-y: auto; padding: calc(var(--gap) * 1.25) var(--pad-x-right) calc(var(--gap) + env(safe-area-inset-bottom)) var(--pad-x-left); background: var(--idx-card); border-radius: var(--idx-radius-3xl) var(--idx-radius-3xl) 0 0; box-shadow: var(--idx-shadow-dialog); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
+.sheet { width: var(--full); max-width: var(--column); max-height: calc(88dvh / var(--text-zoom, 1)); overflow-y: auto; padding: calc(var(--gap) * 1.25) var(--pad-x-right) calc(var(--gap) + env(safe-area-inset-bottom)) var(--pad-x-left); background: var(--idx-card); border-radius: var(--idx-radius-xl) var(--idx-radius-xl) 0 0; box-shadow: var(--idx-shadow-dialog); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
 .sheet::before { content: ''; align-self: center; width: calc(var(--s) * 9); height: calc(var(--s) * 1.25); border-radius: var(--idx-size-phone-pill); background: var(--idx-border); margin-top: calc(var(--s) * -2); }
 .sheet.pick { flex-direction: column; flex-wrap: nowrap; }
 .sheet h2 { margin: 0; font-size: var(--idx-ios-title3); line-height: var(--idx-ios-leading-title3); }
@@ -416,7 +416,7 @@ a { color: inherit; text-decoration: none; }
 .fold[open] > summary::after { transform: rotate(225deg); }
 
 /* IDX-674 P0: the result card, the changes view. Quiet (hairline, no attention colour): Needs you is the only loud thing. */
-.result { padding: calc(var(--s) * 4); border-radius: var(--idx-radius-2xl); border: var(--line); background: var(--idx-card); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
+.result { padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); border: var(--line); background: var(--idx-card); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
 .result-head { margin: 0; font-size: var(--idx-ios-footnote); font-weight: 600; color: var(--idx-muted-foreground); }
 .result-summary { margin: 0; overflow-wrap: anywhere; }
 .changes-total { margin: 0 calc(var(--s) * 1) calc(var(--s) * 3); font-size: var(--idx-ios-subhead); color: var(--idx-muted-foreground); }
@@ -470,7 +470,7 @@ a { color: inherit; text-decoration: none; }
 .segmented { display: flex; gap: calc(var(--s) * 0.5); padding: calc(var(--s) * 0.5); border-radius: var(--idx-radius-xl); background: var(--idx-muted); }
 .seg { flex: 1 1 0; white-space: nowrap; padding: 0 calc(var(--s) * 3); min-height: var(--touch); border: 0; border-radius: calc(var(--idx-radius-xl) - var(--s) * 0.5); background: none; font-size: var(--idx-ios-subhead); font-weight: 600; color: var(--idx-muted-foreground); }
 .seg:focus-visible { outline: calc(var(--s) * 0.5) solid var(--idx-ring); outline-offset: calc(var(--s) * 0.5); }
-.seg[aria-checked='true'] { background: var(--idx-card); color: var(--idx-foreground); box-shadow: var(--idx-shadow-xs); }
+.seg[aria-checked='true'] { background: var(--idx-card); color: var(--idx-foreground); }
 .add-word { flex: none; font-weight: 600; font-size: var(--idx-ios-subhead); color: var(--idx-foreground); padding: calc(var(--s) * 1.5) calc(var(--s) * 3.5); border-radius: var(--idx-size-phone-pill); background: var(--idx-secondary); }
 
 /* IDX-922: the labelled bottom tab bar (the iPhone app's pattern). */
@@ -486,7 +486,7 @@ a { color: inherit; text-decoration: none; }
 
 /* A tablet gets a readable centred column (the phone layout, not a stretched one). */
 @media (min-width: 700px) {
-  .list, .mac-card, .card, .result { border-radius: var(--idx-radius-2xl); }
+  .list, .mac-card, .card, .result { border-radius: var(--idx-radius-xl); }
 }
 @media (min-width: 1100px) {
   .screen-settings, .screen-edge { margin-left: auto; margin-right: auto; }
@@ -568,7 +568,7 @@ a { color: inherit; text-decoration: none; }
 /* The one waiting request's buttons dock above the tab bar and the list leaves room for them (IDX-1180, POLISH PH1). */
 .screen-root:has(.cards-solo) { padding-bottom: calc(var(--tabbar-full) + var(--dock-h) + var(--gap)); }
 .list-solo { margin: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); }
-.needs-card { display: flex; flex-direction: column; gap: calc(var(--s) * 3); padding: calc(var(--s) * 4); border-radius: var(--idx-radius-2xl); background: var(--idx-phone-raised); border: var(--idx-size-phone-hairline) solid color-mix(in srgb, var(--idx-attn) 45%, transparent); }
+.needs-card { display: flex; flex-direction: column; gap: calc(var(--s) * 3); padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); background: var(--idx-phone-raised); border: var(--idx-size-phone-hairline) solid color-mix(in srgb, var(--idx-attn) 45%, transparent); }
 .needs-danger { border: var(--line); border-left: calc(var(--s) * 0.75) solid var(--idx-danger); }
 .needs-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--s) * 1) calc(var(--s) * 2); min-width: 0; }
 .needs-top .row-meta { font-size: var(--idx-ios-footnote); }
@@ -628,7 +628,7 @@ a { color: inherit; text-decoration: none; }
 .rich td, .rich th { overflow-wrap: normal; word-break: normal; hyphens: auto; }
 
 /* IDX-922: one composer bar: the box grows to five lines then scrolls inside; Stop and Send sit inside it (Send is ink only with text). */
-.composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: 0 0 0 0; border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
+.composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: 0 0 0 0; border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
 .composer-row:focus-within { border-color: var(--idx-ring); }
 .mode-inline { flex: none; align-self: center; display: inline-flex; align-items: center; gap: calc(var(--s) * 1); border: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; min-height: var(--touch); padding: 0 calc(var(--s) * 2) 0 calc(var(--s) * 3); white-space: nowrap; }
 .dictate-btn { width: 0; min-width: 0; padding: 0; opacity: 0; overflow: hidden; border: 0; }
@@ -636,7 +636,7 @@ a { color: inherit; text-decoration: none; }
 .composer .composer-row textarea { border: 0; background: none; border-radius: 0; outline: none; min-height: var(--touch); max-height: calc(var(--idx-ios-leading-body) * 5 + var(--s) * 5); overflow-y: auto; padding: calc(var(--s) * 2.5) calc(var(--s) * 2) calc(var(--s) * 2.5) calc(var(--s) * 4); }
 .search { position: relative; padding: calc(var(--s) * 2) var(--pad-x-right) 0 var(--pad-x-left); }
 .search .icon { position: absolute; left: calc(var(--pad-x-left) + var(--s) * 3.5); top: calc(var(--s) * 2 + (var(--touch) - var(--s) * 5) / 2); width: calc(var(--s) * 5); height: calc(var(--s) * 5); color: var(--idx-subtle-foreground); pointer-events: none; }
-.search input { -webkit-appearance: none; appearance: none; width: var(--full); min-height: var(--touch); padding: 0 calc(var(--s) * 4) 0 calc(var(--s) * 10); border-radius: var(--idx-radius-2xl); border: 0; background: var(--idx-muted); font-size: var(--idx-ios-body); color: var(--idx-foreground); }
+.search input { -webkit-appearance: none; appearance: none; width: var(--full); min-height: var(--touch); padding: 0 calc(var(--s) * 4) 0 calc(var(--s) * 10); border-radius: var(--idx-radius-xl); border: 0; background: var(--idx-muted); font-size: var(--idx-ios-body); color: var(--idx-foreground); }
 .search input:focus-visible { outline: calc(var(--s) * 0.5) solid var(--idx-ring); outline-offset: calc(var(--s) * 0.5); }
 .search:has(.search-clear) input { padding-right: calc(var(--s) * 16); }
 .search-clear { position: absolute; right: var(--pad-x-right); top: calc(var(--s) * 2); min-height: var(--touch); padding: 0 calc(var(--s) * 3); border: 0; background: none; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; }
@@ -652,7 +652,7 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* IDX-1166 (lane F): the turn-end card, the pull request chip, review comments. Read only on a phone; tokens only. */
-.ship-card { display: flex; flex-direction: column; gap: calc(var(--s) * 3); padding: calc(var(--s) * 4); border-radius: var(--idx-radius-2xl); border: var(--line); background: var(--idx-card); }
+.ship-card { display: flex; flex-direction: column; gap: calc(var(--s) * 3); padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); border: var(--line); background: var(--idx-card); }
 .ship-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: calc(var(--s) * 1) calc(var(--s) * 2); }
 .ship-head h3 { margin: 0; font-size: var(--idx-ios-body); font-weight: 600; }
 .ship-counts { font-size: var(--idx-ios-footnote); font-variant-numeric: tabular-nums; }
@@ -689,7 +689,7 @@ a { color: inherit; text-decoration: none; }
 .sheet-actions-ship .btn:first-child { flex: 0 0 auto; padding: 0 calc(var(--s) * 5); }
 .sheet-actions-ship .btn:last-child { flex: 1 1 0; min-width: 0; }
 .sheet-medium { box-shadow: inset 0 calc(var(--s) * 1) 0 var(--idx-attn-text), var(--idx-shadow-dialog); }
-.ship-report { margin: 0; max-height: calc(var(--s) * 60); overflow: auto; padding: calc(var(--s) * 3); border-radius: var(--idx-radius-code); background: var(--code-background); color: var(--code-foreground); font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ship-report { margin: 0; max-height: calc(var(--s) * 60); overflow: auto; padding: calc(var(--s) * 3); border-radius: var(--idx-radius-lg); background: var(--code-background); color: var(--code-foreground); font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); white-space: pre-wrap; overflow-wrap: anywhere; }
 .review-bubble { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); }
 .review-label { font-size: var(--idx-ios-footnote); font-weight: 600; color: var(--idx-muted-foreground); }
 .review-bubble ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s) * 1); }

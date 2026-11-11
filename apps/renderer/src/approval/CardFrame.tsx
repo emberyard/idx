@@ -25,7 +25,7 @@ export function RiskChipView({ tier, hint }: { tier: RiskTier; hint?: string | u
   const Icon = riskIcon(tierLevel(tier));
   return (
     <span data-testid="approval-risk" data-risk-chip={tier} {...(hint ? { title: hint } : {})}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-xs px-1.5 type-caption font-medium tabular-nums', CHIP[tier])}>
+      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm px-1.5 type-caption font-medium tabular-nums', CHIP[tier])}>
       <Icon aria-hidden className="size-icon-sm" />{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
@@ -46,8 +46,7 @@ export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFr
   const high = tier === 'high';
   return (
     <section ref={ref} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={high ? 'danger' : 'needs'} {...rest}
-      className={cn('group/perm relative border-border bg-card outline-none focus-ring', variant === 'full' ? 'transcript-card p-4 pl-5' : 'rounded-lg border p-4 pl-5', enter && 'animate-message-in', className)}>
-      <span aria-hidden data-accent-rail={high ? 'danger' : 'needs'} className={cn('accent-rail pointer-events-none absolute inset-0 rounded-[inherit]', high ? 'text-danger' : 'text-attn')} />
+      className={cn('group/perm relative border-border bg-card outline-none focus-ring', variant === 'full' ? 'transcript-card p-4' : 'rounded-lg border p-4', enter && 'animate-message-in', className)}>
       {children}
     </section>
   );

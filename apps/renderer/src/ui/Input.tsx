@@ -14,7 +14,7 @@ export function Input({ className, size = 'md', ...rest }: Omit<ComponentProps<'
     <input
       data-kit="input" data-variant="text" data-size={size}
       className={cn(
-        'w-full rounded-control border border-field-border bg-transparent px-3 text-sm text-foreground shadow-none transition-quick',
+        'w-full rounded-md border border-field-border bg-transparent px-3 text-sm text-foreground shadow-none transition-quick',
         size === 'sm' ? 'h-input-sm' : 'h-input',
         'placeholder:text-subtle-foreground hover:border-foreground/40 focus-ring aria-invalid:border-danger-text',
         'disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)',

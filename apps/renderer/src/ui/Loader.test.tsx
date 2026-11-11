@@ -28,11 +28,11 @@ describe('Loader (ticket 651: one calm loader that reads as alive)', () => {
     expect(svg.getAttribute('class')).toContain('animate-loader');
     expect(svg.getAttribute('class')).not.toMatch(/attn|warning|approval/);
   });
-  it('a still loader (list rows) breathes instead of turning', () => {
+  it('a still loader (list rows) is static: it neither turns nor breathes (ticket 1183)', () => {
     const { container } = render(<Loader still />);
     const svg = container.querySelector('svg')!;
     expect(svg.getAttribute('data-loader-mark')).toBe('still');
-    expect(svg.getAttribute('class')).toContain('animate-loader-breathe');
+    expect(svg.getAttribute('class')).not.toMatch(/animate-loader/);
   });
   it('phase-locks its animation to the document clock, so a re-render or remount never restarts the turn', () => {
     const anim = { startTime: 1234 as number | null };

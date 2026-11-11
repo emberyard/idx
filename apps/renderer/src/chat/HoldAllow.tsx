@@ -26,7 +26,7 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
       <button ref={ref} type="button" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
         onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
         onClick={(e) => { if (e.detail === 0) keyboard(e); }}
-        className={cn('relative inline-flex h-control-sm select-none items-center justify-center overflow-hidden whitespace-nowrap rounded-control bg-error px-3 text-sm font-medium text-error-contrast transition-quick hover:bg-error/90 active:bg-error/90 focus-ring disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100', className)}>
+        className={cn('relative inline-flex h-control-sm select-none items-center justify-center overflow-hidden whitespace-nowrap rounded-md bg-error px-3 text-sm font-medium text-error-contrast transition-quick hover:bg-error/90 active:bg-error/90 focus-ring disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100', className)}>
         {/* The fill is a transform (scaleX from the left), never a width: it runs the hold time linear, and lets go at the exit speed. */}
         <span aria-hidden className="pointer-events-none absolute inset-0 origin-left bg-error-contrast/30"
           style={{ transform: holding ? 'scaleX(1)' : 'scaleX(0)', transition: holding ? `transform ${SERIOUS_APPROVAL.holdMs}ms linear` : 'transform var(--idx-motion-fast) var(--ease-in)' }} />

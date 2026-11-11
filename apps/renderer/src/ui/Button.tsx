@@ -42,8 +42,8 @@ const variants: Record<ButtonVariantName, string> = {
   danger: 'bg-danger-solid text-on-danger hover:bg-danger-solid/85 active:bg-danger-solid/70 disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
 };
 const sizes: Record<ButtonSize, string> = {
-  md: 'h-control rounded-control px-3 text-sm',
-  sm: 'h-control-sm rounded-control px-2 text-sm',
+  md: 'h-control rounded-md px-3 text-sm',
+  sm: 'h-control-sm rounded-md px-2 text-sm',
   xs: 'h-control-xs rounded-md px-2 text-xs [&_svg]:size-icon-sm',
 };
 const iconSizes: Record<ButtonSize, string> = { md: 'size-control', sm: 'size-control-sm', xs: 'size-control-xs' };
@@ -88,7 +88,7 @@ export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'squ
       aria-label={label}
       variant={isSubtle ? 'ghost' : variant}
       size={size}
-      className={cn('px-0', iconSizes[size], shape === 'round' ? 'rounded-full' : 'rounded-control', isSubtle && subtle, className)}
+      className={cn('px-0', iconSizes[size], shape === 'round' ? 'rounded-full' : 'rounded-md', isSubtle && subtle, className)}
       {...rest}
       data-kit="icon-button"
       data-variant={isSubtle ? 'subtle' : canonical(variant)}

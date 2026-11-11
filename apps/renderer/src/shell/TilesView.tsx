@@ -283,7 +283,7 @@ function DensityControl({ id, name, density }: { id: string; name: string; densi
   const actions = useActions();
   const store = useIdxStore();
   return (
-    <div role="group" aria-label={`Density for ${name}`} className="flex shrink-0 overflow-hidden rounded-control border border-border">
+    <div role="group" aria-label={`Density for ${name}`} className="flex shrink-0 overflow-hidden rounded-md border border-border">
       {TILES.densities.map((d) => (
         <button key={d} type="button" aria-pressed={density === d} aria-label={TILES.copy.densityLabel(name, TILES.copy.density[d])}
           title={TILES.copy.densityHint[d]} data-density-option={d} onClick={() => {

@@ -58,7 +58,7 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
         {options.map((o, i) => (
           <li key={o.label}>
             <button type="button" data-testid="inbox-option" title={`${o.label}  ${i + 1}`} onClick={guardKeyboard(armed, () => send(o.label))}
-              className="flex w-full min-w-0 items-baseline gap-2 rounded-control border border-input bg-card px-3 py-1.5 text-left text-sm text-foreground transition-quick hover:bg-hover focus-ring">
+              className="flex w-full min-w-0 items-baseline gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-left text-sm text-foreground transition-quick hover:bg-hover focus-ring">
               <Kbd keys={String(i + 1)} className="shrink-0" />
               <span className="shrink-0 font-medium">{o.label}</span>
               {o.description ? <span className="min-w-0 truncate text-xs text-muted-foreground">{o.description}</span> : null}
@@ -139,8 +139,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
   return (
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
       onClickCapture={capture}
-      className={cn('group/row relative flex flex-col gap-1 rounded-lg border border-border bg-card p-4 pl-5 outline-none transition-quick', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
-      <span aria-hidden data-accent-rail={danger ? 'danger' : 'needs'} className={cn('accent-rail pointer-events-none absolute inset-0 rounded-[inherit]', danger ? 'text-danger' : 'text-attn')} />
+      className={cn('group/row relative flex flex-col gap-1 rounded-lg border border-border bg-card p-4 outline-none transition-quick', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
       {arming}
       <div className="flex min-h-6 min-w-0 items-center gap-2 type-meta text-muted-foreground">
         <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
