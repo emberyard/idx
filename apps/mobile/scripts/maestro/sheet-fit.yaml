@@ -1,0 +1,11 @@
+appId: dev.emberyard.idx.phone
+---
+- launchApp
+- tapOn:
+    id: "open-settings"
+- assertVisible:
+    id: "screen-settings"
+- tapOn:
+    id: "bar-back"
+- assertVisible:
+    id: "screen-inbox"
