@@ -35,16 +35,17 @@ describe('Inbox: every waiting request, most urgent first', () => {
       },
     });
   };
-  it('shows all six cards (no "5 more waiting"), each with Later first and its primary button last', () => {
+  it('shows all six cards (no "5 more waiting"), with Deny then the primary button and no Later until a swipe', () => {
     seed();
     withConn(<Home />);
     const cards = screen.getAllByTestId('needs-card');
     expect(cards).toHaveLength(6);
     expect(screen.queryByTestId('needs-more')).toBeNull();
+    expect(screen.queryByTestId('later')).toBeNull();
     for (const c of cards) {
       const buttons = [...c.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'));
-      expect(buttons[0]).toBe('later');
       expect(buttons[buttons.length - 1]).toMatch(/^(allow|review|open)$/);
+      if (buttons.includes('deny')) expect(buttons[buttons.length - 2]).toBe('deny');
     }
   });
   it('puts the serious request first, then medium, then the question, then low; the oldest first inside a group', () => {
@@ -65,14 +66,13 @@ describe('Inbox: every waiting request, most urgent first', () => {
     expect(options.textContent).toContain('+1 more');
     expect(within(q).getByTestId('open')).toHaveTextContent('Answer');
   });
-  it('a request card does not print the chat name next to the request, and puts the consequence before the command', () => {
+  it('a request card does not print the chat name next to the request, and shows the command on one line', () => {
     seed();
     withConn(<Home />);
     const c = screen.getAllByTestId('needs-card').find((x) => x.getAttribute('data-risk') === 'high')!;
     expect(c.textContent).not.toContain('Chat c');
-    const text = c.textContent ?? '';
-    expect(text.indexOf('Why c')).toBeGreaterThan(-1);
-    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf('run c'));
+    expect(c.textContent).toContain('run c');
+    expect(c.textContent).not.toContain('Why c');
   });
   it('one waiting request docks its buttons (solo)', () => {
     setHome({ projects: [project], sessions: [session('a')], attention: [att('a', 1)], profiles: [] }, now);
@@ -137,7 +137,7 @@ describe('the live line', () => {
   ] as Message[];
   it('names the step, the elapsed time and (only after 30 s of quiet) how long it was quiet, joined with single " · "', () => {
     expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Ran pnpm test · 4m 07s');
-    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Ran pnpm test · 4m 07s · quiet 30s');
+    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Ran pnpm test · 4m 07s · quiet 1m 00s');
     expect(workingLine(msgs(now - 5_000), now)).not.toMatch(/ {2}/);
   });
   it('lists the turn\'s steps on demand', () => {

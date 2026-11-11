@@ -11,7 +11,7 @@ import type { Message, Permission, Project, Session } from '@idx/protocol/schema
 import { App, ConnContext } from './app';
 import type { Connection } from './connection';
 import { PermissionCard } from './parts/PermissionCard';
-import { HoldButton } from './parts/Approve';
+import { HoldButton, resetPendingAllows } from './parts/Approve';
 import { NeedsCard } from './parts/NeedsCard';
 import { RichText } from './parts/rich';
 import { ScreenBoundary } from './parts/ScreenBoundary';
@@ -34,7 +34,7 @@ const reset = (over: Partial<ReturnType<typeof usePhone.getState>> = {}) => useP
 const conn = (call: (m: string, p: unknown) => unknown = () => ({})) => ({ call: vi.fn(async (m: string, p: unknown) => call(m, p)), retryNow: vi.fn() } as unknown as Connection);
 const withConn = (node: React.ReactNode, c = conn()) => render(<ConnContext.Provider value={c}>{node}</ConnContext.Provider>);
 
-afterEach(() => { cleanup(); vi.useRealTimers(); window.location.hash = ''; try { window.localStorage.clear(); } catch { /* none */ } reset(); useV2.setState({ on: false, checked: false }); });
+afterEach(() => { resetPendingAllows(); cleanup(); vi.useRealTimers(); window.location.hash = ''; try { window.localStorage.clear(); } catch { /* none */ } reset(); useV2.setState({ on: false, checked: false }); });
 
 describe('Inbox: only the Mac can say "nothing needs you"', () => {
   it('while connecting it shows a skeleton, never an empty state', () => {
@@ -183,6 +183,9 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     await userEvent.click(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
     await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    const card = screen.getByTestId('needs-card');
+    card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
+    card.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, bubbles: true }));
     await userEvent.click(screen.getByTestId('later'));
     expect(c.call).toHaveBeenCalledWith('snooze.set', { sessionId: 'a', wakeAt: null });
     expect(c.call).not.toHaveBeenCalledWith('session.answerPermission', expect.anything());
@@ -253,9 +256,9 @@ describe('chat: live work, long output and code', () => {
       { id: 'a', sessionId: 's', role: 'assistant', ts: now - 60_000, parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'src/Usage.tsx' } }] },
     ] as Message[];
     expect(workingLine(m, now)).toBe('Edited Usage.tsx · 3m 00s');
-    // IDX-1180: "quiet" is said only after 30 s without output.
-    expect(workingLine(m, now, now - 10_000)).toBe('Edited Usage.tsx · 3m 00s');
-    expect(workingLine(m, now, now - 40_000)).toBe('Edited Usage.tsx · 3m 00s · quiet 40s');
+    // IDX-1185 PH-41: "quiet" is said only after 60 s without output.
+    expect(workingLine(m, now, now - 40_000)).toBe('Edited Usage.tsx · 3m 00s');
+    expect(workingLine(m, now, now - 60_000)).toBe('Edited Usage.tsx · 3m 00s · quiet 1m 00s');
     expect(workingLine([], now)).toBe(A.working);
   });
 

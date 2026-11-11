@@ -1,3 +1,4 @@
+import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -42,46 +43,60 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const identify = failed || !p;
   const chatName = row.session.title || GLOSSARY.newChat;
   const headline = identify ? chatName : ask;
-  const tone = failed || kind === 'high' ? 'danger' : 'needs';
   const project = row.project && !row.project.quick ? row.project.name : null;
-  const consequence = failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed ? row.item.summary : null) : !p ? (row.item.summary ?? N.checking) : p.risk?.reason && p.risk.reason !== ask ? p.risk.reason : null;
+  const summary = failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
-  const lead = <p className={`needs-ask needs-ask-lead${tone === 'danger' && !identify ? ' word-danger' : ''}`} dir="auto">{headline}</p>;
-  return (
-    <article className={`needs-card needs-${tone}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
-      <div className="needs-top">
-        <RowMeta>
-          <CliMark session={row.session} />
-          {project ? <span className="shrink">{project}</span> : null}
-          <span>{when(row.item.since, now)}</span>
-        </RowMeta>
-        {failed ? <RiskChip risk="high">{PHONE_WORDS.state.failed}</RiskChip>
-          : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
-            : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
+  const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
+  const actions = quiet ? null : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
+    ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={open} />
+    : (
+      <div className="actions actions-row">
+        <Button variant="primary" data-testid="open" disabled={!online && !failed} onClick={open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
       </div>
-      {/* The ask is the link into the chat (the chat's own title, which repeated it, is gone: POLISH PH2). */}
-      {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
-      {consequence ? <Notice className="needs-consequence" dir="auto">{consequence}</Notice> : null}
-      {shown.length > 0 ? (
-        <ul className="needs-options" data-testid="needs-options">
-          {shown.map((o) => <li key={o.label}><b>{o.label}</b>{o.description ? <span dir="auto">{o.description}</span> : null}</li>)}
-          {options.length > shown.length ? <li className="needs-more">{N.moreOptions(options.length - shown.length)}</li> : null}
-        </ul>
-      ) : null}
-      {command ? <pre className="cmd-text cmd-compact"><code>{command}</code></pre> : null}
-      {quiet ? null : p && swipeApprovable(p) ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} />
-        : p && kind === 'high' && !p.isQuestion && !p.elicitation ? (
-          <>
-            {consequence ? null : <Notice className="word-danger">{N.seriousHint}</Notice>}
-            <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} onReview={open} />
-          </>
-        ) : (
-          <div className="actions actions-row">
-            {failed ? null : <Button variant="quiet" later data-testid="later" disabled={!online} onClick={later}>{PHONE_WORDS.buttons.later}</Button>}
-            <Button variant="primary" data-testid="open" onClick={open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
-          </div>
-        )}
+    );
+  return (
+    <SwipeLater onLater={later} show={!failed && !quiet} className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
+        <div className="needs-top">
+          <RowMeta>
+            <CliMark session={row.session} />
+            {project ? <span className="shrink">{project}</span> : null}
+            <span>{when(row.item.since, now)}</span>
+          </RowMeta>
+          {failed ? <RiskChip risk="high">{PHONE_WORDS.state.failed}</RiskChip>
+            : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
+              : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
+        </div>
+        {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
+        {summary ? <Notice className="needs-consequence" dir="auto">{summary}</Notice> : null}
+        {!online && !failed ? <Notice>{N.allowOffline}</Notice> : null}
+        {shown.length > 0 ? (
+          <ul className="needs-options" data-testid="needs-options">
+            {shown.map((o) => <li key={o.label}><b>{o.label}</b>{o.description ? <span dir="auto">{o.description}</span> : null}</li>)}
+            {options.length > shown.length ? <li className="needs-more">{N.moreOptions(options.length - shown.length)}</li> : null}
+          </ul>
+        ) : null}
+        {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
+        {actions}
+    </SwipeLater>
+  );
+}
+
+/** IDX-1185 PH-25: Later is a swipe to the right, not a third button. */
+function SwipeLater({ children, onLater, show, ...rest }: { children: ReactNode; onLater: () => void; show: boolean } & HTMLAttributes<HTMLElement>) {
+  const start = useRef<number | null>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <article
+      {...rest}
+      onPointerDown={(e) => { start.current = e.clientX; }}
+      onPointerUp={(e) => {
+        if (show && start.current !== null && e.clientX - start.current >= 48) setOpen(true);
+        start.current = null;
+      }}
+      onPointerCancel={() => { start.current = null; }}>
+      {show && open ? <Button variant="quiet" data-testid="later" onClick={() => { setOpen(false); onLater(); }}>{PHONE_WORDS.buttons.later}</Button> : null}
+      {children}
     </article>
   );
 }

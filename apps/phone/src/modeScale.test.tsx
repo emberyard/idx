@@ -27,9 +27,8 @@ afterEach(() => { cleanup(); window.location.hash = ''; });
 const info = (id: string) => PERMISSION_MODES.find((m) => m.id === id)!;
 const NOT_A_MODE = /warning|attn|error|info|tag-needs|word-danger/;
 function expectMark(el: Element, id: string): void {
-  expect(el.querySelector(`[data-icon="${info(id).icon}"]`), `${id}: its own icon`).not.toBeNull();
-  expect(el.querySelector('[data-mode-bars]')!.getAttribute('data-mode-bars')).toBe(String(info(id).step));
-  expect(el.querySelectorAll('.mode-bars [data-on]')).toHaveLength(info(id).step);
+  expect(el.textContent, id).toContain(info(id).label);
+  expect(el.querySelector('[data-mode-bars]'), `${id}: no signal bars`).toBeNull();
 }
 
 describe('phone web: every mode in every place (ticket 1171)', () => {
@@ -42,13 +41,13 @@ describe('phone web: every mode in every place (ticket 1171)', () => {
       expect(button).toHaveTextContent(info(id).label);
       expectMark(button, id);
       expect(button.className).not.toMatch(NOT_A_MODE);
-      expect(button.classList.contains('mode-danger')).toBe(danger);
+      expect(button.querySelector('.word-danger') !== null).toBe(danger);
       await userEvent.click(button);
       for (const m of PHONE_REMOTE.modes) {
         const row = screen.getByTestId(`mode-${m}`);
         expectMark(row, m);
         expect(row.className).not.toMatch(NOT_A_MODE);
-        expect(row.classList.contains('mode-danger')).toBe(modeTone(m) === 'danger');
+        expect(row.querySelector('.word-danger') !== null).toBe(modeTone(m) === 'danger');
         expect(row).toHaveTextContent(info(m).label);
       }
     });
