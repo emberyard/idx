@@ -45,7 +45,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: Row; n
           <Truncate text={sessionLabel(session)} className="min-w-0" />
           <CliMark session={session} surface="panel" />
         </button>
-        {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-2 shrink-0 rounded-full bg-foreground-strong" /> : null}
+        {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /> : null}
         <time className="ml-auto shrink-0 type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
       </div>
       <div className="flex min-w-0 items-center gap-2 pl-6 type-meta text-muted-foreground">

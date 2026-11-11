@@ -2380,6 +2380,8 @@ export const LAYOUT = {
      * IDX-1178: 720 = the 680 reading column plus its gutters, counted against the panel's DEFAULT width, so 1440 floats it and 1920 docks it.
      */
     dockChatMin: 720,
+    /** IDX-1183 (WAVE5 section 3): under this window width a floating panel covers the whole chat column (a full-width sheet); a part-width one left chat text and the table cut off at its edge. */
+    fullWidthBelow: 1100,
   },
   /** The chat column never gets narrower than this when the panel or sidebar grows. */
   mainMin: 360,

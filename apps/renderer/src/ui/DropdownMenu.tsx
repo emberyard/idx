@@ -268,7 +268,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm shadow-none outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}
+            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm shadow-none outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', filtering ? 'flex flex-col overflow-hidden min-w-80' : 'overflow-y-auto')}
           >
             {filtering && search ? (
               <input

@@ -15,19 +15,22 @@ export interface EmptyStateProps {
    * a 20 px icon in a 40 px disc, a card title, a muted description of at most 320 px and an optional action. Nothing floats in a corner.
    */
   variant?: 'inline' | 'page';
+  /** ticket 1183: `large` is the page variant scaled for a whole screen on a big display (a bigger disc, a section title, a wider line): the first screen of a fresh install is not a corner of a huge field. */
+  size?: 'normal' | 'large';
 }
-export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false, variant = 'inline' }: EmptyStateProps) {
+export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false, variant = 'inline', size = 'normal' }: EmptyStateProps) {
   const error = tone === 'error';
+  const large = size === 'large';
   if (variant === 'page') {
     return (
       <div role={error ? 'alert' : 'status'} data-empty-page className="flex min-h-full w-full flex-1 flex-col items-center justify-center px-6 pb-[20%] text-center">
-        <div className="flex max-w-80 flex-col items-center gap-3">
-          <span aria-hidden className="grid size-10 place-items-center rounded-full bg-overlay-hover">
-            <Icon className={cn('size-icon-lg', error ? 'text-error-foreground' : 'text-muted-foreground')} />
+        <div className={cn('flex flex-col items-center', large ? 'w-full max-w-md gap-5' : 'max-w-80 gap-3')}>
+          <span aria-hidden className={cn('grid place-items-center rounded-full bg-overlay-hover', large ? 'size-16' : 'size-10')}>
+            <Icon className={cn(large ? 'size-8' : 'size-icon-lg', error ? 'text-error-foreground' : 'text-muted-foreground')} />
           </span>
           <div className="flex flex-col items-center gap-1">
-            <p className={cn('card-title text-pretty [overflow-wrap:anywhere]', error && 'text-error-foreground')}>{title}</p>
-            {description ? <p className="text-meta text-pretty text-muted-foreground [overflow-wrap:anywhere]">{description}</p> : null}
+            <p className={cn(large ? 'section-title' : 'card-title', 'text-pretty [overflow-wrap:anywhere]', error && 'text-error-foreground')}>{title}</p>
+            {description ? <p className={cn(large ? 'text-sm' : 'text-meta', 'text-pretty text-muted-foreground [overflow-wrap:anywhere]')}>{description}</p> : null}
           </div>
           {action}
         </div>
