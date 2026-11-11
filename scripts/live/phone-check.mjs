@@ -190,7 +190,7 @@ try {
   await P.send('Page.navigate', { url: `${base}/#/` });
   await until('needs you row', () => has('[data-testid=needs-you] a'), 10000);
   // IDX-955: IDX-922 (#744) Needs you rows are cards (title link to the chat, the ask, Allow/Deny); there is no "Waiting for you" text any more.
-  check('Needs you lists the waiting chat', await P.eval(`(() => { const c = document.querySelector('[data-testid=needs-you] [data-testid=needs-card]'); return !!c && c.querySelector('a.needs-title')?.getAttribute('href') === ${JSON.stringify(chatHash)} && /Allow|Review|Deny/.test(c.innerText); })()`));
+  check('Needs you lists the waiting chat', await P.eval(`(() => { const c = document.querySelector('[data-testid=needs-you] [data-testid=needs-card]'); const a = c?.querySelector('a.needs-link, a.needs-title'); return !!c && a?.getAttribute('href') === ${JSON.stringify(chatHash)} && /Allow|Review|Deny/.test(c.innerText); })()`));
   await shot('4-needs-you');
   await tap('[data-testid=needs-you] a');
   await until('back in chat', () => has('[data-testid=allow]'), 10000);
@@ -227,10 +227,12 @@ try {
   await tap('[data-testid=mode-bypass]');
   await until('bypass confirmation (chat)', () => has('[data-testid=bypass-confirm]'), 5000);
   await tap('[data-testid=bypass-ok]');
-  const bypassed = await until('chat in Bypass', async () => (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode === 'bypass', 10000).catch(() => false);
-  check('switching to Bypass from the phone changes the chat on the Mac', !!bypassed);
-  check('the confirmation is remembered for the project, as on the desktop', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 1);
-  check('the chat shows the red Bypass badge', await until('badge', () => P.eval(`/! Bypass/.test(document.querySelector('[data-testid=mode-badge]')?.textContent ?? '')`), 5000).catch(() => false));
+  // IDX-1185: Bypass from a phone is refused until Face ID. The confirm still asks; nothing is recorded and the chat stays put.
+  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes('Change to Bypass on the Mac') ? true : null`), 8000).catch(() => false);
+  const modeNow = (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode;
+  check('switching to Bypass from the phone is refused and the chat stays as it was', !!refused && modeNow !== 'bypass', { refused, modeNow });
+  check('a refused Bypass records nothing for the project', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 0);
+  check('the chat does not show a Bypass badge', !(await P.eval(`/Bypass/.test(document.querySelector('[data-testid=mode-badge]')?.textContent ?? '')`)));
   await shot('6a-bypass-chat');
 
   // S2. Alerts: the service worker, Turn on alerts, a test alert, chat alerts (names and state only), switches, a tap.
@@ -352,8 +354,8 @@ try {
   const resR = await until('result on the Mac', async () => { const r = await host.call('session.result', { id: sR.id }); return r?.files.count > 0 && r.files.diff ? r : null; }, 15000).catch(() => null);
   check('P0: a finished answer has a spoken-length summary and its files on the Mac (session.result)', !!resR && typeof resR.spokenSummary === 'string' && resR.spokenSummary.length > 0 && resR.spokenSummary.length <= 240 && resR.files.count === 1, resR);
   await P.send('Page.navigate', { url: `${base}/#/c/${encodeURIComponent(sR.id)}` });
-  const card = await until('result card', () => P.eval(`(() => { const old = document.querySelector('[data-testid=result-summary]')?.innerText ?? ''; const detail = document.querySelector('[data-testid=result-detail]')?.innerText ?? ''; return old || detail || null; })()`), 10000).catch(() => null);
-  check('P0: the chat shows the result card with that summary', typeof card === 'string' && card.includes(resR?.spokenSummary ?? '\u0000'), card);
+  const card = await until('result card', () => P.eval(`(() => { const t = document.querySelector('[data-testid=turn-end-card]')?.innerText ?? ''; return t || null; })()`), 10000).catch(() => null);
+  check('P0: the chat shows the result card for that change (the file, the counts, Review)', typeof card === 'string' && /notes\.md/.test(card) && /\+\d/.test(card) && /Review/.test(card), card);
   await shot('p0-1-result');
   await tap('[data-testid=see-changes]');
   const diffShown = await until('changes view', () => P.eval(`(() => { const f = document.querySelector('[data-testid=diff-file]'); if (!f) return null; f.open = true; return f.innerText; })()`), 10000).catch(() => null);

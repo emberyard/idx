@@ -12,6 +12,8 @@ describe('IDX-1183 round 2: Projects', () => {
     renderWithIdx(<ProjectsPage />, { client: createFakeHost({ 'project.cards': () => ({ cards: [], refreshing: 0 }) }), state: { view: 'projects', recentLoad: { status: 'ready' as const, error: null }, projects: { p1 }, sessions: { s: makeSession({ id: 's', projectId: 'p1' }) } } });
     const row = await waitFor(() => { const e = document.querySelector('[data-projects-row="p1"]'); if (!e) throw new Error('no row'); return e as HTMLElement; });
     const actions = row.querySelector('[data-row-actions]') as HTMLElement;
+    expect(row.className).toContain('min-w-0');
+    expect(row.className).toContain('overflow-hidden');
     expect(actions.className).not.toContain('absolute');
     expect(actions.className).toContain('w-28');
     expect(row.className).not.toContain('pr-12');

@@ -62,6 +62,7 @@ export function ProjectScreen({ id }: { id: string }) {
                       <RowTitle dir="auto">{c.title || GLOSSARY.newChat}</RowTitle>
                       <RowMeta>
                         {st.word ? <span className="word" data-testid="chat-needs">{st.word}</span> : null}
+                        {st.flag ? <span className="word word-new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</span> : null}
                         <CliMark session={c} />
                         <span>{when(c.lastEventAt)}</span>
                         <ModeBadge mode={c.permissionMode} projectId={c.projectId} />

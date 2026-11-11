@@ -11,6 +11,7 @@ import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
 import { Button, DropdownMenu, IconButton, Tooltip, toast, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
+import { FoundFoldersDetail } from '../settings/labExtras';
 import { aboutLine, metaLine, unsavedWhy } from './cards';
 import { shortPath } from '../browse/Browser';
 
@@ -162,6 +163,7 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
         {/* One state at a time: while it looks, the status says so (and the spinner); the button is there when it is not. */}
         {s.running ? null : <Button size="xs" variant="secondary" data-found-scan onClick={() => void run(() => client.call('found.scan', {}))}><RefreshCw aria-hidden />{C.scanNow}</Button>}
       </div>
+      <FoundFoldersDetail />
       {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-muted-foreground">{C.partial}</p> : null}
       {res.cap !== null ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.limited(res.cap)}</p> : null}
       {res.folders.length === 0 ? (

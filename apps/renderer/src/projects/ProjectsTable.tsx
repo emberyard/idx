@@ -20,14 +20,14 @@ import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from 
 /** One set of column classes shared by the header and every row so they line up. The widths and the container widths each column appears at are the spec's. */
 const COL = {
   status: 'flex size-icon shrink-0 items-center justify-center',
-  name: 'flex min-w-52 flex-[2] items-center gap-1.5',
-  about: 'hidden min-w-40 flex-[3] @4xl:block',
+  name: 'flex min-w-0 flex-[2] items-center gap-1.5',
+  about: 'hidden min-w-0 flex-[3] @4xl:block',
   needs: 'flex w-22 shrink-0 items-center justify-end gap-1 tabular-nums',
   working: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @lg:flex',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
   activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',
   state: 'hidden w-28 shrink-0 @4xl:block',
-  path: 'hidden min-w-40 flex-[2] @6xl:block',
+  path: 'hidden min-w-0 flex-[2] @6xl:block',
   /** The row's own actions: a slot in the row (never drawn over a column), wide enough for Open, Pin and the menu. */
   actions: 'flex w-28 shrink-0 items-center justify-end gap-1',
   window: 'hidden w-36 shrink-0 @5xl:block',
@@ -91,7 +91,7 @@ function Row({ r, now, where, active, card, onHover, showWindow, showState, onAl
   const name = projectLabel(i.project);
   return (
     <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover}
-      className="group relative flex h-full items-center gap-4 rounded-md pl-3 pr-2 text-sm transition-quick state-fill data-[active]:bg-overlay-selected">
+      className="group relative flex h-full min-w-0 items-center gap-4 overflow-hidden rounded-md pl-3 pr-2 text-sm transition-quick state-fill data-[active]:bg-overlay-selected">
       <span className={COL.status}>
         {r.needs > 0 ? <StatusGlyph kind="approval" mark="dot" label={statusText(i)} /> : r.working > 0 ? <StatusGlyph kind="working" label="Working" /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>

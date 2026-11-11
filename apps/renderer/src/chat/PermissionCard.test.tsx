@@ -380,6 +380,12 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(card.querySelector('[data-step-risk]')).toBeNull();
   });
+  it('IDX-1189: a one-line delete still names "deletes" on the step', () => {
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'terminate', 'aws ec2 terminate-instances --region us-east-1 --instance-ids i-0a3ce1c363920a1d0')} active />);
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(card.querySelector('[data-step-risk]')).toHaveAttribute('aria-label', 'deletes');
+    expect(card).toHaveAttribute('data-accent', 'danger');
+  });
   it('IDX-1183: a multi-step command has no tag chips, and only the step that deletes carries one red risk mark', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'deletes files', 'ls -la; rm -rf build; echo done')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
