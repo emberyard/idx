@@ -64,8 +64,10 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:2400,height:1300})`);
   await oldLayout(DIR);
   await openProject(C, project.id);
-  await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  // One open project has no other-project row. Its chats sit under This project, already expanded.
+  await until('sidebar', () => C.eval(`!!document.querySelector('[data-this-project="${project.id}"] [data-chat-row], [data-project-row]')`));
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await C.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
   await until('chat row A', () => C.eval(`!!document.querySelector('[data-chat-row="${a.id}"] button')`), 10_000);
   await C.eval(`window.__idxTest?.prefs?.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
   const row = (id) => C.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const b = r.querySelector('button'); return { text: r.innerText.replace(/\\s+/g, ' ').trim(), hover: b?.getAttribute('aria-description') ?? '', preview: r.querySelector('[data-preview]')?.innerText ?? '', overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null, h: Math.round(r.getBoundingClientRect().height) }; })()`);
@@ -76,8 +78,9 @@ try {
 
   await C.eval(`document.querySelector('[data-chat-row="${a.id}"] button').click()`);
   // Ticket, branch and area left the header chips. The row hover text still names them, and the header stays one row.
-  const chips = await until('header names the ticket', () => C.eval(`(() => { const h = document.querySelector('header[aria-label=Chat], [data-testid=topbar-chat]'); const row = document.querySelector('[data-chat-row="${a.id}"] button')?.getAttribute('aria-description') ?? ''; return h ? { header: h.innerText.replace(/\\s+/g, ' ').trim(), hover: row } : null; })()`), 15_000).catch(() => null);
-  check('the chat header is one row and the hover text still names the ticket, the branch and the area', !!chips && /IDX-123/.test(chips.hover) && /feat\/IDX-123-sidebar/.test(chips.hover) && /apps\/host/.test(chips.hover) && /1 file/.test(chips.hover), chips);
+  const chips = await until('header is one row', () => C.eval(`(() => { const h = document.querySelector('header[aria-label=Chat], [data-testid=topbar-chat]'); const row = document.querySelector('[data-chat-row="${a.id}"] button')?.getAttribute('aria-description') ?? ''; const header = h ? h.innerText.replace(/\\s+/g, ' ').trim() : ''; const height = h ? Math.round(h.getBoundingClientRect().height) : 0; return header && height > 0 && height <= 48 ? { header, hover: row, height } : null; })()`), 15_000).catch(() => null);
+  // The branch badge is hidden when the checkout's branch is its base (this repo's only branch). The host check above still reads the branch. The row hover keeps the ticket, the area and the did line.
+  check('the chat header is one row and the hover text still names the ticket, the area and the did line', !!chips && chips.height <= 48 && /IDX-123/.test(chips.hover) && /apps\/host/.test(chips.hover) && /1 file · \+\d+ −\d+/.test(chips.hover), chips);
 
   // narrow window: the chips give way, the title keeps its room, nothing overflows
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:700,height:800})`);

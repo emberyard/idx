@@ -22,7 +22,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, revealChatRow, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sendnow-'));
 mkdirSync(OUT, { recursive: true });
@@ -95,7 +95,16 @@ try {
   const replayLog = (s, t) => cl(s).find((e) => e.event === 'replay' && e.text.startsWith(t));
   const calm = async (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
 
-  const openChat = async (id) => { await revealChatRow(M, id); await sleep(900); };
+  const openChat = async (id) => {
+    // A waiting chat is only the Needs you row (data-needs-row), not a project chat row.
+    const present = () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button, [data-needs-row="${id}"] button')`);
+    if (!(await present())) {
+      await M.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+    }
+    await until('chat row', present, 10000);
+    await M.eval(`document.querySelector('[data-chat-row="${id}"] button, [data-needs-row="${id}"] button').click()`);
+    await sleep(900);
+  };
   const press = async (key, modifiers = 0) => { await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key === 'Enter' ? 'Enter' : key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 27, modifiers }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key === 'Enter' ? 'Enter' : key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 27, modifiers }); };
   const typeInto = async (text) => { await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`); await M.send('Input.insertText', { text }); await sleep(150); };
   const CTRL = 2;
@@ -309,8 +318,9 @@ try {
   await openChat(live.id);
   await send(live, '!long step');
   // The mid-turn hint row was removed so the composer stays one line. Stop is the sign the turn is running. The next checks prove Enter and ⌃↵.
-  await until('working in the window', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop')`), 10000);
-  check('window: while a turn runs Stop stays in the composer and the old hint row is not repeated', await M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop') && !document.querySelector('[data-send-hint]')`));
+  const stopShown = () => M.eval(`[...document.querySelectorAll('button')].some((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim() === 'Stop')`);
+  await until('working in the window', stopShown, 10000);
+  check('window: while a turn runs Stop stays in the composer and the old hint row is not repeated', (await stopShown()) && !(await M.eval(`!!document.querySelector('[data-send-hint]')`)));
   await typeInto('from the window');
   check('window: a Send now button appears with the typed text', await M.eval(`!!document.querySelector('button[aria-label="Send now"]') && !!document.querySelector('button[aria-label=Send]')`));
   await press('Enter', CTRL);
@@ -341,8 +351,8 @@ try {
     const gem = await chat('gemini', 'ask');
     await openChat(gem.id);
     await send(gem, '!hold another job');
-    await until('gemini turn in the window', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop')`), 10000);
-    check('window: Gemini shows Stop and no Send now while a turn runs', await M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop') && !document.querySelector('button[aria-label="Send now"]')`));
+    await until('gemini turn in the window', stopShown, 10000);
+    check('window: Gemini shows Stop and no Send now while a turn runs', (await stopShown()) && !(await M.eval(`!!document.querySelector('button[aria-label="Send now"]')`)));
     await host.call('session.interrupt', { id: gem.id });
   }
 

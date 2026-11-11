@@ -234,17 +234,21 @@ try {
     await waitNoteGone();
     await M.eval(`document.querySelector('[data-strip-tab="${p2.id}"]')?.focus()`);
     await cmdW();
-    await until('beta closed', async () => (await stripCount()) === 1, 6000).catch(() => null);
-    await sleep(500);
-    const a1 = { strip: await stripCount(), area: await area(), focused: await M.eval(`document.activeElement?.getAttribute('data-strip-tab')`) };
-    check('project tabs: ⌘W on the focused project tab closes it; focus moves to the next project tab', a1.strip === 1 && a1.area === 'strip' && a1.focused === p1.id, a1);
+    // Ticket 1160: one open project has no tab, so the strip count drops to 0 when the focused tab closes and one project remains.
+    const projects = () => M.eval(`window.__idxTest.getState().windowProjectIds`);
+    await until('beta left the window', async () => { const ids = await projects(); return ids.includes(p1.id) && !ids.includes(p2.id); }, 6000).catch(() => null);
+    await sleep(400);
+    const a1 = { strip: await stripCount(), area: await area(), projects: await projects(), active: await M.eval(`window.__idxTest.getState().activeProjectId`) };
+    check('project tabs: ⌘W on the focused project tab closes it; the other project stays open and the strip hides', a1.projects.length === 1 && a1.projects[0] === p1.id && a1.active === p1.id && a1.strip === 0, a1);
     await cmdW();
-    await until('alpha closed', async () => (await stripCount()) === 0, 6000).catch(() => null);
-    await sleep(500);
+    await until('alpha left the window', async () => (await projects()).length === 0, 6000).catch(() => null);
+    await sleep(400);
+    const a2 = { strip: await stripCount(), win: await winOpen(), projects: await projects() };
+    check('project tabs: the next ⌘W closes the last project and the window stays', a2.projects.length === 0 && a2.strip === 0 && a2.win, a2);
     await cmdW();
     await sleep(600);
-    const a3 = { strip: await stripCount(), win: await winOpen(), note: await noteShown() };
-    check('project tabs: the last tab closes, then ⌘W says "Nothing to close" and the window stays (⌘W x3)', a3.strip === 0 && a3.win && a3.note, a3);
+    const a3 = { strip: await stripCount(), win: await winOpen(), note: await noteShown(), projects: await projects() };
+    check('project tabs: with no project left, ⌘W says "Nothing to close" and the window stays', a3.projects.length === 0 && a3.strip === 0 && a3.win && a3.note, a3);
   }
   host.close();
 } catch (err) {

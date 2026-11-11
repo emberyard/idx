@@ -95,7 +95,7 @@ try {
   await reply(A, 'one more');
   facts.held = await watch(2500);
   check('a reply landing while the pointer is in the sidebar moves nothing', facts.held.length === 1 && facts.held[0] === 'CBA', facts.held);
-  await M.eval(`(() => { window.__slid = []; const ob = new MutationObserver(() => {}); const t0 = performance.now(); const tick = () => { for (const r of document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')) if (r.getAnimations().some((a) => /translateY/.test(JSON.stringify(a.effect?.getKeyframes?.() ?? [])))) window.__slid.push(r.getAttribute('data-chat-row')); if (performance.now() - t0 < ${RESORT_MS * 3}) requestAnimationFrame(tick); }; requestAnimationFrame(tick); void ob; })()`);
+  await M.eval(`(() => { window.__slid = []; const ob = new MutationObserver(() => {}); const t0 = performance.now(); const tick = () => { for (const r of document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')) if (r.getAnimations().some((a) => /translate/.test(JSON.stringify(a.effect?.getKeyframes?.() ?? [])))) window.__slid.push(r.getAttribute('data-chat-row')); if (performance.now() - t0 < ${RESORT_MS * 3}) requestAnimationFrame(tick); }; requestAnimationFrame(tick); void ob; })()`);
   await move(outside);
   const t0 = Date.now();
   await until('re-sorted after leaving', async () => (await order()) === 'ACB', RESORT_MS + 4000).catch(() => undefined);
