@@ -165,9 +165,14 @@ try {
   check('settings: "Index chat text for search" is on by default', await C.eval(`${sw}.checked`));
   check('settings: it says how many messages are indexed', await C.eval(`/Ready\\. [\\d,]+ messages indexed\\./.test(document.body.innerText)`));
   await C.shot(join(OUT, 'settings-data-on-1440.png'));
-  await C.eval(`document.querySelector('[data-testid=search-index-rebuild]').click()`);
+  // Rebuild left Data for Diagnostics ▸ Rebuild indexes (one Rebuild button runs search.rebuild).
+  await C.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
+  await until('rebuild indexes', () => C.eval(`[...document.querySelectorAll('button')].some((b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Rebuild')`), 8000);
+  await C.eval(`[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Rebuild').click()`);
   const rebuilt = await until('rebuild done', async () => { const s = await host.call('search.status', {}); return s.state === 'ready' ? s : null; }, 30000, 300).catch(() => null);
   check('settings: Rebuild index starts over and finishes ready with the same count', !!rebuilt && rebuilt.indexed >= 130, rebuilt);
+  await C.eval(`window.__idxTest.actions.openSettings('data')`);
+  await until('switch still there', () => C.eval(`!!${sw}`), 8000);
   await C.eval(`${sw}.click()`);
   const off = await until('off', async () => { const s = await host.call('search.status', {}); return s.state === 'off' ? s : null; }, 8000).catch(() => null);
   check('settings: switching it off empties the index (nothing kept)', !!off && off.indexed === 0, off);
