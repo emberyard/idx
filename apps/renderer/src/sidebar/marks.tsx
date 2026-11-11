@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { Badge, StatusGlyph, type GlyphKind } from '../ui';
+import { StatusGlyph, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
 import { permissionModeInfo } from '#config';
-import { ModeGlyph } from '../ui/ModeGlyph';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -30,12 +29,13 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
  * chip, and red (`danger`) for Bypass on BOTH the chat row and the project row: a chat in the mode that never asks must never look like
  * any other chat. The older "never red on a chat row" rule (ticket 617 / 630) is retired. Other modes are ink; amber is never a mode.
  */
-export function ModeBadge({ info, compact = false }: { info: ModeBadgeInfo; /** ticket 1183: a row too narrow for the word keeps the icon (red for Bypass) and drops the word; the word stays in the hover text. */ compact?: boolean }) {
+export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older call sites compile; the word is the hover text, never a pill. */ compact?: boolean }) {
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
+  // Ticket 1183 (R3-24): one status-size glyph. Bypass is a red shield; the word is the tooltip. No tinted pill, no signal bars.
   return (
-    <Badge tone={info.danger ? 'danger' : 'neutral'} data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.hint} className="shrink-0 gap-0.5">
-      <Icon aria-hidden className={compact ? 'size-icon-status' : 'hidden size-icon-status @3xs:block'} />{compact ? null : info.label}{!compact && permissionModeInfo(info.mode).step >= 3 ? <ModeGlyph mode={info.mode} className="ml-0.5" /> : null}
-    </Badge>
+    <span data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className={cn('inline-flex shrink-0', info.danger ? 'text-danger-text' : 'text-sidebar-muted-foreground')}>
+      <Icon aria-hidden className="size-icon-status" />
+    </span>
   );
 }
 
