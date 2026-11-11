@@ -38,7 +38,13 @@ export function useStopChat(): (sessionId: string) => Promise<void> {
       const r = await client.call('session.release', { sessionId });
       if (r.stopped) toast({ title: CHAT_STOP.copy.stoppedToast(title()) });
       else if (r.reason === 'not running' || r.reason === undefined) toast({ title: CHAT_STOP.copy.alreadyToast });
-      else useStopChatConfirm.getState().ask(sessionId, r.reason);
+      else if (store.getState().sessions[sessionId]?.status === 'working') {
+        // R3-20: the same immediate stop as the message-box Stop. The transcript then says Stopped by you, with Continue.
+        await client.call('session.takeQueued', { sessionId, then: 'stop' });
+      } else {
+        await client.call('processes.stop', { sessionId });
+        toast({ title: CHAT_STOP.copy.stoppedToast(title()) });
+      }
     } catch (e) {
       toast({ title: CHAT_STOP.copy.failedToast, description: message(e), tone: 'error' });
     }

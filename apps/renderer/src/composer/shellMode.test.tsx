@@ -140,24 +140,16 @@ describe('ticket 357: shell mode in the message box', () => {
     await second.user.type(box(), '!ls{Enter}');
     expect(shellCalls(second.client.calls)).toEqual([{ method: 'session.runShell', params: { sessionId: 's1', command: 'ls' } }]);
   });
-  it('a chat that has not started yet cannot run a command: it says so and keeps the text', async () => {
-    const client = host();
-    const { user } = renderWithIdx(<Composer />, { client, state: { activeProjectId: 'p1', activeSessionByProject: { p1: null }, projects: { p1: makeProject({ id: 'p1', path: '/work/my-app', kind: 'repo' }) } } });
-    await user.type(box(), '!ls{Enter}');
-    expect(shellCalls(client.calls)).toEqual([]);
-    expect(screen.getByRole('status')).toHaveTextContent(SHELL_MODE.copy.needsChat); // IDX-1183: under the box, not a corner toast
-    expect(toastTitles()).not.toContain(SHELL_MODE.copy.needsChat);
-    expect(box()).toHaveValue('ls');
-  });
-  it('IDX-1183 UX-28: "Send as message" sends the command text as a normal message, "!" kept', async () => {
+  it('a new chat keeps a leading ! as text and Enter sends it', async () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, shellModeExplained: true }) as never, 'session.create': () => makeSession({ id: 's9', projectId: 'p1' }) });
     const claude = makeProfile();
     const { user } = renderWithIdx(<Composer />, { client, state: { activeProjectId: 'p1', activeSessionByProject: { p1: null }, projects: { p1: makeProject({ id: 'p1', path: '/work/my-app', kind: 'repo' }) }, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} } });
     await user.type(box(), '!ls{Enter}');
-    await user.click(screen.getByRole('button', { name: SHELL_MODE.copy.sendAsMessage }));
     expect(form()).not.toHaveAttribute('data-mode');
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.create')).toBe(true)); // the chat starts: it was sent, not run as a command
+    expect(screen.queryByRole('status')).toBeNull();
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.create')).toBe(true));
     expect(client.calls.some((c) => c.method === 'session.runShell')).toBe(false);
+    expect(client.calls.find((c) => c.method === 'session.send')?.params).toMatchObject({ text: '!ls' });
   });
   it('IDX-1183 UX-28: pasted text that starts with "!" stays text; no shell mode, the "!" is kept', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });

@@ -1,10 +1,10 @@
 import { CHAT_SYNC, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
-import { ArrowDown, ArrowUp, CircleAlert, GripVertical, Rewind } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold } from '../ui';
+import { Button, DropdownMenu, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold, type MenuEntry } from '../ui';
 import { withoutExpectation } from '@idx/protocol/measured';
 import { isCorrection } from '@idx/protocol/config-correct-course';
 import { useRewind } from '../rewind/rewindStore';
@@ -25,7 +25,7 @@ import { SentText } from './SentText';
 import { FixRequestText, isFixRequest } from '../ship/FixRequest';
 import { AgentNoteLine, ReviewCommentsBubble } from '../review/ReviewBubbles';
 import { CorrectionChip } from './CorrectionChip';
-import { EditPrompt, EditPromptButton } from './EditPrompt';
+import { EditPrompt } from './EditPrompt';
 import { SummaryRow } from './TurnSummaryCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ShellRunRow } from './ShellRunRow';
@@ -290,17 +290,20 @@ function RepairedDivider({ item, sessionId }: { item: Extract<TimelineItem, { ki
   );
 }
 
-/** ticket 227 / 1166: "Restore to here" (it was "Rewind to here"; same Rewind panel, this prompt preselected) beside a prompt, shown on hover or keyboard focus; it sits left of the bubble, never over its text. */
-function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: string }) {
+/** R3-37: one … beside the bubble (hover or focus). Edit and resend, and Rewind, live in it. */
+function PromptMenu({ sessionId, promptId, editable, onEdit }: { sessionId: string; promptId: string; editable: boolean; onEdit: () => void }) {
+  const entries: MenuEntry[] = [
+    ...(editable ? [{ kind: 'item' as const, id: 'edit', label: EDIT_PROMPT.edit, onSelect: onEdit }] : []),
+    { kind: 'item', id: 'rewind', label: SHIP_UI.restoreHere, onSelect: () => useRewind.getState().open(sessionId, promptId) },
+  ];
   return (
-    // ticket 326: the Tooltip's own wrapper is what is placed beside the bubble (absolute), so the tooltip anchors to the button, not to a zero-size span.
-    <Tooltip label={SHIP_UI.restoreHereTip} className="absolute right-full top-1/2 mr-1 -translate-y-1/2">
-      <IconButton label={SHIP_UI.restoreHere} size="sm" variant="quiet" data-testid="rewind-here"
-        className="opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
-        onClick={() => useRewind.getState().open(sessionId, promptId)}>
-        <Rewind aria-hidden className="size-icon-sm" />
-      </IconButton>
-    </Tooltip>
+    <DropdownMenu label="Message actions" entries={entries}
+      trigger={(p) => (
+        <IconButton {...p} label="Message actions" size="sm" variant="quiet" data-testid="prompt-menu"
+          className="absolute right-full top-1/2 mr-1 -translate-y-1/2 opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100">
+          <Ellipsis aria-hidden className="size-icon-sm" />
+        </IconButton>
+      )} />
   );
 }
 
@@ -337,8 +340,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
         <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl bg-message px-4 py-2 text-prose">
           {editing ? <EditPrompt sessionId={sessionId} promptId={item.id} text={item.text} onDone={() => setEditing(false)} /> : (
             <>
-              <RewindButton sessionId={sessionId} promptId={item.id} />
-              {editable ? <EditPromptButton onEdit={() => setEditing(true)} /> : null}
+              <PromptMenu sessionId={sessionId} promptId={item.id} editable={editable} onEdit={() => setEditing(true)} />
               {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
               {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={item.text} />}
               <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />

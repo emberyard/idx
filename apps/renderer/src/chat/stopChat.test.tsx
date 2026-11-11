@@ -92,27 +92,24 @@ describe('ticket 232: sidebar', () => {
     expect(host.calls.some((c) => c.method === 'processes.stop')).toBe(false);
     await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toContain(CHAT_STOP.copy.stoppedToast('Fix login')));
   });
-  it('a busy chat is never stopped without asking: Keep going leaves it, Stop chat stops it', async () => {
-    const host = createFakeHost({ 'session.release': () => ({ stopped: false, reason: 'working' }), 'processes.stop': () => ({ stopped: true }) });
-    const { user } = renderWithIdx(<><Sidebar /><StopChatDialogs /></>, { client: host, state: state({ a: true }) });
+  it('a working chat stops at once, the same way as the message-box Stop, with no confirm', async () => {
+    const host = createFakeHost({ 'session.release': () => ({ stopped: false, reason: 'working' }) });
+    const working = state({ a: true });
+    working.sessions.a = { ...working.sessions.a, status: 'working' };
+    const { user } = renderWithIdx(<><Sidebar /><StopChatDialogs /></>, { client: host, state: working });
     await user.click(within(openMenu('Fix login')).getByRole('menuitem', { name: /^Stop/ }));
-    const dialog = await screen.findByRole('dialog', { name: CHAT_STOP.copy.confirmTitle });
-    expect(dialog).toHaveAccessibleDescription(/It is working on a turn/);
-    await user.click(within(dialog).getByRole('button', { name: CHAT_STOP.copy.confirmKeep }));
+    await waitFor(() => expect(host.calls).toContainEqual({ method: 'session.takeQueued', params: { sessionId: 'a', then: 'stop' } }));
+    expect(screen.queryByRole('dialog', { name: CHAT_STOP.copy.confirmTitle })).toBeNull();
     expect(host.calls.some((c) => c.method === 'processes.stop')).toBe(false);
-    await user.click(within(openMenu('Fix login')).getByRole('menuitem', { name: /^Stop/ }));
-    const again = await screen.findByRole('dialog', { name: CHAT_STOP.copy.confirmTitle });
-    await user.click(within(again).getByRole('button', { name: CHAT_STOP.copy.confirmStop }));
-    await waitFor(() => expect(host.calls).toContainEqual({ method: 'processes.stop', params: { sessionId: 'a' } }));
   });
-  it('Esc keeps a busy chat going (the dialog answers like the Esc stop confirm)', async () => {
-    const host = createFakeHost({ 'session.release': () => ({ stopped: false, reason: 'waiting for you' }) });
+  it('a chat waiting on you stops at once too: no dialog, and Escape is not a second step', async () => {
+    const host = createFakeHost({ 'session.release': () => ({ stopped: false, reason: 'waiting for you' }), 'processes.stop': () => ({ stopped: true }) });
     const { user } = renderWithIdx(<><Sidebar /><StopChatDialogs /></>, { client: host, state: state({ a: true }) });
     await user.click(within(openMenu('Fix login')).getByRole('menuitem', { name: /^Stop/ }));
-    await screen.findByRole('dialog', { name: CHAT_STOP.copy.confirmTitle });
+    await waitFor(() => expect(host.calls).toContainEqual({ method: 'processes.stop', params: { sessionId: 'a' } }));
+    expect(screen.queryByRole('dialog', { name: CHAT_STOP.copy.confirmTitle })).toBeNull();
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: CHAT_STOP.copy.confirmTitle })).toBeNull());
-    expect(host.calls.some((c) => c.method === 'processes.stop')).toBe(false);
+    expect(host.calls.filter((c) => c.method === 'processes.stop')).toHaveLength(1);
   });
 });
 
