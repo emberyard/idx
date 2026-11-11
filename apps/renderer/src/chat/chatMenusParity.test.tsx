@@ -114,7 +114,7 @@ describe('chat menus agree (ticket 529)', () => {
     expect(printsKey(otherTexts, 'rename')).toBe(false);
     // A chat with no project gets the chat menu, never the project one.
     expect(quickTexts.some((t) => /Archive project|Discard sandbox/.test(t))).toBe(false);
-    expect(quickTexts.some((t) => t.startsWith('Archive chat'))).toBe(true);
+    expect(quickTexts.some((t) => t.startsWith('Archive'))).toBe(true);
   });
 
   it('the command palette offers the same chat actions with the same words and keys', async () => {
@@ -129,14 +129,16 @@ describe('chat menus agree (ticket 529)', () => {
       await user.clear(input);
       await user.type(input, ROW[id]!.label);
       const options = screen.queryAllByRole('option').map((o) => o.textContent ?? '');
-      const mine = options.find((o) => o.startsWith(ROW[id]!.label));
+      // IDX-1183 (R2A2): "Archive" is also the start of the palette's "Archived" page entry; the command is the one that carries the action's key.
+      const key = ROW[id]!.shortcut ? formatShortcut(keysFor(ROW[id]!.shortcut!)) : null;
+      const mine = (key ? options.find((o) => o.startsWith(ROW[id]!.label) && o.endsWith(key)) : undefined) ?? options.find((o) => o.startsWith(ROW[id]!.label));
       expect(mine, `palette offers "${ROW[id]!.label}" (got ${options.join(' | ')})`).toBeDefined();
       found.push(mine!);
       if (ROW[id]!.shortcut) expect(mine!.endsWith(formatShortcut(keysFor(ROW[id]!.shortcut!))), `palette key of ${id}: ${mine}`).toBe(true);
     }
     seen(found);
     // Parity with the header: Rewind, Retry, Fork and Archive are all in the palette.
-    for (const label of ['Rewind…', 'Retry last answer', 'Fork chat', 'Archive chat', 'Show terminal', 'Pop out to new window', 'Pin chat']) {
+    for (const label of ['Rewind…', 'Retry last answer', 'Fork chat', 'Archive', 'Show terminal', 'Pop out to new window', 'Pin chat']) {
       expect(found.some((f) => f.startsWith(label)), label).toBe(true);
     }
   });

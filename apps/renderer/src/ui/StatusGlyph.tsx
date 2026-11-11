@@ -1,6 +1,6 @@
 import { NEEDS_YOU, STATUS_HINTS } from '#config';
 import { Badge } from './Badge';
-import { Check, X } from 'lucide-react';
+import { Check, Gauge, X } from 'lucide-react';
 import { Loader } from './Loader';
 export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle' | 'running' | 'unread' | 'answer' | 'limit';
 
@@ -39,14 +39,14 @@ const shape: Record<GlyphKind, string> = {
   running: '',
   unread: 'size-2 rounded-full bg-foreground-strong',
   answer: '',
-  limit: 'size-2 rounded-full bg-attn',
+  limit: '',
 };
 /**
  * ticket 588: the shape name a forced-colors rule (styles.css) redraws in system colours, since fills and shadows are dropped there.
  * Check mark and cross are strokes (`currentColor`), they need none.
  */
 export const GLYPH_SHAPE: Partial<Record<GlyphKind, 'dot' | 'loader'>> = {
-  idle: 'dot', working: 'loader', running: 'loader', unread: 'dot', limit: 'dot', // the approval kinds (and input / plan / answer, which draw the same triangle) are SVG (strokes/fills in currentColor), which forced colors keeps
+  idle: 'dot', working: 'loader', running: 'loader', unread: 'dot', // the approval kinds (and input / plan / answer, which draw the same triangle) are SVG (strokes/fills in currentColor), which forced colors keeps
 };
 
 /** ticket 585: the three approval shapes are SVG so they differ in outline, not just colour. */
@@ -73,6 +73,7 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
     ? <span data-glyph-shape="hollow" className="size-2 rounded-full border border-status-idle" />
     : dot ? <span data-glyph-shape="dot" className={kind === 'error' ? 'size-1.5 rounded-full bg-danger' : 'size-1.5 rounded-full bg-attn'} />
     : kind === 'done' ? <Check aria-hidden strokeWidth={1.5} className="size-icon-status text-ok" />
+      : kind === 'limit' ? <Gauge aria-hidden strokeWidth={1.5} className="size-icon-status text-attn" />
       : kind === 'error' ? <X aria-hidden strokeWidth={1.5} className="size-icon-status text-danger" />
         : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
           : kind === 'input' || kind === 'plan' || kind === 'answer' ? <ApprovalShape kind="approval" />

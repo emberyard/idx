@@ -2,8 +2,8 @@ import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronRight, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
-import { type KeyboardEvent, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Archive, ArrowDownToLine, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
 import { useHeaderSlot } from '../shell/headerSlot';
@@ -27,10 +27,9 @@ import { useChatActionOps } from './useChatActionOps';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
-import { LabelChips } from './LabelChips';
-import { LinkChips, useChatLinks } from './LinkChips';
+import { useChatLinks } from './LinkChips';
 import { shipMenuEntries } from '../ship/shipMenu';
-import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
+import { useBranchBadge, useConflictPrompt, usePutConflictPrompt } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
@@ -45,10 +44,8 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
-import { ChatStatusPill } from './ChatStatusPill';
-import { ModeChip } from './ModeChip';
+import { ChatStatusPill, usePillState } from './ChatStatusPill';
 import { HistoryButtons } from './HistoryButtons';
-import { MeasuredChip } from './MeasuredChip';
 import { isBlocker } from '../store/turn';
 import { useTurn } from '../store/useTurn';
 import { useNow } from '../lib/useNow';
@@ -56,28 +53,12 @@ import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
 import { preload } from '../host/preload';
 import type { PhoneState } from '../host/rpc';
 
-/**
- * ticket 63: phone access (Claude Code Remote Control) of the chat in front. Quiet chip: on = opens the claude.ai/code
- * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows nothing (ticket 632: the chat menu's "Allow phone access" turns it on).
- */
-function PhoneChip({ phone, className }: { phone: PhoneState | undefined; className?: string | undefined }) {
-  if (!phone || phone.status === 'off') return null;
-  const url = phone.url;
-  const tip = phone.status === 'error' ? `Phone access failed${phone.error ? `: ${phone.error}` : ''}`
-    : phone.status === 'connecting' ? 'Connecting phone access…' : 'Open this chat on your phone or in the Claude app';
-  return (
-    <Button variant="quiet" size="sm" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
-      disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }} className={cn('shrink-0', phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-foreground', className)}>
-      <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
-    </Button>
-  );
-}
-
-import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
-import { ChatHeaderMeter } from './ChatHeaderMeter';
+import { ContextMeter, RunningTray } from './ChatStatus';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { agentOfSession } from '../ui/CliMark';
 import { buildChatMenu } from './chatMenu';
+import { chatChecklist } from './checklist';
+import { setChecksOpen } from '../ship/shipStore';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
@@ -127,18 +108,6 @@ function headerFields(s: Session | undefined): HeaderFields | undefined {
   return s && { id: s.id, projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, handedOff: s.handoff !== undefined };
 }
 
-/** The model this chat is on. Full id on hover; several models list them. */
-function ModelChip({ session, className }: { session: Pick<Session, 'id' | 'model'>; className?: string | undefined }) {
-  const models = useIdx((s) => s.models);
-  const messages = useIdx((s) => s.messages[session.id]);
-  const name = quietModelName(session.model, models);
-  if (!name) return null;
-  const used = messages ? modelsUsed(messages) : [];
-  const names = used.map((u) => quietModelName(u.model, models) ?? u.model);
-  const tip = [session.model ?? name, used.length > 1 ? CHAT_IDENTITY.copy.modelsUsed(used.length) : '', ...names].filter(Boolean).join('\n');
-  return <span data-model-chip title={tip} className={cn('min-w-0 max-w-1/4 shrink truncate text-xs text-muted-foreground', className)}>{name}</span>;
-}
-
 /** ticket 1160: while this header draws into the top bar it tells the bar so, and the bar drops its own page title and menu. */
 function SlotClaim() {
   useLayoutEffect(() => {
@@ -148,16 +117,19 @@ function SlotClaim() {
   return null;
 }
 
-/** The turn tag owns the age clock, so a tick does not re-measure the title. */
+/**
+ * The turn tag owns the age clock, so a tick does not re-measure the title. ticket 1183 (R2A2): after the title the header says at most two things (the
+ * CLI, then ONE of: the status pill, or the come-back flag when no pill is shown).
+ */
 function HeaderTurn({ sessionId, hidden, column, className, compact }: { sessionId: string | null; hidden: boolean; column: boolean; className?: string | undefined; compact: boolean }) {
   const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
   const turn = useTurn(sessionId, now);
-  if (hidden) return null;
-  // ticket 1158: the pill owns the state words (Working / Needs you / Error / Done); the tag keeps the come-back flag and the other-column states.
+  const pill = usePillState(sessionId);
+  // ticket 1183 (R2A2): a narrow header drops the come-back flag, never the status pill: Needs you, Failed and Limit are the reason to look at the chat, at every width (they were gone at 1280 and 1024).
   return (
     <>
       {column ? null : <ChatStatusPill sessionId={sessionId} className={className} />}
-      <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} pilled={!column} />
+      {hidden || (pill && !column) ? null : <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} pilled={!column} />}
     </>
   );
 }
@@ -256,6 +228,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 217: a column header also holds the close button and the Needs you badge: its chips give way sooner.
   const rowW = rowRaw === null ? null : rowRaw - (multi ? LAYOUT.columns.headerExtraPx : 0);
   const branch = useBranchBadge(sessionId || 'none');
+  const conflictPrompt = useConflictPrompt(sessionId || 'none');
+  const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
+  const messagesHere = useIdx((st) => (sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const checklist = useMemo(() => chatChecklist(messagesHere), [messagesHere]);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -308,6 +284,12 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
       copy: terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined }] : [],
       more: [
+        // ticket 1183 (R2A2): what used to be chips on the header row. Only the facts you can act on are rows: the pull request, its ticket, the branch name, a conflict, the agent's to-do list.
+        ...(links.pr ? [{ kind: 'item', id: 'pull-request', label: `Pull request #${links.pr.number}`, icon: GitPullRequest, description: 'Checks and changes', onSelect: () => { setChecksOpen(sessionId, true); actions.openPanel('diff'); } } satisfies MenuEntry] : []),
+        ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => void preload().openExternal(links.ticket!.url!) } satisfies MenuEntry] : []),
+        ...(branch ? [{ kind: 'item', id: 'copy-branch', label: 'Copy branch name', icon: GitBranch, description: branch.branch, onSelect: () => void copyText(branch.branch, 'Branch') } satisfies MenuEntry] : []),
+        ...(conflictPrompt ? [{ kind: 'item', id: 'resolve-conflicts', label: WORKTREE_TASK.copy.resolveWith(session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel), icon: GitFork, onSelect: () => putConflictPrompt(conflictPrompt) } satisfies MenuEntry] : []),
+        ...(checklist.items.length > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.items.length}`, icon: ListChecks, onSelect: () => actions.openPanel('details') } satisfies MenuEntry] : []),
         // ticket 231 / 247: the width choices (incl. Only this window) and how much of the work shows.
         { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
         { kind: 'item', id: 'detail-level', label: DETAIL_LEVEL.copy.menu, icon: ChevronsDownUp, keys: keysFor('detail.cycle'), submenu: detail.level, onSelect: () => undefined },
@@ -317,7 +299,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         // ticket 201: MCP servers are a Claude Code feature; the list needs the chat to be running.
         standardEntry(cli, 'mcp', { kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: 'State, Reconnect, Turn on or off', onSelect: () => setMcpOpen(true) }),
         // ticket 63: phone access is Claude Code Remote Control (a subscription login, after the first reply).
-        standardEntry(cli, 'phone', { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled, onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) }),
+        standardEntry(cli, 'phone', { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled,
+          // ticket 1183 (R2A2): the phone chip left the header row; its state (connecting, failed and why) is this row's description and the link is the next row.
+          ...(phone?.status === 'error' ? { description: `Failed${phone.error ? `: ${phone.error}` : ''}` } : phone?.status === 'connecting' ? { description: 'Connecting…' } : {}),
+          onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) }),
+        ...(phone?.status === 'on' && phone.url ? [{ kind: 'item', id: 'phone-open', label: 'Open on your phone', icon: ExternalLink, description: 'Opens the claude.ai link', onSelect: () => void preload().openExternal(phone.url!) } satisfies MenuEntry] : []),
         standardEntry(cli, 'phoneTerminal', { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
           description: 'Terminal with Remote Control', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) }),
         // ticket 375: only while nothing has been said in it and it is not running.
@@ -330,10 +316,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(sessionId) } satisfies MenuEntry] : []),
       ],
     });
-    // ticket 1160: in the top bar this is the header's one more menu: search, project tabs, tiles, window and keep-awake follow the chat's rows.
-    // R2-67 (trimming it to chat actions only) is left to the header job: TopBar.test asserts this list and the top bar owns it.
-    const app = inBar ? useHeaderSlot.getState().appEntries?.() ?? [] : [];
-    return app.length > 0 ? [...chatMenu, { kind: 'separator', id: 'app-sep-top' } satisfies MenuEntry, ...app] : chatMenu;
+    // ticket 1183 (R2A2, R2-67): the header's one ⋯ menu holds CHAT actions only. Search, open a project, tiles, the window menu and keep-awake left it (the palette, ⌘K, and their own keys have them).
+    return chatMenu;
   };
   const switchSurface = (v: ChatSurface) => {
     if (v === 'terminal' && !chatTerm) {
@@ -372,24 +356,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0 text-muted-foreground', noDrag)} /> : null}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
-      {/* ticket 1183 (RM-29, R2-03, R2-05): after the title the header says at most two things (the CLI in muted ink and one status pill). Everything else (model, mode, elapsed time,
-          meter, branch, links, labels) is here, shown while the pointer or keyboard focus is in the header; it keeps its room so nothing jumps. */}
-      <div data-header-more className="flex min-w-0 shrink items-center gap-2 opacity-0 transition-quick group-hover/hdr:opacity-100 group-focus-within/hdr:opacity-100">
-        {session ? <ModelChip session={session} className={noDrag} /> : null}
-        {/* ticket 1176 (hand-off H2 of the colour spec): a chat in Auto or Bypass shows its mode here (the quiet modes live in the message box only). */}
-        <ModeChip mode={session.permissionMode} className={noDrag} />
-        {sessionId && !isBlocker(turn) && session.status !== 'working' && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
-      {sessionId && !isBlocker(turn) ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
-      {sessionId && (rowW === null || rowW >= LAYOUT.headerBranchMinWidth) ? <BranchBadge sessionId={sessionId} className={cn('shrink-0', noDrag)} /> : null}
-      {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
-      {/* ticket 798: weekly, 5-hour and context left, after the title and its CLI. Hidden until a report exists. Ticket 954: its own item in the
-          wrapping header, never inside the one-line title row (ticket 817), where a narrow window squeezed it until its segments spilled out. */}
-      {/* While a chat is blocked on you the header has one status. A finished reply keeps the meter. Context stays on the composer ring and in the chat menu. */}
-      {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
-      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} checks={links.checks} sessionId={sessionId ?? undefined} short={rowW === null || rowW >= LAYOUT.headerChipWordsMinWidth} className={cn('max-w-1/3', noDrag)} /> : null}
-      {/* ticket 1183: each fact once. The branch is the badge before this (a label that only repeats it is skipped) and the pull request is the chip above (the label's own PR chip is not passed). */}
-      {rowW === null || rowW >= LAYOUT.headerAreaChipsMinWidth ? <LabelChips sessionId={sessionId} {...(branch ? { branch: branch.branch } : {})} className={cn('max-w-1/3', noDrag)} /> : null}
-      </div>
+      {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')} title="This chat is waiting on you">
@@ -429,16 +396,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           onValueChange={switchSurface} />
         )
       ) : null}
-      {/* ticket 632 (H5): only while phone access is on (or connecting / failed); turning it on is the chat menu's "Allow phone access". */}
-      <PhoneChip phone={phone} className={noDrag} />
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
         {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
         {/* ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯. These show only while they have something to say:
             the agent's checklist, work left running (while its list at the foot is out of view), a context past the warn level. */}
-        <ChecklistChip sessionId={sessionId} />
-        <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} />
+        <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} chip={false} />
         {/* The header meter already draws the percent. This stays for the chat menu's Context window, with no second chip. */}
         <ContextMeter sessionId={sessionId} showChip={false} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
         {/* ticket 626 / ticket 1176 (H1): "cache warm ~Nm" moved into the meter button's hover text (ChatHeaderMeter). */}

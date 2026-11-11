@@ -118,10 +118,12 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   // ("No plan limit from this CLI") only once the app has read it at least once (it is installed and in use, so its tokens are on the Usage page);
   // one never read, or not installed, stays off the bar (the panel still lists it).
   const onBar = (a: StripAccount): boolean => (a.planWindows ? a.reported || a.check?.ok === false : a.check !== undefined || a.asOf !== undefined);
-  const shown = accounts.filter(onBar).slice(0, place === 'sidebar' ? 1 : USAGE_BAR.maxItems);
+  // ticket 1183 (R2A2, UX-05, R2-21): the sidebar footer shows a figure (the account, its limit and percent) only when there is one. "Personal unavailable" / "not checked yet" said nothing a person could act on
+  // (and an account that had just answered read as broken), so with no figure the footer shows nothing; the Activity page and Settings carry the failure in words.
+  const shown = accounts.filter((a) => onBar(a) && (place !== 'sidebar' || headlineWindow(a)?.percent !== undefined || headlineWindow(a)?.reached === true)).slice(0, place === 'sidebar' ? 1 : USAGE_BAR.maxItems);
   // Nothing read yet is not a status. The bar appears when a number or a failed check exists.
   if (shown.length === 0) return null;
-  const more = accounts.filter(onBar).length - shown.length;
+  const more = place === 'sidebar' ? 0 : accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
   const checked = checkedText(newestCheck(accounts), now);
   if (shown.length === 0) return null;

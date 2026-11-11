@@ -50,6 +50,7 @@ function markOf(el: Element): Mark {
   if (poly) shape = poly.getAttribute('points') === OCTAGON ? 'octagon' : poly.getAttribute('points') === TRIANGLE ? (poly.getAttribute('fill') === 'none' ? 'triangle-open' : 'triangle') : 'polygon';
   else if (svg?.classList.contains('lucide-check')) shape = 'check';
   else if (svg?.classList.contains('lucide-x')) shape = 'cross';
+  else if (svg?.classList.contains('lucide-gauge')) shape = 'gauge';
   else shape = inner.getAttribute('data-glyph-shape') ?? inner.querySelector('[data-glyph-shape]')?.getAttribute('data-glyph-shape') ?? 'unknown';
   const hueClasses = [inner.getAttribute('class') ?? '', ...[...inner.querySelectorAll('[class]')].map((n) => n.getAttribute('class') ?? '')].join(' ');
   return { shape, hue: hueOf(hueClasses), label: glyph.getAttribute('aria-label') ?? '' };
@@ -64,7 +65,7 @@ const GLYPHS: Readonly<Record<GlyphKind, { shape: string; hue: Mark['hue'] }>> =
   input: { shape: 'triangle', hue: 'attn' },
   plan: { shape: 'triangle', hue: 'attn' },
   answer: { shape: 'triangle', hue: 'attn' },
-  limit: { shape: 'dot', hue: 'attn' },
+  limit: { shape: 'gauge', hue: 'attn' }, // IDX-1183 (R2A2): the plan limit is its own gauge sign (it was a bare amber dot)
   error: { shape: 'cross', hue: 'danger' },
   done: { shape: 'check', hue: 'ok' },
   working: { shape: 'loader', hue: 'ink' },
@@ -220,8 +221,7 @@ describe('IDX-1172: a waiting chat wears ONE mark and ONE colour in the pinned g
       const pinned = group.querySelector(`[data-needs-row="${id}"]`)!;
       expect(markOf(pinned), `pinned group: ${id}`).toMatchObject(want);
       const paletteRow = palette.querySelector(`[data-testid="palette-needs-you"][data-session="${id}"]`)!.closest('[role=option]')!;
-      // The palette is another surface (not part of IDX-1183 R2A): it still draws a low-risk request as the open triangle.
-      expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(id === 'low' ? { shape: 'triangle-open', hue: 'attn' } : want);
+      expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(want); // IDX-1183 (R2A2): the palette reads the same list mark, so low risk is the filled triangle there too
       const rows = [...screen.getByRole('navigation', { name: 'Sidebar' }).querySelectorAll('[data-row-title]')]
         .filter((t) => t.textContent === sessions[id as keyof typeof sessions].title && !group.contains(t));
       expect(rows.length, `sidebar row of ${id}: listed once, in the group only`).toBe(0); // IDX-1183

@@ -63,7 +63,7 @@ describe('IDX-295 sidebar sections', () => {
     expect(row).not.toHaveAttribute('data-expanded');
     // ticket 1176 (SB13): the count says it; the triangle is dropped on a project row.
     expect(within(row as HTMLElement).queryByRole('img', { name: 'Needs you' })).toBeNull();
-    expect(within(row as HTMLElement).getByLabelText('1 needs you')).toBeInTheDocument();
+    expect(within(row as HTMLElement).queryByLabelText('1 needs you')).toBeNull(); // IDX-1183 (R2A2): one sign for "needs you": the chat's row in the group; no triangle on the project row
     expect(within(row as HTMLElement).queryByText('Hero copy')).toBeNull();
   });
 
@@ -71,6 +71,15 @@ describe('IDX-295 sidebar sections', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, activeProjectId: null } });
     expect(screen.queryByRole('region', { name: 'This project' })).toBeNull();
     expect(screen.getByRole('region', { name: 'Open projects' })).toBeInTheDocument();
+  });
+  it('IDX-1183 (R2A2, UX-17): the sections and project rows are the same in a chat, the Inbox, Projects and Activity', () => {
+    const shape = (): string => [...document.querySelectorAll('nav[data-sidebar-edge] [data-sidebar-section], nav[data-sidebar-edge] [data-project-row]')].map((e) => e.getAttribute('data-sidebar-section') ?? `project ${e.getAttribute('data-project-row')}${e.hasAttribute('data-expanded') ? ' open' : ''}`).join(' | ');
+    const { store } = renderWithIdx(<Sidebar />, { state: { ...state, view: 'chat' } });
+    const inChat = shape();
+    for (const view of ['home', 'projects', 'activity'] as const) {
+      act(() => store.setState({ view, ...(view === 'home' ? { activeProjectId: null } : {}) }));
+      expect(shape(), view).toBe(inChat);
+    }
   });
 
   it('a project window has This project (its chats) and Needs you, and no Other projects', () => {

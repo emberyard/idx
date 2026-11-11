@@ -1,0 +1,12 @@
+{
+  "headline": "A narrow window keeps an icon rail, the chat header says less, and each state has one sign.",
+  "improved": [
+    "Under 1100 px the sidebar is a narrow icon rail instead of disappearing: the navigation icons, the Needs you count, one mark per project and Settings, each with a tooltip. The top button or the sidebar key opens the full sidebar over the page.",
+    "The chat header shows the title (cut with ... and the full title on hover), the CLI and, when the chat needs you, failed or at its limit, one status pill. Everything else is in the one ... menu, which now holds chat actions only. The pull request, ticket, branch name, conflicts, phone link and to-do list are rows in it.",
+    "One meaning, one sign: amber triangle for Needs you (every risk, question and plan), gauge for a plan limit, red cross for failed. Project rows and the Needs you group no longer repeat the triangle or the count; the Inbox row carries the one count.",
+    "The sidebar footer shows an account only when its limit is known; \"Personal unavailable\" is gone.",
+    "Archive and Stop are the row verbs (Archive chat and Stop chat were longer names for them).",
+    "Chat walking (Option-Command-Up and Down) visits every chat in the order shown, Needs you group first.",
+    "Resize the sidebar with Control-Command-Left and Right and the right panel with Control-Command-Shift-Left and Right; listed in Settings > Keyboard."
+  ]
+}

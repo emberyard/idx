@@ -37,17 +37,12 @@ it('IDX-1160: a single chat draws its header INTO the bar: one banner, the title
   expect(screen.queryByTestId('topbar-more')).toBeNull();
 });
 
-it('IDX-1160: what left the bar is in the one more menu: search, open a project, window', async () => {
+it('IDX-1183 (R2A2, overrules IDX-1160): the chat\'s one ⋯ menu holds CHAT actions only: search, open a project, tiles and the window menu are not in it (the search icon, ⌘K and their keys keep them)', async () => {
   mockMatchMedia(() => true);
-  const { user, store } = renderWithIdx(ui, { state: { ...base, windowProjectIds: ['p1', 'p2'], projects: { ...base.projects, p2: makeProject({ id: 'p2', name: 'other', kind: 'repo' }) } } });
-  expect(screen.queryByRole('button', { name: 'Search projects, chats and commands' })).toBeNull();
+  const { user } = renderWithIdx(ui, { state: { ...base, windowProjectIds: ['p1', 'p2'], projects: { ...base.projects, p2: makeProject({ id: 'p2', name: 'other', kind: 'repo' }) } } });
   await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-  expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
-  expect(screen.getByRole('menuitem', { name: /Open a project as a tab/ })).toBeInTheDocument();
-  expect(screen.getByRole('menuitem', { name: /New window/ })).toBeInTheDocument();
-  expect(screen.getByRole('menuitem', { name: /tiles|Tiles|board/i })).toBeInTheDocument();
-  await user.click(screen.getByRole('menuitem', { name: /^Search/ }));
-  expect(store.getState().paletteOpen).toBe(true);
+  expect(await screen.findByRole('menuitem', { name: /^Rename/ })).toBeInTheDocument();
+  for (const global of [/^Search/, /Open a project as a tab/, /New window/, /tiles|Tiles|board/i, /Keeping this Mac awake/]) expect(screen.queryByRole('menuitem', { name: global })).toBeNull();
 });
 
 it('IDX-1160: Settings and Home have no chat: the bar names the page and keeps its own more menu', async () => {

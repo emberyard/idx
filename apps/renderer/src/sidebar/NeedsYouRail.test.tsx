@@ -81,7 +81,8 @@ it('IDX-295: lists every chat that waits, in every project including the one in 
     },
   });
   expect(screen.queryByRole('button', { name: /^Dismiss/ })).toBeNull(); // IDX-1183 (UX-19): no x that changes nothing
-  expect(screen.getByLabelText('2 need you')).toBeInTheDocument();
+  expect(screen.queryByLabelText('2 need you')).toBeNull(); // IDX-1183 (R2A2): the group has no count of its own; the Inbox row carries the one count
+  expect(screen.getByTestId('needs-you-group').querySelector('[data-section-count]')).toBeNull();
   expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '2');
 });
 

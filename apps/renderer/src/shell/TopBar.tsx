@@ -54,8 +54,10 @@ export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
  */
 export function TopBar({ strip }: { strip: ReactNode }) {
   const actions = useActions();
-  const { wide } = useShell();
+  const { wide, rail } = useShell();
   const sidebarShown = useIdx((s) => wide && s.sidebarOpen);
+  // ticket 1183 (R2A2): the icon rail is a sidebar too: it holds the toggle, New chat and the Needs you count, so the bar does not repeat them.
+  const sidebarHere = sidebarShown || rail;
   const store = useIdxStore();
   const focusedId = useIdx((s) => focusedProjectId(s));
   const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });
@@ -94,20 +96,14 @@ export function TopBar({ strip }: { strip: ReactNode }) {
     ...(windowEntries ? [{ kind: 'separator', id: 'app-sep-window' } satisfies MenuEntry, ...windowEntries()] : []),
     ...(awake ? [{ kind: 'separator', id: 'app-sep-awake' } satisfies MenuEntry, { kind: 'item', id: 'app-keep-awake', label: 'Keeping this Mac awake', description: awake.why, icon: Coffee, disabled: true, onSelect: () => undefined } satisfies MenuEntry] : []),
   ];
-  // The chat's menu appends these rows while it draws into this bar (one more menu, not two).
-  const latest = useRef(buildEntries);
-  latest.current = buildEntries;
-  const setAppEntries = useHeaderSlot((s) => s.setAppEntries);
-  useEffect(() => { setAppEntries(() => latest.current()); return () => setAppEntries(null); }, [setAppEntries]);
-
   return (
     <header ref={bar} role="banner" data-compact={compact || undefined} data-scrolled={scrolled || undefined}
-      className={cn('app-drag flex h-topbar shrink-0 items-center gap-1 border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : 'pl-0')}>
+      className={cn('app-drag flex h-topbar shrink-0 items-center gap-1 border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
       {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. With it docked, the toggle and Back / Forward sit in the sidebar's top band (SidebarBand). */}
-      {sidebarShown ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
-      {sidebarShown ? null : <SidebarToggle />}
+      {sidebarHere ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
+      {sidebarHere ? null : <SidebarToggle />}
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
-      {sidebarShown ? null : <span className="mr-2 flex"><HeaderNewChat ownName={ownName} compact={compact} /></span>}
+      {sidebarHere ? null : <span className="mr-2 flex"><HeaderNewChat ownName={ownName} compact={compact} /></span>}
       {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
       {/* Two or more open projects: the tab strip. One project: its name (a click opens the project switcher). */}
       {strip ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : crumb ? (
@@ -135,9 +131,9 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         </IconButton>
       </Tooltip>
       {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. ticket 1183 (RM-23): only while the sidebar is hidden (its Inbox row carries the count). */}
-      {sidebarShown ? null : <NeedsYouCount />}
+      {sidebarHere ? null : <NeedsYouCount />}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
-      {sidebarShown ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
+      {sidebarHere ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
       {claimed ? null : (
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
