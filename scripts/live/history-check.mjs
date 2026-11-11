@@ -94,7 +94,22 @@ try {
   await openChat(b1, 'beta');
   await front('Beta chat one');
   // The sidebar lists the chats of the project in front first, so compare each project's own chats: their order must not move.
+  // Other projects are one line until expanded, and a project you leave folds again. Expand before each snapshot so the order check sees every chat.
+  const revealLists = async () => {
+    await M.eval(`(() => {
+      for (const name of ['alpha', 'beta']) {
+        const b = [...document.querySelectorAll('button')].find((x) => new RegExp('^Expand ' + name + '$', 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim()));
+        if (b) b.click();
+      }
+      [...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click());
+    })()`);
+    await until('every chat row is listed', async () => {
+      const have = await rows();
+      return have.includes(a1.id) && have.includes(a2.id) && have.includes(b1.id) ? true : null;
+    }, 8000);
+  };
   const own = async (ids) => JSON.stringify((await rows()).filter((id) => ids.includes(id)));
+  await revealLists();
   const order0 = { alpha: await own([a1.id, a2.id]), beta: await own([b1.id]) };
   await sleep(400);
   const at3 = { back: await btn('back'), fwd: await btn('forward') };
@@ -126,6 +141,7 @@ try {
   await sleep(900);
   const tipText = await M.eval(`[...document.querySelectorAll('[role=tooltip]')].map((t) => t.innerText).join(' | ')`);
   check('the tooltip names the key (⌘[)', /⌘\[/.test(tipText), tipText || String(tip));
+  await revealLists();
   const order1 = { alpha: await own([a1.id, a2.id]), beta: await own([b1.id]) };
   check('the sidebar rows kept their order through every step (each project\'s chats)', JSON.stringify(order0) === JSON.stringify(order1), { before: order0, after: order1 });
   // IDX-715: the trail itself, as saved with the window: Back / Forward across a project switch added nothing (main's late echo of

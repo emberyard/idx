@@ -70,8 +70,14 @@ try {
   M = await rendererFor(PORTS, first.id);
   await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
   M = await rendererFor(PORTS, first.id);
+  // The icon rail (under 1100 px) has no project rows. Widen, then open the full sidebar if the rail is what came up.
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:40,y:40,width:1600,height:1000}); __idxWindows.focus(${JSON.stringify(first.id)})`);
   await openProject(M, proj.id);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await until('sidebar wide enough for rows', async () => {
+    const rail = await M.eval(`!!document.querySelector('[data-sidebar-rail]')`);
+    if (rail) await M.eval(`document.querySelector('[data-testid=rail-expand]')?.click()`);
+    return M.eval(`document.querySelectorAll('[data-project-row], [data-this-project]').length >= 1`);
+  });
   const setSize = async (w, h, dpr) => {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}}); __idxWindows.focus(${JSON.stringify(first.id)})`);
     await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });

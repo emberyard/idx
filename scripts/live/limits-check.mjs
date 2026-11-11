@@ -221,21 +221,23 @@ try {
     });
   }
 
-  // The 370 sections leave a reported plan window on the account. Ticket 798 shows that meter beside the title once a window exists, so the "hidden until reported" check needs an account with no window.
+  // Ticket 1183 took the plan meter off the header (title, CLI, one status pill). The same two windows are the footer usage bar and its panel.
+  // The 370 sections leave a reported plan window, so the "hidden until reported" check needs an account with no window.
   await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
-  await section('798 header meter', async () => {
+  await section('798 footer usage', async () => {
     await leaveSettings();
     const a = await chat();
     await openChat(a.id);
-    check('798: the meter stays hidden until a plan window or context is reported', await M.eval(`!document.querySelector('[data-testid=chat-header-meter]')`));
+    check('798: the usage bar stays hidden until a plan window is reported', await M.eval(`!document.querySelector('[data-testid=thin-usage-bar]')`));
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
-    const meter = await until('header meter', () => q('[data-testid=chat-header-meter]'), 8000).catch(() => null);
-    const place = await M.eval(`(() => { const t = document.querySelector('button[aria-label^="Rename chat"]')?.getBoundingClientRect(); const b = document.querySelector('[data-testid=chat-header-meter]')?.getBoundingClientRect(); if (!t || !b) return null; return { titleLeft: t.left, meterLeft: b.left, h: b.height, sameRow: Math.abs(t.top - b.top) < 12 }; })()`);
-    check('798: weekly then 5-hour sit on one line beside the title', /Weekly/.test(meter ?? '') && /42%/.test(meter ?? '') && /5-hour/.test(meter ?? '') && /18%/.test(meter ?? '') && !/credit/i.test(meter ?? '') && place && place.meterLeft >= place.titleLeft && place.sameRow && place.h > 0 && place.h <= 32, { meter, place });
-    await M.eval(`document.querySelector('[data-testid=chat-header-meter]')?.click()`);
-    const panel = await until('usage panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
-    check('798: clicking the meter opens the usage panel', panel !== null && /Usage/.test(panel ?? ''), panel);
+    const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
+    check('798: the footer names the weekly window once it is reported, and not a credit', /42%/.test(bar ?? '') && /Weekly|This week/i.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
+    await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button')?.click()`);
+    const panel = await until('usage panel', () => q('[data-testid=usage-bar-panel]'), 8000).catch(() => null);
+    const weeklyAt = panel ? panel.search(/Weekly|This week/i) : -1;
+    const fiveAt = panel ? panel.search(/5-hour/) : -1;
+    check('798: the panel lists the weekly window before the 5-hour window, with both percents and no credit', panel !== null && /Usage/.test(panel ?? '') && weeklyAt >= 0 && fiveAt > weeklyAt && /42%/.test(panel ?? '') && /18%/.test(panel ?? '') && !/credit/i.test(panel ?? ''), panel);
   });
 
 } catch (e) {
