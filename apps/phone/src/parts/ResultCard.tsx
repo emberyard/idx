@@ -26,8 +26,9 @@ export function resultRepeats(summary: string | null | undefined, reply: string 
   return a !== '' && a === b;
 }
 
-export function ResultCard({ result, repeats = false }: { result: ChatResult; repeats?: boolean }) {
-  const files = filesLine(result);
+/** `hideFiles`: the turn-end card under it shows the files, the counts and Review (IDX-1166), so this card keeps only the summary and the time. */
+export function ResultCard({ result, repeats = false, hideFiles = false }: { result: ChatResult; repeats?: boolean; hideFiles?: boolean }) {
+  const files = hideFiles ? null : filesLine(result);
   const worked = result.workedMs !== null ? A.worked(Math.round(result.workedMs / UNITS.secondMs), result.steps ?? 0) : null;
   if (repeats && !files && !worked) return null;
   return (
@@ -35,7 +36,7 @@ export function ResultCard({ result, repeats = false }: { result: ChatResult; re
       <h2 className="result-head">{A.result}</h2>
       {repeats ? null : <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>}
       {files || worked ? <p className="notice">{[files, worked].filter(Boolean).join(' · ')}</p> : null}
-      {result.files.count > 0 && result.files.diff && result.summaryId
+      {!hideFiles && result.files.count > 0 && result.files.diff && result.summaryId
         ? <a className="btn btn-small btn-secondary" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{A.seeChanges}</a>
         : null}
     </section>

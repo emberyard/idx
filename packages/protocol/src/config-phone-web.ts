@@ -146,6 +146,8 @@ export const PHONE_WEB = {
       binary: 'Binary',
       tooLarge: 'Too large',
       retry: PHONE_NATIVE.mac.retry,
+      /** IDX-1166: a message that carries line comments shows the comments first; the whole text is one fold away (the Mac's words). */
+      showFullMessage: 'Show the full message',
     },
     folders: { loading: 'Reading folders on your Mac', failed: 'Could not read the folders on your Mac.', offline: 'Folders load when your Mac is reachable.' },
     screenError: {

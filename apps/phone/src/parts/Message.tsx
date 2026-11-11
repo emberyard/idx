@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from 'react';
-import { tail } from '@idx/phone-core';
+import { agentNoteOf, commentRef, reviewCommentsOf, tail } from '@idx/phone-core';
 import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
@@ -104,12 +104,31 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-    if (!text) return null;
+    // IDX-1166: line comments sent from the Mac are one "Review comments (n)" bubble, and the note put in front of a message after a revert is a muted line.
+    const comments = reviewCommentsOf(m);
+    const note = agentNoteOf(m);
+    if (!text && !note) return null;
     return (
-      <div className="msg msg-user" data-testid="msg-user">
-        <RichText text={text} />
-        {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
-      </div>
+      <>
+        {note ? (
+          <details className="agent-note" data-testid="agent-note">
+            <summary>{note.label}</summary>
+            <p className="notice">{note.note}</p>
+          </details>
+        ) : null}
+        {text ? (
+          <div className="msg msg-user" data-testid="msg-user">
+            {comments ? (
+              <div className="review-bubble" data-testid="review-comments-bubble">
+                <span className="review-label">{comments.label}</span>
+                <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span>{c.text}</span></li>)}</ul>
+                <details className="fold"><summary>{PHONE_WEB.copy.changes.showFullMessage}</summary><RichText text={text} /></details>
+              </div>
+            ) : <RichText text={text} />}
+            {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
+          </div>
+        ) : null}
+      </>
     );
   }
   const body = agentBody(m.parts, results);

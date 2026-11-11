@@ -3,13 +3,16 @@ import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, 
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, queueSend } from '@idx/phone-core';
+import { isReachabilityError, phoneShip, queueSend } from '@idx/phone-core';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { useWide } from './Home';
 import { PermissionCard } from '../parts/PermissionCard';
+import { PrChip } from '../parts/PrChip';
+import { TurnEndCard } from '../parts/TurnEndCard';
+import { usePr } from '../ship';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
@@ -150,6 +153,9 @@ export function ChatScreen({ id }: { id: string }) {
   const status = session?.status;
   const result = usePhone((s) => s.results?.[id] ?? null);
   const v2On = useV2((s) => s.on);
+  // IDX-1166: the chat's pull request (header chip, ship row): read when the chat opens and again when a turn ends; after that the Mac's `pr` event moves it.
+  const prState = usePr(online ? conn : null, id, true, `${status}:${result?.finishedAt ?? 0}`);
+  const ship = prState.pr ? phoneShip(prState.pr, prState.checks) : null;
   useEffect(() => {
     if (!online || status === 'working') return;
     void loadResult(conn, id, v2On);
@@ -274,7 +280,8 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')} />
+      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')}
+        action={ship && !desk ? <PrChip ship={ship} short={false} /> : undefined} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
           {rail.map((s) => {
@@ -314,7 +321,8 @@ export function ChatScreen({ id }: { id: string }) {
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
-        {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
+        {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} hideFiles /> : <ResultCard result={result} repeats={repeats} hideFiles />) : null}
+        {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>
       {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
