@@ -1,7 +1,7 @@
 import { detailsMemory } from '../details/detailsMemory';
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { applySessionEvent } from '../store/reduce';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -110,7 +110,12 @@ describe('ticket 62 rendering', () => {
     expect(within(card).getByText('Explore')).toBeInTheDocument();
     expect(within(card).getByText('List project files')).toBeInTheDocument();
     expect(card).not.toHaveTextContent('29.5k tokens'); // ticket 632: tokens moved to the tooltip
-    expect(card.querySelector('[data-detail-chip]')).toHaveAttribute('title', expect.stringContaining('29.5k tokens'));
+    const chip = card.querySelector('[data-detail-chip]') as HTMLElement;
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(chip.parentElement!);
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('29.5k tokens');
+    vi.useRealTimers();
     expect(within(card).getByTestId('subagent-live')).toHaveTextContent('Using Bash');
     // ticket 632: Stop asks first; Cancel keeps it running
     await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));

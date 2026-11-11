@@ -1,6 +1,6 @@
 import { FILE_OPEN } from '#config';
-import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -62,7 +62,11 @@ describe('TurnEndCard', () => {
     renderWithIdx(<TurnEndCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state: { ...state, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
     const row = document.querySelector('[data-changed-file="greet.js"]') as HTMLElement;
     const btn = within(row).getByRole('button', { name: FILE_OPEN.copy.chipTitle('greet.js') });
-    expect(btn).toHaveAttribute('title', FILE_OPEN.copy.chipTitle('greet.js'));
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(btn.parentElement!);
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(screen.getByRole('tooltip')).toHaveTextContent(FILE_OPEN.copy.chipTitle('greet.js'));
+    vi.useRealTimers();
     expect(btn.textContent).toBe('');
     expect(btn.className).toContain('opacity-0');
     expect(btn.className).toContain('focus-visible:opacity-100');
