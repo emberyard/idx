@@ -201,10 +201,7 @@ export function registerCoreHandlers(
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
   // IDX-699: what keeps the Mac awake now; main asks once after it connects, then follows `power.keepAwake`.
   server.handle('power.keepAwake', () => s.keepAwake?.snapshot() ?? { chats: 0, jobs: 0, mode: 'never' as const });
-  const awake = { asleep: false, offlineSince: null, text: null } as const;
   server.handle('power.reach', () => ({ useAnywhere: s.settings.get().useAnywhere === true }));
-  server.handle('phone.reach', () => s.reach?.snapshot() ?? awake);
-  server.handle('phone.sleep', (p) => { s.reach?.note(p); return s.reach?.snapshot() ?? awake; });
   server.handle('safety.get', () => ({ ...safety().get(), bypassHeld: s.settings.get().approvalBypassHeld ?? [] }));
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));

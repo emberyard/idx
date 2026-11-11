@@ -916,6 +916,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
   macPresence.start();
   server.handle('phone.status', () => phone.status(true));
+  // IDX-1185 L8: sleep state lives with the other phone methods (not the core router). Main reports suspend; a phone reads the snapshot.
+  server.handle('phone.reach', () => hostPresence.snapshot());
+  server.handle('phone.sleep', (p) => { hostPresence.note(p); return hostPresence.snapshot(); });
   // Ticket 203: one read-only page. `--version` only. It never calls a sign-in, a pairing, or a server change.
   server.handle('connections.overview', async () => {
     const [phoneStatus, probed, saved] = await Promise.all([
