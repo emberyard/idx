@@ -182,7 +182,7 @@ export interface RpcMap {
   /** ticket 475: Cursor pre-flight (`--version` + `status`, never a login). */
   'cursor.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'kimi.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
-  /** IDX-1167 (lane C0: the host method only; the Codex card is lane C1). */
+  /** The host method only; the Codex card comes with its own lane. */
   'codex.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck & { tooOld?: boolean } };
   'opencode.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'opencode.providers': { params: Record<string, never>; result: { path: string; providers: Array<{ id: string; name: string; baseUrl: string; key: string; models: Array<{ id: string; name: string; context?: number }> }> } };

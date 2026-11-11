@@ -300,8 +300,6 @@ export async function parseKimi(file: string): Promise<Parsed> {
  * `event_msg` / `user_message` and `response_item` / `message` (assistant `output_text`), the shapes the Past chats reader already uses (recall/sources.ts).
  * Read-only: the head of each file is read for the folder, newest files first.
  */
-const CODEX_HEAD_BYTES = 64 * 1024;
-const CODEX_FILES_CHECKED = 600;
 const codexText = (content: unknown): string => (Array.isArray(content) ? content.flatMap((c) => (isObj(c) && typeof c.text === 'string' ? [c.text] : [])).join('\n') : '').trim();
 const codexNoise = (t: string): boolean => t.startsWith('<environment_context>') || t.startsWith('<user_instructions>') || t.startsWith('<system-reminder>');
 export async function listCodex(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
@@ -317,11 +315,11 @@ export async function listCodex(h: StoreHomes, cwd: string): Promise<Array<Found
   await walk(join(h.codexHome ?? join(h.home, '.codex'), 'sessions'), 3);
   files.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const out: Array<Found & { file: string }> = [];
-  for (const f of files.slice(0, CODEX_FILES_CHECKED)) {
+  for (const f of files.slice(0, OUTSIDE_CHATS.codex.filesChecked)) {
     let head = '';
     try {
       const fh = await openFile(f.file, 'r');
-      try { const buf = Buffer.alloc(CODEX_HEAD_BYTES); const { bytesRead } = await fh.read(buf, 0, CODEX_HEAD_BYTES, 0); head = buf.toString('utf8', 0, bytesRead); } finally { await fh.close(); }
+      try { const buf = Buffer.alloc(OUTSIDE_CHATS.codex.headBytes); const { bytesRead } = await fh.read(buf, 0, OUTSIDE_CHATS.codex.headBytes, 0); head = buf.toString('utf8', 0, bytesRead); } finally { await fh.close(); }
     } catch { continue; }
     let id: string | undefined;
     let folder: string | undefined;
@@ -339,7 +337,7 @@ export async function listCodex(h: StoreHomes, cwd: string): Promise<Array<Found
         const t = typeof r.payload.timestamp === 'string' ? Date.parse(r.payload.timestamp) : NaN;
         if (Number.isFinite(t)) created = t;
       } else if (first === undefined && r.type === 'event_msg' && r.payload.type === 'user_message' && typeof r.payload.message === 'string' && !codexNoise(r.payload.message)) {
-        first = r.payload.message.trim().slice(0, 300);
+        first = r.payload.message.trim().slice(0, OUTSIDE_CHATS.codex.firstPromptChars);
       }
     }
     if (id === undefined || folder === undefined || !forms.has(folder) || out.some((o) => o.nativeId === id)) continue;

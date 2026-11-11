@@ -250,7 +250,7 @@ describe('approvals: no write without an IDX approval', () => {
   it('Accept edits answers a file change itself only for files inside the project that are not sensitive; everything else is a card', async () => {
     const { server, d, ev } = make()
     await start(d, 'accept-edits')
-    const items = {
+    const items: Record<string, Record<string, unknown>> = {
       inside: server.fileItem('f-in', [{ path: '/proj/src/a.ts', kind: 'update', diff: '@@\n-a\n+b' }]),
       relative: server.fileItem('f-rel', [{ path: 'src/b.ts', kind: 'add', diff: 'b' }]),
       outside: server.fileItem('f-out', [{ path: '/etc/hosts', kind: 'update', diff: '@@\n-a\n+b' }]),

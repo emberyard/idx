@@ -923,6 +923,8 @@ export const OUTSIDE_CHATS = {
   scanLimit: 300,
   /** A file bigger than this is listed but not parsed (no count, no preview, not indexed). */
   maxParseBytes: 48 * 1024 * 1024,
+  /** IDX-1167: Codex rollouts are one file per thread in dated folders; only this many bytes of each head are read to find its folder, id and first prompt, and this many (newest) files are looked at. */
+  codex: { headBytes: 64 * 1024, filesChecked: 600, firstPromptChars: 300 },
   /** A list is answered from the cache for this long (Orca-style rescan budget); a Refresh or a new project path reads again. */
   cacheMs: 30_000,
   /** The background pass (index for ⌘K): first run after start, then every `everyMs`; one project at a time, `pauseMs` apart. */
