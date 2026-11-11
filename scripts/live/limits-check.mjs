@@ -54,7 +54,7 @@ try {
   const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const leaveSettings = async () => {
     if (await M.eval(`!!document.querySelector('[data-chat-row]')`)) return;
-    await M.eval(`[...document.querySelectorAll('button')].find((b) => /Back to chats/.test(b.innerText))?.click()`);
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Back to /.test((b.innerText || '').trim()))?.click()`);
     await sleep(600);
   };
   const section = async (name, fn) => {

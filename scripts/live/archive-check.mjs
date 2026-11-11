@@ -70,7 +70,7 @@ try {
   check('notice View opens the Archive page', (await click(byText('button', '^View$'))) && !!(await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000).catch(() => false)));
   const row = await until('archive row', async () => (await text('[data-archive-row]'))[0], 8000).catch(() => '');
   check('page: sandbox row says auto-archived: idle 14 days', /Old experiment/.test(row) && /auto-archived: idle 14 days/.test(row), row);
-  await click(byText('button', '^Back to chats$'));
+  await click(byText('button', '^Back to '));
   await until('chat view', () => C.eval(`!document.querySelector('[data-archive-page]')`), 5000);
 
   // 2. archive a chat from its row menu
@@ -108,7 +108,7 @@ try {
   // 4. Restore -> back where it was
   await click(byText('button', '^Restore Second chat$'));
   await until('row gone from page', async () => !(await text('[data-archive-row]')).some((t) => /Second chat/.test(t)), 8000);
-  await click(byText('button', '^Back to chats$'));
+  await click(byText('button', '^Back to '));
   await until('chat view', () => C.eval(`!document.querySelector('[data-archive-page]')`), 5000);
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   const after = await until('restored row', async () => { const o = (await chatOrder()).filter((id) => id.startsWith('chat-') && id !== 'chat-old'); return o.length === 3 ? o : null; }, 8000).catch(() => null);

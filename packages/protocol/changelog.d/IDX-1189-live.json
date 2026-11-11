@@ -1,0 +1,7 @@
+{
+  "headline": "Live checks open a project and a folded chat the way the new sidebar does.",
+  "behind": [
+    "A project opened from a live check is the project in front, so its chats show under This project even when the tab strip is hidden (the strip needs two open projects).",
+    "A chat past the list cap is opened with Show all, the row the sidebar draws now."
+  ]
+}

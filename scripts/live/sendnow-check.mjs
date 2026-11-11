@@ -22,7 +22,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, revealChatRow, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sendnow-'));
 mkdirSync(OUT, { recursive: true });
@@ -95,14 +95,7 @@ try {
   const replayLog = (s, t) => cl(s).find((e) => e.event === 'replay' && e.text.startsWith(t));
   const calm = async (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
 
-  const openChat = async (id) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-    // IDX-955: the project list shows 12 chats and a "See N more" row; this run makes more than that, so open the rest first.
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^See \\d+ more$/.test(b.innerText.trim()))?.click()`); await sleep(500); }
-    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
-    await sleep(900);
-  };
+  const openChat = async (id) => { await revealChatRow(M, id); await sleep(900); };
   const press = async (key, modifiers = 0) => { await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key === 'Enter' ? 'Enter' : key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 27, modifiers }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key === 'Enter' ? 'Enter' : key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 27, modifiers }); };
   const typeInto = async (text) => { await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`); await M.send('Input.insertText', { text }); await sleep(150); };
   const CTRL = 2;

@@ -46,8 +46,8 @@ try {
   const mk = async () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const A = await mk(); await sleep(30); const B = await mk(); await sleep(30); const C = await mk();
   const name = { [A.id]: 'A', [B.id]: 'B', [C.id]: 'C' };
-  const tab = await until('project tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /sorting/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
-  void tab;
+  // Ticket 1160: one open project has no tab strip. openProject puts it in front; "This project" is the list these checks read.
+  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
   const order = async () => (await M.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((r) => r.getAttribute('data-chat-row'))`)).map((id) => name[id] ?? '?').join('');
   /** IDX-688: the time each row shows (its <time datetime>), top-down. One activity time drives both the label and the order, so these never rise. */
   const shownTimes = () => M.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((r) => Date.parse(r.querySelector('[data-age]')?.getAttribute('datetime') ?? ''))`);
@@ -88,7 +88,8 @@ try {
   check('clicking chats does not change any row time (still newest to oldest, same values)', JSON.stringify(facts.timesAfterClicks) === JSON.stringify(facts.timesStart), { before: facts.timesStart, after: facts.timesAfterClicks });
 
   // 2. pointer in the sidebar freezes the order; leaving applies it, with a slide
-  const inside = await box('[data-sidebar-section="this-project"] h2');
+  // One open project has no section heading (the heading shows when several sections do). The project row is inside the section.
+  const inside = await box('[data-sidebar-section="this-project"] [data-this-project-row]');
   await move(inside);
   await sleep(200);
   await reply(A, 'one more');

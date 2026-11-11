@@ -574,10 +574,28 @@ export async function openAllProjects(c) {
     s.setState({ windowProjectIds: [...new Set([...st.windowProjectIds, ...ids])] }); })()`);
 }
 
-/** IDX-417: a project made straight through the host RPC is not a tab; open it (once the window has loaded it) so the sidebar lists it. */
+/**
+ * IDX-417: a project made straight through the host RPC is not a tab; open it (once the window has loaded it) so the sidebar lists it.
+ * Ticket 1160: the project tab strip is drawn only when two or more projects are open, so putting the id in `windowProjectIds`
+ * no longer focuses it. The project in front is `activeProjectId` (the sidebar's "This project"). View is left as it is.
+ */
 export async function openProject(c, id) {
   await until(`project ${id} loaded`, () => c.eval(`!!window.__idxTest && !!window.__idxTest.getState().projects[${JSON.stringify(id)}]`), 30000);
-  await c.eval(`(() => { const s = window.__idxTest; const st = s.getState(); s.setState({ windowProjectIds: [...new Set([...st.windowProjectIds, ${JSON.stringify(id)}])] }); })()`);
+  await c.eval(`(() => { const s = window.__idxTest; const st = s.getState(); s.setState({ activeProjectId: ${JSON.stringify(id)}, windowProjectIds: [...new Set([...st.windowProjectIds, ${JSON.stringify(id)}])] }); })()`);
+}
+
+/**
+ * The chat list shows a cap, then a "Show all N" row (`data-show-all-chats`), which used to read "See N more".
+ * Expands a collapsed project and that fold, then clicks the row's own button (the kit row's control, inside `[data-chat-row]`).
+ */
+export async function revealChatRow(c, id) {
+  const present = () => c.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`);
+  if (!(await present())) {
+    await c.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+    await c.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+  }
+  await until('chat row', present, 10000);
+  await c.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
 }
 
 /**
