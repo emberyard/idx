@@ -141,7 +141,7 @@ export function repeatedCall(turn: SupervisorInput['messages']): { n: number; to
 /** The chat's running cost from the newest usage report that has one, and the spend per hour over the burn window (null = cannot say). */
 export function costFacts(messages: SupervisorInput['messages'], now: number): { cost: number | null; perHour: number | null } {
   const points: Array<{ ts: number; total: number }> = [];
-  for (const m of messages) for (const p of m.parts) if (p.type === 'usage' && (p.totalCostUsd !== 0 || p.costUsd !== 0)) points.push({ ts: m.ts, total: p.totalCostUsd });
+  for (const m of messages) for (const p of m.parts) if (p.type === 'usage' && p.totalCostUsd !== null && (p.totalCostUsd !== 0 || (p.costUsd ?? 0) !== 0)) points.push({ ts: m.ts, total: p.totalCostUsd });
   const last = points.at(-1);
   if (!last) return { cost: null, perHour: null };
   const inWin = points.filter((p) => now - p.ts <= SUPERVISOR.burnWindowMs);

@@ -6350,6 +6350,40 @@ export const CODEX_CLI = {
     planCard: 'Codex has no plan card in IDX yet',
   },
   /**
+   * IDX-1167 (safety follow-up): the adapter was built from documentation and source and has never run against a real Codex. Everything
+   * here keeps unproven behaviour away from the owner. The Labs switch ships Off; Ask first and Plan only are the only modes before a live
+   * check is recorded; a Codex setup that could act with no IDX approval refuses every mode that writes.
+   */
+  labId: 'agents.codex',
+  /** The one line of help under the switch (Settings > Labs). */
+  labHelp: 'Codex as an agent. Not yet verified on this Mac.',
+  /** Offered with no recorded live check. Everything else that Codex can do in IDX waits for `codexVerified`. */
+  baselineModes: ['plan', 'ask'] as readonly PermissionModeId[],
+  /** Modes that let IDX (or nobody) answer a Codex write request: they need the live check first. */
+  verifiedModes: ['accept-edits', 'bypass'] as readonly PermissionModeId[],
+  /** Modes in which Codex can change something. Plan only is read-only and asks for nothing. Refused while allow rules or MCP tools exist. */
+  writeModes: ['ask', 'accept-edits', 'bypass'] as readonly PermissionModeId[],
+  /** The settings row the owner's live check writes. Never written by anything else (`CodexSafety.recordVerified`). */
+  verifiedKey: 'codexVerified',
+  /** The prefix the host puts before a refusal marker in the mode list it reports (`blocked:rules`, `blocked:mcp`). */
+  blockedMarker: 'blocked:',
+  gate: {
+    notVerified: 'Not verified against your Codex version yet',
+    rules: 'Your Codex has allow rules (~/.codex/rules) that can run commands without asking IDX.',
+    mcp: 'Your Codex has MCP tools set up that it may run without asking IDX.',
+    off: 'Codex is off. Turn on Settings > Labs > Codex as an agent.',
+    modeRefused: (mode: string, why: string): string => `${mode} is not available for Codex: ${why}. Use Plan only.`,
+    /** The owner's step, named so the docs and the error text agree. */
+    ownerStep: 'Verify Codex on this Mac (docs/adapters/codex.md, "Verify Codex on this Mac")',
+  },
+  /** What the verification needs: one Ask first session in which a write came to IDX as an approval, and a build at or above `minVersion`. */
+  verify: {
+    needsMode: 'ask' as PermissionModeId,
+    minApprovals: 1,
+    /** The permission kinds that count as "a write raised an IDX approval". */
+    writeKinds: ['Edit', 'Write'] as readonly string[],
+  },
+  /**
    * IDX mode -> who answers Codex's requests. All offered modes run `sandbox: read-only` (see `safe`). `approve`: 'none' = the person
    * always; 'edits' = IDX answers file-change requests inside the project folder itself. Bypass answers nothing here: every request goes to
    * the host's Bypass policy (held kinds become cards). Auto and Don't ask are dimmed: no reviewed equivalent (WAVE6-SPEC A3).
@@ -6371,8 +6405,19 @@ export const CODEX_CLI = {
 } as const;
 
 /** IDX-1167: the modes a Codex chat offers (Auto and Don't ask are listed dimmed with `CODEX_CLI.modes[id].detail`). */
-export function codexPermissionModes(): PermissionModeId[] {
-  return PERMISSION_MODE_IDS.filter((id) => CODEX_CLI.modes[id].detail === undefined);
+export function codexPermissionModes(reported?: readonly string[]): PermissionModeId[] {
+  const known = PERMISSION_MODE_IDS.filter((id) => CODEX_CLI.modes[id].detail === undefined);
+  // Nothing reported yet = the baseline only (never more than is proven). A report lists what the host's gate allows now.
+  if (reported === undefined) return known.filter((id) => CODEX_CLI.baselineModes.includes(id));
+  return known.filter((id) => reported.includes(id));
+}
+/** The reason a mode that Codex could take is dimmed now: the refusal the host reported, else "not verified yet". */
+export function codexModeReason(id: PermissionModeId, reported?: readonly string[]): string {
+  const detail = CODEX_CLI.modes[id].detail;
+  if (detail !== undefined) return detail;
+  const marks = (reported ?? []).filter((m) => m.startsWith(CODEX_CLI.blockedMarker)).map((m) => m.slice(CODEX_CLI.blockedMarker.length));
+  if (CODEX_CLI.writeModes.includes(id) && marks.length > 0) return marks.includes('rules') ? CODEX_CLI.gate.rules : CODEX_CLI.gate.mcp;
+  return CODEX_CLI.gate.notVerified;
 }
 
 /**
@@ -6624,7 +6669,7 @@ export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent
  */
 export function unavailableModes(agent: ModeAgent, offered: readonly string[], reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
   if (agent === 'claude') return [];
-  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : agent === 'kimi' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (KIMI_CLI.modes[id].detail !== undefined ? [[id, KIMI_CLI.modes[id].detail]] : []))) : agent === 'codex' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (CODEX_CLI.modes[id].detail !== undefined ? [[id, CODEX_CLI.modes[id].detail]] : []))) : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
+  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : agent === 'kimi' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (KIMI_CLI.modes[id].detail !== undefined ? [[id, KIMI_CLI.modes[id].detail]] : []))) : agent === 'codex' ? Object.fromEntries(PERMISSION_MODE_IDS.map((id) => [id, codexModeReason(id, reported)])) : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
   return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${agent === 'antigravity' ? CLI_FEATURES.names.antigravity : MODELS.providerLabel[agent]} did not report this mode.` }));
 }
 
@@ -13331,6 +13376,13 @@ export const LABS = {
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
       writes: 'Only the parked list on this Mac (the same list as "Done with this"). Nothing is archived, stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+    },
+{
+      // IDX-1167: the Codex adapter has never run against a real Codex, so the whole agent ships Off (CODEX_CLI.labId).
+      id: 'agents.codex', name: 'Codex as an agent',
+      what: 'Codex as an agent. Not yet verified on this Mac.',
+      writes: 'Starts your own signed-in codex command as a chat in the project folder; every file change and command comes to you as a request. Never signs in for you.',
+      since: '0.1.82', ships: 'off', limited: { kind: 'projects' },
     },
 {
       // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).

@@ -391,9 +391,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {usage && metered && !inBar ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)
-            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked…, or under a text-only answer.`
+            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked…, or under a text-only answer.`
             : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all turns (this CLI reports no cost estimate). Each turn re-sends the conversation, so this grows much faster than the context.`}>
-          {hasCost(usage) ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
+          {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
         </span>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}

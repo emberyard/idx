@@ -84,7 +84,7 @@ try {
       grokPath: () => grokCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION,
       extraEnv: () => (settings.get().grokUseClaudeSetup === true ? {} : { ...GROK_CLI.leanEnv }),
     }),
-    codexProbe: ({ codexCli, paths }) => defaultCodexProbe(process.env, { codexPath: () => codexCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
+    codexProbe: ({ codexCli, paths, modes }) => defaultCodexProbe(process.env, { codexPath: () => codexCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION, modes }),
     kimiProbe: ({ kimiCli, paths }) => defaultKimiProbe(process.env, { kimiPath: () => kimiCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     opencodeProbe: ({ opencodeCli, paths }) => defaultOpenCodeProbe(process.env, { opencodePath: () => opencodeCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     cursorProbe: ({ cursorCli, paths }) => defaultCursorProbe(process.env, { cursorPath: () => cursorCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
