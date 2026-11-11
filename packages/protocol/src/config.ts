@@ -11347,8 +11347,11 @@ export const approvalRiskLine = (level: keyof typeof APPROVAL_RISK, reason: stri
 
 export const APPROVALS = {
   section: 'Approvals',
-  /** "If I don't answer within N seconds": 0 = Never. The default answer is the judge's. */
-  timeout: { defaultSec: 30, minSec: 5, maxSec: 120, never: 0, choices: [5, 10, 15, 30, 60, 90, 120, 0] as readonly number[] },
+  /**
+   * "If I don't answer within N seconds": 0 = Never. The default answer is the judge's. IDX-1183: unset reads as Never (was 30 s): nothing is
+   * answered for the person unless they chose it. The stored value is untouched; someone who picked a number keeps it.
+   */
+  timeout: { defaultSec: 0, minSec: 5, maxSec: 120, never: 0, choices: [5, 10, 15, 30, 60, 90, 120, 0] as readonly number[] },
   /** A CAUTION request is allowed on timeout only when no IDX window is focused AND this is on. Off by default. */
   cautionWhenAway: false,
   /** While CAUTION waits for the user to leave, the window state is looked at this often. */
