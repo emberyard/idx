@@ -14,6 +14,8 @@ import { unpairMac } from '../cache';
 import { tapHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
+import { copyText } from './ChatParts';
+import { narrowInbox } from '../links';
 import { go, useApp } from '../store';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
@@ -158,7 +160,12 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const state = useApp((x) => x.conn);
   const origin = useApp((x) => x.hosts?.[0]?.origin ?? null);
   const online = state === 'online';
-  const inbox = useMemo(() => inboxV2Of({ sessions, attention, projects, snoozes }, Date.now()), [sessions, attention, projects, snoozes]);
+  const query = useApp((x) => x.inboxQuery);
+  const chrome = useApp((x) => x.nativeChrome);
+  const inbox = useMemo(() => {
+    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now());
+    return { ...base, needsYou: narrowInbox(base.needsYou, query), running: narrowInbox(base.running, query), done: narrowInbox(base.done, query), putAway: narrowInbox(base.putAway, query) };
+  }, [sessions, attention, projects, snoozes, query]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; command: string; title: string } | null>(null);
@@ -235,7 +242,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
                 <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
-                  title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })} />
+                  title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })}
+                  menu={[{ id: 'open', title: 'Open', onPress: () => go({ name: 'chat', id: r.session.id }) }, { id: 'later', title: V.later, onPress: () => void later(r.session.id) }, { id: 'copy', title: 'Copy command', onPress: () => void copyText(r.session.title || '') }]} />
               ))}
             </Group>
           </View>
@@ -271,13 +279,20 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   }
 
   return (
-    <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
+    <Screen testID="screen-inbox" edges={chrome ? ['left', 'right'] : ['top', 'left', 'right']}>
+      {chrome ? (
         <View style={st.head}>
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
           <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
         </View>
-      )} />
+      ) : (
+        <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
+          <View style={st.head}>
+            <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
+            <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
+          </View>
+        )} />
+      )}
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       <ScrollView style={s.grow} contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>

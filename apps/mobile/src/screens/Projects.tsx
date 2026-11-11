@@ -41,8 +41,8 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
     </Group>
   );
   return (
-    <Screen testID="screen-projects" edges={['top', 'left', 'right']}>
-      <LargeHeader compact={compact.compact} title={P.title} />
+    <Screen testID="screen-projects" edges={useApp((s) => s.nativeChrome) ? ['left', 'right'] : ['top', 'left', 'right']}>
+      {useApp((s) => s.nativeChrome) ? null : <LargeHeader compact={compact.compact} title={P.title} />}
       <View style={st.filter}>
         <SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" />
       </View>

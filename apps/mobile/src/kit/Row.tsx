@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { MenuView } from '@react-native-menu/menu';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
+import { ContextMenu, type MenuItem } from './ContextMenu';
 import { Badge } from './Chip';
 import { Loader } from './Surfaces';
 
@@ -46,13 +48,15 @@ export interface RowProps {
   footer?: ReactNode;
   /** `radio` for a one-of-many list (Appearance). */
   role?: 'button' | 'radio';
+  /** Long-press context menu (Open, Later, Copy). Omit it and the row is a plain press. */
+  menu?: readonly MenuItem[];
 }
 
 /**
  * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status dot. The mark and the dot
  * share one 16 pt column, so every line starts on the same edge. `strong` bolds the title (an unread reply).
  */
-export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button', footer }: RowProps) {
+export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button', footer, menu }: RowProps) {
   const { c } = useTheme();
   // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
   const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : null;
@@ -95,13 +99,28 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
       {trailing}
     </>
   );
+  const [menuOpen, setMenuOpen] = useState(false);
   const rowStyle = trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
   if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{body}</View>;
-  return (
-    <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState }} onPress={onPress} testID={testID}
+  const pressable = (
+    <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState }} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => setMenuOpen(true) : undefined} testID={testID}
       style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.hover } : null]}>
       {body}
     </Pressable>
+  );
+  if (!menu || menu.length === 0) return pressable;
+  const run = (id: string) => { setMenuOpen(false); menu.find((item) => item.id === id)?.onPress(); };
+  return (
+    <View>
+      <MenuView actions={menu.map((item) => ({ id: item.id, title: item.title }))} onPressAction={({ nativeEvent }) => run(nativeEvent.event)} shouldOpenOnLongPress>
+        {pressable}
+      </MenuView>
+      {menuOpen ? menu.map((item) => (
+        <Pressable key={item.id} accessibilityRole="button" onPress={() => run(item.id)} testID={`menu-${item.id}`} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <T style={[TYPE.body, { color: c.foreground }]}>{item.title}</T>
+        </Pressable>
+      )) : null}
+    </View>
   );
 }
 

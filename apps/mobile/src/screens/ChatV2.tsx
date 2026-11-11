@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { commentRef, isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -15,7 +15,7 @@ import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { Chevron, Icon, Loader, Press, T, Textarea, TextButton } from '../kit';
+import { Chevron, ContextMenu, Icon, Loader, Press, T, Textarea, TextButton } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { ModeBars, modeInk } from '../ModeMark';
 
@@ -250,20 +250,17 @@ function ThreadRow({ item }: { item: ThreadItem }) {
   }
   const answer = item.pieces.flatMap((p) => (p.kind === 'prose' ? [p.text] : [])).join('\n').trim();
   return (
-    <Pressable style={st.agent} testID="msg-agent" delayLongPress={400} onLongPress={answer ? () => {
-      Alert.alert(C.answerMenu, undefined, [
-        { text: C.copyAnswer, onPress: () => void copyText(answer) },
-        { text: C.share, onPress: () => void Share.share({ message: answer }) },
-        { text: C.close, style: 'cancel' },
-      ]);
-    } : undefined}>
+    <ContextMenu triggerTestID="msg-agent" style={st.agent} items={answer ? [
+      { id: 'copy', title: C.copyAnswer, onPress: () => void copyText(answer) },
+      { id: 'share', title: C.share, onPress: () => void Share.share({ message: answer }) },
+    ] : []}>
       {item.pieces.map((p) => {
         if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
         if (p.kind === 'card') return <ToolCard key={p.key} card={p.card} />;
         if (p.kind === 'fold') return <FoldLine key={p.key} cards={p.cards} label={p.label} />;
         return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['danger-text'] : c['muted-foreground'] }]}>{p.text}</T>;
       })}
-    </Pressable>
+    </ContextMenu>
   );
 }
 

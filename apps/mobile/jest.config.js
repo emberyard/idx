@@ -8,5 +8,6 @@ module.exports = {
     '^@idx/tokens$': '<rootDir>/../../packages/tokens/src/index.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
-  transformIgnorePatterns: ['/node_modules/(?!(\\.pnpm|((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|react-native-safe-area-context|zustand))'],
+  setupFiles: ['<rootDir>/jest.setup.js'],
+  transformIgnorePatterns: ['/node_modules/(?!(\\.pnpm|((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|react-native-safe-area-context|react-native-screens|@react-navigation|zustand))'],
 };
