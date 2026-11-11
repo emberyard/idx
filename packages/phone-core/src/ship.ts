@@ -85,8 +85,9 @@ const splitPath = (path: string): { dir: string; name: string } => {
 
 /** The card's head and file rows from the turn's result; `null` when the turn changed nothing (no card, as on the Mac). */
 export function phoneCard(result: Pick<ChatResult, 'files'>, shown: number = PHONE_REMOTE.v2.result.filesShown): PhoneCard | null {
-  const f = result.files;
-  if (f.count === 0) return null;
+  // An answer that does not fit the shape (an odd or older Mac) is no card, never a crash.
+  const f = (result as { files?: ChatResult['files'] } | null)?.files;
+  if (!f || typeof f.count !== 'number' || f.count === 0 || !Array.isArray(f.list)) return null;
   const rows = f.list.slice(0, shown).map((x): PhoneCardFile => ({ path: x.path, ...splitPath(x.path), add: x.add, del: x.del }));
   return {
     head: C.card.files(f.count), add: f.add, del: f.del,
