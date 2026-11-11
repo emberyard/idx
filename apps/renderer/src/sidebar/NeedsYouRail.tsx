@@ -73,7 +73,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
               rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason, title: hover }}
               title={title} titleData={{ 'data-stopped': stopped ? '' : undefined }}
               leading={<ChatMark kind={kind} label={g.label} />}
-              controlProps={{ 'aria-label': `${title}. ${hover}` }}
+              controlProps={{ 'data-roving': 'chat', 'aria-label': `${title}. ${hover}` }}
               // ticket 1183 (UX-19): no Dismiss button. A chat that waits keeps its row until it is answered (the x changed nothing: the chat still waited).
               // The age stays: a row that waits on you is the one row that always shows its age.
               meta={<span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5"><CliMark session={sessions[a.sessionId]} /><Age at={a.since} now={now} what="Waiting since" /></span>}

@@ -94,7 +94,8 @@ describe('IDX-563 sidebar chat list', () => {
     await user.click(parked);
     expect(rows().slice(10)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']);
     await user.click(screen.getByRole('button', { name: 'Show all 20' }));
-    expect(store.getState().view).not.toBe('chat');
+    expect(store.getState().view).toBe('chat');
+    expect(rows().length).toBeGreaterThan(10);
   });
 
   it('IDX-1183: a parked chat that waits on you is in the Needs you group, not in its list', () => {

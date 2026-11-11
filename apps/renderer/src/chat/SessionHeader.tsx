@@ -292,6 +292,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     // left this menu (the composer's Chat settings has them).
     const chatMenu = buildChatMenu(acts, {
       inFront: true,
+      surface: 'header',
       ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
       markdown: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools),
       // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.

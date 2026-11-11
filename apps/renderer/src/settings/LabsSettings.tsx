@@ -1,12 +1,12 @@
 import { FlaskConical, TriangleAlert } from 'lucide-react';
-import { CLI_BRIDGE, LAB_STATES, LABS, type LabState } from '#config';
+import { CLI_BRIDGE, LABS, type LabState } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { LAB_EXTRAS } from './labExtras';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 import { setLab, useLabsStore } from '../store/labs';
-import { Check, EmptyState, Segmented, TextLink } from '../ui';
+import { Check, EmptyState, Switch, TextLink } from '../ui';
 import { Section, Sections, SettingRow } from './row';
 
 /**
@@ -63,7 +63,10 @@ function LabItem({ row }: { row: LabRow }) {
   return (
     <li data-lab={row.id} data-lab-state={row.state} className="relative">
       <SettingRow label={row.name} help={labLine(row)} more={more} below={below}>
-        <Segmented label={row.name} value={row.state} onValueChange={(v) => move(v)} options={LAB_STATES.map((s) => ({ value: s, label: C.stateLabels[s], ...(s === 'off' ? { quiet: true } : {}) }))} />
+        <span className="flex items-center gap-2">
+          <Switch aria-label={row.name} checked={row.state !== 'off'} onChange={(e) => move(e.target.checked ? 'on' : 'off')} />
+          <TextLink onClick={() => move('limited')}>Limited to…</TextLink>
+        </span>
       </SettingRow>
       {asking && extra?.Confirm ? <extra.Confirm row={row} next={asking} onDone={(ok) => { const next = asking; setAsking(null); if (ok) void setLab({ id: row.id, state: next }); }} /> : null}
     </li>

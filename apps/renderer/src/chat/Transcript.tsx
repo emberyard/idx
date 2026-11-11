@@ -202,7 +202,24 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
     const range = document.createRange();
-    range.selectNodeContents(row);
+    const term = target.term?.trim();
+    const walker = term ? document.createTreeWalker(row, NodeFilter.SHOW_TEXT) : null;
+    let marked = false;
+    if (walker && term) {
+      let node = walker.nextNode();
+      while (node) {
+        const text = node.textContent ?? '';
+        const at = text.toLowerCase().indexOf(term.toLowerCase());
+        if (at >= 0) {
+          range.setStart(node, at);
+          range.setEnd(node, at + term.length);
+          marked = true;
+          break;
+        }
+        node = walker.nextNode();
+      }
+    }
+    if (!marked) range.selectNodeContents(row);
     paintMatches([range], range);
     const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
     return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };

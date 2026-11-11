@@ -106,7 +106,7 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
             {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<PutAwayLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
           </>
         ) : null}
-        {total > listed + away.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} /> : null}
+        {total > listed + away.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} onExpand={() => setExtra(total)} /> : null}
       </>
     );
   }

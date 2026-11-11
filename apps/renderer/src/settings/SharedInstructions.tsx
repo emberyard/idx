@@ -4,7 +4,7 @@ import type { SharedCliRow, SharedPreview, SharedScopeView } from '@idx/protocol
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Badge, Button, Dialog, DropdownMenu, IconButton, Table, Td, Th, toast, Tr } from '../ui';
+import { Badge, Button, Dialog, DropdownMenu, IconButton, toast } from '../ui';
 import { Section } from './row';
 
 const C = S.copy;
@@ -38,8 +38,6 @@ export function SharedInstructions() {
     </Section>
   );
 }
-
-const TONE = { 'in-sync': 'ok', 'out-of-date': 'neutral', 'not-set-up': 'neutral', 'not-available': 'neutral' } as const;
 
 /** One scope's status, preview and writes. Used once for "For every project" and once for "This project". */
 function useScope(scope: 'user' | 'project', projectId: string | null, enabled: boolean) {
@@ -77,39 +75,35 @@ function SharedTable({ projectId }: { projectId: string | null }) {
   const clis = (user.view?.rows ?? project.view?.rows ?? []).filter((r) => scopes.some((sc) => { const x = sc.view?.rows.find((y) => y.cli === r.cli); return x ? x.status !== 'not-available' : false; }));
   return (
     <>
-      <Table label={S.section} size="md" className="table-fixed">
-        <colgroup><col className="w-28" />{scopes.map((sc) => <col key={sc.scope} />)}</colgroup>
-        <thead>
-          <tr>
-            <Th>CLI</Th>
-            {scopes.map((sc) => <Th key={sc.scope}>{COLUMN[sc.scope]}</Th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {clis.map((r) => (
-            <Tr key={r.cli} data-cli-row={r.cli} className="align-top">
-              <Th scope="row" className="py-3 type-ui font-normal normal-case text-foreground">{r.name}</Th>
-              {scopes.map((sc) => <Td key={sc.scope} className="py-3"><Cell sc={sc} cli={r.cli} /></Td>)}
-            </Tr>
-          ))}
-        </tbody>
-      </Table>
-      {scopes.map((sc) => {
-        const v = sc.view;
-        return (
-          <div key={sc.scope} data-scope={sc.scope} className="border-t border-border/70 px-4 py-3">
-            <p className="type-meta font-medium text-foreground">{COLUMN[sc.scope]}</p>
-            {v ? (
-              <>
-                <p className="break-words type-meta text-muted-foreground" data-source>
-                  {C.sourceLabel}: {v.source ? C.sourceLine(v.source.path, v.source.tokens) : v.problem ? C.sourceBlocked(v.problem) : C.sourceNone(sc.scope === 'user' ? 'in ~/.claude' : 'in this project')}
-                </p>
-                {v.secrets.length > 0 ? <p className="type-meta text-muted-foreground" role="alert"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.secretWarn(v.secrets.join(', '))}</p> : null}
-              </>
-            ) : <p className="type-meta text-muted-foreground">…</p>}
-          </div>
-        );
-      })}
+      <ul className="flex flex-col" aria-label={S.section}>
+        {clis.map((r) => {
+          const sc = [...scopes].reverse().find((s) => s.view?.rows.some((y) => y.cli === r.cli && y.status !== 'not-available')) ?? scopes[0]!;
+          return (
+            <li key={r.cli} data-cli-row={r.cli} className="flex min-h-8 flex-wrap items-center gap-3 border-b border-border/70 px-1 py-1 last:border-b-0">
+              <span className="min-w-28 truncate type-ui">{r.name}</span>
+              <Cell sc={sc} cli={r.cli} />
+            </li>
+          );
+        })}
+      </ul>
+      <details className="px-1 pt-2 text-sm text-muted-foreground">
+        <summary>Sources</summary>
+        {scopes.map((sc) => {
+          const v = sc.view;
+          return (
+            <div key={sc.scope} data-scope={sc.scope} className="pt-2">
+              {v ? (
+                <>
+                  <p className="break-words type-meta" data-source>
+                    {COLUMN[sc.scope]}: {v.source ? C.sourceLine(v.source.path, v.source.tokens) : v.problem ? C.sourceBlocked(v.problem) : C.sourceNone(sc.scope === 'user' ? 'in ~/.claude' : 'in this project')}
+                  </p>
+                  {v.secrets.length > 0 ? <p className="type-meta" role="alert"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.secretWarn(v.secrets.join(', '))}</p> : null}
+                </>
+              ) : <p className="type-meta">…</p>}
+            </div>
+          );
+        })}
+      </details>
       {scopes.map((sc) => <PreviewDialog key={sc.scope} sc={sc} />)}
     </>
   );
@@ -120,17 +114,17 @@ function Cell({ sc, cli }: { sc: Scope; cli: string }) {
   if (!row) return <span className="type-meta text-muted-foreground">…</span>;
   const verb = row.status === 'out-of-date' ? C.updateButton : C.previewButton;
   return (
-    <div className="flex flex-col gap-1" data-cli={row.cli} data-scope-cell={sc.scope}>
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-cli={row.cli} data-scope-cell={sc.scope}>
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={TONE[row.status]} data-status={row.status}>{S.status[row.status]}</Badge>
-        {row.canApply ? <Button size="sm" variant="secondary" disabled={sc.busy} aria-label={`${verb}: ${row.name} (${COLUMN[sc.scope]})`} onClick={() => void sc.open(row)}>{verb}</Button> : null}
+        <span data-status={row.status} className="type-meta text-muted-foreground">{S.status[row.status]}</span>
+        {row.canApply ? <Button size="sm" variant="secondary" disabled={sc.busy} aria-label={`${verb}: ${row.name} (${COLUMN[sc.scope]})`} onClick={() => void sc.open(row)}>{row.status === 'not-set-up' ? 'Set up…' : verb}</Button> : null}
         {row.undoId ? (
           <DropdownMenu label={`${row.name} ${COLUMN[sc.scope]} menu`} align="end"
             entries={[{ kind: 'item', id: 'undo', label: C.undoButton, disabled: sc.busy, onSelect: () => void sc.undo(row) }]}
             trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
-      <p className="type-meta text-muted-foreground"><RowText row={row} /></p>
+      <details className="type-meta text-muted-foreground"><summary className="cursor-pointer">Details</summary><p className="pt-1"><RowText row={row} /></p></details>
     </div>
   );
 }
