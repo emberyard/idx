@@ -1,13 +1,13 @@
-import { GLOSSARY, keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
+import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useNeedsYouCount } from '../store/attention';
+import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate, useEnterMotion } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -89,6 +89,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   useEffect(() => { setScrolled(false); }, [view, focusedId]);
 
   const buildEntries = (): MenuEntry[] => [
+    ...(sidebarHere ? [] : [{ kind: 'item' as const, id: 'app-new-chat', label: ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : 'New chat', icon: MessageSquarePlus, keys: keysFor('chat.new'), onSelect: () => void actions.newChat() } satisfies MenuEntry]),
     { kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) },
     { kind: 'item', id: 'app-open-project', label: TOP_BAR.copy.openProject, icon: Plus, keys: keysFor('project.quickSwitch'), onSelect: () => actions.setPaletteOpen(true, 'projects') },
     ...(projectCount > 1 || tilesOn ? [{ kind: 'item', id: 'app-tiles', label: tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle, icon: LayoutGrid,
@@ -103,10 +104,9 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {sidebarHere ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
       {sidebarHere ? null : <SidebarToggle />}
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
-      {sidebarHere ? null : <span className="mr-2 flex"><HeaderNewChat ownName={ownName} compact={compact} /></span>}
       {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
-      {/* Two or more open projects: the tab strip. One project: its name (a click opens the project switcher). */}
-      {strip ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : crumb ? (
+      {/* Ticket 1183 (R3-27): with the sidebar hidden the bar is toggle, title, CLI, one status, … and the panel. New chat is in the … menu (⌘N still works). Project tabs stay so a window with several projects can switch. */}
+      {strip && sidebarHere ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : !sidebarHere ? null : crumb ? (
         <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
           <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
             onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full">
@@ -117,7 +117,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       ) : null}
       {/* ticket 1176 (H8): one separator, in the tab mode too. */}
       {/* ticket 1183 (R2-04, RM-31): tabs OR a breadcrumb, never both fighting. After tabs the chat title follows an 8 px gap and a hairline (no floating chevron); the chevron is only the one-project breadcrumb. */}
-      {claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
+      {sidebarHere && claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
@@ -125,11 +125,13 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       <UsageStrip place="topbar" />
       <LockToggle />
       {/* ticket 1163: the one visible way to search (the same as the palette key); the menu row stays. */}
+      {sidebarHere ? (
       <Tooltip label={TOP_BAR.copy.search} keys={keysFor('palette')}>
         <IconButton label={TOP_BAR.copy.search} size="sm" variant="quiet" data-testid="topbar-search" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
           <Search />
         </IconButton>
       </Tooltip>
+      ) : null}
       {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. ticket 1183 (RM-23): only while the sidebar is hidden (its Inbox row carries the count). */}
       {sidebarHere ? null : <NeedsYouCount />}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
@@ -153,36 +155,24 @@ export function TopBar({ strip }: { strip: ReactNode }) {
 /** ticket 1163: the header's Needs you count ("3 need you"), left of the More menu. Same list as the sidebar group and the palette section. */
 function NeedsYouCount() {
   const actions = useActions();
-  const n = useNeedsYouCount();
-  if (n === 0) return null;
+  const items = useNeedsYouList();
+  const failed = items.filter((i) => i.waiting.cause === 'error').length;
+  const n = items.length - failed;
+  if (n === 0 && failed === 0) return null;
   const inbox = shortcutInfo('inbox.go');
   return (
     <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={`${NEEDS_YOU.count(n)}. ${inbox.label}`}
+      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={n > 0 ? `${NEEDS_YOU.count(n)}. ${inbox.label}` : `${failed} failed. ${inbox.label}`}
         className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-text" onClick={() => actions.openHome()}>
-        <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
-        {/* ticket 1181 (1b-9): the label changes (1 needs you, 2 need you, 3 need you) without moving the pill's left edge: it is as wide as the widest, and the words cross-fade. */}
+        <StatusGlyph kind={n > 0 ? 'approval' : 'error'} label={n > 0 ? NEEDS_YOU.label : 'Failed'} />
         <span className="inline-grid tabular-nums">
           <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
-          <span key={n} className="col-start-1 row-start-1 animate-fade-fast text-left">{NEEDS_YOU.count(n)}</span>
+          <span key={n} className={cn('col-start-1 row-start-1 animate-fade-fast text-left', n === 0 && 'text-danger-text')}>{n > 0 ? NEEDS_YOU.count(n) : `${failed} Failed`}</span>
         </span>
+        {n > 0 && failed > 0 ? <span data-failed-count={failed} className="text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}
       </Button>
     </Tooltip>
   );
 }
 
-/**
- * ticket 456: the header's New chat button, shown only while the sidebar is hidden. ticket 1181 (1b-8): it fades in (fast 120, after the sidebar has started
- * to leave) instead of popping in and pushing the tabs; the tabs slide with the rest of the header (useFlipOnChange in AppShell).
- */
-function HeaderNewChat({ ownName, compact }: { ownName: string | null; compact: boolean }) {
-  const actions = useActions();
-  const enter = useEnterMotion('animate-header-in');
-  return (
-    <Tooltip label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat + ', no project needed'} keys={keysFor('chat.new')}>
-      <Button size="sm" variant="ghost" aria-label={ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : GLOSSARY.newChat} data-topbar-new-chat className={cn('app-no-drag shrink-0 text-muted-foreground hover:text-foreground', enter)} onClick={() => void actions.newChat()}>
-        <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
-      </Button>
-    </Tooltip>
-  );
-}
+

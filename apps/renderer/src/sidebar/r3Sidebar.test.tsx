@@ -1,0 +1,74 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { DEFAULT_NAV } from '../store/nav';
+import { Sidebar } from './Sidebar';
+import { TopBar } from '../shell/TopBar';
+
+const now = Date.now();
+const state = {
+  recentLoad: { status: 'ready' as const, error: null },
+  activeProjectId: 'p1', windowProjectIds: ['p1'],
+  projects: { p1: makeProject({ id: 'p1', name: 'Checkout app', kind: 'repo' }) },
+  sessionsLoad: { p1: { status: 'ready' as const, error: null } },
+  activeSessionByProject: { p1: 'a' },
+  nav: { ...DEFAULT_NAV, expanded: ['p1'] },
+  sessions: {
+    a: makeSession({ id: 'a', projectId: 'p1', title: 'Alpha row', lastEventAt: now }),
+    b: makeSession({ id: 'b', projectId: 'p1', title: 'Beta row', lastEventAt: now - 1000 }),
+  },
+};
+
+describe('IDX-1183 R3-06 sidebar keyboard', () => {
+  it('Tab stops only on the nav and the selected chat; arrows stay inside each group', async () => {
+    const { user } = renderWithIdx(
+      <>
+        <Sidebar />
+        <main><div data-transcript-scroller tabIndex={-1} /><textarea aria-label="Message" /></main>
+      </>,
+      { state },
+    );
+    const inbox = screen.getByRole('button', { name: /^Inbox/ });
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    const activity = screen.getByRole('button', { name: /^Activity/ });
+    const alpha = screen.getByRole('button', { name: /Alpha row/ });
+    const beta = screen.getByRole('button', { name: /Beta row/ });
+    const actions = within(alpha.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' });
+    expect(inbox).toHaveAttribute('tabindex', '0');
+    expect(projects).toHaveAttribute('tabindex', '-1');
+    expect(alpha).toHaveAttribute('tabindex', '0');
+    expect(actions).toHaveAttribute('tabindex', '-1');
+    inbox.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(projects).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(activity).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(activity).toHaveFocus();
+    await user.tab();
+    expect(alpha).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(beta).toHaveFocus();
+    expect(screen.getByRole('button', { name: /New chat in Checkout app/ })).not.toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(beta.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' })).toHaveFocus();
+    await user.keyboard('{ArrowLeft}{Shift>}{F10}{/Shift}');
+    expect(screen.getByRole('menu', { name: 'Chat actions' })).toBeInTheDocument();
+    await user.keyboard('{Escape}{Tab}');
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Message' }));
+  });
+});
+
+describe('IDX-1183 R3-27 collapsed header', () => {
+  it('hides New chat and search; the … menu holds New chat', async () => {
+    const { user } = renderWithIdx(<TopBar strip={null} />, { state: { ...state, sidebarOpen: false, view: 'chat' } });
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByRole('button', { name: 'Toggle sidebar' })).toBeInTheDocument();
+    expect(within(bar).queryByRole('button', { name: 'New chat' })).toBeNull();
+    expect(within(bar).queryByRole('button', { name: 'Search' })).toBeNull();
+    expect(within(bar).getByRole('button', { name: 'Toggle right panel' })).toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: 'More: search, project tabs, window' }));
+    expect(await screen.findByRole('menuitem', { name: /New chat/ })).toBeInTheDocument();
+  });
+});

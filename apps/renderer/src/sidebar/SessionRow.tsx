@@ -31,7 +31,7 @@ import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail'
 import { Age, ChatMark, ModeBadge, STATE_WORD } from './marks';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { buildChatActions, type ChatAction, chatFacts } from '../chat/chatActions';
+import { buildChatActions, chatFacts } from '../chat/chatActions';
 import { buildChatMenu } from '../chat/chatMenu';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { agentOf, modeForProject } from '../store/modes';
@@ -59,12 +59,6 @@ const copy = (text: string, what: string) => {
   );
 };
 
-/** The row's quick actions: the same menu from the hover ⋯ and from a right-click. Labels, keys and dimming come from the one chat-actions builder (ticket 529). */
-function sessionMenu(acts: ChatAction[], inFront: boolean, order: MenuEntry[], extra: MenuEntry[], ship?: MenuEntry[]): MenuEntry[] {
-  // ticket 632 (menus audit ticket 635): the one chat menu, the same list as the chat header's ⋯.
-  return buildChatMenu(acts, { inFront, order, extra, ...(ship ? { ship } : {}) });
-}
-
 /** ticket 529: a chat's sidebar menu (a row under a project, or a chat with no project): the one builder, laid out for the sidebar. */
 export function sessionRowEntries(a: {
   store: ReturnType<typeof useIdxStore>; actions: ReturnType<typeof useActions>; makeOps: ReturnType<typeof useChatActionOps>; session: Session; inFront: boolean;
@@ -78,7 +72,7 @@ export function sessionRowEntries(a: {
     rename: a.rename, openColumn: a.openColumn, copyId: () => copy(session.id, 'Chat ID'),
     copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
   })) : [];
-  return sessionMenu(acts, a.inFront, a.order, a.extra ?? [], shipMenuEntries(session.id, () => a.actions.openPanel('diff')));
+  return buildChatMenu(acts, { inFront: a.inFront, order: a.order, extra: a.extra ?? [], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' });
 }
 
 /**
@@ -198,7 +192,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 1159: a chat row is one line; everything the second line used to say (what it did, the model, the CLI, why it is stopped) is the hover text.
   const stoppedHint = interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : '';
   const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
-  const hoverText = [fullName, stateWord, smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint].filter(Boolean).join(' \u00b7 ');
+  const hoverText = [fullName, stateWord, limitTip ?? '', mode?.label ?? '', smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint].filter(Boolean).join(' \u00b7 ');
+  const shieldLeads = mode?.danger === true && showMode && (stopped || interrupted || glyph.kind === 'idle' || glyph.kind === 'done' || glyph.kind === 'unread');
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
@@ -214,20 +209,18 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         className={cn('group w-full', DROP_LINE, nested && ROW_NESTED)}
         title={title} titleFull={about && placement === 'title' ? undefined : session.titleFull}
         leading={
-          // ticket 1159: idle (and a stopped or interrupted chat, which used to be a hollow ring) has no mark; its tooltip lives on the row.
-          <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(limitTip || quietMark ? { title: [quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' \u00b7 ') } : {})} />
+          shieldLeads && mode ? <ModeBadge info={mode} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }
         meta={
-          <span className="grid">
-            {/* ticket 1183 (RM-25, RM-26, 1.10): at rest a row is its mark and its title, with at most ONE chip: a mode that differs from the project's (Bypass among them) wins, else the open pull request, else a CLI that is not the default.
-                The state word is gone (the glyph says it; its words are the hover text) and the age shows only on hover (a waiting chat is in the Needs you group, which keeps its age). */}
+          <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
+            {/* Ticket 1183 (R3): at rest the title has the row. Age and secondary marks (CLI, pin, PR) appear on hover. One leading glyph only. */}
             <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
               {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
               {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
               {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
               {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
               {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-              {mode && showMode ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} compact={mode.danger && yieldLevel >= 3} /></span> : null}
+              {mode && showMode && !shieldLeads ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} /></span> : null}
               {!slim && yieldLevel < 2 && !(mode && showMode) ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
               {/* ticket 609: one place for the CLI mark on every row: in the trail. Only when no other chip is there. */}
               {!(mode && showMode) && !(pr !== null && pr !== undefined && pr.state === 'OPEN') ? <CliMark session={session} /> : null}
@@ -242,6 +235,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         }
         controlProps={{
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
+          'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,
           // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
           onDoubleClick: () => setRenaming(true),
