@@ -128,12 +128,12 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
 }
 
 /** The answered row keeps its card and its place: who asked (project, chat) and what you did, in a word with its mark. It is what the card became, not an empty box. */
-function GhostRow({ g }: { g: Ghost }) {
+function GhostRow({ g, active }: { g: Ghost; active: boolean }) {
   const allowed = g.decision === 'allow';
   const Mark = allowed ? Check : X;
   return (
-    <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-leaving={g.leaving || undefined} style={{ minHeight: g.height }}
-      className="row-leave flex flex-col">
+    <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-active={active || undefined} data-leaving={g.leaving || undefined} style={{ minHeight: g.height }}
+      className={cn('row-leave flex flex-col', active && 'row-current')}>
       <Card className="flex flex-1 flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2 type-meta text-muted-foreground">
         <span className="card-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
@@ -157,8 +157,8 @@ function CalmColumn({ lastAnswered }: { lastAnswered: number | null }) {
   );
 }
 
-function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked, copied, otherRows, label = C.columns.needs, countTone = 'muted', testId = 'inbox-col-needs' }: {
-  list: readonly NeedsYouEntry[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; narrow: boolean; onCopied(ok: boolean): void; stacked: boolean;
+function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied, stacked, copied, otherRows, label = C.columns.needs, countTone = 'muted', testId = 'inbox-col-needs' }: {
+  list: readonly NeedsYouEntry[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; keysLive: boolean; narrow: boolean; onCopied(ok: boolean): void; stacked: boolean;
   /** The "Copied" / "Could not copy" note of Copy handoff (true / false; null = nothing to say). */ copied: boolean | null;
   /** Working or Done has rows: with nothing waiting this column shrinks to a calm block and they take the room. */ otherRows: boolean;
   label?: string; countTone?: 'muted' | 'danger'; testId?: string;
@@ -189,9 +189,9 @@ function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked,
   const answerable = (e: NeedsYouEntry): boolean => { const r = e.waiting.requests[0]; const k = needsKind(e.waiting, fetched); return !(r && (k === 'tool' || k === 'edit') && riskTier(r) === 'high'); };
   const focusId = activeKey?.startsWith('n:') ? activeKey.slice(2) : activeKey === null ? (entries.find(answerable) ?? entries[0])?.sessionId : undefined;
   const items: ReactNode[] = entries.map((e) => (
-    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
+    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} listen={keysLive} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
   ));
-  for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} />);
+  for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} active={activeKey === `n:${g.entry.sessionId}`} />);
   const calm = entries.length === 0 && ghosts.length === 0 && otherRows && !stacked;
   return (
     <section ref={column} aria-label={label} data-testid={testId} data-calm={calm || undefined} className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')}
@@ -326,9 +326,25 @@ function Body({ width }: { width: number | null }) {
   // The keyboard: one row at a time across the columns, top to bottom (Needs you, Working, Done today).
   const order = useMemo(() => walkOrder([...approvalList, ...failedList].map((e) => e.sessionId), working.map((w) => w.session.id), doneList.map((d) => d.session.id)), [approvalList, failedList, working, doneList]);
   const [activeKey, setActive] = useState<string | null>(null);
+  const [keysLive, setKeysLive] = useState(true);
   const lastIndex = useRef(0);
-  const live = activeKey !== null && order.includes(activeKey) ? activeKey : activeKey === null ? null : order[Math.min(lastIndex.current, order.length - 1)] ?? null;
-  if (live !== null) lastIndex.current = order.indexOf(live);
+  const holdRef = useRef<string | null>(null);
+  const answeredBy = useAnswered((s) => s.by);
+  const vacated = activeKey !== null && !order.includes(activeKey);
+  const holding = vacated && answeredBy[activeKey.slice(2)] !== undefined;
+  // While the answered card is still on screen, selection stays on it. The index it left is the next card, and only after the settle.
+  const live = holding ? activeKey : activeKey !== null && order.includes(activeKey) ? activeKey : activeKey === null ? null : order[Math.min(lastIndex.current, Math.max(0, order.length - 1))] ?? null;
+  if (holding && activeKey) holdRef.current = activeKey;
+  if (live !== null && order.includes(live)) lastIndex.current = order.indexOf(live);
+  useEffect(() => {
+    if (!activeKey || order.includes(activeKey)) return;
+    if (answeredBy[activeKey.slice(2)]) return;
+    if (holdRef.current !== activeKey) return;
+    holdRef.current = null;
+    // The next card is selected, and it is not armed: a number key does nothing until j / k or an arrow moves the selection.
+    setKeysLive(false);
+    setActive(order[lastIndex.current] ?? null);
+  }, [activeKey, order, answeredBy]);
   const [copied, setCopied] = useState<boolean | null>(null);
   const markCopied = useCallback((ok: boolean) => setCopied(ok), []);
   useEffect(() => {
@@ -349,7 +365,17 @@ function Body({ width }: { width: number | null }) {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const move = (d: number): void => { e.preventDefault(); if (o.length === 0) return; const at = cur === null ? (d > 0 ? 0 : o.length - 1) : Math.min(o.length - 1, Math.max(0, o.indexOf(cur) + d)); setActive(o[at]!); };
+      const move = (d: number): void => {
+        e.preventDefault();
+        if (o.length === 0) return;
+        setKeysLive(true);
+        const at = cur === null ? -1 : o.indexOf(cur);
+        // No selection yet: the first down lands on the first card. Sitting on an answered card that has left the list: down lands on the card that took its place.
+        const land = at < 0
+          ? (cur === null ? (d > 0 ? 0 : o.length - 1) : (d > 0 ? Math.min(lastIndex.current, o.length - 1) : Math.max(0, lastIndex.current - 1)))
+          : Math.min(o.length - 1, Math.max(0, at + d));
+        setActive(o[land]!);
+      };
       if (e.key === 'j' || e.key === 'ArrowDown') { move(1); return; }
       if (e.key === 'k' || e.key === 'ArrowUp') { move(-1); return; }
       if (e.key === 'a' || e.key === 'A') { if (!inside && !focusIsIdle()) return; e.preventDefault(); allowAll.open(); return; }
@@ -371,8 +397,8 @@ function Body({ width }: { width: number | null }) {
   const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
   if (nothing && done.loaded) return <CalmEmpty />;
 
-  const needs = <NeedsColumn list={approvalList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0 || failedList.length > 0} />;
-  const failed = failedList.length > 0 ? <NeedsColumn list={failedList} fetched={fetched} now={now} activeKey={live} narrow={narrow} onCopied={markCopied} stacked copied={null} otherRows label={C.columns.failed} countTone="danger" testId="inbox-col-failed" /> : null;
+  const needs = <NeedsColumn list={approvalList} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0 || failedList.length > 0} />;
+  const failed = failedList.length > 0 ? <NeedsColumn list={failedList} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={null} otherRows label={C.columns.failed} countTone="danger" testId="inbox-col-failed" /> : null;
   const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked />;
   const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked />;
   const counts = C.counts(approvalList.length, working.length, doneList.length, failedList.length);

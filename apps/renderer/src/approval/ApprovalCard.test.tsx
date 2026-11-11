@@ -395,15 +395,18 @@ describe('the row form', () => {
   it('shows chat title, risk chip, consequence, the command on one line (cut in the middle, whole on hover) with Show all', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
+    expect(tid('approval-card')).toHaveAttribute('data-layout', 'two-line');
+    expect(tid('inbox-two-line').children).toHaveLength(2);
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
-    expect(screen.getByText('Because rowlong')).toBeInTheDocument();
+    expect(screen.queryByText('Because rowlong')).toBeNull();
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
     expect(tid('approval-command')).toHaveAttribute('title', long);
     // The start and the end of the line are both there; the middle gives way when the row is too narrow.
     expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
+    expect(screen.getByText('Because rowlong')).toBeInTheDocument();
   });
   it('High Review expands the row into the full form in place, with Hold in the right slot', () => {
     show(HIGH, 'row');
