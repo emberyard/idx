@@ -388,7 +388,7 @@ export function CommandPalette() {
     const where = session ? placeOf(projects[h.projectId]) : archivedEntry!.where;
     const chatName = chat ? sessionLabel(chat) : archivedEntry!.title;
     const projectName = projects[h.projectId] ? projectLabel(projects[h.projectId]) : where;
-    const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts });
+    const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text });
     return [{
       // ticket 935: the chat it is in (and its project) is the hint; the CLI name on every row said nothing the chat's own mark does not.
       id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, marks: h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength]], ...(archivedEntry ? { tag: GLOSSARY.archive } : {}),
@@ -397,7 +397,7 @@ export function CommandPalette() {
       recency: h.ts, running: false,
       run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
     }];
-  }), [hits, sessions, projects, actions, archive, archiveOps]);
+  }), [hits, sessions, projects, actions, archive, archiveOps, parsed.text]);
   const pastItems = useMemo(() => {
     const now = Date.now();
     // A chat already listed under Messages (a chat of this app) is not repeated here.
@@ -410,7 +410,7 @@ export function CommandPalette() {
       recency: p.updatedAt, running: false,
       // Held by a chat here: open that chat at the message; otherwise the read-only reader, at the message.
       run: p.held
-        ? () => { const h = p.held!; if (h.messageId) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts }); else void actions.openChat(h.projectId, h.sessionId); }
+        ? () => { const h = p.held!; if (h.messageId) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts, term: parsed.text }); else void actions.openChat(h.projectId, h.sessionId); }
         : () => openPastChat(p.id, p.seq, parsed.text),
     }));
   }, [past, hits, actions, parsed.text]);

@@ -42,7 +42,7 @@ it('a ⌘K message hit loads history back to the message, scrolls to it and high
   await waitFor(() => expect(scrolled.at(-1)).toContain('message number 59'));
   const row = screen.getByText('message number 59').closest('[data-revealed]');
   expect(row).not.toBeNull();
-  expect((painted.get('idx-find-current') as { ranges: Range[] }).ranges[0]!.toString()).toContain('message number 59');
+  expect((painted.get('idx-find-current') as { ranges: Range[] }).ranges[0]!.toString()).toBe('message');
   await waitFor(() => expect(painted.size).toBe(0), { timeout: 3000 });
   expect(document.querySelector('[data-revealed]')).toBeNull();
 });

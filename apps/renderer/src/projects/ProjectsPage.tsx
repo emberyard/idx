@@ -7,7 +7,7 @@ import { useArchive } from '../archive/useArchive';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, projectLabel } from '../store/selectors';
-import { Button, Card, IconButton, Tabs, Tooltip, Truncate } from '../ui';
+import { Button, IconButton, Tabs, Tooltip, Truncate } from '../ui';
 import { AddProjectDialog } from './AddProjectDialog';
 import { ArchivedTabView } from './ArchivedTab';
 import { useProjectCardsSync } from './cards';
@@ -89,9 +89,7 @@ export function ProjectsPage() {
           { value: 'past', label: PROJECTS_PAGE.tabs.past, testId: 'projects-tab-past' },
           { value: 'archived', label: PROJECTS_PAGE.tabs.archived, ...(archivedCount ? { badge: archivedCount } : {}), testId: 'projects-tab-archived' },
         ]} />
-      {shown === 'archived'
-        ? <div id="projects-panel-archived" role="tabpanel" aria-labelledby="projects-tab-archived" className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
-        : <Card padded={false} id={`projects-panel-${shown}`} role="tabpanel" aria-labelledby={`projects-tab-${shown}`} className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</Card>}
+      <div id={`projects-panel-${shown}`} role="tabpanel" aria-labelledby={`projects-tab-${shown}`} className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
       <AddProjectDialog open={adding} onClose={() => setAdding(false)} />
     </section>
   );

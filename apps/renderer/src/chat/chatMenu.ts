@@ -20,6 +20,8 @@ export interface ChatMenuExtras {
   ship?: MenuEntry[];
   /** Rows only one list has (a chat with no project: Move to a project…), above the end group. */
   extra?: MenuEntry[];
+  /** Ticket 1183 (R3-28 header, R3-29 row): a short top. Everything else sits under More. */
+  surface?: 'header' | 'sidebar';
 }
 
 const sep = (id: string): MenuEntry => ({ kind: 'separator', id });
@@ -37,6 +39,22 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
     .map((e) => (e.kind === 'item' && e.destructive && !RED.includes(acts.find((a) => a.entryId === e.id)?.id ?? '') ? { ...e, destructive: false } : e));
   const copy = [...pick('copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'), ...(x.copy ?? [])];
   const more = [...pick('snooze', 'clearSnooze', 'expect', 'showTerminal', 'showChat', 'runShell'), ...(x.more ?? [])];
+  if (x.surface === 'header' || x.surface === 'sidebar') {
+    const top = x.surface === 'header' ? pick('rename', 'pin', 'fork', 'archive') : pick('rename', 'pin', 'archive', 'popOut');
+    const buried = tidyChatMenu([
+      ...pick('openColumn', 'putAway', 'bringBack', 'comeBack', 'clearComeBack', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'markHandled', ...(x.surface === 'sidebar' ? (['fork', 'forkTo'] as const) : (['forkTo'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
+      ...(x.ship ?? []),
+      ...(x.order ?? []),
+      ...(x.extra ?? []),
+      ...(copy.length > 0 ? [{ kind: 'item' as const, id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined }] : []),
+      ...more,
+      ...pick('stop', ...(x.inFront ? (['rewind'] as const) : [])),
+    ]);
+    return oneLine(tidyChatMenu([
+      ...top,
+      ...(buried.length > 0 ? [sep('sep-more'), { kind: 'item' as const, id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: buried, onSelect: () => undefined }] : []),
+    ]));
+  }
   return oneLine(tidyChatMenu([
     ...pick('openColumn'),
     sep('sep-column'),

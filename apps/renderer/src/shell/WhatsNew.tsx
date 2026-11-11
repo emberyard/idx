@@ -68,7 +68,7 @@ export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
           <div key={key} className="flex flex-col gap-0.5">
             <h5 className="group-label text-muted-foreground">{label}</h5>
             <ul className="flex list-disc flex-col gap-0.5 pl-5 text-sm text-muted-foreground">
-              {lines.map((l) => <li key={l}>{l}</li>)}
+              {lines.slice(0, 5).map((l) => <li key={l}>{l}</li>)}
             </ul>
           </div>
         ))}

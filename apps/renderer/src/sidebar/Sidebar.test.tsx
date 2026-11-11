@@ -172,7 +172,8 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(rows()).toEqual(Array.from({ length: 12 }, (_, i) => `c${i}`).slice(0, CHAT_LIST.perProject));
     expect(screen.queryByRole('button', { name: /^See \d+ more$/ })).toBeNull(); // IDX-1183 (R2-23): one link for the rest, not two
     await user.click(screen.getByRole('button', { name: 'Show all 12' }));
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsLegacyTab: 'noProject' }); // ticket 456: the Chats with no project tab
+    expect(store.getState().view).not.toBe('projects');
+    expect(rows()).toHaveLength(12);
   });
 
   it('IDX-1183: a quick chat waiting on you is listed once, in the Needs you group, not again in its own list', () => {
@@ -202,6 +203,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     // ticket 529: a chat with no project gets the chat menu (never "Archive project" / "Discard sandbox"), plus Move to a project…
     expect(labels.some((t) => t.startsWith('Archive'))).toBe(true);
     expect(labels.some((t) => /Discard sandbox|Archive project/.test(t))).toBe(false);
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: /^Move to a project/ }));
     expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
     fireEvent.contextMenu(row);

@@ -22,8 +22,8 @@ const base = (session = s1) => ({
 })
 const pick = async (user: ReturnType<typeof renderWithIdx>['user'], ...labels: RegExp[]) => {
   await user.click(screen.getByRole('button', { name: 'More chat actions' }))
-  // ticket 632: Copy session as Markdown ▸ is inside Copy ▸ (both open in place).
-  for (const l of [/^Copy$/, ...labels]) {
+  // Ticket 1183: Copy sits under More.
+  for (const l of [/^More$/, /^Copy$/, ...labels]) {
     const m = within(screen.getByRole('menu', { name: 'Chat' }))
     await user.click([...m.queryAllByRole('menuitem'), ...m.queryAllByRole('menuitemcheckbox')].find((e) => l.test(e.textContent ?? ''))!)
   }

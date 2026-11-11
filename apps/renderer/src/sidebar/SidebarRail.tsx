@@ -1,7 +1,8 @@
 import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { Gauge, Inbox, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
+import { PlaceIcon } from '../shell/PlaceIcon';
 import { type ReactNode, useMemo } from 'react';
-import { useNeedsYouCount } from '../store/attention';
+import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, thisProjectId } from '../store/selectors';
 import { IconButton, Tooltip } from '../ui';
@@ -24,7 +25,9 @@ function RailButton({ label, keys, selected = false, onClick, children, testId }
 
 export function SidebarRail({ onExpand }: { onExpand: () => void }) {
   const actions = useActions();
-  const n = useNeedsYouCount();
+  const waiting = useNeedsYouList();
+  const failed = waiting.filter((i) => i.waiting.cause === 'error').length;
+  const n = waiting.length - failed;
   const view = useIdx((s) => s.view);
   const inFront = useIdx(thisProjectId);
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
@@ -42,6 +45,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${n} need you` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home' || view === 'cockpit'} testId="rail-inbox" onClick={() => actions.openHome()}>
         <Inbox aria-hidden className={icon} />
         {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-attn-text">{n}</span> : null}
+        {failed > 0 ? <span data-failed-count={failed} className="absolute bottom-0 right-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}
       </RailButton>
       <RailButton label="Projects" keys={keysFor('projects.go')} selected={view === 'projects'} testId="rail-projects" onClick={() => actions.openProjects()}><LayoutList aria-hidden className={icon} /></RailButton>
       <RailButton label="Activity" keys={keysFor('activity.go')} selected={view === 'activity'} testId="rail-activity" onClick={() => actions.openActivity()}><Gauge aria-hidden className={icon} /></RailButton>
@@ -53,7 +57,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
             <li key={id}>
               <RailButton label={projectLabel(p)} selected={inFront === id && view === 'chat'} testId={`rail-project-${id}`} onClick={() => void actions.openProject(id)}>
                 {/* A project is told apart by its first letter (three folder icons read as one): the name is the tooltip and the button's label. */}
-                <span aria-hidden data-project-mark className="grid size-6 place-items-center rounded-md bg-overlay-hover text-xs font-medium text-sidebar-foreground">{projectLabel(p).trim().charAt(0).toUpperCase()}</span>
+                <PlaceIcon project={p} className="size-icon" />
               </RailButton>
             </li>
           );

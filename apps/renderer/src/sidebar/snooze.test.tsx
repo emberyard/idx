@@ -92,6 +92,7 @@ describe('snooze in the sidebar', () => {
   it('the row menu offers Put away with the five choices; 1 hour asks the host for now + 1 hour and offers Undo', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     for (const label of [PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']) {
       expect(await screen.findByRole('menuitem', { name: label })).toBeInTheDocument();
@@ -111,11 +112,13 @@ describe('snooze in the sidebar', () => {
   it('Until it replies sends a null time; Pick a time opens a dialog that refuses the past and sends the picked time', async () => {
     const { user, client } = renderWithIdx(<><Sidebar /><SnoozePickerForTest /></>, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat a(?!ctions)/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
     expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'a', wakeAt: null });
 
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     await user.click(await screen.findByRole('menuitem', { name: /Pick a time/ }));
     const input = document.querySelector<HTMLInputElement>('[data-snooze-time]')!;
@@ -172,6 +175,7 @@ describe('snooze in the sidebar', () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b') } }) });
     await user.click(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) }));
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.back }));
     expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'b', quiet: true });

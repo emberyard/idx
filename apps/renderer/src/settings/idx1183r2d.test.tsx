@@ -34,11 +34,13 @@ describe('IDX-1183 round 2: Settings', () => {
     expect(more[0]).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('R2-53: the column is the configured width (760)', async () => {
+  it('R3-38: the column is 720 px, anchored with a 48 px left margin', async () => {
     page('general');
     const col = await screen.findByTestId('settings-column');
-    expect(LAYOUT.settingsColumnWidth).toBe(760);
-    expect(col.style.maxWidth).toBe('760px');
+    expect(LAYOUT.settingsColumnWidth).toBe(720);
+    expect(col.style.maxWidth).toBe('720px');
+    expect(col.className).toContain('ml-12');
+    expect(col.className).not.toContain('mx-auto');
   });
 
   it('R2-49: a `command` in a help line is drawn as code, never as backticks', async () => {

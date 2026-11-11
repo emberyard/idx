@@ -9,7 +9,7 @@ import { formatAge, uiPlatform } from '../lib/format';
 import { showHereLabel } from '@idx/protocol/config';
 import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
-import { Button, DropdownMenu, IconButton, Loader, Tooltip, toast, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, Tooltip, toast, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { aboutLine, metaLine, unsavedWhy } from './cards';
 import { shortPath } from '../browse/Browser';
@@ -144,6 +144,10 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
   if (!res.enabled) return <p role="status" data-found-off className="px-4 py-6 text-sm text-muted-foreground">{C.off}</p>;
   const s = res.scan;
   const status = s.running ? C.scanning(s.dirsListed) : s.reading > 0 ? C.reading(s.reading) : s.finishedAt === null ? C.neverScanned : C.lastScan(formatAge(now - s.finishedAt));
+  // ticket 1183 r3: while nothing has been found, one muted line. The list (and its heading) appears with the first folder.
+  if (res.folders.length === 0 && (s.running || s.reading > 0 || s.finishedAt === null)) {
+    return <p role="status" data-found-status className="px-4 py-6 text-sm text-muted-foreground">{status}</p>;
+  }
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-found-panel data-found-scanning={s.running || s.reading > 0 ? '' : undefined}>
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2">
@@ -156,7 +160,7 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
           </span>
         ) : null}
         {/* One state at a time: while it looks, the status says so (and the spinner); the button is there when it is not. */}
-        {s.running ? <Loader /> : <Button size="xs" variant="secondary" data-found-scan onClick={() => void run(() => client.call('found.scan', {}))}><RefreshCw aria-hidden />{C.scanNow}</Button>}
+        {s.running ? null : <Button size="xs" variant="secondary" data-found-scan onClick={() => void run(() => client.call('found.scan', {}))}><RefreshCw aria-hidden />{C.scanNow}</Button>}
       </div>
       {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-muted-foreground">{C.partial}</p> : null}
       {res.cap !== null ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.limited(res.cap)}</p> : null}
