@@ -137,12 +137,14 @@ describe('hairlines (IDX-1170: dark 12%)', () => {
 
 /**
  * IDX-1183: the ladder is pinned as numbers. Every adjacent pair of each theme is at or above its target (computed from the real token
- * values, 8-bit painted), so a token edit that flattens the app back into one slab fails here. Competitor range, measured from the
+ * values, 8-bit painted), so a token edit that flattens the app back into one slab fails here. The dark targets sit about .03 above the visible
+ * goal because the model paints near-black about 3 levels darker than the real window does (measured in the Electron window at 2560x1440: sidebar
+ * model 1.124 = 1.095 on screen, card 1.185 = 1.13). Screen goals: sidebar vs page >= 1.09, card vs page >= 1.12. Competitor range, measured from the
  * captures: Codex sidebar vs page 1.10, Cursor 1.15, Claude desktop 1.05-1.10.
  */
 describe('the surface ladder is pinned (IDX-1183)', () => {
   const LADDER: Record<'dark' | 'light', Array<[keyof typeof SURFACES, keyof typeof SURFACES, number]>> = {
-    dark: [['sidebar', 'window', 1.09], ['window', 'card', 1.12], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.12]],
+    dark: [['sidebar', 'window', 1.12], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.12]],
     light: [['sidebar', 'window', 1.08], ['window', 'card', 1.08], ['window', 'message', 1.15]],
   };
   for (const theme of ['dark', 'light'] as const) {

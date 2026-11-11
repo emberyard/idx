@@ -161,8 +161,8 @@ const meaning = {
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.72, 0.07, FOCUS_HUE), 'focus-text': oklch(0.78, 0.07, FOCUS_HUE),
-    /* Warm white over any surface: hover 6%, pressed 8.5%, selected 11% (IDX-1183, spec 3.2): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
-    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.085), 'overlay-selected': oklch(0.95, 0.01, NH, 0.11),
+    /* Warm white over any surface: hover 6%, pressed 9%, selected 12% (IDX-1183; spec 3.2 says 11%, the darker sidebar needs 12 to stay >= 1.25 off itself): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
+    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.09), 'overlay-selected': oklch(0.95, 0.01, NH, 0.12),
   },
   light: {
     danger: oklch(0.55, 0.2, 24), 'danger-text': oklch(0.49, 0.19, 24), 'danger-surface': tint('danger', 9),
@@ -214,27 +214,27 @@ const light: Table = {
 };
 const dark: Table = {
   /* Dark is the primary theme (warm charcoal, hue 85). Elevation, lightest at the top of a stack (IDX-1170, spec §3.2):
-     well .12 < sidebar .155 < window .205 < card .255 < popover .295 < message .315 (IDX-1183: the live sidebar, window and card measured 1.06 and 1.09 against the window; there is no grain on top any more, so painted = token).
+     well .11 < sidebar .13 < window .205 < card .27 < popover .31 < message .33 (IDX-1183: the live sidebar, window and card measured 1.06 and 1.09 against the window; there is no grain on top any more, so painted = token).
      Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
   background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
-  card: n(0.255), popover: n(0.295),
+  card: n(0.27), popover: n(0.31),
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
   secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.79, 0.011),
-  message: n(0.315, 0.0065),
+  message: n(0.33, 0.0065),
   /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.155), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
+  sidebar: n(0.13), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
   'sidebar-border': n(0.95, 0.01, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
   'status-idle': n(0.6, 0.01),
   'attn-running': n(0.6, 0.01),
-  well: n(0.12),
+  well: n(0.11),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),
