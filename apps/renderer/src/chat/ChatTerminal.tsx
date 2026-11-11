@@ -38,8 +38,8 @@ function RestartedBanner({ sessionId, agy, hookless }: { sessionId: string; agy:
       <span>{hookless ? RESTART_RESUME.copy.hooklessRow : RESTART_RESUME.copy.terminalBanner}</span>
       <span className="hidden sm:inline">· {agy ? RESTART_RESUME.copy.terminalAgy : hookless ? RESTART_RESUME.copy.hooklessDetail : RESTART_RESUME.copy.rowDetail}</span>
       <span className="flex items-center gap-1">
-        <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{agy ? RESTART_RESUME.copy.terminalAgyLabel : hookless ? RESTART_RESUME.copy.continue : RESTART_RESUME.copy.terminalContinue}</Button>
-        <Button size="xs" variant="ghost-muted" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
+        <Button size="sm" variant="quiet" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{agy ? RESTART_RESUME.copy.terminalAgyLabel : hookless ? RESTART_RESUME.copy.continue : RESTART_RESUME.copy.terminalContinue}</Button>
+        <Button size="sm" variant="quiet" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
       </span>
     </div>
   );

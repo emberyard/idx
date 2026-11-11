@@ -6,7 +6,7 @@ import { autoParkCandidates, useAutoParkInput, useMergedChats } from '../sidebar
 import { useClient, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog, toast } from '../ui';
+import { Button, Dialog, FoldToggle, Input, Textarea, toast } from '../ui';
 
 /*
  * ticket 705: what a Labs row adds beyond its switch, by feature id. `Detail` sits under the row; `confirmFirst` says whether moving the
@@ -58,7 +58,7 @@ function AutoParkConfirm({ row, next, onDone }: { row: LabRow; next: LabState; o
           </ul>
         ) : null}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => onDone(false)}>{C.cancel}</Button>
+          <Button variant="secondary" onClick={() => onDone(false)}>{C.cancel}</Button>
           <Button ref={go} data-auto-park-go disabled={loaded === null} onClick={() => { usePrefs.getState().update({ autoParkConfirmed: true }); onDone(true); }}>{C.confirm}</Button>
         </div>
       </div>
@@ -85,30 +85,29 @@ export function FoundFoldersDetail() {
       toast({ title: C.settingsSaved, tone: 'success' });
     } catch { toast({ title: C.settingsInvalid, tone: 'error' }); }
   };
-  const area = 'min-h-16 w-full rounded-md border border-border bg-background p-2 type-code text-foreground focus-ring';
   return (
     <div data-found-settings className="flex flex-col gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
       <label className="flex flex-col gap-1">{C.settingsRoots}
-        <textarea data-found-roots value={roots} rows={Math.max(2, roots.split("\n").length)} disabled={!loaded} onChange={(e) => setRoots(e.target.value)} className={area} spellCheck={false} />
+        <Textarea variant="code" data-found-roots value={roots} rows={Math.max(2, roots.split("\n").length)} disabled={!loaded} onChange={(e) => setRoots(e.target.value)} spellCheck={false} />
       </label>
       <div className="flex flex-col gap-1">
-        <button type="button" className="w-fit text-left font-medium text-foreground" data-found-excludes-toggle aria-expanded={editExcludes} onClick={() => setEditExcludes((v) => !v)}>
+        <FoldToggle open={editExcludes} data-found-excludes-toggle onToggle={() => setEditExcludes((v) => !v)}>
           {C.editExcludes(lines(excludes).length)}
-        </button>
+        </FoldToggle>
         {editExcludes ? (
           <label className="flex flex-col gap-1">{C.settingsExcludes}
-            <textarea data-found-excludes value={excludes} rows={Math.max(4, excludes.split('\n').length)} disabled={!loaded} onChange={(e) => setExcludes(e.target.value)} className={area} spellCheck={false} />
+            <Textarea variant="code" data-found-excludes value={excludes} rows={Math.max(4, excludes.split('\n').length)} disabled={!loaded} onChange={(e) => setExcludes(e.target.value)} spellCheck={false} />
           </label>
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">{C.settingsDepth}
-          <input data-found-depth type="number" min={FOUND_FOLDERS.depth.min} max={FOUND_FOLDERS.depth.max} value={depth} disabled={!loaded} onChange={(e) => setDepth(Number(e.target.value) || FOUND_FOLDERS.depth.default)}
-            className="h-control-sm w-16 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-ring" />
+          <Input size="sm" data-found-depth type="number" min={FOUND_FOLDERS.depth.min} max={FOUND_FOLDERS.depth.max} value={depth} disabled={!loaded} onChange={(e) => setDepth(Number(e.target.value) || FOUND_FOLDERS.depth.default)}
+            className="w-16" />
         </label>
         <span className="flex-1" />
-        <Button size="xs" variant="ghost" data-found-reset disabled={!loaded || isDefault} onClick={() => void save(true)}>{C.settingsReset}</Button>
-        <Button size="xs" variant="outline" data-found-save disabled={!loaded} onClick={() => void save(false)}>{C.settingsSave}</Button>
+        <Button size="sm" variant="ghost" data-found-reset disabled={!loaded || isDefault} onClick={() => void save(true)}>{C.settingsReset}</Button>
+        <Button size="sm" variant="secondary" data-found-save disabled={!loaded} onClick={() => void save(false)}>{C.settingsSave}</Button>
       </div>
     </div>
   );

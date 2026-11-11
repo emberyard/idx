@@ -19,7 +19,7 @@ export function LessonsRow() {
   return (
     <Section name={C.title} title={C.title}>
       <SettingRow label={C.title} {...(allowed ? (count ? { help: count } : {}) : { help: C.off })}>
-        <Button size="sm" variant="outline" disabled={!allowed} data-testid="lessons-open" onClick={openLessons}>Open</Button>
+        <Button size="sm" variant="secondary" disabled={!allowed} data-testid="lessons-open" onClick={openLessons}>Open</Button>
       </SettingRow>
     </Section>
   );

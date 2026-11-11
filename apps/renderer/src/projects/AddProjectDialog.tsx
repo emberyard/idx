@@ -1,7 +1,7 @@
 import { PROJECTS_PAGE, ACTION_COPY, keysFor } from '#config';
 import { FolderPlus } from 'lucide-react';
 import { useActions } from '../store/context';
-import { Button, Dialog, Tooltip } from '../ui';
+import { Button, Card, Dialog, Tooltip } from '../ui';
 import { FoundFoldersPanel } from './FoundFolders';
 
 /**
@@ -22,9 +22,9 @@ export function AddProjectDialog({ open, onClose }: { open: boolean; onClose(): 
           <p className="text-sm text-muted-foreground">{D.drop}</p>
         </div>
         <h3 className="section-title">{D.found}</h3>
-        <div className="flex max-h-[50vh] min-h-48 flex-col overflow-hidden rounded-lg border border-border bg-card">
+        <Card padded={false} className="flex max-h-[50vh] min-h-48 flex-col overflow-hidden">
           <FoundFoldersPanel compact />
-        </div>
+        </Card>
       </div>
     </Dialog>
   );

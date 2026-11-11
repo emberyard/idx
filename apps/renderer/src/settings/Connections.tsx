@@ -23,7 +23,7 @@ export function Connections() {
   const [reload, setReload] = useState(0);
   return (
     <Sections>
-      <PageActions><Button size="sm" variant="outline" onClick={() => setReload((n) => n + 1)}><RefreshCw aria-hidden />Refresh</Button></PageActions>
+      <PageActions><Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}><RefreshCw aria-hidden />Refresh</Button></PageActions>
       <Section name={MCP.copy.title} title={MCP.copy.title}
         more={<>From your Claude Code settings, as the open chat sees them. Add or remove them with <code className="type-code">claude mcp</code> or a project&apos;s <code className="type-code">.mcp.json</code>.</>}>
         {/* a Gemini or Antigravity chat has no MCP list here: the host picks the most recent running Claude chat instead */}

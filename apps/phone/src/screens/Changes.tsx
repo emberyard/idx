@@ -7,6 +7,7 @@ import { useConn } from '../app';
 import { usePhone } from '../store';
 import { Header } from '../parts/ui';
 import { Skeleton } from './Home';
+import { Button, EmptyBlock, EmptyState, Notice, RowMain, RowSummary } from '../kit';
 
 const W = PHONE_WEB.copy.changes;
 
@@ -26,11 +27,11 @@ function FileView({ f, open }: { f: FileDiff; open: boolean }) {
   const { lines, more } = f.kind === 'binary' || f.kind === 'too_large' ? { lines: [], more: 0 } : phoneLines(f.patch);
   return (
     <details className="diff-file" data-testid="diff-file" open={open}>
-      <summary className="row">
-        <span className="row-main"><PathLabel path={f.path} /></span>
-        {f.kind === 'binary' || f.kind === 'too_large' ? <span className="diff-count notice">{f.kind === 'binary' ? PHONE_WEB.copy.changes.binary : PHONE_WEB.copy.changes.tooLarge}</span>
+      <RowSummary>
+        <RowMain><PathLabel path={f.path} /></RowMain>
+        {f.kind === 'binary' || f.kind === 'too_large' ? <Notice as="span" className="diff-count">{f.kind === 'binary' ? PHONE_WEB.copy.changes.binary : PHONE_WEB.copy.changes.tooLarge}</Notice>
           : <span className="diff-count"><span className="add">+{f.add}</span> <span className="del">−{f.del}</span></span>}
-      </summary>
+      </RowSummary>
       {f.kind === 'binary' ? <p className="muted">{A.binaryFile}</p>
         : f.kind === 'too_large' ? <p className="muted">{A.tooLargeFile}</p>
           : (
@@ -67,17 +68,17 @@ export function ChangesScreen({ id, summaryId }: { id: string; summaryId: string
       <Header back title={A.changesTitle} subtitle={session?.title || GLOSSARY.newChat} />
       <section className="section">
         {files && total ? <p className="changes-total" data-testid="changes-total">{A.filesCount(files.length)} · <span className="add">+{total.add}</span> <span className="del">−{total.del}</span></p> : null}
-        {problem === 'gone' ? <p className="empty" data-testid="changes-gone">{A.changesUnavailable}</p>
+        {problem === 'gone' ? <EmptyState data-testid="changes-gone">{A.changesUnavailable}</EmptyState>
           : problem === 'failed' ? (
-            <div className="empty-block" role="alert" data-testid="changes-failed">
+            <EmptyBlock role="alert" data-testid="changes-failed">
               <p>{W.failed}</p>
-              <button type="button" className="btn" onClick={load} disabled={!online}>{W.retry}</button>
-            </div>
+              <Button onClick={load} disabled={!online}>{W.retry}</Button>
+            </EmptyBlock>
           )
-            : files === null ? (online ? <Skeleton label={W.loading} /> : <p className="empty" data-testid="changes-offline">{W.offline}</p>)
-              : files.length === 0 ? <p className="empty">{A.noChanges}</p>
+            : files === null ? (online ? <Skeleton label={W.loading} /> : <EmptyState data-testid="changes-offline">{W.offline}</EmptyState>)
+              : files.length === 0 ? <EmptyState>{A.noChanges}</EmptyState>
                 : <div className="list list-clip" data-testid="changes">{files.map((f, i) => <FileView key={f.path} f={f} open={i < 3} />)}</div>}
-        <p className="notice changes-note">{A.changesReadOnly}</p>
+        <Notice className="changes-note">{A.changesReadOnly}</Notice>
       </section>
     </main>
   );

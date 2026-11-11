@@ -131,3 +131,22 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
     </div>
   );
 }
+
+/**
+ * ticket 1164 (wave 3, lane K3): the controlled disclosure toggle, for a "More" / "Advanced" / "Tools (3)" line whose open state lives in the caller (a panel that
+ * stays mounted, a setting remembered elsewhere). Same chevron, 28 high, same ink and ring as the `Fold` header; the caller wires `aria-controls` to its panel.
+ */
+export function FoldToggle({ open, onToggle, controls, className, children, ...rest }: { open: boolean; onToggle: () => void; controls?: string | undefined; className?: string | undefined; children: ReactNode } & Record<`data-${string}`, string | boolean | undefined>) {
+  return (
+    <button type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle} data-kit="fold-toggle" {...rest}
+      className={cn('inline-flex h-control-sm w-fit items-center gap-1.5 rounded-md px-1 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring', className)}>
+      <FoldChevron open={open} />
+      {children}
+    </button>
+  );
+}
+
+/** The whole-row header of a `useFold` fold that is laid out by the caller (a licence list, an error list): the fold's own button props, the shared header classes. */
+export function FoldHeader({ fold, className, children }: { fold: FoldState; className?: string | undefined; children: ReactNode }) {
+  return <button {...fold.buttonProps} data-kit="fold-header" className={cn(FOLD_HEADER, className)}>{children}</button>;
+}

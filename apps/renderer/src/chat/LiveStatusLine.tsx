@@ -8,7 +8,7 @@ import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
 import { useAskStop } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { Button, StatusGlyph } from '../ui';
+import { Button, StatusGlyph, Tooltip } from '../ui';
 import { useDetailLevelInForce } from './detailLevel';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TimelineItem } from './timeline';
@@ -86,9 +86,9 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
           <span data-live-why className="min-w-0 flex-1 basis-64" title={why}>{why}</span>
           {kept ? null : (
             <span data-live-actions className="flex shrink-0 items-center gap-1">
-              <Button size="xs" variant="outline" title={LIVE_STATUS.copy.keepWaitingTitle} onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button>
-              {s.stoppable ? <Button size="xs" variant="outline" title={LIVE_STATUS.copy.stopTitle} onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button> : null}
-              <Button size="xs" variant="outline" title={LIVE_STATUS.copy.logTitle} onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button>
+              <Tooltip label={LIVE_STATUS.copy.keepWaitingTitle}><Button size="sm" variant="secondary" onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button></Tooltip>
+              {s.stoppable ? <Tooltip label={LIVE_STATUS.copy.stopTitle}><Button size="sm" variant="secondary" onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button></Tooltip> : null}
+              <Tooltip label={LIVE_STATUS.copy.logTitle}><Button size="sm" variant="secondary" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button></Tooltip>
             </span>
           )}
         </div>

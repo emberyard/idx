@@ -70,7 +70,7 @@ export function ShipAction({ sessionId, state, fixSends }: { sessionId: string; 
 export function RerunLink({ sessionId }: { sessionId: string }) {
   const { sheet } = useShipUi(sessionId);
   if (sheet !== null) return null;
-  return <Button size="sm" variant="ghost-muted" data-testid="ship-rerun" onClick={() => openSheet(sessionId, 'rerun')}>{C.card.rerunFailed}</Button>;
+  return <Button size="sm" variant="quiet" data-testid="ship-rerun" onClick={() => openSheet(sessionId, 'rerun')}>{C.card.rerunFailed}</Button>;
 }
 
 /** The confirm for sending the failure again (Medium from the 3rd send), with "What the agent gets" unfolded. */
@@ -133,7 +133,7 @@ export function ShipSheets({ sessionId, fixSends, runIds }: { sessionId: string;
 export function UndoCommit({ sessionId, sha }: { sessionId: string; sha: string }) {
   const client = useClient();
   return (
-    <Button size="sm" variant="ghost-muted" data-testid="undo-commit" className="shrink-0"
+    <Button size="sm" variant="quiet" data-testid="undo-commit" className="shrink-0"
       onClick={() => {
         client.call('git.undoCommit', { sessionId, sha }).then(
           () => { setCommitted(sessionId, null); toast({ title: SHIP_UI.undoneToast(sha.slice(0, 7)) }); },
@@ -157,7 +157,7 @@ export function FixStatus({ sessionId, sentAt, held, tries }: { sessionId: strin
       {held ? (
         <span data-testid="ship-held" className="flex min-w-0 flex-wrap items-center gap-2">
           <span>{SHIP_UI.heldPush}</span>
-          <Button size="xs" variant="ghost-muted" data-testid="ship-let-push"
+          <Button size="sm" variant="quiet" data-testid="ship-let-push"
             onClick={() => { void client.call('pr.shipHold', { sessionId, on: false }).then(() => refreshShip(sessionId), (e: unknown) => toast({ title: errorMessage(e), tone: 'error' })); }}>{C.chip.letAgentPush}</Button>
         </span>
       ) : null}

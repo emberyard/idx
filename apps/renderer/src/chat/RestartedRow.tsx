@@ -42,8 +42,8 @@ export function RestartedRow({ sessionId, messageId, detail }: { sessionId: stri
       <span className="min-w-0 flex-1">{RESTART_RESUME.copy.row}{rest ? <span className="hidden sm:inline"> · {rest}</span> : null}</span>
       {latest && mark && canContinue ? (
         <span className="flex items-center gap-1">
-          {canContinue ? <Button size="xs" variant="outline" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button> : null}
-          <Button size="xs" variant="ghost-muted" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
+          {canContinue ? <Button size="sm" variant="secondary" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button> : null}
+          <Button size="sm" variant="quiet" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
         </span>
       ) : null}
     </div>

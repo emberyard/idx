@@ -5,7 +5,7 @@ import type { RecallRead } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
-import { Button, Dialog, DropdownMenu, type MenuEntry, toast } from '../ui';
+import { Button, Dialog, DropdownMenu, toast, Tooltip, type MenuEntry } from '../ui';
 import { Marked } from '../ui/Listbox';
 import { closePastChat, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
 
@@ -98,7 +98,7 @@ export function PastChatViewer() {
           {state === 'gone' ? <p className="py-6 text-left text-sm text-muted-foreground">{C.viewerGone}</p> : null}
           {state === 'error' ? <p className="py-6 text-left text-sm text-error-foreground">{C.viewerError}</p> : null}
           {data && first > 0 ? (
-            <div className="pb-2 text-center"><Button size="xs" variant="ghost-muted" onClick={() => setSpan((s) => ({ ...s, before: Math.min(s.before + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerEarlier}</Button></div>
+            <div className="pb-2 text-center"><Button size="sm" variant="quiet" onClick={() => setSpan((s) => ({ ...s, before: Math.min(s.before + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerEarlier}</Button></div>
           ) : null}
           <ol className="flex flex-col gap-2" onKeyDown={(e) => {
             if (!data || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
@@ -129,14 +129,14 @@ export function PastChatViewer() {
             })}
           </ol>
           {data && last < data.total - 1 ? (
-            <div className="pt-2 text-center"><Button size="xs" variant="ghost-muted" onClick={() => setSpan((s) => ({ ...s, after: Math.min(s.after + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerLater}</Button></div>
+            <div className="pt-2 text-center"><Button size="sm" variant="quiet" onClick={() => setSpan((s) => ({ ...s, after: Math.min(s.after + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerLater}</Button></div>
           ) : null}
         </div>
         <footer className="flex flex-wrap items-center gap-2 px-4 py-3">
           <span className="mr-auto text-xs text-muted-foreground tabular-nums">{data ? C.viewerPosition(seq + 1, data.total) : ''}</span>
           <Button size="sm" variant="ghost" disabled={!excerpt} onClick={() => { void navigator.clipboard?.writeText(excerpt).then(() => toast({ title: C.copied }), () => undefined); }}><Copy aria-hidden />{C.copyExcerpt}</Button>
           <DropdownMenu label={C.quoteInto} search={{ label: C.quoteSearch, placeholder: C.quoteSearch, empty: C.quoteNone }} entries={entries.length ? entries : [{ kind: 'item', id: 'none', label: C.noTarget, disabled: true, onSelect: () => undefined }]} align="end" side="top" openOn="first"
-            trigger={(p) => <Button {...p} size="sm" variant="outline" disabled={!excerpt} title={C.quoteIntoHelp}><Quote aria-hidden />{C.quoteInto}</Button>} />
+            trigger={(p) => <Tooltip label={C.quoteIntoHelp}><Button {...p} size="sm" variant="secondary" disabled={!excerpt}><Quote aria-hidden />{C.quoteInto}</Button></Tooltip>} />
           {openHere ? <Button size="sm" onClick={openHere}><ExternalLink aria-hidden />{C.openHere}</Button> : null}
         </footer>
       </div>

@@ -4,7 +4,7 @@ import type { TimeInsights, TimeStat } from '@idx/protocol/time-ledger';
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Badge, SkeletonList } from '../ui';
+import { AsyncBoundary, Badge, SkeletonList, Table, Td as KitTd, Th as KitTh, Tr } from '../ui';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { Card, Section } from './parts';
 
@@ -48,9 +48,9 @@ export function HistoryCards({ range: wanted }: { range?: { from: number; to: nu
 function Blurb({ children }: { children: ReactNode }) {
   return <p className="px-4 pt-3 text-xs text-muted-foreground">{children}</p>;
 }
-const Th = ({ children, right = false }: { children: ReactNode; right?: boolean }) => <th className={`whitespace-nowrap px-3 py-1.5 font-normal ${right ? 'text-right' : 'text-left'}`}>{children}</th>;
+const Th = ({ children, right = false }: { children: ReactNode; right?: boolean }) => <KitTh numeric={right} className="whitespace-nowrap">{children}</KitTh>;
 const Td = ({ children, right = false, title }: { children: ReactNode; right?: boolean; title?: string | undefined }) => (
-  <td className={`px-3 py-1.5 ${right ? 'whitespace-nowrap text-right type-meta tabular-nums text-muted-foreground' : 'max-w-0 truncate'}`} title={title}>{children}</td>
+  <KitTd numeric={right} className={right ? 'whitespace-nowrap type-meta text-muted-foreground' : 'max-w-0 truncate'} title={title}>{children}</KitTd>
 );
 
 function useNames() {
@@ -65,23 +65,23 @@ function Turns({ d }: { d: TimeInsights }) {
     <Card>
       <Blurb>{C.turnsBlurb}</Blurb>
       {d.turns.length === 0 ? <p className="p-4 text-sm text-muted-foreground" data-diag-empty="turns">{C.turnsNone}</p> : (
-        <table className="w-full text-sm" data-diag="turns">
-          <thead className="text-xs text-muted-foreground"><tr><Th>{C.turnCols.start}</Th><Th right>{C.turnCols.took}</Th><Th>{C.turnCols.end}</Th><Th>{C.turnCols.chat}</Th><Th>{C.turnCols.cli}</Th></tr></thead>
+        <Table label={C.turnsBlurb} data-diag="turns">
+          <thead><tr><Th>{C.turnCols.start}</Th><Th right>{C.turnCols.took}</Th><Th>{C.turnCols.end}</Th><Th>{C.turnCols.chat}</Th><Th>{C.turnCols.cli}</Th></tr></thead>
           <tbody>
             {list.shown.map((t) => {
               const end = t.end === null ? C.turnsRunning : (C.turnEnd as Record<string, string>)[t.endCause ?? ''] ?? '';
               return (
-                <tr key={t.id} className="border-t border-border" data-turn={t.id} data-stuck={t.stuck ? '1' : undefined}>
+                <Tr key={t.id} data-turn={t.id} data-stuck={t.stuck ? '1' : undefined}>
                   <Td>{when(t.start)}</Td>
                   <Td right>{dur((t.end ?? d.now) - t.start)}</Td>
                   <Td>{end}{t.stuck ? <> <Badge tone="neutral">{C.stuck}</Badge></> : null}</Td>
                   <Td title={name(t.sessionId)}>{name(t.sessionId)}</Td>
                   <Td>{t.cli ?? ''}</Td>
-                </tr>
+                </Tr>
               );
             })}
           </tbody>
-        </table>
+        </Table>
       )}
       <div className="px-2"><ShowAllButton list={list} noun="turns" /></div>
     </Card>
@@ -95,20 +95,20 @@ function Jobs({ d }: { d: TimeInsights }) {
     <Card>
       <Blurb>{C.jobsBlurb}</Blurb>
       {d.jobs.length === 0 ? <p className="p-4 text-sm text-muted-foreground" data-diag-empty="jobs">{C.jobsNone}</p> : (
-        <table className="w-full text-sm" data-diag="jobs">
-          <thead className="text-xs text-muted-foreground"><tr><Th>{C.jobCols.start}</Th><Th right>{C.jobCols.took}</Th><Th>{C.jobCols.outcome}</Th><Th>{C.turnCols.chat}</Th><Th>{C.jobCols.kind}</Th></tr></thead>
+        <Table label={C.jobsBlurb} data-diag="jobs">
+          <thead><tr><Th>{C.jobCols.start}</Th><Th right>{C.jobCols.took}</Th><Th>{C.jobCols.outcome}</Th><Th>{C.turnCols.chat}</Th><Th>{C.jobCols.kind}</Th></tr></thead>
           <tbody>
             {list.shown.map((j) => (
-              <tr key={j.id} className="border-t border-border" data-job={j.id}>
+              <Tr key={j.id} data-job={j.id}>
                 <Td>{when(j.start)}</Td>
                 <Td right>{dur((j.end ?? d.now) - j.start)}</Td>
                 <Td>{j.end === null ? C.jobRunning : (C.jobOutcome as Record<string, string>)[j.outcome ?? ''] ?? j.outcome ?? ''}{j.stuck ? <> <Badge tone="neutral">{C.jobSelfMatch}</Badge></> : null}</Td>
                 <Td title={name(j.sessionId)}>{name(j.sessionId)}</Td>
                 <Td>{C.jobKind[j.kind]}</Td>
-              </tr>
+              </Tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       <div className="px-2"><ShowAllButton list={list} noun="jobs" /></div>
     </Card>
@@ -117,9 +117,9 @@ function Jobs({ d }: { d: TimeInsights }) {
 
 function StatRow({ label, s, id }: { label: string; s: TimeStat; id: string }) {
   return (
-    <tr className="border-t border-border" data-wait-row={id}>
+    <Tr data-wait-row={id}>
       <Td>{label}</Td><Td right>{s.n}</Td><Td right>{dur(s.median)}</Td><Td right>{dur(s.p90)}</Td>
-    </tr>
+    </Tr>
   );
 }
 
@@ -132,8 +132,8 @@ function Waits({ d }: { d: TimeInsights }) {
       <p className="px-4 pt-1 text-xs" data-wait-open>{w.oldestOpenSince === null ? C.waitsNoOpen : C.waitsOldest(dur(d.now - w.oldestOpenSince))}</p>
       {w.total.n === 0 ? <p className="p-4 text-sm text-muted-foreground" data-diag-empty="waits">{C.waitsNone}</p> : (
         <>
-          <table className="w-full text-sm" data-diag="waits">
-            <thead className="text-xs text-muted-foreground"><tr><Th>{C.waitsTitle}</Th><Th right>{C.waitsCount}</Th><Th right>{C.waitsMedian}</Th><Th right>{C.waitsP90}</Th></tr></thead>
+          <Table label={C.waitsTitle} data-diag="waits">
+            <thead><tr><Th>{C.waitsTitle}</Th><Th right>{C.waitsCount}</Th><Th right>{C.waitsMedian}</Th><Th right>{C.waitsP90}</Th></tr></thead>
             <tbody>
               <StatRow id="all" label="All" s={w.total} />
               <StatRow id="mac" label={W.mac} s={w.byWhere.mac} />
@@ -142,13 +142,13 @@ function Waits({ d }: { d: TimeInsights }) {
               <StatRow id="auto" label={W.auto} s={w.byWhere.auto} />
               {TIME_LEDGER.waitCauses.map((k) => <StatRow key={k} id={k} label={C.waitCause[k]} s={w.byCause[k]} />)}
             </tbody>
-          </table>
-          <table className="w-full text-sm" data-diag="waits-by-day">
-            <thead className="text-xs text-muted-foreground"><tr><Th>{C.waitByDay}</Th><Th right>{C.waitsCount}</Th><Th right>{C.waitsMedian}</Th><Th right>{C.waitsP90}</Th></tr></thead>
+          </Table>
+          <Table label={C.waitByDay} data-diag="waits-by-day">
+            <thead><tr><Th>{C.waitByDay}</Th><Th right>{C.waitsCount}</Th><Th right>{C.waitsMedian}</Th><Th right>{C.waitsP90}</Th></tr></thead>
             <tbody>
               {w.byDay.slice(0, I.days).map((x) => <StatRow key={x.day} id={x.day} label={x.day} s={{ n: x.n, median: x.median, p90: x.p90 }} />)}
             </tbody>
-          </table>
+          </Table>
         </>
       )}
     </Card>

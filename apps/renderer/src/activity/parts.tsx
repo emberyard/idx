@@ -2,20 +2,21 @@ import { USAGE_ACTIVITY } from '#config';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { VirtualList } from '../ui';
+import { Button, Card as KitCard, Tooltip, VirtualList } from '../ui';
 
 const P = USAGE_ACTIVITY.page;
 
 /** A card: the one surface every region on the page uses (card fill, hairline, radius lg, no shadow). */
-export const Card = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('rounded-lg border border-border bg-transparent', className)}>{children}</div>;
+export const Card = ({ children, className, ...rest }: { children: ReactNode; className?: string } & Record<`data-${string}`, string | number | undefined>) => <KitCard padded={false} className={className} {...rest}>{children}</KitCard>;
 
 /** A titled block inside a fold. */
 export const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-2"><h3 className="group-label text-muted-foreground">{title}</h3>{children}</section>;
 
 /** A region of the page: its own heading row (title, optional note, actions), then its body. Each region fails and loads on its own. */
 export function Region({ id, title, note, actions, children, className, card = true }: { id: string; title: ReactNode; note?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; /** ticket 1183: the region is one card (the surface Settings uses), unless it is a row of cards itself (Limits). */ card?: boolean }) {
-  return (
-    <section data-testid={id} aria-label={typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-3', card && 'rounded-lg border border-border bg-card p-4', className)}>
+  const label = typeof title === 'string' ? title : undefined;
+  const content = (
+    <>
       <div className="flex min-h-control-sm flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="section-title">{title}</h2>
         {note ? <span className="type-meta text-muted-foreground">{note}</span> : null}
@@ -23,8 +24,11 @@ export function Region({ id, title, note, actions, children, className, card = t
         {actions}
       </div>
       {children}
-    </section>
+    </>
   );
+  return card
+    ? <KitCard data-testid={id} role="region" aria-label={label} className={cn('flex min-w-0 flex-col gap-3', className)}>{content}</KitCard>
+    : <section data-testid={id} aria-label={label} className={cn('flex min-w-0 flex-col gap-3', className)}>{content}</section>;
 }
 
 /** A figure the host did not supply is the plain words, quiet, never a zero. */
@@ -79,11 +83,12 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
           return (
             <div key={c.id} role="columnheader" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : c.sort ? 'none' : undefined} className={cn('min-w-0', c.right && 'text-right')}>
               {c.sort ? (
-                <button type="button" onClick={() => onSort(c.id)} title={USAGE_ACTIVITY.copy.sortBy(c.label)}
-                  className={cn('inline-flex max-w-full items-center gap-1 rounded-sm hover:text-foreground focus-ring', c.right && 'flex-row-reverse', on && 'text-foreground')}>
-                  <span className="truncate">{c.label}</span>
-                  {on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm shrink-0" /> : <ArrowDown aria-hidden className="size-icon-sm shrink-0" />) : null}
-                </button>
+                <Tooltip label={USAGE_ACTIVITY.copy.sortBy(c.label)}>
+                  <Button variant="quiet" size="sm" onClick={() => onSort(c.id)} className={cn('max-w-full', c.right ? '-mr-2 flex-row-reverse' : '-ml-2', on && 'text-foreground')}>
+                    <span className="truncate">{c.label}</span>
+                    {on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm shrink-0" /> : <ArrowDown aria-hidden className="size-icon-sm shrink-0" />) : null}
+                  </Button>
+                </Tooltip>
               ) : <span className="truncate">{c.label}</span>}
             </div>
           );

@@ -16,12 +16,12 @@ function DeleteRow({ label, help, action, title, body, confirm, disabled, run }:
   const cancel = useRef<HTMLButtonElement>(null);
   return (
     <SettingRow label={label} help={help}>
-      <Button size="sm" variant="outline" disabled={disabled} className="text-danger-text" onClick={() => setOpen(true)}>{action}</Button>
+      <Button size="sm" variant="secondary" disabled={disabled} className="text-danger-text" onClick={() => setOpen(true)}>{action}</Button>
       <Dialog open={open} onOpenChange={setOpen} title={title} severity="danger" initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4 type-ui">{body}</div>
         <DialogFooter>
-          <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button variant="destructive" data-testid="danger-confirm" onClick={() => { setOpen(false); void run(); }}>{confirm}</Button>
+          <Button ref={cancel} variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="danger" data-testid="danger-confirm" onClick={() => { setOpen(false); void run(); }}>{confirm}</Button>
         </DialogFooter>
       </Dialog>
     </SettingRow>

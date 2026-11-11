@@ -8,6 +8,7 @@ import { markFixSent, usePr, usePrs } from '../ship';
 import { usePhone } from '../store';
 import { CheckGlyph } from './PrChip';
 import { ago } from './ui';
+import { Button, ButtonLink, Notice, Sheet, SheetActions } from '../kit';
 
 const C = REVIEW.copy;
 const R = PHONE_REMOTE.v2.result;
@@ -56,12 +57,12 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
         </div>
       ) : null}
       {fixing ? <p className="ship-fix" data-testid="fix-sent" role="status">{C.fixSent(sentAt === undefined ? 'now' : Date.now() - sentAt < 10_000 ? 'now' : ago(sentAt))}</p> : null}
-      {note ? <p className="notice ship-mac" data-testid="from-the-mac">{note}</p> : null}
+      {note ? <Notice className="ship-mac" data-testid="from-the-mac">{note}</Notice> : null}
       <div className="ship-actions">
         {card && result.summaryId && result.files.diff
-          ? <a className="btn btn-secondary" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{C.review}</a> : null}
+          ? <ButtonLink start data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{C.review}</ButtonLink> : null}
         {ship?.url && ship.kind !== 'failing' && ship.kind !== 'merged' && ship.kind !== 'closed'
-          ? <a className="btn" data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</a> : null}
+          ? <ButtonLink data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</ButtonLink> : null}
         {ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} /> : null}
       </div>
     </section>
@@ -103,14 +104,13 @@ function SendFailure({ sessionId, disabled }: { sessionId: string; disabled: boo
   const ask = sendFailureAsk(third ?? 1);
   return (
     <>
-      <button type="button" className="btn btn-primary" data-testid="send-failure" disabled={disabled} onClick={() => setStep('loading')}>{C.card.sendFailure}</button>
+      <Button variant="primary" data-testid="send-failure" disabled={disabled} onClick={() => setStep('loading')}>{C.card.sendFailure}</Button>
       {step !== 'closed' ? (
-        <div className="sheet-back" role="presentation" onClick={close}>
-          <div className={`sheet${step === 'third' ? ' sheet-medium' : ''}`} role="dialog" aria-modal="true" aria-label={SHIP_UI.sendFixHead} data-testid="send-failure-sheet" onClick={(e) => e.stopPropagation()}>
+        <Sheet variant="tall" asks={false} onClose={close} {...(step === 'third' ? { edge: 'medium' as const } : {})} aria-label={SHIP_UI.sendFixHead} data-testid="send-failure-sheet">
             <h2>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</h2>
             {step === 'third' ? <p className="risk-line risk-line-medium" data-testid="risk-word">{ask.word}</p> : null}
             <p>{SHIP_UI.sendFixWhat}</p>
-            {step === 'loading' ? <p className="notice" role="status">{SHIP_UI.loading}</p> : null}
+            {step === 'loading' ? <Notice role="status">{SHIP_UI.loading}</Notice> : null}
             {report ? (
               <details className="fold">
                 <summary>{C.whatAgentGets}</summary>
@@ -118,13 +118,12 @@ function SendFailure({ sessionId, disabled }: { sessionId: string; disabled: boo
               </details>
             ) : null}
             {error ? <p className="error-text" role="alert">{error}</p> : null}
-            <div className="sheet-actions sheet-actions-ship">
-              <button type="button" className="btn" data-testid="send-failure-cancel" onClick={close}>{C.notNow}</button>
-              <button type="button" className="btn btn-primary" data-testid="send-failure-go" disabled={step === 'loading' || step === 'sending' || report === null}
-                onClick={() => void send(step === 'third')}>{C.card.sendFailure}</button>
-            </div>
-          </div>
-        </div>
+            <SheetActions layout="ship">
+              <Button data-testid="send-failure-cancel" onClick={close}>{C.notNow}</Button>
+              <Button variant="primary" data-testid="send-failure-go" disabled={step === 'loading' || step === 'sending' || report === null}
+                onClick={() => void send(step === 'third')}>{C.card.sendFailure}</Button>
+            </SheetActions>
+        </Sheet>
       ) : null}
     </>
   );

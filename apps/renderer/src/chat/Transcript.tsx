@@ -17,7 +17,7 @@ import { ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
 import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
-import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
 import { useRawTranscript } from './replayRepair';
@@ -234,9 +234,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       {start > 0 ? (
         <div className={cn('mx-auto flex w-full justify-center px-gutter pt-4', width)}>
-          <button type="button" className="rounded-full px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))}>
+          <Button variant="quiet" size="sm" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))} className="text-muted-foreground">
             {LONG_CHAT.showEarlier}
-          </button>
+          </Button>
         </div>
       ) : null}
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>

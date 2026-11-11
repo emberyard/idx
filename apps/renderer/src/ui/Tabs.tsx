@@ -6,7 +6,9 @@ import { nextTabIndex } from './tablist';
 export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
   /** ticket 586 / ticket 638: an option that is risky to pick (Bypass): chosen = red tint + a check mark, so colour is not the only cue; not chosen = a plain
    * option (its icon, e.g. a shield, marks it), so the red never makes it look picked. */
-  danger?: boolean }
+  danger?: boolean;
+  /** ticket 1164 (K3): a `data-testid` on the tab button (a page's tests and live checks address its tabs by it). */
+  testId?: string }
 export interface TabsProps<V extends string> {
   label: string;
   items: readonly TabItem<V>[];
@@ -48,6 +50,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
         return (
           <button
             key={t.value}
+            data-testid={t.testId}
             ref={(el) => { refs.current[t.value] = el; }}
             type="button"
             role="tab"

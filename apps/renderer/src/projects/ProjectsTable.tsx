@@ -13,7 +13,7 @@ import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
 import { type BrowserSort, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
-import { Button, EmptyState, IconButton, Segmented, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
+import { Button, EmptyState, IconButton, Segmented, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList, WaitingMark } from '../ui';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
@@ -50,10 +50,12 @@ function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: nu
       <span title={sinceLine(card, now)} className="block truncate text-xs text-muted-foreground">{PROJECT_CARDS.copy.states[card.state]}</span>
       {card.unsaved ? <span data-project-unsaved title={why} className="block truncate text-xs font-medium text-foreground">{PROJECT_CARDS.copy.unsaved}</span> : null}
       {card.suggestArchive ? (
-        <button type="button" data-project-suggest-archive={card.projectId} title={PROJECT_CARDS.copy.suggestArchiveHint} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}
-          onClick={() => void actions.archiveProject(card.projectId)} className="block max-w-full truncate rounded-sm text-left text-xs text-muted-foreground underline-offset-2 transition-quick hover:text-foreground hover:underline focus-ring">
-          {PROJECT_CARDS.copy.suggestArchive}
-        </button>
+        <Tooltip label={PROJECT_CARDS.copy.suggestArchiveHint}>
+          <TextLink data-project-suggest-archive={card.projectId} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}
+            onClick={() => void actions.archiveProject(card.projectId)} className="block max-w-full truncate text-xs no-underline hover:underline">
+            {PROJECT_CARDS.copy.suggestArchive}
+          </TextLink>
+        </Tooltip>
       ) : null}
     </span>
   );
@@ -91,9 +93,9 @@ function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
       {/* ticket 1183: the ⋯ menu is on every row at rest (quiet); Open and Pin join it on hover, focus or the selected row. */}
       <div className="absolute right-2 flex items-center gap-1 rounded-md pl-2" data-row-actions>
         <span className="flex items-center gap-1 rounded-md bg-card pl-1 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100">
-          <Button size="xs" variant="outline" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
+          <Button size="xs" variant="secondary" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
           <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
-            <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
+            <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="quiet" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
               <Pin />
             </IconButton>
           </Tooltip>

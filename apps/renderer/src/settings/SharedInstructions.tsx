@@ -4,7 +4,7 @@ import type { SharedCliRow, SharedPreview, SharedScopeView } from '@idx/protocol
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Badge, Button, Dialog, DropdownMenu, IconButton, toast } from '../ui';
+import { Badge, Button, Dialog, DropdownMenu, IconButton, Table, Td, Th, toast, Tr } from '../ui';
 import { Section } from './row';
 
 const C = S.copy;
@@ -25,12 +25,12 @@ export function SharedInstructions() {
   const picker = projects.length === 0 ? null : (
     <DropdownMenu label={C.projectLabel} align="end"
       entries={projects.map((p) => ({ kind: 'item' as const, id: p.id, label: p.name, checked: p.id === projectId, onSelect: () => setPicked(p.id) }))}
-      trigger={(p) => <Button {...p} variant="outline" size="xs" aria-label={`${C.projectLabel}: ${name}`}><span className="max-w-48 truncate">{name}</span><ChevronDown /></Button>} />
+      trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${C.projectLabel}: ${name}`}><span className="max-w-48 truncate">{name}</span><ChevronDown /></Button>} />
   );
   return (
     <Section name={S.section} title={S.section} bare
       more={<span className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1">{S.intro}</span>{picker ? <span className="flex items-center gap-2"><span>{C.projectLabel}</span>{picker}</span> : null}</span>}>
-      <div data-shared-instructions className="rounded-lg border border-border bg-card">
+      <div data-shared-instructions>
         <SharedTable key={projectId ?? 'none'} projectId={projectId} />
       </div>
       {projects.length === 0 ? <p className="type-meta text-muted-foreground">{C.noProjects}</p> : null}
@@ -77,23 +77,23 @@ function SharedTable({ projectId }: { projectId: string | null }) {
   const clis = (user.view?.rows ?? project.view?.rows ?? []).filter((r) => scopes.some((sc) => { const x = sc.view?.rows.find((y) => y.cli === r.cli); return x ? x.status !== 'not-available' : false; }));
   return (
     <>
-      <table className="w-full table-fixed border-collapse text-left">
+      <Table label={S.section} size="md" className="table-fixed">
         <colgroup><col className="w-28" />{scopes.map((sc) => <col key={sc.scope} />)}</colgroup>
         <thead>
-          <tr className="border-b border-border/70 type-meta text-muted-foreground">
-            <th scope="col" className="px-4 py-2 font-medium">CLI</th>
-            {scopes.map((sc) => <th key={sc.scope} scope="col" className="px-4 py-2 font-medium">{COLUMN[sc.scope]}</th>)}
+          <tr>
+            <Th>CLI</Th>
+            {scopes.map((sc) => <Th key={sc.scope}>{COLUMN[sc.scope]}</Th>)}
           </tr>
         </thead>
         <tbody>
           {clis.map((r) => (
-            <tr key={r.cli} data-cli-row={r.cli} className="border-b border-border/70 align-top last:border-b-0">
-              <th scope="row" className="px-4 py-3 type-ui font-normal text-foreground">{r.name}</th>
-              {scopes.map((sc) => <td key={sc.scope} className="px-4 py-3"><Cell sc={sc} cli={r.cli} /></td>)}
-            </tr>
+            <Tr key={r.cli} data-cli-row={r.cli} className="align-top">
+              <Th scope="row" className="py-3 type-ui font-normal normal-case text-foreground">{r.name}</Th>
+              {scopes.map((sc) => <Td key={sc.scope} className="py-3"><Cell sc={sc} cli={r.cli} /></Td>)}
+            </Tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       {scopes.map((sc) => {
         const v = sc.view;
         return (
@@ -123,11 +123,11 @@ function Cell({ sc, cli }: { sc: Scope; cli: string }) {
     <div className="flex flex-col gap-1" data-cli={row.cli} data-scope-cell={sc.scope}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={TONE[row.status]} data-status={row.status}>{S.status[row.status]}</Badge>
-        {row.canApply ? <Button size="sm" variant="outline" disabled={sc.busy} aria-label={`${verb}: ${row.name} (${COLUMN[sc.scope]})`} onClick={() => void sc.open(row)}>{verb}</Button> : null}
+        {row.canApply ? <Button size="sm" variant="secondary" disabled={sc.busy} aria-label={`${verb}: ${row.name} (${COLUMN[sc.scope]})`} onClick={() => void sc.open(row)}>{verb}</Button> : null}
         {row.undoId ? (
           <DropdownMenu label={`${row.name} ${COLUMN[sc.scope]} menu`} align="end"
             entries={[{ kind: 'item', id: 'undo', label: C.undoButton, disabled: sc.busy, onSelect: () => void sc.undo(row) }]}
-            trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
         ) : null}
       </div>
       <p className="type-meta text-muted-foreground"><RowText row={row} /></p>

@@ -3,7 +3,7 @@ import { ClipboardPaste, Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { usePrefs } from '../theme/prefs';
-import { Button, DropdownMenu, IconButton, Tooltip, toast } from '../ui';
+import { Button, DropdownMenu, IconButton, toast, Tooltip } from '../ui';
 import { linksFor } from './activeLinks';
 import { type ChatLinks, useChatLinks } from './ChatLinks';
 import { cleanShellText } from '../terminal/shell-payload';
@@ -111,20 +111,19 @@ export function RunButtons({ run }: { run: RunShell }) {
       {run.note ? (
         <span data-run-note className="mr-1 flex min-w-0 items-center gap-1.5 truncate text-well-muted" role="status">
           <span className="truncate">{run.note.run ? C.sentRun(run.note.name) : C.sentPaste(run.note.name)}</span>
-          <button type="button" data-run-show aria-label={C.showAria(run.note.name)} onClick={run.show}
-            className="rounded-sm px-1 text-well-foreground underline decoration-well-muted underline-offset-2 hover:decoration-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.show}</button>
+          <Button variant="quiet" size="sm" data-run-show aria-label={C.showAria(run.note.name)} onClick={run.show} className="underline underline-offset-2">{C.show}</Button>
         </span>
       ) : null}
       <Tooltip label={C.runHint} keys={keysFor('shell.runLast')}>
-        <button type="button" data-run-shell aria-label={C.runAria} disabled={run.busy} onClick={run.run} className={HEADER_BTN}>
+        <Button variant="quiet" size="sm" data-run-shell aria-label={C.runAria} disabled={run.busy} onClick={run.run}>
           <Play className="size-icon-sm" aria-hidden />{C.run}
-        </button>
+        </Button>
       </Tooltip>
       {/* ticket 639 (menus audit): a ⌄ menu with one row is a button. */}
       <Tooltip label={C.pasteHint}>
-        <button type="button" data-run-paste aria-label={C.pasteOnly} disabled={run.busy} onClick={run.paste} className={HEADER_BTN}>
+        <Button variant="quiet" size="sm" data-run-paste aria-label={C.pasteOnly} disabled={run.busy} onClick={run.paste}>
           <ClipboardPaste className="size-icon-sm" aria-hidden />
-        </button>
+        </Button>
       </Tooltip>
     </>
   );
@@ -144,8 +143,8 @@ export function RunConfirm({ run }: { run: RunShell }) {
       <p className="text-well-muted">{why}</p>
       <pre data-run-confirm-text className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-well-border bg-well-raised p-2 type-code">{run.text}</pre>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button size="xs" variant="primary" data-run-confirm-run onClick={run.confirm}>{C.confirmRun}</Button>
-        <Button ref={cancel} size="xs" variant="outline" data-run-confirm-cancel onClick={run.cancel}>{C.confirmCancel}</Button>
+        <Button size="sm" variant="primary" data-run-confirm-run onClick={run.confirm}>{C.confirmRun}</Button>
+        <Button ref={cancel} size="sm" variant="secondary" data-run-confirm-cancel onClick={run.cancel}>{C.confirmCancel}</Button>
         <span className="text-well-muted">{run.risk.reasons.length > 0 ? C.confirmRemember : ''}</span>
       </div>
     </div>

@@ -17,7 +17,7 @@ export function AwayChoiceRow({ part, sessionId }: { part: NoticePart & { awayCh
   return (
     <div data-away-choice className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <span className="min-w-0" title={part.detail}>{part.title}</span>
-      <Button size="xs" variant="ghost-muted" data-away-change onClick={change}>{C.change}</Button>
+      <Button size="sm" variant="quiet" data-away-change onClick={change}>{C.change}</Button>
     </div>
   );
 }
