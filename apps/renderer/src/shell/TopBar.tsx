@@ -8,7 +8,6 @@ import { useNeedsYouCount } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate, useEnterMotion } from '../ui';
-import { selectPanelFolded } from '../panel/PanelRail';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -66,7 +65,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
   // ticket 1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
-  const panelShown = useIdx((s) => s.rightPanel.open && !selectPanelFolded(s));
+  const panelShown = useIdx((s) => s.rightPanel.open);
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);

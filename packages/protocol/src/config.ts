@@ -1977,11 +1977,8 @@ export const PANEL_MENU = {
   maximize: 'Maximize panel',
   restore: 'Restore panel',
   close: 'Close panel',
-  /**
-   * IDX-926: a panel open on a tab with nothing for this chat (Diff before the first change) folds to a slim rail of tab icons
-   * instead of taking a third of the window to say "No changes"; it opens out by itself once the tab has something.
-   */
-  rail: { label: 'Panel tabs', diffEmpty: 'Diff: no changes in this chat yet', open: (tab: string): string => `Show ${tab}` },
+  /** R2-64: the way back to the chat when the panel took its place (a window under `LAYOUT.rightPanel.splitMinWindow`). */
+  backToChat: 'Chat',
   /**
    * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
    * the panel (the menu after the tabs). The same action is also this submenu row, so the menu bar can reach it; it is not a
@@ -2377,13 +2374,10 @@ export const LAYOUT = {
   rightPanel: {
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,
     /**
-     * IDX-926: the panel docks beside the chat only when the chat keeps at least this much next to it; below that it floats over the
-     * chat (desktop critique: at 1024 wide a docked panel took 35% and squeezed the chat to about 410 px, under a readable line).
-     * IDX-1178: 720 = the 680 reading column plus its gutters, counted against the panel's DEFAULT width, so 1440 floats it and 1920 docks it.
+     * IDX-1183 (R2-63, R2-64): from this window width (px) the panel sits beside the chat and pushes it; under it the panel replaces the chat
+     * (with a back control) and never overlays it. It was a floating sheet over the transcript and the message box at 1440.
      */
-    dockChatMin: 720,
-    /** IDX-1183 (WAVE5 section 3): under this window width a floating panel covers the whole chat column (a full-width sheet); a part-width one left chat text and the table cut off at its edge. */
-    fullWidthBelow: 1100,
+    splitMinWindow: 1200,
   },
   /** The chat column never gets narrower than this when the panel or sidebar grows. */
   mainMin: 360,
@@ -4979,7 +4973,7 @@ export type FileOpenMode = (typeof FILE_OPEN.modes)[number];
 export const OPEN_PLACE = {
   kinds: ['file', 'diff', 'plan', 'todo', 'page', 'output'] as const,
   /** Home tab per kind. */
-  home: { file: 'details', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
+  home: { file: 'files', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
   /** Tabs a person may pin a kind to. A kind with one entry has no setting. */
   allowed: { file: ['details', 'files'], diff: ['diff'], plan: ['details'], todo: ['details'], page: ['browser'], output: ['details'] } as const,
   copy: {
@@ -11177,8 +11171,9 @@ export const PERMISSIONS = {
   },
   setup: {
     title: 'Set up permissions',
-    intro: 'IDX can ask macOS for the recommended permissions now, one at a time, so nothing surprises you later. Each step explains what will happen before the macOS question appears. You can skip any step or stop and continue later from Settings ▸ Mac permissions.',
+    intro: 'IDX can ask macOS for the recommended permissions now, one at a time, so nothing surprises you later. You can skip any step.',
     start: 'Start',
+    notNow: 'Not now',
     skipStep: 'Skip this one',
     stop: 'Stop for now',
     next: 'Next',
@@ -11495,8 +11490,6 @@ export const DETAILS = {
   historyMax: 30,
   /** The Details panel never docks narrower than this (px, after Display size zoom). */
   panelMinWidth: 420,
-  /** From this window width (CSS px) Details sits beside the chat; below it is a drawer over the chat with a scrim. */
-  sideBySideMinWindow: 1100,
   /** A stored reference id longer than this is not read back (storage is untrusted). */
   itemIdMaxChars: 512,
   /** Animation frames a keyboard open waits for the Details header to mount before giving up on moving focus. */
@@ -11535,7 +11528,6 @@ export const DETAILS = {
     copyResult: 'Copy result',
     copied: 'Copied',
     stop: 'Stop',
-    drawerScrim: 'Close Details',
     back: 'Previous item opened', forward: 'Next item opened',
     /** The visible word on the Follow toggle (it shows only when the chat has sub-agents) and its accessible name. */
     followLabel: 'Follow',
@@ -13697,23 +13689,30 @@ export const FIRST_RUN = {
   } as Readonly<Partial<Record<AgentChoice, string>>>,
   copy: {
     title: `Welcome to ${PRODUCT_NAME}`,
-    intro: 'A quick look at what is on this Mac. Nothing here signs in, installs or sends anything: install commands are only shown for you to copy. You can skip it.',
+    /** IDX-1183 (UX-01): one line. The card only reads what is installed; nothing signs in, installs or sends. */
+    intro: 'Open a folder to start your first chat. Nothing here signs in or installs anything.',
     cliHeading: 'Your CLIs',
     checking: 'Checking…',
     state: { ok: 'Ready', missing: 'Not installed', 'signed-out': 'Not signed in', 'old-build': 'Old build', unknown: 'Could not check' } as Readonly<Record<string, string>>,
     nextStep: { missing: 'Install it yourself, then Check again.', 'signed-out': 'Sign in from a terminal, then Check again.', 'old-build': 'Update it yourself in a terminal.', unknown: 'Check again in a moment.' } as Readonly<Record<string, string>>,
     checkAgain: 'Check again',
     noneReady: 'No CLI is ready yet. You can still look around; set one up whenever you like.',
+    /** IDX-1183 (UX-01): the CLIs that are not installed wait behind this one row (their install commands inside). */
+    addAnother: (n: number): string => `Add another CLI (${n})`,
+    /** An uninstalled CLI with no command we could verify (Antigravity). */
+    installYourself: 'Install it yourself, then Check again.',
     defaultHeading: 'New chats start with',
-    defaultHint: 'Only the CLIs that are ready are listed. You can change this later in Settings.',
     lastUsed: 'Last used',
     dataHeading: 'Where your data lives',
     dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
     dataUnknown: 'Shown in Settings ▸ Diagnostics.',
     skip: 'Skip for now',
-    /** IDX-925: the last step is the first project (Skip for now only closes). */
-    openFolder: 'Open your first folder',
-    installCopy: 'Copy only',
+    /** IDX-925: the last step is the first project (Skip for now only closes). IDX-1183: it opens the folder picker, then the new chat. */
+    openFolder: 'Open a folder',
+    /** IDX-1183 (UX-02): an icon button inside the command's field; after the click it says Copied in place for `copiedMs`. */
+    copy: 'Copy',
+    copied: 'Copied',
+    copiedMs: 1500,
     installWhat: 'Install command',
     installRun: 'Run this in a terminal, then Check again:',
   },

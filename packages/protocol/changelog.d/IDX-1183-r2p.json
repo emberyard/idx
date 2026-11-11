@@ -1,0 +1,9 @@
+{
+  "headline": "The right panel never covers the chat, Changes opens like any tab, and first launch is one short step.",
+  "behind": [
+    "From 1200 px wide the panel sits beside the chat and pushes it; narrower, it takes the chat's place with a Chat button to go back. It no longer floats over the answer and the message box.",
+    "The Changes tab in a chat with no changes shows its empty state instead of folding the whole panel into a thin strip. A file clicked in an answer opens in Files, selected.",
+    "First launch lists only the CLIs you have; the rest wait behind Add another CLI with a Copy button that says Copied in place. The Mac permissions offer is a notice after your first chat, not a window over it.",
+    "The switcher (Cmd+P) is titled for what it does and lists the project in front first."
+  ]
+}
