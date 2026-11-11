@@ -47,48 +47,37 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     pinning.current = false;
   }, []);
   /**
-   * While a turn is streaming, pin once on the next frame. Reading scrollHeight on the commit forced a
-   * layout per token. Once the turn is idle, pin before paint: the "not saving this chat" note is appended
-   * after the result, and waiting a frame left that note below the fold on the paint the check sampled.
+   * Idle: pin before paint. The "not saving this chat" note is appended after the result, and waiting a
+   * frame left that note below the fold on the paint the check sampled.
+   * Streaming: do not read scrollHeight on the commit (that forced a layout per token) and do not run a
+   * frame loop. Flip an off-transcript probe so its ResizeObserver pins once after this commit's layout.
+   * A hidden window does not arm that probe.
    */
-  const frame = useRef(0);
   const workingRef = useRef(working);
   workingRef.current = working;
-  /**
-   * A streaming frame pins in the animation callback, which runs before style and layout. A row that
-   * finishes laying out after that read (a gap, a line, the live steps) is still short of the bottom on
-   * the paint. The probe's size flips every frame so its observer runs after layout and pins again.
-   */
   const probeRef = useRef<HTMLElement | null>(null);
-  const loop = useRef(0);
-  const stopLoop = useCallback(() => { if (loop.current) cancelAnimationFrame(loop.current); loop.current = 0; }, []);
-  const followFrame = useCallback((el: HTMLElement) => {
-    if (loop.current) return;
-    const step = () => {
-      loop.current = 0;
-      if (!following.current || !workingRef.current) return;
-      pin(el);
-      const probe = probeRef.current;
-      if (probe) {
-        const arm = probe.dataset.arm === '1' ? '0' : '1';
-        probe.dataset.arm = arm;
-        probe.style.blockSize = `${arm}px`;
-      }
-      loop.current = requestAnimationFrame(step);
-    };
-    loop.current = requestAnimationFrame(step);
-  }, [pin]);
+  const armProbe = useCallback(() => {
+    if (document.visibilityState === 'hidden') return;
+    const probe = probeRef.current;
+    if (!probe) return;
+    const arm = probe.dataset.arm === '1' ? '0' : '1';
+    probe.dataset.arm = arm;
+    probe.style.blockSize = `${arm}px`;
+  }, []);
   const pinSoon = useCallback((el: HTMLElement) => {
-    if (!workingRef.current) {
-      stopLoop();
-      if (frame.current) cancelAnimationFrame(frame.current);
-      frame.current = 0;
-      if (following.current) pin(el);
-      return;
-    }
-    followFrame(el);
-  }, [pin, followFrame, stopLoop]);
-  useEffect(() => () => { stopLoop(); if (frame.current) cancelAnimationFrame(frame.current); frame.current = 0; }, [stopLoop]);
+    if (!following.current) return;
+    if (!workingRef.current) { pin(el); return; }
+    armProbe();
+  }, [pin, armProbe]);
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') return;
+      const el = ref.current;
+      if (el) pinSoon(el);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [ref, pinSoon]);
 
   useEffect(() => {
     const el = ref.current;
@@ -99,9 +88,12 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       const top = el.scrollTop;
       const height = el.scrollHeight;
       const scrolledUp = top < lastTop.current - 1;
-      // Rows above the fold leaving (the window sliding forward) pull scrollTop down with the height.
-      // That is not the reader. A reader scroll leaves the height where it was and opens a gap.
-      const pulledByLayout = scrolledUp && lastHeight.current - height > 1 && lastTop.current - top <= lastHeight.current - height + 2;
+      // Rows above the fold leaving pull scrollTop down by the same amount as the height. A reader
+      // scroll does not: wheel, inertia, Page Up, Home, the scrollbar, and find all move the top by a
+      // different amount than the height, including a small upward nudge while the height drops.
+      const heightDrop = lastHeight.current - height;
+      const topDrop = lastTop.current - top;
+      const pulledByLayout = scrolledUp && heightDrop > 1 && Math.abs(topDrop - heightDrop) <= 1;
       lastTop.current = top;
       lastHeight.current = height;
       const mem = memRef.current;
@@ -109,7 +101,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       if (mem && typeof key === 'string' && restoreTo.current === null) {
         mem.store.set(key, nearBottom(el) ? null : height - el.clientHeight - top);
       }
-      if (following.current && (pulledByLayout || !scrolledUp)) { pin(el); setAtBottom(true); setUnseen(false); return; }
+      if (pulledByLayout) return;
+      if (following.current && !scrolledUp) { pin(el); setAtBottom(true); setUnseen(false); return; }
       if (scrolledUp) { following.current = false; setAtBottom(false); captureSoon(); return; }
       if (nearBottom(el)) {
         following.current = true;
@@ -150,11 +143,14 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     probe.style.overflow = 'hidden';
     document.body.appendChild(probe);
     probeRef.current = probe;
-    const late = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (following.current) pin(el); });
+    // After layout, not on a timer. One notification per probe flip (a content commit), then it stops.
+    const late = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (following.current && document.visibilityState !== 'hidden') pin(el); });
     late?.observe(probe);
+    if (following.current && workingRef.current) armProbe();
     let width = el.clientWidth;
     // Any content-height change re-pins while following (the working row adds height without a new message).
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (document.visibilityState === 'hidden') return;
       if (following.current) { pin(el); return; }
       const w = el.clientWidth;
       if (w === width) return;
@@ -176,9 +172,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       late?.disconnect();
       probe.remove();
       if (probeRef.current === probe) probeRef.current = null;
-      stopLoop();
     };
-  }, [ref, resetKey, pin, stopLoop]);
+  }, [ref, resetKey, pin, armProbe]);
 
   useLayoutEffect(() => {
     keyRef.current = resetKey;
