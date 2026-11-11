@@ -14,7 +14,7 @@ import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
-import { applyLink, clearAutoSkip, openSingleWait, updateKind } from './links';
+import { applyLink, clearAutoSkip, openSingleWait } from './links';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -39,12 +39,13 @@ function Paired({ host }: { host: PairedHost }) {
   useSavedLists(host.origin);
   useOpenWaiting();
   const compat = useApp((x) => x.compat);
-  const [reading, setReading] = useState(false);
-  // IDX-746 / IDX-1185 PH-32: a Mac this app cannot work with explains which side to update. Read chats stays available.
-  if (compat && compat.verdict !== 'ok' && !reading) {
-    return <UpdateNeededScreen kind={updateKind(compat.verdict, compat.hostVersion)} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
+  // A Mac that is too old can still be read. The phone app being too old stays a wall.
+  const [readOnly, setReadOnly] = useState(false);
+  const macTooOld = compat?.verdict === 'mac-too-old';
+  if (compat && compat.verdict !== 'ok' && !(macTooOld && readOnly)) {
+    return <UpdateNeededScreen kind={macTooOld ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
       onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }}
-      onRead={() => setReading(true)} />;
+      {...(macTooOld ? { onReadOnly: () => setReadOnly(true) } : {})} />;
   }
   return <PhoneNav conn={conn} />;
 }

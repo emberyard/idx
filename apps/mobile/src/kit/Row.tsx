@@ -86,9 +86,11 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
             {detail ? (
               <View style={st.meta}>
                 {kind && !eyebrow ? <View style={[st.lead, st.leadTop]}><CliMark kind={kind} /></View> : null}
-                <View style={[st.lead, st.leadTop]}>
-                  {dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : detailTone === 'running' ? <Loader size="tiny" /> : null}
-                </View>
+                {dotColor || detailTone === 'running' ? (
+                  <View style={[st.lead, st.leadTop]}>
+                    {dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : <Loader size="tiny" />}
+                  </View>
+                ) : null}
                 <T style={[TYPE.subhead, st.grow, { color: detailColor }]} numberOfLines={detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T>
               </View>
             ) : null}

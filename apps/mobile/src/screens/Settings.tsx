@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
-import { back, useApp } from '../store';
+import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
 import { Row, SwitchRow, T } from '../kit';
@@ -93,6 +93,10 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           </Group>
         </View>
         {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['danger-text'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
+        <SectionTitle plain title={PHONE_USAGE.copy.title} />
+        <Group>
+          <Row variant="setting" first title={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={PHONE_USAGE.copy.title} />
+        </Group>
         <SectionTitle plain title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />

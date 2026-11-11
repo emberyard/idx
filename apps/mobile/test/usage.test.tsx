@@ -31,10 +31,10 @@ describe('Usage screen', () => {
     ] } });
     await render(wrap(<UsageScreen />));
     // Round 2: one verdict per account, with the number that drives it (it sat beside a second "Unknown" before).
-    expect(screen.getByTestId('usage-state-0')).toHaveTextContent(new RegExp(`^${PHONE_USAGE.copy.state.limited} · 0% left of `));
-    expect(screen.getByTestId('usage-state-1')).toHaveTextContent(new RegExp(`^${PHONE_USAGE.copy.state.ok} · 88% left of `));
-    expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/0% left/);
-    expect(screen.getByTestId('usage-window-1-five_hour')).toHaveTextContent(/88% left/);
+    expect(screen.queryByTestId('usage-state-0')).toBeNull();
+    expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/100% used/);
+    expect(screen.getByTestId('usage-window-1-five_hour')).toHaveTextContent(/12% used/);
+    expect(screen.getByTestId('usage-reset-0-seven_day')).toHaveTextContent(/^Resets /);
     expect(screen.getByTestId('usage-meter-1-five_hour')).toBeTruthy();
   });
 

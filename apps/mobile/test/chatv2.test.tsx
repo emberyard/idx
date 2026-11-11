@@ -190,7 +190,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('chip-model')).toBeNull();
   });
 
-  it('model / mode sheet: model is read-only, mode switches, Bypass asks first, Stop and Continue', async () => {
+  it('model / mode sheet: model is plain text, mode switches, Bypass asks first, Stop stays in the composer', async () => {
     setup([], on, { status: 'working' });
     const { conn, calls } = fakeConn();
     await view(conn);
@@ -209,16 +209,15 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'bypass', confirmBypass: true }]);
   });
 
-  it('Continue sends a message when idle; the voice placeholder is not shown', async () => {
-    setup([], on);
-    const { conn, calls } = fakeConn();
+  it('the settings sheet has no Stop or Continue; Stop stays on the composer while the chat works', async () => {
+    setup([], on, { status: 'working' });
+    const { conn } = fakeConn();
     await view(conn);
     expect(screen.queryByTestId('voice')).toBeNull();
-    expect(screen.getByTestId('send')).toBeTruthy();
+    expect(screen.getByTestId('stop')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('chip-model'));
-    expect(screen.getByTestId('sheet-stop').props.accessibilityState).toMatchObject({ disabled: true });
-    await act(async () => { await fireEvent.press(screen.getByTestId('sheet-continue')); });
-    expect(calls.at(-1)).toEqual(['session.send', { id: 's', input: { text: PHONE_CHAT_V2.copy.continueText } }]);
+    expect(screen.queryByTestId('sheet-stop')).toBeNull();
+    expect(screen.queryByTestId('sheet-continue')).toBeNull();
   });
 
   it('offline Send says why and keeps the message to retry', async () => {

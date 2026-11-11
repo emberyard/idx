@@ -14,10 +14,10 @@ describe('IDX-746 update screens', () => {
   it('uses the plan\'s exact words', () => {
     expect(updateCopy('macPairing', null, '0.1.58')).toEqual({
       title: 'Update IDX on your Mac',
-      body: 'This iPhone needs IDX 0.1.58 or later on the Mac.',
+      body: 'This app needs IDX 0.1.58 or later on your Mac. Your Mac has an older IDX. On the Mac, choose IDX ▸ Check for Updates, then scan the code again.',
     });
-    expect(updateCopy('macOld', '0.1.40', '0.1.58')).toEqual({ title: 'Update IDX on your Mac', body: 'This iPhone needs IDX 0.1.58 or later on the Mac.' });
-    expect(updateCopy('appOld', '0.1.71', '0.1.58')).toEqual({ title: 'Update IDX on this iPhone', body: 'This iPhone\'s IDX is older than IDX 0.1.71 on the Mac. Update IDX in TestFlight. You can still read chats.' });
+    expect(updateCopy('macOld', '0.1.40', '0.1.58')).toEqual({ title: 'Update IDX on your Mac', body: 'This iPhone needs IDX 0.1.58 or later on the Mac' });
+    expect(updateCopy('appOld', '0.1.71', '0.1.58')).toEqual({ title: 'Update this app', body: 'Your Mac runs IDX 0.1.71, which needs a newer IDX. Update it in TestFlight.' });
     expect(featureSince('pair.native')).toBe('0.1.58');
   });
 
@@ -26,6 +26,7 @@ describe('IDX-746 update screens', () => {
     const again = jest.fn();
     await render(wrap(<UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion="0.1.58" origin="https://mac.ts.net" onTryAgain={again} />));
     expect(screen.getByTestId('update-title')).toHaveTextContent('Update IDX on your Mac');
+    expect(screen.getByTestId('update-body')).toHaveTextContent('This iPhone needs IDX 0.1.58 or later on the Mac');
     expect(screen.getByTestId('update-mac')).toHaveTextContent('On the Mac: 0.1.40');
     expect(screen.getByTestId('update-needs')).toHaveTextContent('Needs 0.1.58 or later');
     expect(screen.queryByTestId('update-testflight')).toBeNull();
