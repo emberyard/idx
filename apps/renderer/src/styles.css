@@ -190,7 +190,8 @@
 [data-transcript-scroller]:focus-visible, aside[aria-label='Panel']:focus-visible { outline-offset: calc(var(--idx-size-focus-offset) * -1); }
 /* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
    Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
-html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; }
+html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
+html[data-focus-kbd] [data-settings-search]:focus-within { border-color: var(--idx-focus); outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
 /* ticket 1175 (polish R7): hover / pressed on a control whose rest fill is already a translucent or opaque surface (outline, secondary): the overlay token is
    laid OVER the fill (a background image), so the step is visible whatever the rest fill is. Controls with no fill use bg-overlay-* directly. */
 @utility state-layer {
@@ -538,7 +539,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
      all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
   & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }
-  & h2 { font-size: var(--idx-text-title-section); line-height: var(--idx-leading-title-section); font-weight: 600; }
+  /* ticket 1183 r3: markdown H2 is 15/600 (the reading size), not the 17 section title. Bold is 600, never 700. */
+  & h2 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 600; }
+  & strong, & b { font-weight: 600; }
   & h3 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 600; }
   & h4, & h5, & h6 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 500; }
   /* A heading takes room above (it opens a new part) and sits close to what it introduces. */

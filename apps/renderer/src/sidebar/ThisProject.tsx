@@ -113,7 +113,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
         <StartedElsewhereRow projectId={projectId} nested={header} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
-        {chats.length === 0 ? (
+        {chats.length === 0 && activeSession === null ? (
           <Row variant="list" size="sm" className={header ? ROW_NESTED : undefined} title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
             onClick={() => void actions.newChatInProject(projectId)} controlProps={{ 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}

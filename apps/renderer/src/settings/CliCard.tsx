@@ -14,8 +14,8 @@ const C = SETTINGS_NAV.copy;
 function CliChip({ cli }: { cli: AnyCliPath | null }) {
   if (!cli || !cli.check) return null;
   // ticket 1183 r2: a plain fact is text, not a pill.
-  if (!cli.check.found) return <span className="type-meta text-muted-foreground" data-testid="cli-chip" data-found="false">Not found</span>;
-  return <span className="type-meta tabular-nums text-muted-foreground" data-testid="cli-chip" data-found="true">{cli.check.version ? `v${cli.check.version}` : 'Found'}</span>;
+  if (!cli.check.found) return <span className="sr-only" data-testid="cli-chip" data-found="false">Not found</span>;
+  return <span className="sr-only" data-testid="cli-chip" data-found="true">Found</span>;
 }
 
 /** The inline confirm under a card's header: names what is cleared, for this CLI only. */
