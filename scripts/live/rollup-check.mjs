@@ -56,16 +56,16 @@ try {
   /** What a person can see: the back tab's marks, the back row's marks, the Open projects header's marks, and the order of tabs / rows. */
   const read = () => M.eval(`(() => {
     const tab = [...document.querySelectorAll('[role=tab]')].find((t) => /back/.test(t.textContent));
-    const row = document.querySelector('[data-sidebar-section="other-projects"] [data-project-row="${back.id}"]');
+    const row = document.querySelector('[data-project-row="${back.id}"]');
     const head = document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]');
     const seen = (el) => { const m = el?.querySelector('[data-rollup] [role=img]'); if (!m) return null; const r = m.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false;
       for (let e = m; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.opacity === '0' || cs.visibility === 'hidden' || cs.display === 'none') return false;
         if (cs.overflow !== 'visible' || cs.overflowX !== 'visible') { const b = e.getBoundingClientRect(); if (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) { window.__clip = { mark: [r.left, r.top, r.width, r.height], by: e.tagName + '.' + e.className.toString().slice(0, 120), box: [b.left, b.top, b.width, b.height] }; return false; } } }
       return true; };
     const mark = (el) => el ? { visible: seen(el), rollup: el.querySelector('[data-rollup]')?.getAttribute('data-rollup') ?? null, words: el.querySelector('[data-rollup] [role=img]')?.getAttribute('aria-label') ?? null, count: el.querySelector('[data-needs-you-count]')?.getAttribute('data-needs-you-count') ?? null } : null;
-    return { tab: mark(tab), row: row ? mark(row.querySelector(':scope > div')) : null, head: mark(head), headOpen: head?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded'),
+    return { tab: mark(tab), row: row ? mark(row) : null, head: mark(head), headOpen: head?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded'),
       tabs: [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent.trim()), rows: [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-project-row]')].map((r) => r.getAttribute('data-project-row')),
-      chatDot: !!document.querySelector('[data-chat-row="${done.id}"] [data-glyph="unread"]') };
+      chatDot: /new repl/i.test(document.querySelector('[data-chat-row="${done.id}"] [data-glyph]')?.getAttribute('aria-label') ?? '') };
   })()`);
   const shot = async (tag) => { if (!SHOTS) return; for (const t of ['dark', 'light']) { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(300); await M.shot(join(OUT, `${LABEL}-${tag}-${t}.png`)); } };
 
@@ -95,7 +95,8 @@ try {
   await sleep(600);
   facts.needs = await read();
   await shot('3-needs-you');
-  check('needs you: the tab keeps its quiet count and shows no dot beside it', facts.needs.tab?.count === '1' && !facts.needs.tab?.rollup, facts.needs.tab);
+  const needsRow = await M.eval(`document.querySelector('[data-needs-row="${asker.id}"]')?.getAttribute('data-needs-row') ?? null`);
+  check('needs you: the tab shows no amber dot; the Needs you row names the chat', !facts.needs.tab?.rollup && facts.needs.tab?.count == null && needsRow === asker.id, { tab: facts.needs.tab, needsRow });
   check('needs you: the folded header shows the needs-you look (on screen), not the dot', facts.needs.head?.rollup === 'needs_you' && facts.needs.head.visible === true, facts.needs.head);
   await M.eval(`[...document.querySelectorAll('[data-sidebar-section="other-projects"] button[aria-expanded="false"]')][0]?.click()`);
   await sleep(300);
@@ -106,11 +107,18 @@ try {
   check('after the approval is gone: back to the dot (the reply is still unread)', facts.afterAsk.tab?.rollup === 'new_reply', facts.afterAsk.tab);
 
   // 3. Reading the chat clears every mark at once.
-  await M.eval(`(() => { const r = document.querySelector('[data-sidebar-section="other-projects"] [data-project-row="${back.id}"] button[aria-expanded="false"]'); r?.click(); })()`);
-  await until('back chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${done.id}"] button')`), 10000);
+  await M.eval(`(() => {
+    const sec = document.querySelector('[data-sidebar-section="other-projects"] button[aria-expanded="false"]');
+    sec?.click();
+    const p = document.querySelector('[data-project-row="${back.id}"] button[aria-expanded="false"]');
+    p?.click();
+    document.querySelector('[data-show-all-chats="${back.id}"]')?.click();
+  })()`);
+  await sleep(400);
+  await until('back chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${done.id}"]')`), 10000);
   facts.expanded = await read();
   check('expanded: the chat row shows its dot and the project row does not repeat it', facts.expanded.chatDot && !facts.expanded.row?.rollup, facts.expanded);
-  await M.eval(`document.querySelector('[data-chat-row="${done.id}"] button').click()`);
+  await M.eval(`document.querySelector('[data-chat-row="${done.id}"]')?.querySelector('button')?.click()`);
   await until('read', () => M.eval(`!window.__idxTest.getState().attention.some((a) => a.sessionId === ${JSON.stringify(done.id)} && a.kind === 'done')`), 15000);
   await sleep(500);
   facts.read = await read();

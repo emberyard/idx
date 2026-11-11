@@ -37,9 +37,9 @@ const facts = {};
 
 /** Every loader on screen, by where it is: the element that animates. */
 const SPOTS = {
-  header: ['[data-turn-working] [data-loader-mark]', '[data-turn-working] > span'],
+  header: ['header[aria-label=Chat] [data-loader-mark]', '[data-testid=topbar-chat] [data-glyph=working] [data-loader-mark]'],
   liveLine: ['[data-testid=live-status] [data-loader-mark]', '[data-testid=live-status] [data-glyph=working] > span'],
-  sidebarRow: ['[data-chat-row] [data-loader-mark]', '[data-chat-row] [data-glyph=running] > span, [data-chat-row] [data-glyph=working] > span'],
+  sidebarRow: ['[data-chat-row] [data-glyph=working] [data-loader-mark]', '[data-chat-row] [data-glyph=running] [data-loader-mark], [data-chat-row] [data-glyph=working] [data-loader-mark]'],
 };
 /** The loader mark when the build has one (IDX-651), else the element that animated before it. */
 const FIND = `(pair) => document.querySelector(pair[0]) ?? document.querySelector(pair[1])`;
@@ -113,7 +113,7 @@ try {
 
   await host.call('session.send', { id: chat.id, input: { text: 'stream a long answer', attachments: [] } });
   await until('working', async () => (await hostStatus()) === 'working', 15000);
-  await until('a working mark is on screen', () => M.eval(`document.querySelector('[data-turn-working], [data-loader], [aria-busy=true]') ? true : null`), 8000);
+  await until('a working mark is on screen', () => M.eval(`document.querySelector('[data-glyph=working] [data-loader-mark], [data-turn-working], [data-loader], [aria-busy=true]') ? true : null`), 8000);
   facts.inventory = await M.eval(`(() => [...document.querySelectorAll('[data-turn-tag], [data-glyph], [data-turn-working], [data-loader], [role=progressbar], [aria-busy=true], [role=status]')].map((e) => ({ tag: e.tagName, attrs: [...e.attributes].map((a) => a.name + '=' + a.value.slice(0, 40)).join(' '), anims: e.querySelector('*') ? [...e.querySelectorAll('*')].flatMap((c) => c.getAnimations().map((a) => a.animationName)) : e.getAnimations().map((a) => a.animationName) })))()`);
   log('inventory:', JSON.stringify(facts.inventory).slice(0, 1200));
   await until('header loader on screen', () => M.eval(`!!(${FIND})(${JSON.stringify(SPOTS.header)})`), 10000);

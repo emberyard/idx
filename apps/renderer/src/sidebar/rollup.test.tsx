@@ -61,7 +61,9 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
   });
   it('a folded project row shows the dot; expanded, the chat rows show it and the project row does not', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: { ...state, attention: [done('c', 'p3')] } });
-    expect(row('p3').querySelector('[data-rollup="new_reply"]')).not.toBeNull();
+    const dot = row('p3').querySelector('[data-rollup="new_reply"]')!;
+    expect(dot).not.toBeNull();
+    expect(dot.closest('.hidden')).toBeNull();
     act(() => store.setState({ nav: { ...DEFAULT_NAV, expanded: ['p3'] } }));
     expect(row('p3').querySelector(':scope > div [data-rollup]')).toBeNull();
     expect(document.querySelector('[data-chat-row="c"] [data-glyph="done"]')).not.toBeNull();

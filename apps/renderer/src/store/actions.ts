@@ -1496,15 +1496,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const wasActive = s.activeProjectId === projectId;
       const index = Math.max(0, s.windowProjectIds.indexOf(projectId));
       const sessionId = s.activeSessionByProject[projectId] ?? null;
+      // Ticket 165: a locked window holds one project. Closing that project closes the window (⌘W on the tab did this; the strip is hidden while the window holds one project, so Close project is the same step).
+      const closeWindow = s.windowKind !== 'view' && s.dedicatedProjectId !== null && order.filter((id) => id !== projectId).length === 0;
       // ticket 299: the tab's idle chats stop quietly, like ⌘W on a chat (a busy chat keeps running; the threads stay).
       void client.call('project.releaseIdle', { projectIds: [projectId] }).catch(() => undefined);
       const entry: ClosedEntry = { kind: 'tab', projectId, index, sessionId };
       pushClosed(entry);
       set((st) => ({ windowProjectIds: st.windowProjectIds.filter((id) => id !== projectId) }));
-      if (wasActive) {
+      if (wasActive && !closeWindow) {
         if (neighbour && neighbour !== projectId) void openProject(neighbour);
         else openProjects();
       }
+      if (closeWindow) preload().closeThisWindow();
       const p = get().projects[projectId];
       // ticket 415: no dialog, but a calm notice with Undo (same place in the order, in front again if it was in front).
       toast({
@@ -1567,8 +1570,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           break;
         case 'project':
           api.closeProject(step.projectId);
-          if (step.closeWindow) preload().closeThisWindow();
-          else focusAreaItem('strip');
+          // Ticket 165: the window close lives in closeProjectNow, so a confirm can finish it and a menu Close does the same.
+          if (!step.closeWindow) focusAreaItem('strip');
           break;
         case 'none':
           noteNothing('close');

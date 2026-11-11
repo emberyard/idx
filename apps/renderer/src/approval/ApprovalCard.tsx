@@ -168,7 +168,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const reasonLine = permission.held
     ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
     : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p> : null;
-  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 flex-1" expandable={!!reasonText || !!permission.held} />;
+  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full" expandable={!!reasonText || !!permission.held} />;
 
   const answerRow = state === 'undo' ? (
         <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
@@ -224,10 +224,13 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
       {compact ? (
         <div data-testid="inbox-two-line" className="flex flex-col gap-1">
           {rowLine}
-          <div className="flex min-w-0 items-center gap-2">
+          {/* Command (and Show all) on its own line. The chip and answer buttons sit under it so a long command cannot paint over the risk. */}
+          <div className="flex min-w-0 flex-col gap-1">
             {askLine}
-            <RiskChip permission={permission} />
-            {answerRow}
+            <div className="flex min-w-0 items-center gap-2">
+              <RiskChip permission={permission} />
+              {answerRow}
+            </div>
           </div>
           {showAll ? reasonLine : null}
           {reason ? (
