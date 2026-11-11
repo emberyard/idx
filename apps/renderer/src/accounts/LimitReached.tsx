@@ -98,7 +98,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
                 <Button size="sm" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
               </span>
             ) : (
-              <label className="flex items-center gap-1" title={reach.resetsAt === undefined ? L.resumeNoTime : L.resumeClosed}>
+              <label className="-ml-1 flex items-center gap-1" title={reach.resetsAt === undefined ? L.resumeNoTime : L.resumeClosed}>
                 <Check data-testid="limit-resume-tick" aria-label={L.resumeTick} checked={false} disabled={reach.resetsAt === undefined} onChange={armResume} />
                 {L.resumeTick}
               </label>
