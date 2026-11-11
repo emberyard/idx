@@ -6,7 +6,7 @@ import { autoParkCandidates, useAutoParkInput, useMergedChats } from '../sidebar
 import { useClient, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog, toast } from '../ui';
+import { Button, Dialog, FoldToggle, toast } from '../ui';
 
 /*
  * ticket 705: what a Labs row adds beyond its switch, by feature id. `Detail` sits under the row; `confirmFirst` says whether moving the
@@ -92,9 +92,9 @@ export function FoundFoldersDetail() {
         <textarea data-found-roots value={roots} rows={Math.max(2, roots.split("\n").length)} disabled={!loaded} onChange={(e) => setRoots(e.target.value)} className={area} spellCheck={false} />
       </label>
       <div className="flex flex-col gap-1">
-        <button type="button" className="w-fit text-left font-medium text-foreground" data-found-excludes-toggle aria-expanded={editExcludes} onClick={() => setEditExcludes((v) => !v)}>
+        <FoldToggle open={editExcludes} data-found-excludes-toggle onToggle={() => setEditExcludes((v) => !v)}>
           {C.editExcludes(lines(excludes).length)}
-        </button>
+        </FoldToggle>
         {editExcludes ? (
           <label className="flex flex-col gap-1">{C.settingsExcludes}
             <textarea data-found-excludes value={excludes} rows={Math.max(4, excludes.split('\n').length)} disabled={!loaded} onChange={(e) => setExcludes(e.target.value)} className={area} spellCheck={false} />

@@ -8,8 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
 import { useActions } from '../store/context';
-import { cn } from '../lib/cn';
-import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, IconButton, Input, SkeletonList, toast, useFold, useFoldGroup } from '../ui';
+import { AsyncBoundary, Badge, Button, EmptyState, FoldAllTextButton, FoldChevron, FoldHeader, IconButton, Input, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
 import { Card } from './parts';
 import { Section, Sections, SettingRow } from './row';
 import { useUpdateStatus } from '../shell/UpdatePill';
@@ -41,10 +40,10 @@ function AppLicence() {
         <Badge>{ABOUT.licence.spdx}</Badge>
       </SettingRow>
       <div className="px-4 pb-2">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm text-muted-foreground hover:text-foreground')}>
+        <FoldHeader fold={fold} className="min-h-control-sm text-muted-foreground hover:text-foreground">
           <FoldChevron open={fold.open} />
           <span>{ABOUT.page.licenceText}</span>
-        </button>
+        </FoldHeader>
         {fold.open ? (
           <pre {...fold.panelProps} data-testid="app-licence-text" className="ml-6 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 type-code text-muted-foreground">
             {text.data ?? '…'}
@@ -132,12 +131,12 @@ function NoticeRow({ n, memory }: { n: Notice; memory: FoldMemory }) {
   const fold = useFold(`${n.name}@${n.version}`, false, { memory });
   return (
     <li className="border-b border-border last:border-b-0">
-      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-row-slim px-4 py-1.5 state-fill')}>
+      <FoldHeader fold={fold} className="min-h-row-slim px-4 py-1.5 state-fill">
         <FoldChevron open={fold.open} />
         <span className="min-w-0 flex-1 truncate">{n.name}</span>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{n.version}</span>
         <Badge tone={'neutral'}>{n.license}</Badge>
-      </button>
+      </FoldHeader>
       {fold.open ? (
         <div {...fold.panelProps} className="flex flex-col gap-2 px-4 pb-3 pl-11">
           {n.repository ? (

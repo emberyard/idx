@@ -14,11 +14,10 @@ import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { productName } from '../lib/productName';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { openReport } from '../obs/obs';
-import { useClient, useIdx } from '../store/context';
+import { useClient } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
-import { cn } from '../lib/cn';
-import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, SkeletonList, toast, useFold, useFoldGroup } from '../ui';
+import { AsyncBoundary, Badge, Button, EmptyState, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
 import { Card, Row } from './parts';
 import { PageActions } from './pages/headSlot';
 import { PermissionsCenter } from './Permissions';
@@ -265,13 +264,13 @@ function ErrorRow({ e, memory }: { e: ErrorRecord; memory: FoldMemory }) {
   const fold = useFold(e.id, false, { memory });
   return (
     <li className="border-b border-border last:border-b-0">
-      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'items-start px-4 py-2 state-fill')}>
+      <FoldHeader fold={fold} className="items-start px-4 py-2 state-fill">
         <FoldChevron open={fold.open} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{e.message}</span>
           <span className="block text-xs text-muted-foreground">{`${new Date(e.lastTs ?? e.ts).toLocaleString()} · ${e.component} · ${e.kind}${e.count > 1 ? ` · ×${e.count}` : ''}`}</span>
         </span>
-      </button>
+      </FoldHeader>
       {fold.open ? (
         <pre {...fold.panelProps} aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 type-code text-well-foreground">
           {[`version ${e.version}`, `first ${new Date(e.ts).toISOString()}`, ...Object.entries(e.context).map(([k, v]) => `${k} ${v}`), '', e.stack ?? '(no stack)'].join('\n')}

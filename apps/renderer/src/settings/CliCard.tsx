@@ -1,10 +1,9 @@
 import { LAST_USED, SETTING_HOMES, SETTINGS_NAV, type AgentChoice } from '#config';
-import { ChevronRight, EllipsisVertical } from 'lucide-react';
+import { EllipsisVertical } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { resetCliMemory } from '../composer/cliMemory';
-import { cn } from '../lib/cn';
 import { agentOf } from '../store/modes';
-import { Badge, Button, DropdownMenu, IconButton, type MenuEntry } from '../ui';
+import { Badge, Button, DropdownMenu, FoldToggle, IconButton, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { type AnyCliPath, CliPathLine } from './CliPathField';
 import { useSettingReveal } from './reveal';
@@ -40,10 +39,7 @@ function CardMore({ keys, children }: { keys: readonly string[]; children: React
   return (
     <>
       <div className="border-t border-border/70 px-4 py-2">
-        <button type="button" aria-expanded={open} aria-controls={id} data-testid="cli-card-more" onClick={() => setOpen(!open)}
-          className="inline-flex items-center gap-1 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring">
-          <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />{open ? C.less : C.more}
-        </button>
+        <FoldToggle open={open} controls={id} data-testid="cli-card-more" onToggle={() => setOpen(!open)}>{open ? C.less : C.more}</FoldToggle>
       </div>
       <div id={id} hidden={!open} data-cli-card-more>{children}</div>
     </>

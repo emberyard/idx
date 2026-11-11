@@ -1,6 +1,7 @@
 import { ACCOUNT_CAPABILITIES, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountKindId, type CapabilityId, type CapabilityState } from '#config';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
+import { TextLink } from '../ui';
 
 type Choice = (typeof ACCOUNT_WIZARD.choices)[number];
 const W = ACCOUNT_WIZARD.copy;
@@ -58,7 +59,7 @@ export function WizardNotes({ kind }: { kind: AccountKindId }) {
     <div className="flex flex-col gap-1.5 text-xs">
       <p data-testid="wizard-signin" className="text-muted-foreground">{c.signInText}</p>
       {'warn' in c && c.warn ? <p data-testid="wizard-warn" role="note" className="text-muted-foreground">{c.warn}</p> : null}
-      <button type="button" aria-expanded={open} className="inline-flex h-control-xs items-center self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>{W.compareHeading}</button>
+      <TextLink aria-expanded={open} className="inline-flex h-control-xs items-center self-start" onClick={() => setOpen((v) => !v)}>{W.compareHeading}</TextLink>
       {open ? (
         <div className="overflow-x-auto">
           <table data-testid="wizard-compare" className="w-full border-collapse text-xs">

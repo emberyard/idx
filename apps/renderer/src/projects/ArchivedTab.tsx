@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel } from '../store/selectors';
-import { AsyncBoundary, Button, Dialog, DialogFooter, EmptyState, IconButton, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, Card, Dialog, DialogFooter, EmptyState, IconButton, SkeletonList } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from '../archive/entries';
@@ -87,7 +87,7 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
           <button type="button" data-testid="projects-archive-rule-change" onClick={() => actions.openSettings('data', { reveal: { key: 'sandboxCleanupDays' } })}
             className="rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-ring">{PROJECTS_PAGE.archivedRuleChange}</button>
         </p>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <Card padded={false}>
           <AsyncBoundary status={data.status} error={data.error} onRetry={data.retry} errorTitle="The archive didn't load"
             isEmpty={all.length === 0} skeleton={<SkeletonList rows={3} label="Loading the archive" />}
             empty={<EmptyState compact icon={ArchiveIcon} title="Nothing archived" description={`Archived projects, sandboxes and chats show up here. ${PRODUCT_NAME} never deletes them.`} />}>
@@ -115,7 +115,7 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
               </div>
             )}
           </AsyncBoundary>
-        </div>
+        </Card>
         <DeleteProjectDialog project={deleting} onCancel={() => setDeleting(null)}
           onConfirm={(p) => { setDeleting(null); void ops.remove(p).then((ok) => { if (ok) setPicked((s) => { const n = new Set(s); n.delete(`project:${p.id}`); return n; }); }); }} />
       </section>

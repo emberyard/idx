@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountFolderState, Profile, RetiredFolder } from '../host/rpc';
 import { formatBytes, relativeAge } from '../lib/format';
 import { useClient } from '../store/context';
-import { Button, Dialog, Input, toast } from '../ui';
+import { Button, Dialog, Input, TextLink, toast } from '../ui';
 
 const C = ACCOUNTS.folder.copy;
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -72,9 +72,9 @@ export function RetiredFolders({ refreshKey }: { refreshKey: unknown }) {
   if (list.length === 0) return null;
   return (
     <section data-testid="retired-folders" className="flex flex-col gap-2">
-      <button type="button" aria-expanded={open} className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>
+      <TextLink aria-expanded={open} className="self-start" onClick={() => setOpen((v) => !v)}>
         {C.retiredHeading} ({list.length})
-      </button>
+      </TextLink>
       {open ? (
         <div className="flex flex-col gap-2 rounded-md border border-border p-3">
           <p className="text-xs text-muted-foreground">{C.retiredHint}</p>

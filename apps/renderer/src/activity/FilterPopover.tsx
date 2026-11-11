@@ -1,19 +1,24 @@
 import { USAGE_ACTIVITY } from '#config';
 import type { ActivityResult } from '@idx/protocol/observability';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import { Popover } from '../chat/ChatStatus';
-import { cn } from '../lib/cn';
 import type { Profile } from '../host/rpc';
-import { Button, Check } from '../ui';
+import { Button, Check, Chip, Field, Input, Select } from '../ui';
 import { cliLabel, hasFilters, type ActivityFilters } from '../usage/activityModel';
 import { ListFilter } from 'lucide-react';
 
 const C = USAGE_ACTIVITY.copy;
 const NONE = '__none';
-const FIELD = 'h-control-sm min-w-0 w-full rounded-control border border-border bg-background px-2 type-ui text-foreground focus-ring';
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="flex min-w-0 flex-col gap-1 type-meta text-muted-foreground">{label}{children}</label>;
+/** The empty value ("All") is a real choice of the listbox, so it gets a name of its own; the filter model still sees ''. */
+const ALL = '__all';
+/** ticket 1164 (K3): one filter as the kit `Select` (a trigger and a listbox: type-ahead, Up and Down, Enter, Esc) inside the kit `Field`. */
+function Pick({ label, value, options, onChange }: { label: string; value: string; options: readonly { id: string; label: string; disabled?: boolean }[]; onChange: (v: string) => void }) {
+  return (
+    <Field label={label}>
+      {(c) => <Select id={c.id} label={label} size="sm" value={value === '' ? ALL : value} emptyText={C.all} onValueChange={(v) => onChange(v === ALL ? '' : v)}
+        options={[{ id: ALL, label: C.all }, ...options]} />}
+    </Field>
+  );
 }
 
 /** ticket 1165: the Breakdown's filters in one popover (the old Activity panel's selects). Active filters show as chips under the headline. */
@@ -34,47 +39,27 @@ export function FilterButton({ filters, set, options, profiles, onClear }: { fil
               <span className="type-meta text-muted-foreground">{C.cli}</span>
               {clis.map((c) => {
                 const picked = filters.cli.includes(c);
-                return <button key={c} type="button" aria-pressed={picked} data-activity-cli={c} onClick={() => set({ cli: picked ? filters.cli.filter((x) => x !== c) : [...filters.cli, c] })}
-                  className={cn('h-control-xs rounded-full border px-2.5 type-caption transition-quick focus-ring', picked ? 'border-foreground/40 bg-overlay-selected text-foreground' : 'border-border bg-background state-fill')}>{cliLabel(c)}</button>;
+                return <Chip key={c} variant="filter" size="sm" label={cliLabel(c)} selected={picked} testId={`activity-cli-${c}`} onClick={() => set({ cli: picked ? filters.cli.filter((x) => x !== c) : [...filters.cli, c] })} />;
               })}
             </div>
           ) : null}
           <div className="grid grid-cols-2 gap-3">
-            <Field label={C.project}>
-              <select aria-label={C.project} className={FIELD} value={filters.project} onChange={(e) => set({ project: e.target.value })}>
-                <option value="">{C.all}</option>
-                {(options?.project ?? []).map((p) => <option key={p.id || NONE} value={p.id || NONE}>{p.name ?? C.unknown.project}</option>)}
-              </select>
-            </Field>
-            <Field label={C.model}>
-              <select aria-label={C.model} className={FIELD} value={filters.model} onChange={(e) => set({ model: e.target.value })}>
-                <option value="">{C.all}</option>
-                {(options?.model ?? []).map((m) => <option key={m || NONE} value={m || NONE}>{m === '' ? C.unknown.model : m}</option>)}
-              </select>
-            </Field>
-            <Field label={C.colName.account}>
-              <select aria-label={C.colName.account} className={FIELD} value={filters.account} onChange={(e) => set({ account: e.target.value })}>
-                <option value="">{C.all}</option>
-                {profiles.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </select>
-            </Field>
-            <Field label={C.billing}>
-              <select aria-label={C.billing} className={FIELD} value={filters.billing} onChange={(e) => set({ billing: e.target.value as ActivityFilters['billing'] })}>
-                <option value="">{C.all}</option><option value="plan">{C.billingPlan}</option><option value="metered">{C.billingMetered}</option>
-              </select>
-            </Field>
-            <Field label={C.status}>
-              <select aria-label={C.status} className={FIELD} value={filters.errorsOnly ? 'error' : filters.status} onChange={(e) => set({ status: e.target.value })}>
-                <option value="">{C.all}</option>
-                {Object.entries(USAGE_ACTIVITY.statusNames).map(([k, v]) => <option key={k} value={k} disabled={filters.errorsOnly && k !== 'error'}>{v}</option>)}
-              </select>
-            </Field>
+            <Pick label={C.project} value={filters.project} onChange={(v) => set({ project: v })}
+              options={(options?.project ?? []).map((p) => ({ id: p.id || NONE, label: p.name ?? C.unknown.project }))} />
+            <Pick label={C.model} value={filters.model} onChange={(v) => set({ model: v })}
+              options={(options?.model ?? []).map((m) => ({ id: m || NONE, label: m === '' ? C.unknown.model : m }))} />
+            <Pick label={C.colName.account} value={filters.account} onChange={(v) => set({ account: v })}
+              options={profiles.map((p) => ({ id: p.id, label: p.label }))} />
+            <Pick label={C.billing} value={filters.billing} onChange={(v) => set({ billing: v as ActivityFilters['billing'] })}
+              options={[{ id: 'plan', label: C.billingPlan }, { id: 'metered', label: C.billingMetered }]} />
+            <Pick label={C.status} value={filters.errorsOnly ? 'error' : filters.status} onChange={(v) => set({ status: v })}
+              options={Object.entries(USAGE_ACTIVITY.statusNames).map(([k, v]) => ({ id: k, label: v, disabled: filters.errorsOnly && k !== 'error' }))} />
             <Field label="Ticket">
-              <input aria-label="Ticket" className={FIELD} value={filters.ticket} placeholder="ABC-123" onChange={(e) => set({ ticket: e.target.value })} />
+              {(c) => <Input {...c} size="sm" value={filters.ticket} placeholder="ABC-123" onChange={(e) => set({ ticket: e.target.value })} />}
             </Field>
             <Field label={C.spendLabel}>
-              <span className="flex items-center gap-1"><span aria-hidden>{C.spendUnit}</span>
-                <input aria-label={C.spendLabel} inputMode="decimal" className={cn(FIELD, 'tabular-nums')} value={filters.minCost} placeholder="0" onChange={(e) => set({ minCost: e.target.value })} /></span>
+              {(c) => <span className="flex items-center gap-1"><span aria-hidden>{C.spendUnit}</span>
+                <Input {...c} size="sm" inputMode="decimal" className="tabular-nums" value={filters.minCost} placeholder="0" onChange={(e) => set({ minCost: e.target.value })} /></span>}
             </Field>
           </div>
           <div className="flex flex-col gap-1.5 type-ui">

@@ -4,7 +4,7 @@ import { preload } from '../host/preload';
 import type { Profile } from '../host/rpc';
 import { useClient } from '../store/context';
 import { TerminalView, useOptionalTerminalRegistry } from '../terminal';
-import { Button, toast } from '../ui';
+import { Button, TextLink, toast } from '../ui';
 import { checkNow, dismissSignIn, showTerminal, startSignIn, type SignInState } from './signin';
 
 const PHASE_TEXT: Record<SignInState['phase'], string> = {
@@ -49,9 +49,9 @@ export function SignInPanel({ account, state, onDiagnose }: { account: Pick<Prof
         ) : null}
         {live ? <Button size="xs" variant="secondary" onClick={() => checkNow(client, account.id)}>Check now</Button> : null}
         {live ? (
-          <button type="button" className="text-xs text-muted-foreground underline decoration-muted-foreground/50 underline-offset-2" onClick={() => showTerminal(account.id, !state.shown)}>
+          <TextLink onClick={() => showTerminal(account.id, !state.shown)}>
             {state.shown ? 'Hide terminal' : 'Show sign-in terminal'}
-          </button>
+          </TextLink>
         ) : null}
         {state.phase === 'failed' ? (
           <>

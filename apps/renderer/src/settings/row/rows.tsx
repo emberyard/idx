@@ -1,8 +1,8 @@
-import { ChevronDown, ChevronRight, EllipsisVertical, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, EllipsisVertical, RotateCcw, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { cn } from '../../lib/cn';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Segmented, Switch, Tooltip } from '../../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -95,8 +95,8 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
         <p data-setting-help className={cn('col-span-full min-w-0 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
           <span>{error ?? w.help}</span>
           {!error && (more ?? w.more) ? (
-            <button type="button" aria-expanded={open} aria-controls={moreId} onClick={() => setOpen(!open)}
-              className="ml-1.5 type-meta font-medium text-foreground focus-ring hover:underline">{open ? C.less : C.more}</button>
+            <TextLink tone="inherit" aria-expanded={open} aria-controls={moreId} onClick={() => setOpen(!open)}
+              className="ml-1.5 font-medium text-foreground">{open ? C.less : C.more}</TextLink>
           ) : null}
         </p>
       ) : null}
@@ -113,7 +113,7 @@ function LegacyHelp({ text }: { text: ReactNode }) {
   return (
     <div className="type-meta break-words text-muted-foreground">
       <p className={open ? 'text-pretty' : 'line-clamp-3 text-pretty'}>{text}</p>
-      {text.length > SIMPLER.copy.descriptionClamp ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="type-meta font-medium text-foreground focus-ring hover:underline">{open ? C.less : C.more}</button> : null}
+      {text.length > SIMPLER.copy.descriptionClamp ? <TextLink tone="inherit" aria-expanded={open} onClick={() => setOpen(!open)} className="font-medium text-foreground">{open ? C.less : C.more}</TextLink> : null}
     </div>
   );
 }
@@ -349,11 +349,9 @@ export function AdvancedFold({ count, children }: { count: number; children: Rea
   const id = useId();
   return (
     <div data-advanced={page ?? 'page'} className="flex flex-col gap-8">
-      <button type="button" aria-expanded={open} aria-controls={id} data-advanced-toggle={page ?? 'page'} onClick={() => setOpen(!open)}
-        className="flex h-7 w-full items-center gap-2 rounded-md px-1 text-left type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring">
-        <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />
+      <FoldToggle open={open} controls={id} data-advanced-toggle={page ?? 'page'} onToggle={() => setOpen(!open)} className="w-full text-left">
         <span>{C.advancedFold(count)}</span>
-      </button>
+      </FoldToggle>
       {open ? <div id={id} data-advanced-rows className="flex flex-col gap-8">{children}</div> : null}
     </div>
   );

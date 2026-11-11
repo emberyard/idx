@@ -12,6 +12,7 @@ import { useLab } from '../store/labs';
 import { bestNow, checkedAt, checkedText, headlineWindow, newestCheck } from './barModel';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
+import { TextLink } from '../ui';
 
 const C = USAGE_BAR.copy;
 const S = USAGE_STRIP.copy;
@@ -148,7 +149,7 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
       </button>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
       {/* ticket 1183: the sidebar footer has no room for an underlined link beside the name (it clipped the name to one letter); "Accounts" is in the panel's failure row. */}
-      {checksFailed && place !== 'sidebar' ? <button type="button" className="shrink-0 rounded-sm underline focus-ring" onClick={openAccounts}>{C.openAccounts}</button> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {checksFailed && place !== 'sidebar' ? <TextLink className="shrink-0" onClick={openAccounts}>{C.openAccounts}</TextLink> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">
@@ -187,11 +188,11 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
           ) : null}
         </span>
       </p>
-      {failed ? <p data-testid="usage-bar-failure" className="text-xs text-muted-foreground">{C.unavailable(a.label)} <button type="button" className="underline" onClick={onOpenAccounts}>{C.openAccounts}</button></p> : null}
+      {failed ? <p data-testid="usage-bar-failure" className="text-xs text-muted-foreground">{C.unavailable(a.label)} <TextLink onClick={onOpenAccounts}>{C.openAccounts}</TextLink></p> : null}
       {absent !== undefined ? (
         <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">
           {USAGE_ABSENT.notReported}
-          <button type="button" data-testid="usage-bar-command" className="mt-0.5 block underline" onClick={onOpenUsage}>{USAGE_ABSENT.open}</button>
+          <TextLink data-testid="usage-bar-command" className="mt-0.5 block" onClick={onOpenUsage}>{USAGE_ABSENT.open}</TextLink>
         </p>
       ) : !a.reported ? (!failed ? <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">{a.planWindows ? S.notReported : S.notReportedBy(a.cli)}</p> : null) : (
         <ul className="flex flex-col gap-2">

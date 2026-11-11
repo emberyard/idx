@@ -1,13 +1,12 @@
 import { CLI_BRIDGE, SETTING_HOMES } from '#config';
-import { ChevronRight, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import type { CliBridgeChange, CliBridgeState, HostSettings } from '@idx/protocol/schemas';
 import { useId, useState } from 'react';
 import { relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { setLab, useLab } from '../store/labs';
-import { cn } from '../lib/cn';
-import { Button, Switch, toast } from '../ui';
+import { Button, FoldToggle, Switch, toast } from '../ui';
 import { KeySwitchRow } from './KeySwitchRow';
 import { Section, SettingRow } from './row';
 
@@ -82,10 +81,7 @@ export function CliBridge() {
               <Button size="sm" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
             </SettingRow>
             <div className="border-b border-border/70 px-4 py-2 last:border-b-0">
-              <button type="button" aria-expanded={toolsOpen} aria-controls={toolsId} onClick={() => setToolsOpen(!toolsOpen)}
-                className="flex h-7 items-center gap-2 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring">
-                <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', toolsOpen && 'rotate-90')} />{`${C.toolsTitle} (${st.tools.length})`}
-              </button>
+              <FoldToggle open={toolsOpen} controls={toolsId} onToggle={() => setToolsOpen(!toolsOpen)}>{`${C.toolsTitle} (${st.tools.length})`}</FoldToggle>
               {toolsOpen ? (
                 <div id={toolsId} className="flex flex-col gap-1 pt-1 type-meta text-muted-foreground">
                   <p>{C.toolsHint}</p>

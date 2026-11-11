@@ -5,7 +5,7 @@ import { preload } from '../host/preload';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { TerminalView } from '../terminal';
-import { Button } from '../ui';
+import { Button, TextLink } from '../ui';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking, setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
 import { CliPicker, ModePicker } from '../composer/Pickers';
@@ -37,7 +37,7 @@ export function useIsAntigravityDraft(sessionId: string | null): boolean {
 }
 
 const FaqLink = () => (
-  <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</button>
+  <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink>
 );
 
 /**

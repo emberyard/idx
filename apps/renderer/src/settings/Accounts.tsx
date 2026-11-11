@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
-import { Badge, Button, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, type MenuEntry, Segmented, Switch, Tooltip, toast } from '../ui';
+import { Badge, Button, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, TextLink, toast, Tooltip, type MenuEntry } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, stateLabel } from '../accounts/parts';
@@ -182,9 +182,9 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
       {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
       {GOOGLE_ROUTES.licenceKinds.includes(kind) ? <LicenceField values={values} saved={saved} onChange={onChange} /> : null}
       {hasAdvanced && !advanced ? (
-        <button type="button" className="inline-flex h-control-xs items-center self-start text-xs text-muted-foreground underline decoration-muted-foreground/50 underline-offset-2" onClick={() => setAdvanced(true)}>
+        <TextLink className="inline-flex h-control-xs items-center self-start" onClick={() => setAdvanced(true)}>
           Advanced…
-        </button>
+        </TextLink>
       ) : null}
     </div>
   );
@@ -278,7 +278,7 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
         <p className="text-xs text-muted-foreground">
           Served: {listed.slice(0, 8).join(', ')}{listed.length > 8 ? '…' : ''}
           {' · '}
-          <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => onChange('models', listed.join(', '))}>Use these</button>
+          <TextLink onClick={() => onChange('models', listed.join(', '))}>Use these</TextLink>
         </p>
       ) : null}
     </div>
@@ -550,7 +550,7 @@ export function AntigravityNote() {
   return (
     <div data-testid="antigravity-note" className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
       <p className="text-foreground">{ANTIGRAVITY.copy.explain}</p>
-      <p>{ANTIGRAVITY.copy.boundary} <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</button></p>
+      <p>{ANTIGRAVITY.copy.boundary} <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink></p>
       <p>{ANTIGRAVITY.copy.noRotation}</p>
       <p>{ANTIGRAVITY.copy.signInHint}</p>
     </div>

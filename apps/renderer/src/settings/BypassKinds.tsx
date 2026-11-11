@@ -1,10 +1,9 @@
 import { BYPASS_HELD, heldKeyLabel, type SettableHeld } from '@idx/protocol/config-bypass';
 import type { HostSettings } from '@idx/protocol/schemas';
-import { ChevronRight, EllipsisVertical } from 'lucide-react';
+import { EllipsisVertical } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
-import { cn } from '../lib/cn';
 import { useIdx } from '../store/context';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, type MenuEntry, Segmented } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Segmented, type MenuEntry } from '../ui';
 import { Section, SettingRow, useHostSettings } from './row';
 
 const C = BYPASS_HELD.copy;
@@ -81,11 +80,9 @@ export function BypassKinds() {
             </div>
           ))}
         </div>
-        <button type="button" aria-expanded={allowedOpen} data-testid="bypass-allowed-toggle" onClick={() => setAllowedOpen(!allowedOpen)}
-          className="flex h-7 w-fit items-center gap-1.5 rounded-md px-1 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring">
-          <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', allowedOpen && 'rotate-90')} />
+        <FoldToggle open={allowedOpen} data-testid="bypass-allowed-toggle" onToggle={() => setAllowedOpen(!allowedOpen)}>
           <span>{C.moreAllowed}</span>
-        </button>
+        </FoldToggle>
         {allowedOpen ? (
           <div className="flex flex-col gap-1 px-1 type-meta text-muted-foreground">
             <p><span className="font-medium text-foreground">{C.allowedTitle}: </span>{BYPASS_HELD.allowedExamples}</p>

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useLab } from '../store/labs';
 import { useClient, useIdx } from '../store/context';
 import { isMetered } from '../store/profiles';
+import { TextLink } from '../ui';
 
 
 const dismissKey = (kind: string, day: string): string => `idx.spend.dismissed.${kind}.${day}`;
@@ -45,8 +46,8 @@ export function SpendBanner({ profileId, sessionId = null }: { profileId: string
     <p role="status" data-testid="spend-banner" data-spend-kind={alert.kind} className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
       <DollarSign aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{C[alert.kind](formatUsd(alert.spentUsd), formatUsd(alert.limitUsd))}</span>
-      <button type="button" className="shrink-0 underline-offset-2 hover:underline"
-        onClick={() => { localStorage.setItem(dismissKey(alert.kind, today()), '1'); setHidden(true); }}>{C.dismiss}</button>
+      <TextLink className="shrink-0"
+        onClick={() => { localStorage.setItem(dismissKey(alert.kind, today()), '1'); setHidden(true); }}>{C.dismiss}</TextLink>
     </p>
   );
 }

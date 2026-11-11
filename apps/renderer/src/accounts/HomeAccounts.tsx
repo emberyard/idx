@@ -6,6 +6,7 @@ import { isMetered } from '../store/profiles';
 import { AccountIcon, StatusLine } from './parts';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import type { Profile } from '../host/rpc';
+import { TextLink } from '../ui';
 
 const accountText = (a: Profile): string => a.label;
 
@@ -47,7 +48,7 @@ export function HomeAccounts() {
             <span className="shrink-0 text-foreground">{a.label}{isMetered(a) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}</span>
             <StatusLine status={st} pending={!st} compact />
             {st?.state === 'not-signed-in' || st?.state === 'expired' ? (
-              <button type="button" className="shrink-0 underline decoration-muted-foreground/50 underline-offset-2" onClick={() => void actions.signInAccount(a.id)}>Sign in</button>
+              <TextLink className="shrink-0" onClick={() => void actions.signInAccount(a.id)}>Sign in</TextLink>
             ) : null}
           </li>
         );
