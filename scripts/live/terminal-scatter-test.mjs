@@ -4,10 +4,11 @@
 // terminal's size or visibility. After each step: xterm's cols/rows == the PTY's (the size the TUI itself reports in its
 // frame title) and the frame read back from xterm's buffer is whole. A hidden scratch IDX Dev, CDP only, never the
 // user's data or screen:  node scripts/live/terminal-scatter-test.mjs [--explore]
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const EXPLORE = process.argv.includes('--explore');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-scatter-')));
@@ -173,9 +174,30 @@ try {
   console.error(err);
   check('the run completed', false, String(err?.message ?? err).slice(0, 300));
 } finally {
+  // Descendants of this app only. killLeftovers also matches every node-pty helper of this checkout, so a
+  // neighbour suite running beside this one used to be killed and counted as a leak.
+  const psRows = () => execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    .split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
+    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), command: m[3] }));
+  const descendants = (root) => {
+    const kids = new Map();
+    for (const r of psRows()) { const list = kids.get(r.ppid) ?? []; list.push(r); kids.set(r.ppid, list); }
+    const out = [];
+    const walk = (pid) => { for (const c of kids.get(pid) ?? []) { out.push(c); walk(c.pid); } };
+    walk(root);
+    return out;
+  };
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  const ours = (r) => r.command.includes(DIR) || r.command.includes('node-pty') || r.command.includes('fake-tui');
+  const mine = new Set();
+  if (run?.app?.pid) for (const r of descendants(run.app.pid)) if (ours(r)) mine.add(r.pid);
+  for (const r of psRows()) if (r.command.includes(DIR) && r.pid !== process.pid) mine.add(r.pid);
   await teardown();
-  const left = killLeftovers(DIR);
-  check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 80)));
+  await until('this run\'s processes exit', () => ([...mine].every((pid) => !alive(pid)) ? true : null), 8000).catch(() => null);
+  const left = [...mine].filter((pid) => alive(pid));
+  for (const pid of left) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+  const names = new Map(psRows().map((r) => [r.pid, r.command]));
+  check('teardown: no process of this run outlives it', left.length === 0, left.map((pid) => (names.get(pid) ?? String(pid)).slice(0, 80)));
   const failed = list.filter((r) => !r.ok);
   log(`${list.length - failed.length}/${list.length} checks passed`);
   process.exitCode = failed.length === 0 ? 0 : 1;
