@@ -1,0 +1,6 @@
+{
+  "headline": "The iPhone app compiles again for TestFlight.",
+  "behind": [
+    "react-native-screens is 4.30.1, the version Expo SDK 58 ships with React Native 0.88. The previous 4.16.0 still compiled against RCTCxxBridge, which React Native 0.88 removed."
+  ]
+}
