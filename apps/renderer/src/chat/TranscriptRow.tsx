@@ -1,4 +1,4 @@
-import { CHAT_SYNC, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, GripVertical, Rewind } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -326,7 +326,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   // ticket 1183 (UX-31): a plain text prompt can be edited in its bubble and resent (not while the chat works; not one with files, review comments or a fix request).
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const [editing, setEditing] = useState(false);
-  const editable = !working && item.held !== true && item.images.length === 0 && !item.reviewComments && !isFixRequest(item.text) && item.text.trim() !== '' && item.text.length < 20_000;
+  const editable = !working && item.held !== true && item.images.length === 0 && !item.reviewComments && !isFixRequest(item.text) && item.text.trim() !== '' && item.text.length < EDIT_PROMPT.maxChars;
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
   // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.

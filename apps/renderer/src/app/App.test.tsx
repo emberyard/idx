@@ -69,7 +69,7 @@ describe('App', () => {
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
     await screen.findByRole('tab', { name: /idx/ });
-    act(() => { store.setState({ activeProjectId: null }); }); // IDX-1162: with a project in front ⌘N is that project's chat; this is the project-less page
+    act(() => { store.setState({ activeProjectId: null, homeIn: null }); }); // IDX-1162: with a project in front ⌘N is that project's chat; this is the project-less page. IDX-1183: No project chosen under "In:" (otherwise the project last in front is preselected)
     await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
     // Polish A: the Home composer, focused; no host call, no chat, no folder.
     expect(client.calls.some((c) => c.method === 'session.quickStart' || c.method === 'project.createSandbox' || c.method === 'session.create')).toBe(false);

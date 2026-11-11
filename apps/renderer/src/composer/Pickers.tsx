@@ -136,7 +136,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     });
   }
   const C = MODEL_MENU.copy;
-  const search = { label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const, sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } };
+  // ticket 1183 (UX-04): the sort tabs only appear once there is a list to sort (fewer than MODEL_MENU.sortMinModels models: nothing to order).
+  const search = { label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const, ...(models.length < MODEL_MENU.sortMinModels ? {} : { sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } }) };
   return (
     <>
     <DropdownMenu label="Model" side="top" entries={entries} search={search}

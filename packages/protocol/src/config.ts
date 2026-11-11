@@ -2639,6 +2639,8 @@ export const MODELS = {
  * `families` and `maxLatest` into the layered defaults so a new family can be featured without a release.
  */
 export const MODEL_MENU = {
+  /** IDX-1183 (UX-04): the Recent / Most used / A-Z tabs show only from this many models. */
+  sortMinModels: 8,
   verifiedOn: '2026-10-31',
   /** Removed from an id before its family is read (Cursor's effort / fast variants, Gemini's preview suffixes). Never the first word. */
   variantWords: ['low', 'medium', 'high', 'xhigh', 'max', 'none', 'minimal', 'extra', 'fast', 'thinking', 'preview', 'customtools', 'exp', 'latest'] as readonly string[],
@@ -9113,6 +9115,8 @@ export const REPLY_CARD = {
 } as const;
 
 export const EDIT_PROMPT = {
+  /** A prompt longer than this is not edited in its bubble (the message box is the place for it). */
+  maxChars: 20_000,
   edit: 'Edit and resend',
   label: 'Edit message',
   resend: 'Resend',
