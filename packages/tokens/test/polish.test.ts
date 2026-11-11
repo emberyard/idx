@@ -6,12 +6,11 @@ import { colors, motion, radius, shadow, size } from '../src/tokens.ts';
 
 /** IDX-1175 (polish lane P0, POLISH-SPEC R1 / R4 / R5 / R7 / R12): the scales the shared parts are built from. */
 describe('radius scale (R4)', () => {
-  it('is xs 4, sm 6, md 8, control 8, lg 12, xl 16, full', () => {
-    expect({ xs: radius.xs, sm: radius.sm, md: radius.md, control: radius.control, lg: radius.lg, xl: radius.xl, full: radius.full })
-      .toEqual({ xs: '4px', sm: '6px', md: '8px', control: '8px', lg: '12px', xl: '16px', full: '9999px' });
+  it('is sm 6, md 8, lg 12, xl 16, full, and nothing else (IDX-1183: the aliases xs, control, 2xl, 3xl and code are gone)', () => {
+    expect(radius).toEqual({ sm: '6px', md: '8px', lg: '12px', xl: '16px', full: '9999px' });
+    expect(Object.keys(radius)).toEqual(['sm', 'md', 'lg', 'xl', 'full']);
   });
-  it('keeps `code` as an alias of lg and has no radius of its own in the new look', () => {
-    expect(radius.code).toBe(radius.lg);
+  it('has no radius of its own in the new look', () => {
     expect(radiusV2).toEqual({});
   });
   it('nests concentrically on the steps: a menu (lg 12) with 4 px padding holds md 8 rows; a dialog (xl 16) with 8 px padding holds md 8', () => {
@@ -42,9 +41,9 @@ describe('size tokens behind the bar (R1 / R2 / R12)', () => {
 });
 
 describe('elevation (R5)', () => {
-  it('a dark menu has a 1 px edge ring, a long soft shadow and a short contact shadow', () => {
-    expect(shadow.dark.menu.split('), ').length).toBe(3);
-    expect(shadow.dark.menu).toContain('0 0 0 1px');
+  it('a dark menu has a long soft shadow and a short contact shadow, and no ring (ticket 1183: the border token is the edge)', () => {
+    expect(shadow.dark.menu.split('), ').length).toBe(2);
+    expect(shadow.dark.menu).not.toContain('0 0 0 1px');
     expect(shadow.dark.menu).toContain('0 12px 32px -4px');
   });
   it('floating shadows exist in both themes, and the stylesheet no longer erases them in dark', () => {

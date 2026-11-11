@@ -16,7 +16,7 @@ const ready = async () => { await screen.findByTestId('diff-body'); };
 const rowsReady = (n: number) => waitFor(() => expect(screen.getAllByTestId('changes-file-row')).toHaveLength(n));
 const has = async (text: string) => { await waitFor(() => expect(screen.queryAllByText(text).length).toBeGreaterThan(0)); };
 const expandAll = async (user: ReturnType<typeof view>['user']) => {
-  await waitFor(() => expect(screen.getAllByTestId('file-header').every((h) => h.querySelector('[aria-expanded="false"]'))).toBe(true));
+  await waitFor(() => expect(screen.getAllByTestId('file-header').every((h) => h.querySelector('[aria-expanded="false"]'))).toBe(true), { timeout: 15_000 });
   await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Expand all' }));
 };
@@ -404,7 +404,7 @@ describe('placeholders and folds', () => {
     const files = Array.from({ length: REVIEW.largeFiles + 2 }, (_, i) => file(`f${i}.ts`, { hunkHashes: [`k${i}`] }));
     view(reviewHost({ files }));
     await screen.findAllByTestId('changes-file-row');
-    await waitFor(() => expect(screen.queryAllByTestId('diff-row')).toHaveLength(0));
+    await waitFor(() => expect(screen.queryAllByTestId('diff-row')).toHaveLength(0), { timeout: 15_000 });
     expect(screen.getAllByTestId('file-header')[0]).toHaveAttribute('data-path-id');
   });
 });

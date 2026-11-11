@@ -2,13 +2,13 @@ import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { Card, CARD_VARIANTS } from './Card';
 
-it('renders the three variants with their own fill, and only `alert` has a rail in its tone', () => {
+it('renders the two variants with their own fill, and none has a rail (ticket 1183)', () => {
   for (const v of CARD_VARIANTS) {
-    const { container, unmount } = render(<Card variant={v} tone="danger">body</Card>);
+    const { container, unmount } = render(<Card variant={v}>body</Card>);
     const el = container.querySelector('[data-kit="card"]')!;
     expect(el).toHaveAttribute('data-variant', v);
     expect(el.className).toMatch(v === 'raised' ? /\bbg-popover\b/ : /\bbg-card\b/);
-    expect(el.querySelector('[data-card-rail]')?.className.includes('text-danger') ?? false).toBe(v === 'alert');
+    expect(el.querySelector('[data-card-rail]')).toBeNull();
     unmount();
   }
 });

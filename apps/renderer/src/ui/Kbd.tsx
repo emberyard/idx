@@ -11,7 +11,7 @@ export const KBD_SIZE_TOKENS = { md: 'kbd', sm: 'kbd-sm' } as const;
 export function Kbd({ keys, tone = 'default', size = 'md', className }: { keys: string; tone?: 'default' | 'on-primary' | 'on-inverse'; size?: 'md' | 'sm'; className?: string | undefined }) {
   return (
     <kbd data-kit="kbd" data-variant={tone} data-size={size} className={cn(
-      'inline-flex items-center justify-center rounded-xs px-1 font-sans',
+      'inline-flex items-center justify-center rounded-sm px-1 font-sans',
       size === 'sm' ? 'h-kbd-sm min-w-kbd-sm text-caption tabular-nums' : 'h-kbd min-w-kbd text-xs',
       tone === 'on-primary' || tone === 'on-inverse' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-overlay-hover text-muted-foreground',
       className,

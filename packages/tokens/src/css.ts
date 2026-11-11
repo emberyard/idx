@@ -46,7 +46,7 @@ function contractAliases(t: ThemeName, well: string = colors[t].well): string[] 
     decl('warning', 'var(--idx-warning)'),
     decl('font-mono', 'var(--idx-font-mono)'),
     decl('text-code', `${terminalFont.size}px`),
-    decl('control-radius', 'var(--idx-radius-control)'),
+    decl('control-radius', 'var(--idx-radius-md)'),
     // Names subsystem E's terminal components use in arbitrary-value classes.
     decl('background', 'var(--idx-background)'),
     decl('foreground', 'var(--idx-foreground)'),

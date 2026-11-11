@@ -105,13 +105,13 @@ describe('themes', () => {
 });
 
 describe('scales', () => {
-  it('IDX-1170: the title ladder is page 22/600, section 17/600, card 16/500, all from the type roles', () => {
+  it('IDX-1170: the title ladder is page 22/600, section 17/600, card 14/500, all from the type roles', () => {
     expect(titles.page).toEqual({ text: 'title-page', weight: '600' });
     expect(titles.section).toEqual({ text: 'title-section', weight: '600' });
-    expect(titles.card).toEqual({ text: 'title-card', weight: '500' });
+    expect(titles.card).toEqual({ text: 'ui', weight: '500' }); // ticket 1183: card titles 14/500
     expect(text[titles.page.text]).toEqual(['22px', '28px']);
     expect(text[titles.section.text]).toEqual(['17px', '24px']);
-    expect(text[titles.card.text]).toEqual(['16px', '22px']);
+    expect(text[titles.card.text]).toEqual(['14px', '20px']); // IDX-1183: card titles are 14/500 (direction 1.5)
     expect(text[titles.page.text][0]).not.toBe(text.sm[0]);
   });
   it('IDX-1170: the old text keys are aliases of the roles that replace them (same size and line where the role did not move)', () => {
@@ -150,14 +150,12 @@ describe('scales', () => {
     // IDX-926: meta text (the most used size) is 13 px, the macOS body size; it was 12 (desktop critique: 57-76% of chrome text at 12).
     expect(text.xs).toEqual(['13px', '18px']);
     expect(size.control).toBe('32px');
-    expect(radius.control).toBe('8px');
+    expect(radius.md).toBe('8px');
     expect(size.topbar).toBe('44px');
     expect(size.sidebar).toBe('256px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');
-    expect(radius['3xl']).toBe('22px');
-    expect(radius['2xl']).toBe('18px');
   });
 });
 

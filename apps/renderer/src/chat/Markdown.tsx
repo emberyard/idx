@@ -71,7 +71,7 @@ const components: Components = {
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
     if (t.kind === 'mail') {
       return (
-        <a href={t.url} className="rounded-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick [box-decoration-break:clone] hover:text-foreground-strong hover:decoration-foreground active:bg-overlay-pressed focus-ring"
+        <a href={t.url} className="rounded-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick [box-decoration-break:clone] hover:text-foreground-strong hover:decoration-foreground active:bg-overlay-pressed focus-ring"
           onClick={(e) => { e.preventDefault(); void preload().openExternal(t.url); }}>
           {children}
         </a>
