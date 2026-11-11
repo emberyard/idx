@@ -16,6 +16,9 @@
     "Modal": 1,
     "Pressable": 1
   },
+  "chat/ShipCard.tsx": {
+    "Pressable": 2
+  },
   "chat/ToolCard.tsx": {
     "Pressable": 3
   },
@@ -29,7 +32,7 @@
   },
   "screens/ChatV2.tsx": {
     "ActivityIndicator": 1,
-    "Pressable": 7,
+    "Pressable": 9,
     "TextInput": 1,
     "legacy-alias": 3
   },

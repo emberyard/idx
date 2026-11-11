@@ -19,7 +19,7 @@
   },
   "parts/Message.tsx": {
     "class:btn": 6,
-    "class:notice": 4,
+    "class:notice": 5,
     "raw-button": 2
   },
   "parts/NeedsCard.tsx": {
@@ -49,6 +49,13 @@
   "parts/ScreenBoundary.tsx": {
     "class:btn": 3,
     "raw-button": 1
+  },
+  "parts/TurnEndCard.tsx": {
+    "class:btn": 8,
+    "class:notice": 2,
+    "class:sheet": 5,
+    "hand-dialog": 1,
+    "raw-button": 3
   },
   "parts/rich.tsx": {
     "raw-button": 2,
@@ -89,7 +96,7 @@
   "screens/Home.tsx": {
     "class:btn": 14,
     "class:empty": 8,
-    "class:row": 31,
+    "class:row": 32,
     "raw-button": 6,
     "raw-input": 1,
     "raw-textarea": 1
