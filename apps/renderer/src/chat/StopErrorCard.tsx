@@ -3,7 +3,8 @@ import { type ReactNode, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopExcerpt, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { copyText } from '../lib/clipboard';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { startFreshWithNotes } from './RecapCard';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useSessionActions } from '../store/sessionActions';
 import { Button, Tooltip } from '../ui';
@@ -35,11 +36,16 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
 
 export function StopErrorCard({ sessionId, message, extra }: { sessionId: string; message: string; extra?: ReactNode }) {
   const actions = useActions();
+  const client = useClient();
+  const store = useIdxStore();
   const sa = useSessionActions();
   const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
   const { reason, detail } = describeStopError(message);
+  const repeatsTitle = reason.toLowerCase().startsWith(STOP_ERROR.title.toLowerCase());
   const excerpt = detail === null ? null : stopExcerpt(detail);
   const [open, setOpen] = useState(false);
+  // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
+  const gone = STOP_ERROR.conversationGonePattern.test(message);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
     <div role="alert" data-testid="session-stopped" className="transcript-card border-border bg-card p-4 text-sm text-foreground">
@@ -47,15 +53,24 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
         <CircleAlert aria-hidden className="mt-0.5 size-icon shrink-0 text-danger-text" />
         <div className="min-w-0 flex-1">
           {/* R2-14: a title and the reason under it; the red is the icon alone (no rail). */}
-          <p className="card-title">{STOP_ERROR.title}</p>
-          <p data-testid="stop-reason" className="text-muted-foreground">{reason}</p>
+          {/* ticket 1183: said once. A reason that starts with the title ("The agent stopped before it answered.") is the title line itself. */}
+          {repeatsTitle ? <p data-testid="stop-reason" className="card-title">{reason}</p> : (
+            <>
+              <p className="card-title">{STOP_ERROR.title}</p>
+              <p data-testid="stop-reason" className="text-muted-foreground">{reason}</p>
+            </>
+          )}
           {detail !== null && excerpt !== null ? (
             <pre data-testid="stop-detail" className="mt-2 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{open ? detail : excerpt.text}</pre>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
-              <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
-            </Button>
+            {gone ? (
+              <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="primary" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{STOP_ERROR.startFresh}</Button></Tooltip>
+            ) : (
+              <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
+                <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
+              </Button>
+            )}
             {message.trim() !== '' ? <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button> : null}
             <Tooltip label={STOP_ERROR.logHint}><Button size="sm" variant="ghost" onClick={() => actions.openSettings('diagnostics')}><FileText aria-hidden />{STOP_ERROR.log}</Button></Tooltip>
             {excerpt?.clipped ? (

@@ -1,4 +1,4 @@
-import { CHAT_SYNC, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, GripVertical, Rewind } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -25,6 +25,7 @@ import { SentText } from './SentText';
 import { FixRequestText, isFixRequest } from '../ship/FixRequest';
 import { AgentNoteLine, ReviewCommentsBubble } from '../review/ReviewBubbles';
 import { CorrectionChip } from './CorrectionChip';
+import { EditPrompt, EditPromptButton } from './EditPrompt';
 import { SummaryRow } from './TurnSummaryCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ShellRunRow } from './ShellRunRow';
@@ -322,6 +323,10 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   // ticket 839: the last step of a mid-run message's life: the agent has written a reply since it reached it.
   const answered = useIdx((s) => seen && repliedAfter(s.messages[sessionId] ?? EMPTY_MESSAGES, item.id));
+  // ticket 1183 (UX-31): a plain text prompt can be edited in its bubble and resent (not while the chat works; not one with files, review comments or a fix request).
+  const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
+  const [editing, setEditing] = useState(false);
+  const editable = !working && item.held !== true && item.images.length === 0 && !item.reviewComments && !isFixRequest(item.text) && item.text.trim() !== '' && item.text.length < EDIT_PROMPT.maxChars;
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
   // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.
@@ -330,10 +335,15 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
         {item.agentNote ? <AgentNoteLine note={item.agentNote} /> : null}
         <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl bg-message px-4 py-2 text-prose">
-          <RewindButton sessionId={sessionId} promptId={item.id} />
-          {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
-          {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={item.text} />}
-          <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
+          {editing ? <EditPrompt sessionId={sessionId} promptId={item.id} text={item.text} onDone={() => setEditing(false)} /> : (
+            <>
+              <RewindButton sessionId={sessionId} promptId={item.id} />
+              {editable ? <EditPromptButton onEdit={() => setEditing(true)} /> : null}
+              {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
+              {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={item.text} />}
+              <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
+            </>
+          )}
         </div>
         {item.via === 'phone' ? (
           <span data-origin={item.via} className="text-xs text-muted-foreground">

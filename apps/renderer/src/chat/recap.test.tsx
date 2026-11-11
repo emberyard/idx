@@ -242,3 +242,15 @@ describe('IDX-1183 UX-21: the card belongs to its own chat', () => {
     expect(await screen.findByText('Reply from chat two.')).toBeInTheDocument();
   });
 });
+
+describe('IDX-1183 UX-56: a failed chat has no second card', () => {
+  it('the recap card does not show on a chat that stopped with an error (the error card is the one card)', async () => {
+    const now = Date.now();
+    const s = makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: 'boom', lastEventAt: now - 2 * HOUR, lastActivityAt: now - 2 * HOUR });
+    const client = createFakeHost({ 'session.recap': () => facts() });
+    renderWithIdx(<RecapCard sessionId="s1" />, { client, state: { sessions: { s1: s }, messages: { s1: [makeMessage({ role: 'user', parts: [textPart('hi')] })] }, profiles: [makeProfile()] } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(document.querySelector('[data-recap-card]')).toBeNull();
+    expect(client.calls.some((c) => c.method === 'session.recap')).toBe(false);
+  });
+});

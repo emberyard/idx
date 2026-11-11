@@ -1,8 +1,8 @@
 import { CHANGED_FILES } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { REVIEW } from '@idx/protocol/config-review';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FileDiff } from '../host/rpc';
 import { installResizeObserver } from '../test/resizeObserver';
 import { bigPatch, conflict, file, reviewHost, reviewState, result, smallPatch, twoHunks } from '../test/reviewHost';
@@ -47,12 +47,55 @@ describe('changes-view', () => {
     expect(screen.getByRole('status')).toHaveTextContent(C.emptyChat);
     expect(calls(client, 'session.changes')).toHaveLength(0);
   });
-  it('a turn the card lists but that has no copy to compare with says so and points to Since last commit', () => {
+  it('IDX-1183 UX-41: a turn the card lists but that has no copy to compare with opens on Since last commit, with its files, and says why', async () => {
     const base = reviewState();
     const msgs = [{ id: 'a1', sessionId: 's1', role: 'assistant' as const, ts: 1, parts: [{ type: 'files_changed' as const, files: [{ path: '/repo/src/sort.py', add: 2, del: 0 }] }] }];
-    view(reviewHost(), { ...base, messages: { s1: msgs } } as never);
-    expect(screen.getByRole('status')).toHaveTextContent(C.turnNotSaved);
-    expect(screen.getByTestId('turn-not-saved-commit')).toHaveTextContent(C.scope.commit);
+    const client = reviewHost({ files: [file('src/sort.py')] });
+    view(client, { ...base, messages: { s1: msgs } } as never);
+    await ready();
+    expect(screen.getByTestId('changes-view')).toHaveAttribute('data-scope', 'commit');
+    expect(screen.getByTestId('scope-fallback-note')).toHaveTextContent(C.turnFellBack);
+    expect(screen.getAllByTestId('changes-file-row')).toHaveLength(1);
+    expect(screen.queryByText(C.turnNotSaved)).toBeNull();
+    expect(calls(client, 'session.changes').every((c) => (c.params as { scope: string }).scope === 'commit')).toBe(true);
+  });
+  it('IDX-1183 UX-41: a scope somebody chose is kept, never replaced by the fallback', async () => {
+    const base = reviewState();
+    const msgs = [{ id: 'a1', sessionId: 's1', role: 'assistant' as const, ts: 1, parts: [{ type: 'files_changed' as const, files: [{ path: '/repo/src/sort.py', add: 2, del: 0 }] }] }];
+    const { user } = view(reviewHost(), { ...base, messages: { s1: msgs } } as never);
+    await ready();
+    await user.click(screen.getByRole('radio', { name: C.scope.turn }));
+    expect(await screen.findByText(C.turnNotSaved)).toBeInTheDocument();
+    expect(screen.getByTestId('changes-view')).toHaveAttribute('data-scope', 'turn');
+    expect(screen.queryByTestId('scope-fallback-note')).toBeNull();
+  });
+  it('IDX-1183 UX-44: Accept stages: the marks are read again at once for the card and the commit sheet, and no file is written', async () => {
+    const client = reviewHost();
+    const { user } = view(client);
+    await ready();
+    const before = calls(client, 'review.get').length;
+    await user.click(screen.getAllByTestId('hunk-accept')[0]!);
+    await waitFor(() => expect(calls(client, 'review.get').length).toBeGreaterThan(before));
+    expect(client.marks).toEqual([{ path: 'src/sort.py', hunkHash: 'h1' }]);
+    expect(calls(client, 'session.revert')).toHaveLength(0);
+    expect(client.disk['src/sort.py']).toBe('new');
+  });
+  it('IDX-1183 UX-45: Revert file exists once per file (its header), not again on the list row', async () => {
+    view();
+    await ready();
+    expect(screen.getAllByRole('button', { name: /^Revert file src\/sort\.py/ })).toHaveLength(1);
+    expect(within(screen.getByTestId('file-list')).queryByRole('button', { name: /Revert file/ })).toBeNull();
+  });
+  it('IDX-1183 UX-43: a file that is new since the last commit offers only "Delete file"; one change of it has no Revert', async () => {
+    const client = reviewHost({ byScope: { commit: result([file('notes.txt', { status: 'added', patch: '@@ -0,0 +1,1 @@\n+hi\n', add: 1, del: 0, hunkHashes: ['n1'] })], { source: 'git' }) } });
+    const { user } = view(client);
+    await ready();
+    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await has('notes.txt');
+    const head = document.querySelector('[data-testid="file-header"][data-path-id="notes.txt"]') as HTMLElement;
+    expect(within(head).getByTestId('file-revert')).toHaveTextContent(C.deleteFile);
+    expect(screen.queryByTestId('hunk-revert')).toBeNull();
+    expect(screen.getByTestId('hunk-accept')).toBeInTheDocument();
   });
   it('an empty turn, an error with Retry, and a vanished turn copy', async () => {
     const empty = reviewHost({ files: [] });
@@ -73,7 +116,8 @@ describe('changes-view', () => {
     const client = reviewHost({ overrides: { 'session.changes': () => ({ ...result([]), unavailable: C.scopeDisabled.snapshotsOff }) } });
     view(client);
     expect(screen.getByRole('status', { name: 'Loading diff' })).toBeInTheDocument();
-    expect(await screen.findByText(C.scopeDisabled.snapshotsOff)).toBeInTheDocument();
+    // This turn cannot be shown, so Review falls to Since last commit (this host says the same for it): the reason is on screen either way.
+    await waitFor(() => expect(screen.getByText(C.scopeDisabled.snapshotsOff)).toBeInTheDocument());
   });
 });
 
@@ -410,6 +454,11 @@ describe('placeholders and folds', () => {
 });
 
 describe('big diffs stay fast', () => {
+  // The 20,000-line diff is parsed in slices handed back to the event loop, and the files fold only once the last slice is in. Every wait in this
+  // test (`ready`, `findAllByTestId`, the "all folded" wait inside `expandAll`) used the 1 s default of Testing Library, which a busy CI runner or a
+  // second test run exceeds: it failed there and passed on a rerun. The test's own waits are given the same ceiling as its explicit one.
+  beforeAll(() => { configure({ asyncUtilTimeout: 40_000 }); });
+  afterAll(() => { configure({ asyncUtilTimeout: 1000 }); });
   it('a 20,000-line diff mounts under 200 rows in the list and the body', async () => {
     const files: FileDiff[] = Array.from({ length: 40 }, (_, i) => file(`src/f${i}.ts`, { patch: bigPatch(500), add: 500, del: 0, hunkHashes: [`g${i}`] }));
     const { user } = view(reviewHost({ files }));

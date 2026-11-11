@@ -376,7 +376,15 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     expect(card).toHaveAttribute('data-accent', 'needs');
     expect(card).not.toHaveTextContent('High risk');
     expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run 2 read-only checks on AWS');
-    expect([...card.querySelectorAll('[data-step-tag]')].map((e) => e.textContent)).toEqual(['AWS \u00b7 reads', 'AWS \u00b7 reads']);
+    // IDX-1183: no step tag chips; a read-only step carries no mark at all
+    expect(card.querySelector('[data-step-tag]')).toBeNull();
+    expect(card.querySelector('[data-step-risk]')).toBeNull();
+  });
+  it('IDX-1183: a multi-step command has no tag chips, and only the step that deletes carries one red risk mark', () => {
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'deletes files', 'ls -la; rm -rf build; echo done')} active />);
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(card.querySelector('[data-step-tag]')).toBeNull();
+    expect(card.querySelectorAll('[data-step-risk]')).toHaveLength(1);
   });
   it('a spend is red', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'can spend money', 'aws ec2 run-instances --count 1')} active />);
@@ -487,7 +495,7 @@ describe('IDX-660 command card', () => {
     await user.click(within(card).getByRole('button', { name: 'Show all 6' }));
     expect(card.querySelectorAll('[data-step]')).toHaveLength(6);
     expect(within(card).getByRole('button', { name: /Copy/ })).toBeInTheDocument();
-    const always = within(card).getByRole('button', { name: /Always allow aws ec2 describe-\* · test/ });
+    const always = within(card).getByRole('button', { name: /For this chat: allow aws ec2 describe-\* · test/ });
     await user.click(always);
     expect(decisions(client.calls)).toEqual(['always']);
   });
@@ -505,13 +513,13 @@ describe('IDX-660 command card', () => {
     const p = makePermission({ id: 'aw', sessionId: 'aw', tool: 'Bash', input: { command: 'git status' } });
     const label = (kind: 'claude' | 'gemini' | 'cursor', extra: object = {}) => {
       const r = renderWithIdx(<PermissionCard permission={{ ...p, ...extra }} active />, { state: { sessions: { aw: makeSession({ id: 'aw', kind }) } } });
-      const t = screen.getByRole('button', { name: /Always allow/ }).textContent;
+      const t = screen.getByTestId('approval-always').textContent;
       r.unmount();
       return t;
     };
-    expect(label('gemini')).toMatch(/^Always allow git status/);
-    expect(label('cursor')).toMatch(/^Always allow this exact command/);
-    expect(label('claude')).toMatch(/^Always allow this exact command/);
+    expect(label('gemini')).toMatch(/^For this chat: allow git status/);
+    expect(label('cursor')).toMatch(/^For this chat: allow this exact command/);
+    expect(label('claude')).toMatch(/^For this chat: allow this exact command/);
     expect(label('claude', { suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git status:*' }], behavior: 'allow', destination: 'localSettings' }] })).toMatch(/^Always allow git status \*/);
   });
 });

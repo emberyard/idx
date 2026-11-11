@@ -85,6 +85,8 @@ export interface IdxState {
   connection: ConnectionStatus;
   boot: Load;
   windowProjectIds: string[];
+  /** ticket 1183: the New chat page's "In:" choice. undefined = the default (the project last in front); null = No project; an id = that project. */
+  homeIn: string | null | undefined;
   activeProjectId: string | null;
   /** ticket 697: the chats and projects this window opened, in order, for Back / Forward (⌘[ / ⌘]). Persisted with the layout. */
   chatHistory: ChatHistory;
@@ -255,6 +257,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     connection: 'connecting',
     boot: IDLE,
     windowProjectIds: [],
+    homeIn: undefined,
     activeProjectId: null,
     chatHistory: EMPTY_CHAT_HISTORY,
     closedTabs: [],

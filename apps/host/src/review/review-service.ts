@@ -453,6 +453,22 @@ export class ReviewService {
     return r;
   }
 
+  /** The words of the chosen drafts, exactly as `sendComments` writes them, for a message that carries something else too (the failing checks). Nothing is sent or marked here. */
+  draftsText(sessionId: string, ids: readonly string[]): string {
+    this.host.session(sessionId);
+    const wanted = new Set(ids);
+    const picked = this.store.comments(sessionId).filter((c) => wanted.has(c.id));
+    if (picked.length !== wanted.size) throw notFound('comment', [...wanted].find((id) => !picked.some((c) => c.id === id)) ?? '');
+    if (picked.some((c) => c.state !== 'draft')) throw conflict('That comment was already sent.');
+    return REVIEW.copy.commentsMessage(picked.map((c) => ({ path: c.path, line: c.line, endLine: c.endLine, removed: c.side === 'old', quoted: c.lineText, text: c.text })));
+  }
+
+  /** The drafts went out in `messageId` (inside the combined send): they show as sent. */
+  markDraftsSent(sessionId: string, ids: readonly string[], messageId: string): void {
+    this.store.markSent(sessionId, [...ids], messageId);
+    this.host.refreshMessage(sessionId, messageId);
+  }
+
   /** The `review_comments` part for a user message that carried comments (empty list when it carried none). */
   commentsPart(sessionId: string, messageId: string): Array<{ id: string; path: string; line: number; endLine: number; text: string }> {
     return this.store.sentWith(sessionId, messageId).map((c) => ({ id: c.id, path: c.path, line: c.line, endLine: c.endLine, text: c.text }));

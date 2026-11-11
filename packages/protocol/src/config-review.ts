@@ -358,6 +358,11 @@ export const REVIEW = {
       large: 'Large change',
       partlyReverted: (n: number, reverted: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed · ${reverted} reverted`,
       revertedWord: 'Reverted',
+      /** Accept stages a change: the card counts the files with something accepted, and the commit sheet starts from them. */
+      accepted: (n: number): string => `${n} accepted`,
+      /** After a partial commit: the files the commit left out, said on the card with the way to commit them. */
+      notCommitted: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} not committed`,
+      committedMark: (sha: string): string => `Committed ${sha}`,
       undone: (n: number): string => `Undone · ${n} ${n === 1 ? 'file' : 'files'} put back`,
       unknownEdits: 'This CLI did not report file edits',
       showUncommitted: 'Show uncommitted changes',
@@ -377,6 +382,10 @@ export const REVIEW = {
       openPullRequest: 'Open pull request…',
       openPr: 'Open PR',
       sendFailure: 'Send failure to agent',
+      /** One send for everything waiting: the failing checks and the review comments not yet sent. */
+      sendAll: (comments: number): string => `Send to agent (failure + ${comments} ${comments === 1 ? 'comment' : 'comments'})`,
+      /** A fix from the last send is still running: the button says so, and still works (a send is allowed by the same rules). */
+      fixRunning: 'Fix running… Send again',
       rerunFailed: 'Re-run failed checks',
       undoTheUndo: SNAPSHOTS.copy.undo,
       undoWorking: SNAPSHOTS.copy.working,
@@ -408,12 +417,14 @@ export const REVIEW = {
     tooNarrow: 'Too narrow for side by side',
     foldGenerated: 'Fold generated', collapseAll: 'Collapse all', openInEditor: 'Open in editor',
     accept: 'Accept', acceptFile: 'Accept file', accepted: 'Accepted', unaccept: 'Unaccept',
-    revert: 'Revert', revertFile: 'Revert file', reverted: 'Reverted',
+    revert: 'Revert', revertFile: 'Revert file', deleteFile: 'Delete file', reverted: 'Reverted',
     revertToast: (change: number, file: string): string => `Reverted change ${change} in ${file}`,
     undoRevert: 'Undo revert',
     needWhitespace: 'Show whitespace to revert',
     /** The card above lists files but there is no per-turn copy to compare with (the files were read from the folder, not reported by the tool): say so, and where they can be seen. */
     turnNotSaved: 'No line-by-line view of this turn',
+    /** Review opened on "Since last commit" because this turn has no copy to compare with. */
+    turnFellBack: 'No line-by-line view of this turn. Showing the changes since the last commit.',
     turnNotSavedWhy: 'This turn did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
     revertRefused: 'Changed since this turn. Revert it in Since last commit, or by hand.',
     /** IDX-1166 lane B: the other reasons a revert writes nothing. */
@@ -489,6 +500,8 @@ export const REVIEW = {
       commitOn: (name: string): string => `Commit on ${name}`,
       tickAll: 'Tick all',
       onlyThisChat: 'Only this chat\'s files',
+      /** The files with something accepted in the Changes view: what the sheet starts from once anything was accepted. */
+      onlyAccepted: (n: number): string => `Only accepted (${n})`,
       commitN: (n: number): string => `Commit ${n} ${n === 1 ? 'file' : 'files'}`,
       confirmOnProtected: (name: string): string => `Commit on ${name}?`,
       secretsTitle: 'Possible secrets in these files',
@@ -528,7 +541,8 @@ export const REVIEW = {
         const shown = b.files.slice(0, LIMITS.prFilesMax);
         const rest = b.files.length - shown.length;
         return [
-          b.title, '', 'What changed', ...b.what.slice(0, LIMITS.prWhatMax).map((w) => `- ${w}`), '',
+          // The host writes the title above the description (GitHub shows it as the heading), so the description does not open by repeating it.
+          'What changed', ...b.what.slice(0, LIMITS.prWhatMax).map((w) => `- ${w}`), '',
           `Files: ${b.files.length} (+${b.add} −${b.del})`, ...shown.map((f) => `- ${f.path} +${f.add} −${f.del}`), ...(rest > 0 ? [`- and ${rest} more`] : []), '',
           `Checks run in the chat: ${b.checks.length > 0 ? b.checks.join(', ') : 'none recorded'}`, `Chat: ${b.title} (IDX)`,
         ].join('\n');

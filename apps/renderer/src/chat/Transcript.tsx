@@ -29,6 +29,7 @@ import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { latestSummary, RecapCard } from './RecapCard';
+import { ReplyCard } from './ReplyCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { FinishedAgentsRow } from './FinishedAgents';
@@ -264,6 +265,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopError sessionId={sessionId} />
         <RecapCard key={sessionId} sessionId={sessionId} summary={latestSummary(items)} />
+        {sessionId ? <ReplyCard key={sessionId} sessionId={sessionId} /> : null}
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
         {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}
         {sessionId ? <NextWaitingRow key={sessionId} sessionId={sessionId} /> : null}

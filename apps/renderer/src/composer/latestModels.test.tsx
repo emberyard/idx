@@ -181,3 +181,21 @@ describe('Searchable model menu (ticket 812)', () => {
     expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.querySelector('[id$="-label"] span')?.textContent)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8', 'claude-opus-9', 'zz-unfeatured-3']);
   });
 });
+
+describe('IDX-1183 UX-04: sort tabs only when there is a list to sort', () => {
+  it('a short list (fewer than the minimum) has no Recent / Most used / A-Z tabs while searching; a long one does', async () => {
+    const short: ModelInfo[] = [
+      { value: 'default', displayName: 'Default (recommended)', description: 'Fam A 5.5', resolvedModel: 'fam-a-5-5', isDefault: true },
+      { value: 'fam-a', displayName: 'Fam A 5.5', description: 'Everyday work', resolvedModel: 'fam-a-5-5' },
+    ];
+    const one = renderWithIdx(<Composer />, { client: host(short), state: state('default') });
+    await one.user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await one.user.type(within(screen.getByRole('menu', { name: 'Model' })).getByRole('searchbox'), 'fam');
+    expect(screen.queryByRole('group', { name: MODEL_MENU.copy.sortLabel })).toBeNull();
+    one.unmount();
+    const many = renderWithIdx(<Composer />, { client: host(), state: state('default') });
+    await many.user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await many.user.type(within(screen.getByRole('menu', { name: 'Model' })).getByRole('searchbox'), 'fam');
+    expect(screen.getByRole('group', { name: MODEL_MENU.copy.sortLabel })).toBeInTheDocument();
+  });
+});

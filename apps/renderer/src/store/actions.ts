@@ -1,4 +1,4 @@
-import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
+import { CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
 import { useSettingReveal } from '../settings/reveal';
@@ -30,7 +30,7 @@ import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -132,7 +132,8 @@ export interface Actions {
    * ticket 227: Rewind to a prompt. A conversation rewind opens the new chat with the prompt back in its message box;
    * a code-only rewind stays in the chat. Says what happened (files restored) or why it could not. Null on failure.
    */
-  rewindTo(sessionId: string, messageId: string, mode: RewindMode): Promise<RewindResult | null>;
+  /** ticket 1183 (UX-31): `opts.resend` sends that text as the next message of the new chat, in place of putting the old prompt back in its box. */
+  rewindTo(sessionId: string, messageId: string, mode: RewindMode, opts?: { resend?: string }): Promise<RewindResult | null>;
   /**
    * Hides the row at once with an Undo toast; `session.archive` (which stops the driver) is sent only
    * when the Undo window closes, so Undo never has to restart a turn. dispose() flushes it.
@@ -770,6 +771,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
+    // ticket 1183: a first message typed on the New chat page goes to the project its "In:" row preselects (the one last in front), not to a throwaway quick chat.
+    if (!get().activeProjectId && selectActiveSessionId(get()) === null) {
+      const target = homeTargetProject(get());
+      if (target) { await openProject(target); await newSession(); }
+    }
     let sessionId = selectActiveSessionId(get());
     // ticket 110: a quick chat is one conversation until you add another; with its view closed (⌘W), typing continues it.
     const front = get().activeProjectId;
@@ -1644,7 +1650,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return null;
       }
     },
-    async rewindTo(sessionId, messageId, mode) {
+    async rewindTo(sessionId, messageId, mode, opts) {
       try {
         const r = await client.call('session.rewind', { sessionId, messageId, mode });
         putSession(r.session);
@@ -1654,6 +1660,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         }
         // No load state for the new chat: selectSession loads its copied history the normal way.
         selectSession(r.session.projectId, r.session.id);
+        if (opts?.resend !== undefined) {
+          // ticket 1183 (UX-31): edit and resend: the edited text goes to the new chat at once (the earlier chat is kept as it was).
+          const text = opts.resend;
+          await client.call('session.send', { sessionId: r.session.id, text, attachments: [] }).catch(fail(EDIT_PROMPT.failed));
+          toast({ title: 'Resent in a new chat', description: 'The earlier chat is kept.', tone: 'success' });
+          return r;
+        }
         if (r.prompt) set((s) => ({ composerPut: { key: r.session.id, text: r.prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
         toast({ title: mode === 'both' ? `Rewound: ${r.filesRestored === 1 ? '1 file' : `${r.filesRestored} files`} restored, new chat open` : 'Rewound: new chat open', description: 'The earlier chat is kept.', tone: 'success' });
         return r;
