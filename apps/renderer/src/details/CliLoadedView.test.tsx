@@ -64,7 +64,9 @@ describe('IDX-239: What the CLI loaded, in Details', () => {
     expect(within(plug).queryByRole('button', { name: /Edit in terminal/ })).toBeNull(); // a plugin's file is not the user's to edit here
     const help = panel.querySelector('[data-loaded-item="/help"]') as HTMLElement;
     expect(within(help).queryAllByRole('button')).toHaveLength(0);
-    expect(within(memory).getByRole('button', { name: /Edit in terminal/ })).toHaveAttribute('title', expect.stringContaining('/memory'));
+    // The hint is the button's Tooltip now (IDX-1164), no longer a title attribute.
+    await user.hover(within(memory).getByRole('button', { name: /Edit in terminal/ }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('/memory');
   });
   it('Grok: only the advertised commands are listed; every other kind says "Not reported by Grok", never an empty list; no edit buttons', async () => {
     const { panel } = await open('grok', grok);

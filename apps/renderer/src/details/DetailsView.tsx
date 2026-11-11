@@ -91,7 +91,7 @@ function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof us
               <span className="min-w-0 truncate">{label}</span>
               {pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-md border border-border px-1 text-xs text-muted-foreground">{DETAILS.copy.previewMarker}</span>}
             </button>
-            <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} tabIndex={-1} size="xs" variant="ghost-muted" onClick={() => closeItem(ref)}><X /></IconButton>
+            <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} tabIndex={-1} size="xs" variant="quiet" onClick={() => closeItem(ref)}><X /></IconButton>
           </div>
         );
       })}
@@ -129,7 +129,7 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><StatusGlyph kind={state.glyph} label={state.label} />{state.label}</span>
           <span className="flex-1" />
           {running && task && canStop ? (
-            <Button size="xs" variant="ghost-muted" aria-label={`Stop ${type}`} onClick={() => void actions.stopTask(chat, task.taskId)}><Square />{DETAILS.copy.stop}</Button>
+            <Button size="sm" variant="quiet" aria-label={`Stop ${type}`} onClick={() => void actions.stopTask(chat, task.taskId)}><Square />{DETAILS.copy.stop}</Button>
           ) : null}
         </div>
         {description ? <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p> : null}
@@ -150,7 +150,7 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
         {result ? (
           <>
             <div data-testid="agent-result" className="text-sm"><Markdown text={result} /></div>
-            <Button size="xs" variant="ghost-muted" className="self-start" onClick={() => void copyText(result, 'the result')}><Copy />{DETAILS.copy.copyResult}</Button>
+            <Button size="sm" variant="quiet" className="self-start" onClick={() => void copyText(result, 'the result')}><Copy />{DETAILS.copy.copyResult}</Button>
           </>
         ) : <p className="text-xs text-muted-foreground">{running ? 'Still working. The result appears here when it finishes.' : 'No result recorded.'}</p>}
       </Section>
@@ -256,7 +256,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
       <div className="flex min-h-row-slim shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-border px-2 py-0.5">
         {same.length > 1 ? (
           <Tooltip label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} keys={keysFor('details.prev')}>
-            <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
+            <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="quiet" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
           </Tooltip>
         ) : null}
         <h2 data-details-header tabIndex={-1} className="min-w-0 truncate card-title focus-ring">
@@ -264,45 +264,41 @@ export function DetailsView({ projectId }: { projectId: string }) {
         </h2>
         {same.length > 1 ? (
           <Tooltip label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} keys={keysFor('details.next')}>
-            <IconButton label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at >= same.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
+            <IconButton label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} size="sm" variant="quiet" disabled={at >= same.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
           </Tooltip>
         ) : null}
         {active ? <span className="flex-1" /> : null}
         {hasHistory ? (
           <>
             <Tooltip label={DETAILS.copy.back} keys={keysFor('details.back')}>
-              <IconButton label={DETAILS.copy.back} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, -1)} onClick={() => go(-1)}><ArrowLeft /></IconButton>
+              <IconButton label={DETAILS.copy.back} size="sm" variant="quiet" disabled={!detailsMemory.canGo(chat, -1)} onClick={() => go(-1)}><ArrowLeft /></IconButton>
             </Tooltip>
             <Tooltip label={DETAILS.copy.forward} keys={keysFor('details.forward')}>
-              <IconButton label={DETAILS.copy.forward} size="sm" variant="ghost-muted" disabled={!detailsMemory.canGo(chat, 1)} onClick={() => go(1)}><ArrowRight /></IconButton>
+              <IconButton label={DETAILS.copy.forward} size="sm" variant="quiet" disabled={!detailsMemory.canGo(chat, 1)} onClick={() => go(1)}><ArrowRight /></IconButton>
             </Tooltip>
           </>
         ) : null}
         <Tooltip label={CLI_LOADED.title}>
-          <Button size="xs" variant="ghost-muted" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle"
-            className={cn(showLoaded && 'bg-hover text-foreground')} onClick={() => { setMemoryFor(null); setTimelineFor(null); setLayersFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
+          <Button size="sm" variant="quiet" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle" onClick={() => { setMemoryFor(null); setTimelineFor(null); setLayersFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
         </Tooltip>
         {memoryOn ? (
           <Tooltip label={CHAT_MEMORY.copy.tip}>
-            <Button size="xs" variant="ghost-muted" aria-label={CHAT_MEMORY.copy.open} aria-pressed={showMemory} data-testid="memory-toggle"
-              className={cn(showMemory && 'bg-hover text-foreground')} onClick={() => { setLoadedFor(null); setTimelineFor(null); setLayersFor(null); setMemoryFor(showMemory ? null : chat); }}><BookOpen />{showMemory ? CHAT_MEMORY.copy.close : CHAT_MEMORY.copy.open}</Button>
+            <Button size="sm" variant="quiet" aria-label={CHAT_MEMORY.copy.open} aria-pressed={showMemory} data-testid="memory-toggle" onClick={() => { setLoadedFor(null); setTimelineFor(null); setLayersFor(null); setMemoryFor(showMemory ? null : chat); }}><BookOpen />{showMemory ? CHAT_MEMORY.copy.close : CHAT_MEMORY.copy.open}</Button>
           </Tooltip>
         ) : null}
         {timelineOn ? (
           <Tooltip label={HEALTH.copy.timelineTip}>
-            <Button size="xs" variant="ghost-muted" aria-label={HEALTH.copy.timelineOpen} aria-pressed={showTimeline} data-testid="timeline-toggle"
-              className={cn(showTimeline && 'bg-hover text-foreground')} onClick={() => { setLoadedFor(null); setMemoryFor(null); setLayersFor(null); setTimelineFor(showTimeline ? null : chat); }}><History />{showTimeline ? HEALTH.copy.timelineClose : HEALTH.copy.timelineOpen}</Button>
+            <Button size="sm" variant="quiet" aria-label={HEALTH.copy.timelineOpen} aria-pressed={showTimeline} data-testid="timeline-toggle" onClick={() => { setLoadedFor(null); setMemoryFor(null); setLayersFor(null); setTimelineFor(showTimeline ? null : chat); }}><History />{showTimeline ? HEALTH.copy.timelineClose : HEALTH.copy.timelineOpen}</Button>
           </Tooltip>
         ) : null}
         {hasAgents ? (
           <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
-            <Button size="xs" variant="ghost-muted" aria-label={DETAILS.copy.follow} aria-pressed={details.follow} data-follow={details.follow || undefined}
-              className={cn(details.follow && 'bg-hover text-foreground')} onClick={() => detailsMemory.setFollow(chat, !details.follow)}>{DETAILS.copy.followLabel}</Button>
+            <Button size="sm" variant="quiet" aria-label={DETAILS.copy.follow} aria-pressed={details.follow} data-follow={details.follow || undefined} onClick={() => detailsMemory.setFollow(chat, !details.follow)}>{DETAILS.copy.followLabel}</Button>
           </Tooltip>
         ) : null}
         {active ? (
           <Tooltip label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab}>
-            <IconButton label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab} size="sm" variant="ghost-muted" aria-pressed={pinned}
+            <IconButton label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab} size="sm" variant="quiet" aria-pressed={pinned}
               onClick={() => (pinned ? detailsMemory.unpin(chat, active) : detailsMemory.pin(chat, active))}>{pinned ? <PinOff /> : <Pin />}</IconButton>
           </Tooltip>
         ) : null}
@@ -311,7 +307,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
         <div data-testid="follow-status" data-paused={details.paused || undefined} className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
           <Radio aria-hidden className={cn('size-icon-sm shrink-0', !details.paused && runningId && 'text-foreground')} />
           <span className="min-w-0 flex-1">{details.paused ? DETAILS.copy.followPaused : runningId ? DETAILS.copy.followOn : DETAILS.copy.followIdle}</span>
-          {details.paused ? <Button size="xs" variant="ghost-muted" onClick={() => detailsMemory.resumeFollow(chat)}>{DETAILS.copy.resumeFollow}</Button> : null}
+          {details.paused ? <Button size="sm" variant="quiet" onClick={() => detailsMemory.resumeFollow(chat)}>{DETAILS.copy.resumeFollow}</Button> : null}
         </div>
       ) : null}
       <Tabs chat={chat} items={timeline} root={project?.path ?? ''} />

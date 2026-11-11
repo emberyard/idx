@@ -2,11 +2,13 @@ import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { useState } from 'react';
 import type { OrchDelegateResult } from '../host/rpc';
 import { useClient, useIdx } from '../store/context';
-import { Button, Dialog, toast } from '../ui';
+import { Button, Card, Dialog, DialogFooter, Field, Select, Textarea, toast } from '../ui';
 
 const C = ORCHESTRATION.copy;
 type Ask = Extract<OrchDelegateResult, { status: 'ask' }>;
 const CLIS = ['claude', 'gemini', 'grok', 'cursor'] as const;
+/** The account select's first option ("the default account"); the stored choice stays the empty string. */
+const DEFAULT_ACCOUNT = 'default';
 
 /**
  * ticket 729: Delegate… A task, a CLI and an account. Nothing starts until Start child. The host's quota gate answers first; when an account is
@@ -37,40 +39,34 @@ export function DelegateDialog({ open, onOpenChange, mainId, onStarted }: { open
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) setAsk(null); onOpenChange(v); }} title={C.delegateTitle}>
       <div className="flex flex-col gap-3 p-4" data-delegate-dialog>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          {C.taskLabel}
-          <textarea data-delegate-task value={task} onChange={(e) => setTask(e.target.value)} placeholder={C.taskPlaceholder} rows={5} maxLength={ORCHESTRATION.taskMax}
-            className="rounded-md border border-border bg-background p-2 text-sm text-foreground focus-ring" />
-        </label>
+        <Field label={C.taskLabel}>
+          {(c) => <Textarea {...c} data-delegate-task value={task} onChange={(e) => setTask(e.target.value)} placeholder={C.taskPlaceholder} rows={5} maxLength={ORCHESTRATION.taskMax} />}
+        </Field>
         <div className="flex flex-wrap gap-3">
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            {C.cliLabel}
-            <select data-delegate-cli value={cli} onChange={(e) => { setCli(e.target.value as (typeof CLIS)[number]); setProfileId(''); setAsk(null); }} className="h-control rounded-md border border-border bg-background px-2 text-sm text-foreground">
-              {CLIS.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </label>
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-muted-foreground">
-            {C.accountLabel}
-            <select data-delegate-account value={profileId} onChange={(e) => { setProfileId(e.target.value); setAsk(null); }} className="h-control min-w-0 rounded-md border border-border bg-background px-2 text-sm text-foreground">
-              <option value="">{accounts[0]?.label ?? ''}</option>
-              {accounts.slice(1).map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-            </select>
-          </label>
+          <Field label={C.cliLabel} className="w-40">
+            {(c) => <Select id={c.id} testId="delegate-cli" label={C.cliLabel} value={cli} emptyText="No CLIs" options={CLIS.map((x) => ({ id: x, label: x }))}
+              onValueChange={(id) => { setCli(id as (typeof CLIS)[number]); setProfileId(''); setAsk(null); }} />}
+          </Field>
+          <Field label={C.accountLabel} className="min-w-0 flex-1">
+            {(c) => <Select id={c.id} testId="delegate-account" label={C.accountLabel} value={profileId || DEFAULT_ACCOUNT} emptyText="No accounts"
+              options={[{ id: DEFAULT_ACCOUNT, label: accounts[0]?.label ?? '' }, ...accounts.slice(1).map((a) => ({ id: a.id, label: a.label }))]}
+              onValueChange={(id) => { setProfileId(id === DEFAULT_ACCOUNT ? '' : id); setAsk(null); }} />}
+          </Field>
         </div>
         {ask ? (
-          <div data-delegate-ask className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+          <Card size="sm" data-delegate-ask className="flex flex-col gap-2 type-ui">
             <p>{ask.message}</p>
             <div className="flex flex-wrap gap-2">
-              {ask.reason === 'quota' && other ? <Button size="xs" variant="outline" onClick={() => { setProfileId(other.id); setAsk(null); }}>{C.quotaUseOther(other.label)}</Button> : null}
-              {ask.reason === 'quota' ? <Button size="xs" variant="outline" disabled={busy} data-delegate-confirm onClick={() => void run({ confirmQuota: true })}>{C.quotaUseAnyway}</Button> : null}
-              {ask.reason === 'metered' ? <Button size="xs" variant="outline" disabled={busy} data-delegate-confirm onClick={() => void run({ allowMetered: true })}>{C.meteredAllow}</Button> : null}
+              {ask.reason === 'quota' && other ? <Button size="sm" variant="secondary" onClick={() => { setProfileId(other.id); setAsk(null); }}>{C.quotaUseOther(other.label)}</Button> : null}
+              {ask.reason === 'quota' ? <Button size="sm" variant="secondary" disabled={busy} data-delegate-confirm onClick={() => void run({ confirmQuota: true })}>{C.quotaUseAnyway}</Button> : null}
+              {ask.reason === 'metered' ? <Button size="sm" variant="secondary" disabled={busy} data-delegate-confirm onClick={() => void run({ allowMetered: true })}>{C.meteredAllow}</Button> : null}
             </div>
-          </div>
+          </Card>
         ) : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{C.cancel}</Button>
+        <DialogFooter className="p-0">
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>{C.cancel}</Button>
           <Button data-delegate-start disabled={busy || task.trim() === ''} onClick={() => void run()}>{C.start}</Button>
-        </div>
+        </DialogFooter>
       </div>
     </Dialog>
   );

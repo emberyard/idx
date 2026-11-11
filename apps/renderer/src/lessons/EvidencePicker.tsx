@@ -2,7 +2,7 @@ import { LESSONS } from '#config';
 import { useMemo, useState } from 'react';
 import type { LessonEvidence } from '../host/rpc';
 import { useIdx } from '../store/context';
-import { Button, Input } from '../ui';
+import { Button, Card, Input, Row } from '../ui';
 import { collectEvidence, type EvidenceGroup, evidenceKey } from './evidenceSources';
 
 const C = LESSONS.copy.evidence;
@@ -21,7 +21,7 @@ export function EvidencePicker({ sessionId, attached, full, onAdd }: { sessionId
   const q = filter.trim().toLowerCase();
   const shown = options.filter((o) => !q || `${o.label} ${o.detail}`.toLowerCase().includes(q));
   return (
-    <div data-evidence-picker className="flex flex-col gap-2 rounded-lg border border-border p-2">
+    <Card size="sm" variant="raised" data-evidence-picker className="flex flex-col gap-2">
       <Input aria-label={C.pickerSearch} placeholder={C.pickerSearch} value={filter} maxLength={LESSONS.limits.queryChars} onChange={(e) => setFilter(e.target.value)} />
       {full ? <p className="text-xs text-muted-foreground">{C.maxReached}</p> : null}
       {shown.length === 0 ? <p className="text-xs text-muted-foreground">{C.nothing}</p> : GROUPS.map((g) => {
@@ -34,12 +34,9 @@ export function EvidencePicker({ sessionId, attached, full, onAdd }: { sessionId
               {rows.map((o) => {
                 const done = have.has(o.key);
                 return (
-                  <li key={o.key} data-evidence-option={o.group} className="flex items-start gap-2 text-sm">
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate" title={o.label}>{o.label}</span>
-                      {o.detail ? <span className="truncate text-xs text-muted-foreground" title={o.detail}>{o.detail}</span> : null}
-                    </span>
-                    <Button size="xs" variant="ghost" disabled={done || full} onClick={() => onAdd(o.evidence)}>{done ? C.attached : C.attach}</Button>
+                  <li key={o.key} data-evidence-option={o.group}>
+                    <Row size={o.detail ? 'lg' : 'sm'} title={o.label} {...(o.detail ? { description: o.detail } : {})}
+                      meta={<Button size="sm" variant="ghost" disabled={done || full} onClick={() => onAdd(o.evidence)}>{done ? C.attached : C.attach}</Button>} />
                   </li>
                 );
               })}
@@ -47,6 +44,6 @@ export function EvidencePicker({ sessionId, attached, full, onAdd }: { sessionId
           </section>
         );
       })}
-    </div>
+    </Card>
   );
 }
