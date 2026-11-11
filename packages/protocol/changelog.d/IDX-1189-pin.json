@@ -1,0 +1,8 @@
+{
+  "headline": "A chat you are reading at the bottom stays there when the turn ends.",
+  "behind": [
+    "The note that a chat was not saved used to appear a moment after the answer, and the view sometimes stopped 40px short of it.",
+    "Scrolling up, including a small nudge while the transcript reflows, still leaves the transcript where you put it.",
+    "Following the stream no longer resizes a probe on every frame."
+  ]
+}
