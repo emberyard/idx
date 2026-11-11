@@ -1,0 +1,9 @@
+{
+  "headline": "Settings, Activity and Projects are tidier and say what they know.",
+  "behind": [
+    "Settings is a wider column with one field width for figures, a quieter search box, clearer Off, On and Bypass choices, and a mark on every CLI card.",
+    "Activity is one centred column of cards; the daily chart shows turns when no cost is reported, and days before recording began are one note instead of stripes.",
+    "Chats a limit paused are now labelled \"Likely paused\", with the reason on hover, because no CLI reports them.",
+    "Past chats from Cursor say \"Folder not recorded\" and \"start not recorded\" where the CLI saved nothing."
+  ]
+}

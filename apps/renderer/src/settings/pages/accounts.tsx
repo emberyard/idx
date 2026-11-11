@@ -51,15 +51,18 @@ function HeadActions({ onDetected }: { onDetected(): void }) {
 /** The path line of a CLI that has no card of its own (DeepSeek Harness, in Advanced). */
 function PathOnlyCard({ spec, title }: { spec: AnyCliSpec; title: string }) {
   const cli = useCliPath(spec);
-  return <CliCard id={spec.id} title={title} cli={cli} />;
+  return <CliCard id={spec.id} title={title} brand="dsh" cli={cli} />;
 }
 
-/** Advanced › Reset saved keys: only when the secret store is sealed or unusable (the way out of a lost Keychain key). */
-function ResetKeysSection() {
-  const status = useSecretsStatus();
+/**
+ * Advanced › Reset saved keys: only when the secret store is sealed or unusable (the way out of a lost Keychain key). The status is read by the page
+ * (`Body`), which is mounted before the fold opens: a section that fetched its own status only after the fold opened would show nothing for a moment
+ * and the button would appear late (the cause of the flaky "Reset saved keys…" test).
+ */
+function ResetKeysSection({ status }: { status: ReturnType<typeof useSecretsStatus> }) {
   const { refresh } = useAccountsRefresh();
   if (status === null || (!status.sealed && status.state !== 'unavailable')) return null;
-  return <Section name="Reset saved keys"><ResetSavedKeys onReset={refresh} /></Section>;
+  return <Section name="Reset saved keys"><ResetSavedKeys onReset={refresh} status={status} /></Section>;
 }
 
 function Body() {
@@ -69,6 +72,7 @@ function Body() {
   const cursor = useCliPath(CURSOR_SPEC);
   const kimi = useCliPath(KIMI_SPEC);
   const opencode = useCliPath(OPENCODE_SPEC);
+  const secrets = useSecretsStatus();
   const grokGone = grok.check ? !grok.check.found : false;
   return (
     <Sections>
@@ -88,14 +92,14 @@ function Body() {
         </CliCard>
       </div>
       <Section name="More CLIs" bare>
-        <CliCard id="kimi" title="Kimi" cli={kimi} rows={<KimiSettingsRows />} />
-        <CliCard id="opencode" title="OpenCode" cli={opencode} rows={<OpenCodeSettingsRows />} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>} />
+        <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={<KimiSettingsRows />} />
+        <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={<OpenCodeSettingsRows />} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>} />
       </Section>
       <RetiredAccountFolders />
       <AdvancedFold count={advancedCount('profiles')}>
         <PathOnlyCard spec={DSH_SPEC} title="DeepSeek Harness" />
         <Section name="Share setup"><ShareSetupList /></Section>
-        <ResetKeysSection />
+        <ResetKeysSection status={secrets} />
       </AdvancedFold>
     </Sections>
   );

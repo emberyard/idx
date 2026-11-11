@@ -62,7 +62,7 @@ describe('Settings ▸ Accounts ▸ Gemini API key (terms pass, Confluence 22472
     expect(await screen.findByRole('alert')).toHaveTextContent(SECRETS.copy.resetLabel);
     // ticket 1165: Reset saved keys… sits in the page's Advanced fold.
     await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
-    await user.click(screen.getByRole('button', { name: SECRETS.copy.resetLabel }));
+    await user.click(await screen.findByRole('button', { name: SECRETS.copy.resetLabel }));
     const dialog = await screen.findByRole('dialog', { name: SECRETS.copy.resetTitle });
     expect(dialog).toHaveTextContent(SECRETS.copy.resetBody);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));

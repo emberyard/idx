@@ -2430,10 +2430,13 @@ export const LAYOUT = {
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
-   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size. The wide 1400 column (IDX-814) is gone:
+   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183: 880, up from 760: a 760 column left 700 px empty on each side of a 2560 window). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
-  settingsColumnWidth: 760,
+  settingsColumnWidth: 880,
+  /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen). */
+  activityColumnWidth: 1440,
+  projectsColumnWidth: 1280,
   settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
@@ -10507,12 +10510,14 @@ export const USAGE_ACTIVITY = {
       readsSettings: 'Which CLIs IDX reads is set per CLI in Settings > Accounts & CLIs.',
       limits: {
         title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
-        none: 'No account reports plan limits yet.', failed: (why: string) => `Could not read: ${why}`, neverRead: 'Not read yet',
+        none: 'No account reports plan limits yet.', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
         near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
         resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
         resetsIn: (left: string) => `resets in ${left}`, reachedLine: (left: string) => `Limit reached · resets in ${left}`, reachedNoReset: 'Limit reached · reset time not reported',
         ahead: (n: number) => `Ahead of pace +${n}`,
-        paused: (names: string) => `Paused here: ${names}`, pausedNone: 'No chat is stopped by it right now.',
+        paused: (names: string) => `Likely paused here: ${names}`, pausedNone: 'No chat looks stopped by it right now.',
+        /** IDX-1183: no CLI reports which chats a limit paused; IDX works it out from chat states, so it says "likely" and why. */
+        pausedWhy: 'Inferred by IDX, not reported by the CLI: chats on this account that are working, waiting for you or failed while the limit is reached, plus chats whose own transcript says the limit was hit.',
         pausedMore: (n: number) => `+${n} more`,
         spentToday: 'Spent today', spentMonth: 'This month', costNone: 'Not reported',
         balance: 'Balance you typed', balanceLeft: 'Left', estimated: 'Estimated', spentSince: (usd: string) => `${usd} spent since`, setBalance: 'Set balance', clearBalance: 'Clear balance',
@@ -10522,7 +10527,7 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       cost: {
-        title: 'Cost', byCli: 'By CLI', daily: 'Daily', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
+        title: 'Cost', byCli: 'By CLI', daily: 'Daily', dailyTurns: 'Turns per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
         total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'turn' : 'turns'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
         vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',
         unpriced: (n: number) => (n === 1 ? '1 turn had no cost from the CLI.' : `${n.toLocaleString('en-US')} turns had no cost from the CLI.`),
@@ -13296,6 +13301,8 @@ export const LABS = {
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
+    /** IDX-1183: the section's own heading (the page is already titled Labs). */
+    sectionTitle: 'Features',
     stateLabels: { off: 'Off', limited: 'Limited', on: 'On' } as Record<LabState, string>,
     writes: 'Writes',
     limitedProjects: 'Limited to these projects',

@@ -59,10 +59,11 @@ describe('Where did my time go (ticket 732)', () => {
     expect(within(document.querySelector('[data-time-group=tickets]') as HTMLElement).getByText('IDX-732')).toBeInTheDocument();
   });
 
-  it('the default range draws seven day rows; Today draws one; the earlier period moves the request back and Later comes back to now', async () => {
+  it('the default range draws the recorded day as a row and says once that the six days before recording began (no hatched rows); Today draws one; the earlier period moves the request back and Later comes back to now', async () => {
     const h = host();
     const { user } = renderWithIdx(<ActivityPage />, { ...timeState, client: h });
-    await waitFor(() => expect(document.querySelectorAll('[data-time-day]')).toHaveLength(7));
+    await waitFor(() => expect(document.querySelectorAll('[data-time-day]')).toHaveLength(1));
+    expect(screen.getByTestId('activity-time-before')).toHaveTextContent(TIME_LEDGER.copy.gapCause.before);
     expect(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepForward })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepBack }));
     await waitFor(() => expect(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepForward })).toBeEnabled());

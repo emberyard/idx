@@ -1,4 +1,4 @@
-import { DAY_MS, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { DAY_MS, LAYOUT, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { ChevronLeft, ChevronRight, Ellipsis, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
@@ -90,7 +90,8 @@ export function ActivityPage() {
 
   return (
     <div ref={scroller} className="@container h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
-      <div className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background px-gutter py-2">
+      <div className="sticky top-0 z-10 border-b border-border bg-background px-gutter py-2">
+       <div style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
         <span className="flex-1" />
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
@@ -107,12 +108,13 @@ export function ActivityPage() {
         </span>
         <IconButton label={H.refresh} size="sm" variant="ghost-muted" data-testid="activity-refresh" disabled={busy !== null} onClick={() => { void run().then(reload); reload(); }}><RefreshCw className={cn(busy !== null && 'animate-spin')} /></IconButton>
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="ghost-muted" data-testid="activity-menu"><Ellipsis /></IconButton>} />
+       </div>
       </div>
-      <div className="flex flex-col gap-8 px-gutter pt-6 pb-12">
+      <div data-testid="activity-column" style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex w-full flex-col gap-6 px-gutter pt-6 pb-12">
         <LimitsRegion nonce={nonce} />
-        <div className="grid min-w-0 gap-8 @5xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 items-start gap-6 @5xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
-          <div className="flex min-w-0 flex-col gap-8">
+          <div className="flex min-w-0 flex-col gap-6">
             <ScheduledRegion nonce={nonce} />
             <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
           </div>
