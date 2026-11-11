@@ -4,6 +4,8 @@
  */
 
 /** Front-facing product name. Everything user-visible reads this; never hardcode the display name. */
+import { BYPASS_HELD, bypassAsksSentence, type SettableHeld } from './config-bypass.js';
+
 export const PRODUCT_NAME = 'IDX';
 /** Software codename / bundle id. Not user-visible. */
 export const APP_ID = 'dev.emberyard.idx';
@@ -2148,7 +2150,7 @@ type ChatActionRow = { readonly label: string; readonly shortcut?: string; reado
  * separator above it, a shield in the danger colour and `aria-describedby` on this line. Chat actions read these in `buildChatActions`.
  */
 export const MENU_DANGER = {
-  bypass: 'Asks only before publishing, spending, force-pushing main or deleting outside the project. What runs cannot be taken back',
+  bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   archive: 'Leaves the sidebar. Undo: Archive page, Restore',
   rewind: 'Goes back to an earlier point. Restored files are not un-restored',
   retry: 'Asks the last prompt again. Files it changes stay changed',
@@ -2336,7 +2338,7 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', step: 1, dangerous: false },
   { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', step: 0, dangerous: false },
   // The held-list sentence is the one Bypass line (ticket 789). Do not add a second one.
-  { id: 'bypass', label: 'Bypass', icon: 'shield-alert', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', step: 4, dangerous: true },
+  { id: 'bypass', label: 'Bypass', icon: 'shield-alert', description: bypassAsksSentence(BYPASS_HELD.defaultHeld), step: 4, dangerous: true },
 ];
 
 /** IDX-1171: the exposure glyph draws this many bars; a mode fills `step` of them. */
@@ -6019,7 +6021,7 @@ export const GROK_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Grok's file edit requests; asks for the rest`,
     plan: 'Grok plans without executing tools',
     auto: "Grok's own auto mode: Grok decides which calls need you",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Grok request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -6185,7 +6187,7 @@ export const CURSOR_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Cursor's file edit requests; asks for the rest`,
     plan: 'Read-only: Cursor plans without editing (set when the chat starts)',
     auto: "Cursor's Smart Auto: its classifier runs safe calls and asks for the rest (set when the chat starts)",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -6268,7 +6270,7 @@ export const KIMI_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Kimi's file edit requests; asks for the rest`,
     plan: "Kimi's plan mode: read-only, no tools run",
     auto: "Kimi's Auto: it approves safe operations and asks for the rest",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Kimi request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -6412,7 +6414,7 @@ export const CODEX_CLI = {
     ask: 'Asks before each change',
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Codex's file edits inside the project folder; asks for the rest`,
     plan: 'Read-only: Codex plans without editing and asks for nothing',
-    bypass: `Done by ${PRODUCT_NAME}: approves every Codex request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -6553,7 +6555,7 @@ export const OPENCODE_CLI = {
     ask: 'Asks before each shell command and file change',
     'accept-edits': `Done by ${PRODUCT_NAME}: approves OpenCode's file edit requests; asks for shell commands`,
     plan: "OpenCode's plan agent: read-only, it does not edit files",
-    bypass: `Done by ${PRODUCT_NAME}: approves every OpenCode request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -6634,7 +6636,7 @@ export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>
   ask: "Gemini's default mode: asks before each tool",
   'accept-edits': 'Edits run without asking; everything else asks',
   plan: "Gemini's plan mode: read-only",
-  bypass: `Done by ${PRODUCT_NAME}: approves every Gemini request except publishing, spending, force-push to main and deletes outside the project`,
+  bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
 };
 /** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
 export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
@@ -6668,8 +6670,12 @@ export const AGY_MODES = {
   autoTag: 'Preview',
 } as const;
 
-/** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs. */
-export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
+/**
+ * IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs.
+ * Bypass (except agy's own skip-permissions) is `bypassAsksSentence` of the live held list, never a fixed "except these" line.
+ */
+export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude', held: readonly SettableHeld[] = BYPASS_HELD.defaultHeld): string {
+  if (id === 'bypass' && agent !== 'antigravity') return bypassAsksSentence(held);
   const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'kimi' ? KIMI_CLI.modeCopy[id] : agent === 'codex' ? CODEX_CLI.modeCopy[id] : agent === 'opencode' ? OPENCODE_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : agent === 'antigravity' ? AGY_MODE_COPY[id] : undefined;
   return own ?? permissionModeInfo(id).description;
 }
@@ -11032,7 +11038,7 @@ export const SAFETY_PREFS = {
 } as const;
 
 /** IDX-679: the parts of the safety snapshot the Bypass rules read (the host's `safety.get`). */
-export interface BypassFacts { trustByProject: Readonly<Record<string, string>>; bypassConfirmed: Readonly<Record<string, boolean>>; alwaysBypass: boolean; defaultMode: string | null }
+export interface BypassFacts { trustByProject: Readonly<Record<string, string>>; bypassConfirmed: Readonly<Record<string, boolean>>; alwaysBypass: boolean; defaultMode: string | null; /** Kinds set to Hold and ask. Missing = the default (none). */ bypassHeld?: readonly SettableHeld[] | undefined }
 
 /** Bypass asks once per project: never while Always use Bypass is on, never in a project at the Full level, not again once confirmed. Same rule as the desktop. */
 export function bypassConfirmedFor(facts: BypassFacts, projectId: string | null): boolean {

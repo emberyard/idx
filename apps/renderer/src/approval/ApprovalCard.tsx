@@ -23,6 +23,7 @@ import { CliMark } from '../ui/CliMark';
 import { agentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
 import { CardFrame, FrameHead, RiskChipView } from './CardFrame';
 import { riskHint, riskTier } from './riskWord';
+import { setCardUndoVisible } from './PendingAllowWatch';
 import { useAnswerFlow } from './useAnswerFlow';
 
 /**
@@ -100,6 +101,11 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
 
   // ticket 384: the card itself takes focus only when nothing else has it (never the composer, never Allow).
   useEffect(() => { if (active) focusCardIfIdle(sectionRef.current); }, [active, permission.id]);
+  useEffect(() => {
+    if (state !== 'undo') return;
+    setCardUndoVisible(permission.id, true);
+    return () => setCardUndoVisible(permission.id, false);
+  }, [state, permission.id]);
   useCardKeys(active, permission.id, (e) => {
     if (e.key === 'Escape') {
       if (state !== 'confirm' && state !== 'review') return false;
@@ -109,7 +115,12 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
     }
     const d = KEY[e.key];
     if (!d || resuming) return false;
-    if (state === 'undo') { if (d !== 'allow') return false; flow.press('allow', undefined, 'key'); return true; }
+    if (state === 'undo') {
+      if (d === 'deny') { flow.press('deny', undefined, 'key'); return true; }
+      if (d !== 'allow') return false;
+      flow.press('allow', undefined, 'key');
+      return true;
+    }
     if (state === 'sent') return false;
     if (d === 'always' && (!allowAlways || state === 'confirm' || state === 'review')) return false;
     if (d === 'deny' && state === 'confirm') { flow.cancel(); return true; }
@@ -161,6 +172,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const answerRow = state === 'undo' ? (
         <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
+          <Button size="sm" variant="secondary" data-testid="approval-deny" className={SLOT} onClick={click('deny')}>{denyLabel}</Button>
           <Button size="sm" variant="secondary" data-testid="approval-undo" className={SLOT} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
           <Button size="sm" data-testid="approval-send-now" className={SLOT} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
         </div>

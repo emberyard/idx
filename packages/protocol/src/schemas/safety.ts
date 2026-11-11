@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { SAFETY_PREFS, TRUST_LEVEL_IDS } from '../config.js';
 import { PermissionMode } from './entities.js';
 
+const BypassHeldKind = z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download']);
+
 /** IDX-412: the safety prefs the host holds. `defaultMode` null = never chosen (the app default applies). */
 const SafetyKey = z.string().min(1).max(SAFETY_PREFS.idMaxChars);
 const SafetyMap = <T extends z.ZodTypeAny>(v: T) => z.record(SafetyKey, v).refine((m) => Object.keys(m).length <= SAFETY_PREFS.maxEntries, 'too many entries');
@@ -13,6 +15,8 @@ export const SafetyPrefsSnapshot = z.object({
   defaultMode: PermissionMode.nullable(),
   /** The one-time localStorage import is done. */
   imported: z.boolean(),
+  /** Kinds set to Hold and ask, copied from settings on `safety.get` so a phone can say what Bypass asks for. Absent on older hosts. */
+  bypassHeld: z.array(BypassHeldKind).max(11).optional(),
 }).strict();
 export type SafetyPrefsSnapshot = z.infer<typeof SafetyPrefsSnapshot>;
 /** A change merged key by key: a map entry of `null` / `false` removes that key; a missing field is left alone. */

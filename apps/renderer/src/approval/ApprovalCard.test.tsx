@@ -105,6 +105,22 @@ describe('Low risk: Allow waits 5 s and Undo really cancels', () => {
     expect(slots()).toEqual(['approval-deny', 'approval-allow']);
     expect(maybe('approval-undo-line')).toBeNull();
   });
+  it('IDX-1183: Deny during the window cancels the pending Allow and sends Deny once', () => {
+    const { client } = show(LOW);
+    mouse(tid('approval-allow'));
+    wait(1000);
+    mouse(tid('approval-deny'));
+    wait(APPROVAL_FLOW.undoMs + 50);
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'deny', permissionId: 'low' })]);
+  });
+  it('IDX-1183: key 3 during the window is Deny, and Allow is not also sent', () => {
+    const { client } = show(LOW);
+    mouse(tid('approval-allow'));
+    arm();
+    key('3');
+    wait(APPROVAL_FLOW.undoMs + 50);
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'deny', permissionId: 'low' })]);
+  });
   it('left alone for the full window it sends exactly once', () => {
     const { client } = show(LOW);
     mouse(tid('approval-allow'));

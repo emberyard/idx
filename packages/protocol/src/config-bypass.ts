@@ -207,6 +207,44 @@ export const BYPASS_HELD = {
   },
 } as const;
 
+/**
+ * IDX-1183: how a held kind is named inside the one Bypass sentence. Order is `rowOrder`, so the sentence lists kinds
+ * the way Settings lists them.
+ */
+export const BYPASS_ASK_PHRASE: Readonly<Record<SettableHeld, string>> = {
+  publish: 'publishing',
+  secret: 'sending a secret off this Mac',
+  spend: 'spending',
+  'force-push': 'force-pushing main',
+  'delete-outside': 'deleting outside the project',
+  'remote-delete': 'deleting in another service',
+  system: 'using admin rights or changing system settings',
+  guardrail: 'changing a safeguard',
+  'write-outside': 'writing outside your home folder',
+  'pipe-to-shell': 'running a downloaded script',
+  download: 'downloading a model',
+};
+
+/** The sentence when the held list is empty, and the quiet link beside it. */
+export const BYPASS_ASKS_NONE = 'Runs everything without asking, including publishing, spending, force-pushing main and deleting outside the project.';
+export const BYPASS_ASKS_CHOOSE = 'Choose what to hold';
+
+const joinOr = (parts: readonly string[]): string => {
+  if (parts.length <= 1) return parts[0] ?? '';
+  if (parts.length === 2) return `${parts[0]} or ${parts[1]}`;
+  return `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}`;
+};
+
+/**
+ * The one sentence that says what Bypass asks for, from the kinds actually set to Hold and ask.
+ * An empty list (the default) says Bypass runs those actions too. Kinds that are not held are not named.
+ */
+export function bypassAsksSentence(held: readonly SettableHeld[]): string {
+  const on = BYPASS_HELD.rowOrder.filter((k) => held.includes(k));
+  if (on.length === 0) return BYPASS_ASKS_NONE;
+  return `Asks only before ${joinOr(on.map((k) => BYPASS_ASK_PHRASE[k]))}.`;
+}
+
 /** The category of a learn key (`publish:vercel deploy` → publish). */
 export function heldCategoryOf(key: string): HeldCategory | undefined {
   const c = key.slice(0, key.indexOf(':'));

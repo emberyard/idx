@@ -14,6 +14,8 @@ import { usePr } from '../ship/usePr';
 import { shipMenuEntries } from '../ship/shipMenu';
 import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { useHostSettings } from '../settings/row';
 import { type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
@@ -146,7 +148,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     [slim, session, models, projectModel, profileModel],
   );
   const modelBit = !slim && showModel ? quietModelName(session.model, models) : null;
-  const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode);
+  const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
+  const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode, held);
   const activeTag = useSmartTag();
   // ticket 1159: the title has priority over the state word. Needs you (and Limit) always show their word; Working, Failed and Done drop theirs
   // (the icon stays, the word moves to the hover text) while the title would otherwise be cut.

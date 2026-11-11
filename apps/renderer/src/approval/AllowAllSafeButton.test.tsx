@@ -123,9 +123,11 @@ describe('IDX-1163 Allow all safe: undo and sending', () => {
     const { client } = renderWithIdx(<AllowAllSafeButton />, { state: board() });
     open(); go();
     fireEvent.click(screen.getByTestId('allow-all-safe-undo-btn'));
+    expect(screen.getByTestId('allow-all-safe-result')).toHaveTextContent(ALLOW_ALL_SAFE.copy.undone);
+    await advance(ALLOW_ALL_SAFE.copy.resultMs + 50);
+    expect(screen.queryByTestId('allow-all-safe-result')).toBeNull();
     await advance(ALLOW_ALL_SAFE.undoMs * 4);
     expect(answers(client)).toEqual([]);
-    expect(screen.getByTestId('allow-all-safe-result')).toHaveTextContent(ALLOW_ALL_SAFE.copy.undone);
     // The three are still waiting and still offered.
     expect(screen.getByTestId('allow-all-safe')).toHaveTextContent(ALLOW_ALL_SAFE.copy.button(3));
   });

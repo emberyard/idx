@@ -32,8 +32,12 @@ import { runInNewContext } from 'node:vm';
 import { readFragments } from '../changelog-fragments.mjs';
 import { formatTimelines, localCheckCommands, regressionStartDecision, resolveParallel, watchArguments } from './parallel-policy.mjs';
 import { phoneBuildDecision } from './phone-policy.mjs';
+import { register } from 'node:module';
 import { entryFromFragments, foldNextEntry } from '../../packages/protocol/src/changelog.ts';
-import { CHANGELOG_LIMITS } from '../../packages/protocol/src/config.ts';
+
+// config.ts imports ./config-bypass.js. Register the sibling-.ts hook before that graph loads.
+register(new URL('./resolve-ts.mjs', import.meta.url));
+const { CHANGELOG_LIMITS } = await import('../../packages/protocol/src/config.ts');
 
 export const RELEASE = {
   /** The package.json files the release flow bumps (from the v0.1.59 bump commit). apps/mobile, packages/phone-core and packages/salvage/pty are not part of it. */

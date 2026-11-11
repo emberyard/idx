@@ -177,6 +177,8 @@ describe('every mode in every place (ticket 1171)', () => {
     expect(line).toHaveClass('bg-danger-surface');
     expect(line.className).not.toMatch(/truncate|line-clamp|overflow-hidden|whitespace-nowrap/);
     expect(line).toHaveTextContent(MENU_DANGER.bypass);
+    expect(line).not.toHaveTextContent('Asks only before');
+    expect(screen.getByTestId('bypass-choose-hold')).toHaveTextContent('Choose what to hold');
     unmount();
     renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
     expect(await screen.findByRole('form', { name: 'Composer' })).toHaveAttribute('data-mode', 'bypass');

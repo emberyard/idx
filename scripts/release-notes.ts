@@ -8,9 +8,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { register } from 'node:module';
 import { FRAGMENT_DIR, readFragments } from './changelog-fragments.mjs';
 import { CHANGELOG, changelogEntry, changelogProblems, fragmentProblems, nextPatchVersion, presentChangelog, renderReleaseNotes, withReleaseNotes } from '../packages/protocol/src/changelog.ts';
-import { CHANGELOG_LIMITS } from '../packages/protocol/src/config.ts';
+
+// config.ts imports ./config-bypass.js. The sibling-.ts hook has to be registered before that graph loads.
+register(new URL('./release/resolve-ts.mjs', import.meta.url));
+const { CHANGELOG_LIMITS } = await import('../packages/protocol/src/config.ts');
 
 const args = process.argv.slice(2);
 const root = fileURLToPath(new URL('..', import.meta.url));

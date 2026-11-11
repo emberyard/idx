@@ -9,11 +9,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { register } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = process.argv.indexOf('--version');
 const version = arg > 0 ? process.argv[arg + 1] : JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+// config.ts imports ./config-bypass.js. Map that specifier to the .ts file before the graph loads.
+register(new URL('./release/resolve-ts.mjs', import.meta.url));
 const { ROLLBACK } = await import(pathToFileURL(join(root, 'packages/protocol/src/config.ts')).href);
 const MIGRATIONS = 'apps/host/src/db/migrations.ts';
 

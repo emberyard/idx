@@ -1,6 +1,6 @@
 import { APPROVALS } from '#config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { toolSummary } from '../chat/tools';
 import { useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
@@ -14,6 +14,21 @@ import { PRESSED_ALLOW } from './pressedCopy';
  */
 const toastIds = new Map<string, string>();
 
+/** Cards that are on screen and already showing Undo. The toast stays away until the card is gone. */
+const cardUndo = new Set<string>();
+const cardListeners = new Set<() => void>();
+const notifyCards = (): void => { for (const fn of cardListeners) fn(); };
+
+export function setCardUndoVisible(id: string, on: boolean): void {
+  const had = cardUndo.has(id);
+  if (on) cardUndo.add(id); else cardUndo.delete(id);
+  if (had !== cardUndo.has(id)) notifyCards();
+}
+
+export function cardUndoVisible(id: string): boolean {
+  return cardUndo.has(id);
+}
+
 const requestName = (st: IdxState, e: PendingEntry): string => {
   const current = (st.permissions[e.sessionId] ?? []).find((p) => p.id === e.id);
   if (!current) return e.id;
@@ -25,6 +40,10 @@ const requestName = (st: IdxState, e: PendingEntry): string => {
 export function PendingAllowWatch() {
   const store = useIdxStore();
   const entries = usePending((s) => s.entries);
+  const cards = useSyncExternalStore(
+    (fn) => { cardListeners.add(fn); return () => { cardListeners.delete(fn); }; },
+    () => cardUndo,
+  );
 
   useEffect(() => {
     const quit = (): void => { dropPressed(PRESSED_ALLOW.quitting); };
@@ -44,6 +63,11 @@ export function PendingAllowWatch() {
     for (const e of Object.values(entries)) {
       if (e.state !== 'undo') continue;
       live.add(e.id);
+      if (cards.has(e.id)) {
+        const existing = toastIds.get(e.id);
+        if (existing !== undefined) { toastIds.delete(e.id); useToasts.getState().dismiss(existing); }
+        continue;
+      }
       if (toastIds.has(e.id)) continue;
       const seconds = Math.max(1, Math.ceil(APPROVAL_FLOW.undoMs / APPROVALS.secondMs));
       const id = toast({
@@ -61,7 +85,7 @@ export function PendingAllowWatch() {
       toastIds.delete(permissionId);
       useToasts.getState().dismiss(toastId);
     }
-  }, [entries, store]);
+  }, [entries, store, cards]);
 
   return null;
 }
@@ -70,4 +94,6 @@ export function PendingAllowWatch() {
 export function resetAllowWatch(): void {
   for (const id of toastIds.values()) useToasts.getState().dismiss(id);
   toastIds.clear();
+  cardUndo.clear();
+  notifyCards();
 }

@@ -72,9 +72,10 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     const { user } = renderWithIdx(<AntigravityChat projectId={PROJECT} sessionId="s9" />, {
       client, state: { projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [agyPro], sessions: { s9: session }, live: {} },
     });
-    expect(client.calls).toEqual([]);
+    const sent = () => client.calls.filter((c) => c.method !== 'settings.get');
+    expect(sent()).toEqual([]);
     await user.click(screen.getByRole('button', { name: ANTIGRAVITY.copy.resume }));
-    expect(client.calls).toEqual([{ method: 'session.resume', params: { sessionId: 's9' } }]);
+    expect(sent()).toEqual([{ method: 'session.resume', params: { sessionId: 's9' } }]);
     expect(client.calls.some((c) => (c.method as string) === 'session.send' || (c.method as string) === 'terminal.write')).toBe(false);
   });
 });

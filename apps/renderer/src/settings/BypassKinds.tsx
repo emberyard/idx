@@ -1,4 +1,4 @@
-import { BYPASS_HELD, heldKeyLabel, type SettableHeld } from '@idx/protocol/config-bypass';
+import { BYPASS_HELD, bypassAsksSentence, heldKeyLabel, type SettableHeld } from '@idx/protocol/config-bypass';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
@@ -58,7 +58,7 @@ export function BypassKinds() {
   };
   const menu: MenuEntry[] = [{ kind: 'item', id: 'reset-held-all', label: C.resetAll, disabled: changedKinds.length === 0 || !host.ready, onSelect: () => setConfirmAll(true) }];
   return (
-    <Section name={C.section} bare menu={menu} more={C.sectionHelp}>
+    <Section name={C.section} bare menu={menu} more={bypassAsksSentence(held)}>
       <div data-bypass-held-list className="flex flex-col gap-4 pt-2">
         <div data-setting-key="approvalBypassHeld" className="flex flex-col gap-4">
           {BYPASS_HELD.groups.map((g) => (

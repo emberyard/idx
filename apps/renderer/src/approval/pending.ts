@@ -36,6 +36,8 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const senders = new Map<string, Sender>();
 const batchOf = new Map<string, string | null>();
 const inputOf = new Map<string, string>();
+/** Other permission ids in the same chat when Allow was pressed, so a later new id is a replacement. */
+const peersOf = new Map<string, ReadonlySet<string>>();
 let closed = false;
 let batchSeq = 0;
 
@@ -87,12 +89,13 @@ const armed = (id: string): boolean => {
 };
 
 /** Low risk Allow: hold the send for `ms`. Undo inside that time sends nothing. False when this id is already being answered, or the store is closed. */
-export function startUndo(id: string, sessionId: string, sender: Sender, ms: number = APPROVAL_FLOW.undoMs, inputKey = ''): boolean {
+export function startUndo(id: string, sessionId: string, sender: Sender, ms: number = APPROVAL_FLOW.undoMs, inputKey = '', peerIds: readonly string[] = []): boolean {
   if (closed || id === '' || sessionId === '' || armed(id)) return false;
   clearTimer(id);
   senders.set(id, sender);
   batchOf.set(id, null);
   inputOf.set(id, inputKey);
+  peersOf.set(id, new Set(peerIds));
   put({ id, sessionId, decision: 'allow', state: 'undo', until: Date.now() + ms, viaUndo: true, error: null });
   timers.set(id, setTimeout(() => { timers.delete(id); sendPendingNow(id); }, ms));
   return true;
@@ -122,6 +125,7 @@ const forgetArmed = (id: string): void => {
   senders.delete(id);
   batchOf.delete(id);
   inputOf.delete(id);
+  peersOf.delete(id);
   drop(id);
 };
 
@@ -174,7 +178,15 @@ export function pressedDropReason(st: Pick<IdxState, 'connection' | 'sessions' |
   const list = st.permissions[e.sessionId];
   if (list === undefined) return null;
   const current = list.find((p) => p.id === id);
-  if (!current) return PRESSED_ALLOW.gone;
+  if (!current) {
+    const peers = peersOf.get(id) ?? new Set<string>();
+    const next = list.find((p) => p.id !== id && !peers.has(p.id));
+    if (next) {
+      setNote(next.id, PRESSED_ALLOW.replaced);
+      return PRESSED_ALLOW.replaced;
+    }
+    return PRESSED_ALLOW.gone;
+  }
   if ((inputOf.get(id) ?? '') !== JSON.stringify(current.input ?? null)) return PRESSED_ALLOW.replaced;
   return null;
 }
@@ -199,6 +211,7 @@ export function sendPendingNow(id: string): boolean {
   dispatch(id, e.sessionId, e.decision, sender, true);
   batchOf.delete(id);
   inputOf.delete(id);
+  peersOf.delete(id);
   return true;
 }
 
@@ -212,6 +225,7 @@ export function resetPending(): void {
   senders.clear();
   batchOf.clear();
   inputOf.clear();
+  peersOf.clear();
   closed = false;
   usePending.setState({ entries: {} });
   usePressedNotes.setState({ notes: {} });
