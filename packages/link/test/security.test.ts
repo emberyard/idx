@@ -100,6 +100,8 @@ describe('property: round trip and single-bit flips', () => {
       }
     });
 
+    // A fresh handshake per bit is the point (a failed decrypt closes the session).
+    // That is a few seconds locally and slower on CI, past the 5s default.
     it(`${name}: any single bit flip in a transport frame fails and closes the session`, () => {
       const r = prng(5);
       const msg = r.bytes(24);
@@ -112,7 +114,7 @@ describe('property: round trip and single-bit flips', () => {
         expect(() => b.decrypt(bad)).toThrow(LinkError);
         expect(() => b.decrypt(frame)).toThrowError(/closed/);
       }
-    });
+    }, 20_000);
   }
 });
 
