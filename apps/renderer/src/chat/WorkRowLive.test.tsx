@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
 import type { TimelineItem } from './timeline';
@@ -16,6 +17,16 @@ describe('Working row does not repeat the live status line', () => {
     expect(screen.getByRole('button').textContent).not.toMatch(/\d+s/);
     expect(screen.queryByTestId('live-step')).toBeNull();
     expect(screen.getByRole('button').textContent).not.toContain('pnpm test');
+  });
+  it('IDX-1189: an open live run lays its steps over the answer, so closing them does not push the column', async () => {
+    const user = userEvent.setup();
+    renderWithIdx(<WorkRow item={work({ id: 'live-open', entries: [bash('ls')] })} now={1000} />);
+    await user.click(screen.getByRole('button', { name: /Working/ }));
+    const steps = document.querySelector('[data-steps]') as HTMLElement;
+    expect(steps).not.toBeNull();
+    expect(steps.className).toMatch(/absolute/);
+    expect(steps.className).toMatch(/overflow-y-auto/);
+    expect(steps.className).toMatch(/max-h-40/);
   });
   it('a finished turn shows no live step', () => {
     renderWithIdx(<WorkRow item={work({ live: false, durationMs: 4000, entries: [bash('ls')] })} now={0} />);

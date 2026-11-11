@@ -62,7 +62,7 @@ try {
     const read = () => M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${taskId}"]'); if (!r) return null; return {
     name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') ?? null,
     tail: [...r.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent), meta: r.querySelector('[data-bg-meta]')?.textContent ?? '',
-    bar: r.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? null, detached: r.hasAttribute('data-bg-detached'),
+    bar: r.querySelector('[role=meter]')?.getAttribute('aria-valuenow') ?? null, detached: r.hasAttribute('data-bg-detached'),
     stop: !![...r.querySelectorAll('button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')),
     stuck: r.querySelector('[data-bg-stuck-label]')?.textContent ?? null,
     cpu: r.getAttribute('data-bg-cpu') }; })()`);
@@ -116,7 +116,8 @@ try {
     const err = await until('job failure', async () => { const x = await attn(b); return x?.kind === 'error' ? x : null; }, 20000).catch(() => null);
     check('B: a failed job is Needs you (error) with its line', err?.summary === 'Background job failed: python3 pull2.py --all', err);
     const nr = await until('needs row', () => needsRow(b), 8000).catch(() => null);
-    check('B: the failure is the attention record, not a second sidebar inbox', nr === null && err?.kind === 'error' && /Background job failed: python3 pull2\.py --all/.test(err?.summary ?? ''), { nr, err });
+    // The Needs you group is the one list for this error (the row is that chat). It is not a second inbox beside the attention record.
+    check('B: the failure is the attention record, not a second sidebar inbox', nr?.reason === 'error' && err?.kind === 'error' && /Background job failed: python3 pull2\.py --all/.test(err?.summary ?? ''), { nr, err });
     const n = await until('notification', async () => { const all = await notes(); return all.length > before ? all.slice(before) : null; }, 8000).catch(() => []);
     check('B: one notification, with the failure line (not "Stopped with an error")', n.length === 1 && /Background job failed: python3 pull2\.py --all/.test(n[0]?.body ?? ''), n);
     await host.call('session.send', { id: b.id, input: { text: 'ok, carry on' } });
@@ -213,7 +214,11 @@ try {
     const by = (kind, outcome) => ins.jobs.filter((j) => j.kind === kind && j.outcome === outcome);
     check('F: the history holds both SDK jobs that completed (A, C), the failed one (B), the detached one that ended (D) and the stopped one (E)', by('sdk', 'completed').length >= 2 && by('sdk', 'failed').length >= 1 && by('detached', 'ended').length >= 1 && by('detached', 'stopped').length >= 1, ins.jobs.map((j) => [j.kind, j.outcome]));
     check('F: every job ended carries start, end and its chat, and none is a sub-agent', ins.jobs.every((j) => j.end !== null && j.end >= j.start && j.sessionId && j.taskType !== 'local_agent'), ins.jobs);
-    await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
+    await M.eval(`window.__idxTest.setState({ view: 'activity', activityRegion: 'time' }); true`);
+    await until('time region', () => M.eval(`!!document.querySelector('[data-testid=activity-time]')`), 15000);
+    await M.eval(`document.querySelector('[data-fold=activity-time-details] button[aria-expanded=false]')?.click()`);
+    await until('history fold', () => M.eval(`!!document.querySelector('[data-fold=activity-time-history] button')`), 8000);
+    await M.eval(`document.querySelector('[data-fold=activity-time-history] button[aria-expanded=false]')?.click()`);
     const card = await until('jobs card', () => M.eval(`document.querySelectorAll('[data-diag=jobs] [data-job]').length`), 15000).catch(() => 0);
     check('F: Settings > Diagnostics > Background jobs lists them (newest first)', card >= 5, card);
     const text = await M.eval(`document.querySelector('[data-diag=jobs]')?.innerText ?? ''`);

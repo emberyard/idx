@@ -1,0 +1,8 @@
+{
+  "headline": "Answer tables stay inside the chat column.",
+  "behind": [
+    "A wide table in an answer scrolls inside its own box, so it no longer pushes the column wider at a desktop width.",
+    "An existing chat keeps the transcript under the header, so sending the first message does not jump the column.",
+    "With reduced motion, a working loader keeps breathing instead of freezing after one turn."
+  ]
+}
