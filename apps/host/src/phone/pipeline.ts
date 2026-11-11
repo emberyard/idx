@@ -14,7 +14,8 @@ import type { PhoneStore, StoredDevice } from './phone-store.js';
  * socket on loopback). There is no second implementation of any method.
  */
 export interface PhoneConn {
-  send(frame: string): void;
+  /** `droppable`: a pushed event, which a transport under pressure may shed (and must say so). Replies are never droppable. */
+  send(frame: string, droppable?: boolean): void;
   close(code: number, reason: string): void;
   onMessage(cb: (text: string) => void): void;
   onClose(cb: () => void): void;
@@ -64,7 +65,7 @@ export function servePhone(conn: PhoneConn, deps: PipelineDeps, ctx: PipelineCtx
   /** Feature ids this socket advertised in host.hello. Empty until then, so alerts-fcm stays closed. */
   let advertised = new Set<string>();
   let open = true;
-  const toPhone = (frame: string): void => { if (open) conn.send(frame); };
+  const toPhone = (frame: string, droppable = false): void => { if (open) conn.send(frame, droppable); };
   const toHost = (frame: string): void => {
     if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
     else if (upstream.readyState === WebSocket.CONNECTING && waiting.length < MAX_WAITING) waiting.push(frame);
@@ -82,7 +83,7 @@ export function servePhone(conn: PhoneConn, deps: PipelineDeps, ctx: PipelineCtx
         ? (DESKTOP_BROWSER.events as readonly string[]).includes(decoded.frame.method)
         : eventAllowed(decoded.frame.method);
       const guest = ctx.caller()?.kind === 'guest';
-      if (eventOk && (!guest || guestEvent(decoded.frame.method))) toPhone(raw);
+      if (eventOk && (!guest || guestEvent(decoded.frame.method))) toPhone(raw, true);
       return;
     }
     if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(raw);
@@ -108,6 +109,8 @@ export function servePhone(conn: PhoneConn, deps: PipelineDeps, ctx: PipelineCtx
     }
     void deps.guard(method, params, caller).then((g) => {
       if (!open) return; // the link dropped while the guard ran: a pressed Allow is never applied late (§5.8)
+      // Second review: removed (any path) while the guard ran: nothing is forwarded, whatever the transport did.
+      if (!ctx.caller()) return void conn.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
       if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
       if (method === 'session.answerPermission') {
         const a = g.params as { permissionId?: unknown; decision?: unknown };

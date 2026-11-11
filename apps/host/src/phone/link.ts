@@ -16,6 +16,7 @@ import type { Db } from '../db/database.js';
 import { b64urlDecode, b64urlEncode } from './b64url.js';
 import type { PhoneCaller } from './guard.js';
 import { PairingDesk, type DeskState, type OpenQr, type PairSheet } from './link-pairing.js';
+import { droppedNotice, pack, partsOf, tooLargeError, utf8Bytes, type OutMsg } from './link-frames.js';
 import { TokenBucket } from './pairing.js';
 import type { PhoneConn, PipelineCtx } from './pipeline.js';
 import { PhoneStore, type DeviceKind, type StoredDevice } from './phone-store.js';
@@ -78,10 +79,21 @@ export function relayUrlAllowed(url: string): boolean {
  * Outbound WebSocket. Not called unless Use anywhere is on and a relay URL is stored. A socket error closes the link
  * instead of throwing out of the host (an unhandled `error` event would end the host process).
  */
-export function dialRelay(url: string): LinkSocket {
+export function dialRelay(url: string, opts: { pingMs?: number } = {}): LinkSocket {
   if (!relayUrlAllowed(url)) throw new Error('relay URL must be wss://');
   const ws = new WebSocket(url, { maxPayload: RELAY_MAX_MESSAGE, handshakeTimeout: LINK_HOST.dialTimeoutMs });
   ws.on('error', () => { try { ws.terminate(); } catch { /* already gone */ } });
+  // Second review: a half-open TCP connection (Wi-Fi change, NAT timeout) never emits 'close'. Ping, and drop the
+  // socket when the last ping got no pong, so the Mac redials instead of believing it is reachable.
+  let alive = true;
+  const beat = setInterval(() => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (!alive) { try { ws.terminate(); } catch { /* gone */ } return; }
+    alive = false;
+    try { ws.ping(); } catch { /* closing */ }
+  }, opts.pingMs ?? LINK_HOST.pingMs);
+  beat.unref?.();
+  ws.on('pong', () => { alive = true; });
   const message = new Set<(data: string) => void>();
   const closed = new Set<() => void>();
   ws.on('message', (data, isBinary) => {
@@ -89,7 +101,7 @@ export function dialRelay(url: string): LinkSocket {
     const text = data.toString();
     for (const cb of message) cb(text);
   });
-  ws.on('close', () => { for (const cb of closed) cb(); });
+  ws.on('close', () => { clearInterval(beat); for (const cb of closed) cb(); });
   return {
     send(data) { if (ws.readyState === WebSocket.OPEN) ws.send(data); },
     close() { try { ws.close(); } catch { ws.terminate(); } },
@@ -143,9 +155,16 @@ interface Conn {
   /** The pipeline's callbacks, once served. */
   onText: ((text: string) => void) | null;
   onClose: Array<() => void>;
+  /** Plaintext waiting for the relay's rate (second review): bounded by `sessionQueueBytes`. */
+  out: OutMsg[];
+  outBytes: number;
+  /** Pushed events shed for this phone so far (reported in `link.dropped`). */
+  dropped: number;
+  /** Numbers split replies (`link.part` m). */
+  partSeq: number;
 }
 
-interface Pending { op: ControlOp; deviceId: string; tokenHash: string; resolve: (ok: boolean) => void }
+interface Pending { op: ControlOp; deviceId: string; tokenHash: string; resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> | null; done: boolean }
 
 export interface StepUpLocal {
   /** Answers `link.stepUp` for a relay caller. Throws (as an RpcError) when it may not. */
@@ -176,6 +195,8 @@ export interface HostLinkDeps {
   log?: ((msg: string) => void) | undefined;
   /** Reconnect delays; tests shorten them. */
   backoff?: { minMs: number; maxMs: number } | undefined;
+  /** Deadlines; tests shorten them. `controlMs` counts from when a control frame is asked for, not from when it is sent. */
+  timeouts?: { controlMs?: number; authMs?: number } | undefined;
 }
 
 export interface LinkStatus {
@@ -200,8 +221,16 @@ export class HostLink {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private qrTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly controls: Pending[] = [];
-  private inFlight: (Pending & { timer: ReturnType<typeof setTimeout> }) | null = null;
+  private inFlight: Pending | null = null;
   private lastError: string | undefined;
+  private authTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Device routes whose `remove` the relay never confirmed: sent again after every re-authentication. */
+  private readonly unsyncedRemovals = new Set<string>();
+  /** Second review: every message to the relay is paced so the relay never closes the Mac's socket for its rate. */
+  private readonly sendBucket = new TokenBucket(LINK_HOST.relaySendPerSec, LINK_HOST.relaySendBurst, () => Date.now());
+  private readonly relayOut: string[] = [];
+  private readonly ready: Conn[] = [];
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
   /** Sessions that have decrypted a transport frame (D6). Handshake alone does not count. */
   connectedSessions = 0;
 
@@ -211,6 +240,14 @@ export class HostLink {
   }
 
   get macId(): string | null { return this.identity?.macId ?? null; }
+  /** Second review: the link holds the Mac's private keys; printing it (a log, a crash report) must not show them (D17). */
+  [Symbol.for('nodejs.util.inspect.custom')](): string { return `[HostLink ${this.macId ?? 'off'}]`; }
+  toJSON(): { macId: string | null } { return { macId: this.macId }; }
+  /** Live relay sessions (pairing and paired). */
+  sessionCount(): number { return this.sessions.size; }
+  /** Bytes waiting for the relay's rate, across every phone. */
+  queuedBytes(): number { let n = 0; for (const s of this.sessions.values()) n += s.outBytes; return n; }
+  private get controlMs(): number { return this.deps.timeouts?.controlMs ?? LINK_HOST.controlTimeoutMs; }
   /** Tests only: the Mac's static key pair, to drive a phone. */
   get macStatic(): KeyPair {
     if (!this.identity) throw new Error('not started');
@@ -237,6 +274,13 @@ export class HostLink {
     try {
       identity = await this.deps.identity.load();
       if (!identity) {
+        // Paired relay phones but no keys: a new key would silently orphan them (a new macId they never pinned). Say so.
+        if (this.store.devices().some((d) => d.staticPub !== undefined)) {
+          this.lastError = LINK_HOST.copy.keysMissing;
+          this.deps.log?.('relay: paired phones exist but the Mac keys are missing; Use anywhere stays off');
+          this.deps.onChange?.();
+          return;
+        }
         identity = createMacIdentity();
         await this.deps.identity.save(identity);
       }
@@ -267,17 +311,35 @@ export class HostLink {
       return;
     }
     this.sock = sock;
-    sock.onMessage((data) => { if (this.sock === sock) this.onRelay(data); });
-    sock.onClose(() => {
+    const gone = (): void => {
       if (this.sock !== sock) return;
       this.sock = null;
       this.authed = false;
+      this.relayOut.length = 0;
+      this.clearAuthTimer();
       this.failSessions();
       this.failControl();
       this.deps.onChange?.();
       this.scheduleRedial();
-    });
+    };
+    sock.onMessage((data) => { if (this.sock === sock) this.onRelay(data); });
+    sock.onClose(gone);
+    // Second review: a relay that accepts the socket but never authenticates the Mac must not hold it forever.
+    this.clearAuthTimer();
+    this.authTimer = setTimeout(() => {
+      this.authTimer = null;
+      if (this.sock !== sock || this.authed) return;
+      this.lastError = LINK_HOST.copy.relayTimeout;
+      gone();
+      try { sock.close(); } catch { /* already closed */ }
+    }, this.deps.timeouts?.authMs ?? LINK_HOST.authTimeoutMs);
+    this.authTimer.unref?.();
     this.deps.onChange?.();
+  }
+
+  private clearAuthTimer(): void {
+    if (this.authTimer) clearTimeout(this.authTimer);
+    this.authTimer = null;
   }
 
   private scheduleRedial(): void {
@@ -292,14 +354,18 @@ export class HostLink {
     this.stopped = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.qrTimer) clearTimeout(this.qrTimer);
+    if (this.flushTimer) clearTimeout(this.flushTimer);
     this.retryTimer = null;
     this.qrTimer = null;
+    this.flushTimer = null;
+    this.clearAuthTimer();
     this.failSessions();
     this.failControl();
     this.desk.cancel();
     const sock = this.sock;
     this.sock = null;
     this.authed = false;
+    this.relayOut.length = 0;
     sock?.close();
     this.deps.onChange?.();
   }
@@ -313,7 +379,8 @@ export class HostLink {
 
   /** `kind` is chosen on the Mac when the QR is shown, never by the device that scans it. */
   async showQr(kind: DeviceKind = 'native'): Promise<{ url: string; expiresAt: number }> {
-    if (this.stopped || !this.identity) throw new Error(LINK_HOST.copy.notConnected);
+    // Second review: never wait on a relay that is not there; the Settings sheet says "Not connected" at once.
+    if (this.stopped || !this.identity || !this.authed) throw new Error(LINK_HOST.copy.notConnected);
     const qr = this.desk.show(kind);
     await this.drainClosedQrs();
     // The relay must know the one-time ticket before the phone can connect with it.
@@ -383,7 +450,7 @@ export class HostLink {
     }
     // The phone learns its device id and relay token inside Noise; then the one-time ticket is removed, which also
     // closes the pairing socket on the relay, and the phone reconnects as the paired device.
-    this.sendPlain(session, { type: 'paired', deviceId: stored.id, relayToken: token, macId: this.macId });
+    this.sendNow(session, { type: 'paired', deviceId: stored.id, relayToken: token, macId: this.macId });
     this.drop(session);
     if (qr) await this.control('remove', qr.pairId, '');
     this.deps.onChange?.();
@@ -394,7 +461,10 @@ export class HostLink {
   async revoke(id: string): Promise<void> {
     this.store.remove(id);
     for (const s of [...this.sessions.values()]) if (s.device?.id === id || s.id === id) this.drop(s);
-    await this.control('remove', id, '');
+    // The Mac stops serving this device whatever the relay does (D6 re-reads the store). The relay route is defence in
+    // depth: when the relay does not confirm the removal, it is sent again after the next authentication.
+    this.unsyncedRemovals.add(id);
+    if (await this.control('remove', id, '')) this.unsyncedRemovals.delete(id);
     this.deps.onChange?.();
   }
 
@@ -406,15 +476,26 @@ export class HostLink {
     const gone = this.store.removeAll().map((d) => d.id);
     this.desk.cancel();
     this.desk.closed.splice(0);
-    await this.control('drop', '', '');
+    // Second review: cut every live session BEFORE waiting on the relay, so nothing in flight is applied meanwhile.
     this.failSessions();
+    this.unsyncedRemovals.clear();
+    await this.control('drop', '', '');
     const next = createMacIdentity();
-    await this.deps.identity.save(next);
+    try {
+      await this.deps.identity.save(next);
+    } catch {
+      // The keys could not be sealed: stay off rather than run on a key that is not saved (no phone is paired now).
+      this.close();
+      this.lastError = LINK_HOST.copy.keysLocked;
+      this.deps.onChange?.();
+      return gone;
+    }
     this.identity = next;
     this.desk = this.newDesk(next.staticKey.publicKey);
     const sock = this.sock;
     this.sock = null;
     this.authed = false;
+    this.relayOut.length = 0;
     this.failControl();
     sock?.close();
     this.retryMs = 0;
@@ -425,16 +506,81 @@ export class HostLink {
 
   // ── Relay messages ─────────────────────────────────────────────────────────────────────────────────────────────
 
+  /**
+   * Every message to the relay goes through here, paced by `sendBucket` (40/s, burst 40: at most 80 in any second; the
+   * relay closes the Mac's socket above 100). Control frames and handshake replies wait in `relayOut`; phone traffic waits
+   * in each session's own queue and is packed when it is sent (`flush`).
+   */
   private sendRelay(msg: Record<string, unknown>): void {
-    this.sock?.send(JSON.stringify(msg));
+    if (!this.sock) return;
+    const text = JSON.stringify(msg);
+    if (this.relayOut.length === 0 && this.sendBucket.take()) { this.sock.send(text); return; }
+    if (this.relayOut.length >= LINK_HOST.relayOutMax) {
+      // Cannot happen within the session and control caps; if it does, start the socket again rather than grow.
+      this.deps.log?.('relay: outbound queue full; reconnecting');
+      const sock = this.sock;
+      sock.close();
+      return;
+    }
+    this.relayOut.push(text);
+    this.scheduleFlush();
+  }
+
+  private scheduleFlush(): void {
+    if (this.flushTimer || this.stopped) return;
+    this.flushTimer = setTimeout(() => { this.flushTimer = null; this.flush(); }, Math.ceil(LINK_HOST.msPerSec / LINK_HOST.relaySendPerSec));
+    this.flushTimer.unref?.();
+  }
+
+  /** Sends what the rate allows: relay messages first, then one packed frame per phone in turn (round robin). */
+  private flush(): void {
+    const sock = this.sock;
+    if (!sock) { this.relayOut.length = 0; return; }
+    for (;;) {
+      if (this.relayOut.length > 0) {
+        if (!this.sendBucket.take()) break;
+        sock.send(this.relayOut.shift()!);
+        continue;
+      }
+      const s = this.ready.shift();
+      if (!s) return;
+      if (!s.open || !s.transport || s.out.length === 0) continue;
+      if (!this.sendBucket.take()) { this.ready.unshift(s); break; }
+      this.sendPacked(s);
+      if (s.out.length > 0) this.ready.push(s);
+    }
+    this.scheduleFlush();
+  }
+
+  private sendPacked(s: Conn): void {
+    const { text, taken } = pack(s.out);
+    for (const t of taken) s.outBytes -= t.bytes;
+    const frame = s.transport!.encrypt(new TextEncoder().encode(text), this.deps.now());
+    this.sock?.send(JSON.stringify({ type: 'frame', to: s.id, body: `t.${b64urlEncode(frame)}` }));
   }
 
   private control(op: ControlOp, deviceId: string, hash: string): Promise<boolean> {
     return new Promise((resolve) => {
-      if (this.stopped) return resolve(false);
-      this.controls.push({ op, deviceId, tokenHash: hash, resolve });
+      if (this.stopped || this.controls.length >= LINK_HOST.controlQueueMax) return resolve(false);
+      const entry: Pending = { op, deviceId, tokenHash: hash, resolve, timer: null, done: false };
+      // The deadline runs from now, whether or not the relay is there to send it to (second review: no hang).
+      entry.timer = setTimeout(() => this.finishControl(entry, false), this.controlMs);
+      entry.timer.unref?.();
+      this.controls.push(entry);
       this.pumpControl();
     });
+  }
+
+  private finishControl(entry: Pending, ok: boolean): void {
+    if (entry.done) return;
+    entry.done = true;
+    if (entry.timer) clearTimeout(entry.timer);
+    const i = this.controls.indexOf(entry);
+    if (i >= 0) this.controls.splice(i, 1);
+    if (this.inFlight === entry) this.inFlight = null;
+    if (!ok) this.deps.log?.(`relay: control ${entry.op} was not confirmed`);
+    entry.resolve(ok);
+    this.pumpControl();
   }
 
   private pumpControl(): void {
@@ -444,25 +590,18 @@ export class HostLink {
     const ts = Date.now();
     const nonce = b64urlEncode(randomBytes(LINK_HOST.secretBytes));
     const sig = ed25519Sign(this.identity.relayKey.secretKey, controlMessage({ op: next.op, deviceId: next.deviceId, tokenHash: next.tokenHash, macId: this.identity.macId, ts, nonce }));
-    const timer = setTimeout(() => this.settleControl(false), LINK_HOST.controlTimeoutMs);
-    timer.unref?.();
-    this.inFlight = { ...next, timer };
+    this.inFlight = next;
     this.sendRelay({ type: 'control', op: next.op, deviceId: next.deviceId, tokenHash: next.tokenHash, ts, nonce, sig: b64urlEncode(sig) });
   }
 
   private settleControl(ok: boolean): void {
-    const cur = this.inFlight;
-    if (!cur) return;
-    clearTimeout(cur.timer);
-    this.inFlight = null;
-    if (!ok) this.deps.log?.(`relay: control ${cur.op} was refused`);
-    cur.resolve(ok);
-    this.pumpControl();
+    if (this.inFlight) this.finishControl(this.inFlight, ok);
   }
 
+  /** The socket closed: what was sent is lost. Queued controls keep their own deadlines; on close() everything settles. */
   private failControl(): void {
-    if (this.inFlight) { clearTimeout(this.inFlight.timer); this.inFlight.resolve(false); this.inFlight = null; }
-    if (this.stopped) for (const p of this.controls.splice(0)) p.resolve(false);
+    if (this.inFlight) this.finishControl(this.inFlight, false);
+    if (this.stopped) for (const p of [...this.controls]) this.finishControl(p, false);
   }
 
   private onRelay(data: string): void {
@@ -485,9 +624,13 @@ export class HostLink {
       }
       if (msg.type === 'authed' && msg.macId === id.macId) {
         this.authed = true;
+        this.clearAuthTimer();
         this.retryMs = 0;
         this.lastError = undefined;
         this.deps.onChange?.();
+        for (const id of [...this.unsyncedRemovals]) {
+          void this.control('remove', id, '').then((ok) => { if (ok) this.unsyncedRemovals.delete(id); });
+        }
         this.pumpControl();
         return;
       }
@@ -497,8 +640,18 @@ export class HostLink {
       }
       return;
     }
-    if (msg.type === 'ok') return this.settleControl(true);
+    if (msg.type === 'ok') {
+      // Second review: an `ok` must name the control in flight. A late `ok` for a control that already timed out would
+      // otherwise confirm the NEXT one (an add the relay may refuse, or a removal it never made).
+      const cur = this.inFlight;
+      if (cur && msg.op === cur.op && (cur.op === 'drop' || cur.op === 'sleep' || msg.deviceId === cur.deviceId)) this.settleControl(true);
+      return;
+    }
     if (msg.type === 'error') {
+      if (msg.reason === 'control-skew') {
+        this.lastError = LINK_HOST.copy.clockSkew;
+        this.deps.onChange?.();
+      }
       if (this.inFlight) this.settleControl(false);
       return;
     }
@@ -540,6 +693,7 @@ export class HostLink {
     const session: Conn = {
       id: from, pairing, hs: null, transport: null, remoteStatic: null, device: null, connected: false, open: true,
       bucket: new TokenBucket(LINK_HOST.callsPerSecond, LINK_HOST.burst, this.deps.now), onText: null, onClose: [],
+      out: [], outBytes: 0, dropped: 0, partSeq: 0,
     };
     this.sessions.set(from, session);
     try {
@@ -594,7 +748,7 @@ export class HostLink {
   private serve(session: Conn): void {
     const serve = this.deps.serve;
     const conn: PhoneConn = {
-      send: (frame) => this.sendPlain(session, frame),
+      send: (frame, droppable) => this.sendPlain(session, frame, droppable === true),
       close: () => this.drop(session),
       onMessage: (cb) => { session.onText = cb; },
       onClose: (cb) => { session.onClose.push(cb); },
@@ -664,18 +818,86 @@ export class HostLink {
     this.deps.onChange?.();
   }
 
-  private sendPlain(session: Conn, value: unknown): void {
+  /**
+   * Second review (named weaknesses 1 and 2). A message to a phone is queued for that phone and sent at the relay's
+   * pace, packed with what queued behind it (link-frames.ts). A reply larger than one frame goes as `link.part`s; one
+   * larger than `maxReplyBytes` becomes an explicit error for its id. Under pressure, pushed events (`droppable`) are
+   * shed and counted in a `link.dropped` notice; replies never are. If replies alone overflow the queue, the session is
+   * closed (the phone reconnects) rather than grow.
+   */
+  private sendPlain(session: Conn, value: unknown, droppable = false): void {
     if (!session.transport || !session.open) return;
     const text = typeof value === 'string' ? value : JSON.stringify(value);
-    const bytes = new TextEncoder().encode(text);
-    if (bytes.length > LINK_HOST.maxRpcBytes) return; // D2: one frame; a larger reply is not sent (the phone times out)
-    const frame = session.transport.encrypt(bytes, this.deps.now());
+    const bytes = utf8Bytes(text);
+    let msgs: OutMsg[];
+    if (bytes <= LINK_HOST.maxRpcBytes) {
+      msgs = [{ text, bytes, droppable }];
+    } else if (droppable) {
+      return this.shed(session, 1);
+    } else {
+      const parts = partsOf(text, session.partSeq++);
+      if (parts) msgs = parts.map((p) => ({ text: p, bytes: utf8Bytes(p), droppable: false }));
+      else {
+        const err = tooLargeError(text);
+        if (!err) return this.shed(session, 1);
+        this.deps.log?.('relay: a reply was too large to carry; the phone was told');
+        msgs = [{ text: err, bytes: utf8Bytes(err), droppable: false }];
+      }
+    }
+    const size = msgs.reduce((a, m) => a + m.bytes, 0);
+    if (session.outBytes + size > LINK_HOST.sessionQueueBytes) {
+      if (droppable) return this.shed(session, 1);
+      this.shed(session, 0);
+      if (session.outBytes + size > LINK_HOST.sessionQueueBytes) {
+        this.deps.log?.('relay: a phone could not keep up with its replies; its session was closed');
+        this.drop(session);
+        return;
+      }
+    }
+    // Fast path: nothing waiting and the rate allows it, so send now (keeps a quiet session's latency at zero).
+    if (session.out.length === 0 && this.relayOut.length === 0 && msgs.length === 1 && this.sock && this.sendBucket.take()) {
+      const frame = session.transport.encrypt(new TextEncoder().encode(msgs[0]!.text), this.deps.now());
+      this.sock.send(JSON.stringify({ type: 'frame', to: session.id, body: `t.${b64urlEncode(frame)}` }));
+      return;
+    }
+    const wasIdle = session.out.length === 0;
+    for (const m of msgs) { session.out.push(m); session.outBytes += m.bytes; }
+    if (wasIdle) this.ready.push(session);
+    this.scheduleFlush();
+  }
+
+  /** Encrypts now and hands the frame to the relay queue (so it survives the session being dropped right after). */
+  private sendNow(session: Conn, value: unknown): void {
+    if (!session.transport || !session.open) return;
+    const frame = session.transport.encrypt(new TextEncoder().encode(JSON.stringify(value)), this.deps.now());
     this.sendRelay({ type: 'frame', to: session.id, body: `t.${b64urlEncode(frame)}` });
+  }
+
+  /** Drops every queued pushed event of this phone (plus `extra` not queued) and leaves one `link.dropped` notice last. */
+  private shed(session: Conn, extra: number): void {
+    let n = extra;
+    const kept: OutMsg[] = [];
+    for (const m of session.out) {
+      if (m.droppable) { n += 1; continue; }
+      if (m.notice) continue;
+      kept.push(m);
+    }
+    if (n === 0 && kept.length === session.out.length) return;
+    session.dropped += n;
+    const notice = droppedNotice(session.dropped);
+    kept.push({ text: notice, bytes: utf8Bytes(notice), droppable: false, notice: true });
+    const wasIdle = session.out.length === 0;
+    session.out = kept;
+    session.outBytes = kept.reduce((a, m) => a + m.bytes, 0);
+    if (wasIdle) this.ready.push(session);
+    this.scheduleFlush();
   }
 
   private drop(session: Conn): void {
     if (!session.open) return;
     session.open = false;
+    session.out = [];
+    session.outBytes = 0;
     try { session.transport?.close(); } catch { /* already closed */ }
     if (this.sessions.get(session.id) === session) this.sessions.delete(session.id);
     for (const cb of session.onClose.splice(0)) { try { cb(); } catch { /* never blocks */ } }

@@ -35,6 +35,32 @@ export const LINK_HOST = {
   keysUnlockMs: 60_000,
   /** One JSON-RPC message inside a Noise frame. Noise's own cap is 65,519 bytes of plaintext (D2). */
   maxRpcBytes: 65_519,
+  /**
+   * Second review (IDX-1185): the Mac's sends on its relay socket. The relay closes a socket that sends more than 100
+   * messages in a 1 s window (`services/relay` MAX_FRAMES_PER_SEC). A token bucket of 40/s with a burst of 40 sends at
+   * most 80 in any 1 s, whatever the chat does; messages that wait are packed into batches.
+   */
+  relaySendPerSec: 40,
+  relaySendBurst: 40,
+  /** Relay messages (control, handshake replies) held while the bucket is empty. More: the relay socket is reset. */
+  relayOutMax: 256,
+  /** Bytes queued for one relay phone. Over this, pushed events are shed (and counted); replies are never shed. */
+  sessionQueueBytes: 2 * 1024 * 1024,
+  /** A reply larger than one frame is split into `link.part` messages up to this size; larger is refused explicitly. */
+  maxReplyBytes: 1024 * 1024,
+  /** Bytes of the reply per part: base64url (4/3) plus the envelope stays under `maxRpcBytes`. */
+  partBytes: 48_000,
+  /** ceil(maxReplyBytes / partBytes). */
+  maxParts: 22,
+  partMethod: 'link.part',
+  droppedMethod: 'link.dropped',
+  tooLargeCode: -32005,
+  /** Pending signed control frames. Each one fails after `controlTimeoutMs` from when it was asked for. */
+  controlQueueMax: 16,
+  /** The relay must authenticate the Mac this soon after the socket opens, or the Mac redials. */
+  authTimeoutMs: 15_000,
+  /** Ping on the relay socket; no pong by the next ping and the socket is dropped (half-open TCP). */
+  pingMs: 30_000,
   guestTtlMs: 12 * 60 * 60 * 1000,
   /** Owner browser via the relay: a passkey in this window may Allow low or medium risk. High risk never. */
   passkeyFreshMs: 15 * 60 * 1000,
@@ -89,6 +115,11 @@ export const LINK_HOST = {
     /** The relay path is not wired to the host's handlers yet: nothing is applied, and the phone is told so. */
     notWired: 'Use anywhere cannot do this yet. Use the Mac.',
     keysLocked: 'The Mac keys for Use anywhere are locked. Unlock saved keys, then turn Use anywhere on again.',
+    /** Paired relay phones exist but the Mac's keys are gone: never make new ones silently (that would orphan them). */
+    keysMissing: 'The Mac keys for Use anywhere are missing, so paired phones cannot connect. Sign out everywhere, then pair again.',
+    tooLarge: 'This is too large to send through the relay. Open it on the Mac.',
+    relayTimeout: 'The relay did not answer in time.',
+    clockSkew: "This Mac's clock is more than a minute off, so the relay refuses its changes. Set the date and time automatically.",
     notConnected: 'Not connected to the relay yet.',
     relayRefused: 'The relay refused this Mac.',
     pairLocked: 'Too many pairing tries. Wait 15 minutes.',

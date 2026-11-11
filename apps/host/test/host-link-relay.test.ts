@@ -13,6 +13,7 @@ import { openDatabase } from '../src/db/database.js';
 import { b64urlDecode, b64urlEncode } from '../src/phone/b64url.js';
 import { guardCall } from '../src/phone/guard.js';
 import { HostLink, dialRelay, memoryIdentity } from '../src/phone/link.js';
+import { FrameReader } from '../src/phone/link-frames.js';
 import type { PairSheet } from '../src/phone/link-pairing.js';
 import { servePhone } from '../src/phone/pipeline.js';
 import { PhoneStore } from '../src/phone/phone-store.js';
@@ -226,6 +227,40 @@ describe('IDX-1185 host link against the real relay', () => {
     phone.send(encodeRequest(6, 'host.ping', {}));
     await until(() => phone.replies.length === 1, 5_000, 'reply after restart');
   }, 60_000);
+
+  it('second review: a burst of 1,500 events and a 300 KB reply through the REAL relay: the Mac is not thrown off (100/s limit), everything arrives in order', async () => {
+    phone.replies.length = 0;
+    phone.send(encodeRequest(20, 'session.list', { __burst: 1_500, __eventBytes: 300 }));
+    phone.send(encodeRequest(21, 'session.messages', { __bytes: 300_000 }));
+    const read = (): Array<{ id?: number; method?: string; params?: { n?: number }; result?: { pad?: string } }> => {
+      const r = new FrameReader();
+      return phone.replies.flatMap((p) => r.read(p)).map((t) => JSON.parse(t) as never);
+    };
+    await until(() => read().some((m) => m.id === 21), 20_000, 'both replies through the relay');
+    const got = read();
+    expect(got.filter((m) => m.method === 'session.event').map((m) => m.params!.n)).toEqual([...Array(1_500).keys()]);
+    expect(got.find((m) => m.id === 21)!.result!.pad).toBe('é'.repeat(150_000));
+    expect(phone.closeCode).toBeNull();
+    expect(link.status().state).toBe('connected');
+    phone.send(encodeRequest(22, 'host.ping', {}));
+    await until(() => read().some((m) => m.id === 22), 5_000, 'still served after the burst');
+  }, 30_000);
+
+  it('second review: the Mac pings its relay socket; the local Workers runtime answers, so the socket stays up', async () => {
+    const before = link.status().state;
+    const pinger = new HostLink({
+      db: openDatabase(':memory:'), now: () => Date.now(), useAnywhere: () => true, relayUrl: () => `ws://127.0.0.1:${relayPort}`,
+      identity: memoryIdentity(), dial: (u) => dialRelay(u, { pingMs: 150 }),
+    });
+    await pinger.start();
+    await until(() => pinger.status().state === 'connected', 10_000, 'pinger authed');
+    let flips = 0;
+    const end = Date.now() + 1_500;
+    while (Date.now() < end) { if (pinger.status().state !== 'connected') flips += 1; await tick(25); }
+    pinger.close();
+    expect(flips).toBe(0);
+    expect(before).toBe('connected');
+  });
 
   it('revoke: the relay cuts the device at once and its token opens nothing', async () => {
     await link.revoke(deviceId);

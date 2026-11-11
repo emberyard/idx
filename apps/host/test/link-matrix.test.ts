@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { methods } from '@idx/protocol/schemas';
 import { guardCall, type GuardContext } from '../src/phone/guard.js';
 
 /**
@@ -100,6 +101,22 @@ describe('relay permissions matrix (§5.6) as implemented', () => {
   it('Mac-only methods are refused for every kind', async () => {
     for (const m of MAC_ONLY) expect(await cells(m, {}), m).toBe('nnn');
   });
+  it('second review: EVERY method the host can serve (the real registry, not a hand list) that is not a phone method is refused on every path', async () => {
+    // `methods` is the schema registry every host handler is registered against; a new Mac-only method lands here
+    // automatically. Relay callers of each kind, and Wi-Fi/Tailscale callers (no channel), are all refused.
+    const phone = new Set<string>(PHONE_REMOTE.methods);
+    const macOnly = Object.keys(methods).filter((m) => !phone.has(m));
+    expect(macOnly.length).toBeGreaterThan(100);
+    // (MAC_ONLY above is kept as a readable sample; several of its names, such as git.push, are not real method names.)
+    for (const m of [...macOnly, 'link.stepUp']) {
+      expect(await cells(m, {}), m).toBe('nnn');
+      const local = await guardCall(m, {}, { folders: async () => ['/x'], caller: { deviceId: 'd', origin: undefined } });
+      expect(local.ok, `${m} (Wi-Fi/Tailscale)`).toBe(false);
+    }
+    // And every phone method is a real host method (no phantom entry in the allow-list).
+    for (const m of PHONE_REMOTE.methods) expect(Object.keys(methods), m).toContain(m);
+  });
+
   it('an expired guest is refused everything, on the host clock', async () => {
     const g = await guardCall('session.list', {}, { folders: async () => [], stepUp: { ...stepUp, now: () => 10 }, caller: { deviceId: 'g', origin: undefined, channel: 'relay', kind: 'guest', expiresAt: 10 } });
     expect(g.ok).toBe(false);

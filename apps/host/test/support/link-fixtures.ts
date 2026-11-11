@@ -29,7 +29,11 @@ export async function fakeUpstream(): Promise<{ url: string; calls: Array<{ meth
       const d = decodeFrame(data.toString());
       if (d?.kind !== 'request') return;
       calls.push({ method: d.frame.method, params: d.frame.params });
-      ws.send(encodeResult(d.frame.id, { method: d.frame.method }));
+      // Load tests: `__burst` session events (each `__eventBytes` long) before the reply, and a reply padded to `__bytes`.
+      const p = (d.frame.params ?? {}) as { __burst?: number; __eventBytes?: number; __bytes?: number };
+      const pad = 'x'.repeat(Math.max(0, (p.__eventBytes ?? 0) - 80));
+      for (let i = 0; i < (p.__burst ?? 0); i++) ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'session.event', params: { n: i, pad } }));
+      ws.send(encodeResult(d.frame.id, { method: d.frame.method, ...(p.__bytes ? { pad: 'é'.repeat(Math.floor(p.__bytes / 2)) } : {}) }));
     });
   });
   const port = (wss.address() as AddressInfo).port;
@@ -67,6 +71,13 @@ export class FakeRelay {
   macId = '';
   closed = 0;
   refuseControls = false;
+  /** Second review: a relay that never answers control frames (withholds a revoke). */
+  withholdControls = false;
+  /** Second review: a relay that never sends its challenge (the Mac must give up and redial). */
+  silent = false;
+  dials = 0;
+  /** When the Mac sent each relay message (ms), to check the Mac's own rate. */
+  readonly sendTimes: number[] = [];
   private closeCb: () => void = () => {};
   readonly socket: LinkSocket;
   constructor() {
@@ -75,8 +86,10 @@ export class FakeRelay {
       send(d) {
         const m = JSON.parse(d) as Record<string, unknown>;
         self.sent.push(m);
+        self.sendTimes.push(Date.now());
         if (m.type === 'auth') self.toMac(JSON.stringify({ type: 'authed', macId: self.macId }));
         if (m.type === 'control') {
+          if (self.withholdControls) return;
           if (self.refuseControls) { self.toMac(JSON.stringify({ type: 'error', status: 401, reason: 'control-signature' })); return; }
           if (m.op === 'add') self.devices.set(String(m.deviceId), String(m.tokenHash));
           if (m.op === 'remove') self.devices.delete(String(m.deviceId));
@@ -92,6 +105,8 @@ export class FakeRelay {
   }
   dial = (url: string): LinkSocket => {
     this.macId = url.split('/').pop() ?? '';
+    this.dials += 1;
+    if (this.silent) return this.socket;
     queueMicrotask(() => this.toMac(JSON.stringify({ type: 'challenge', nonce: b64urlEncode(new Uint8Array(32).fill(7)), macId: this.macId })));
     return this.socket;
   };
