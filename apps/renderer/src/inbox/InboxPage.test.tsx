@@ -73,6 +73,10 @@ describe('the Inbox page (IDX-1163)', () => {
     seed({ sessions: [s], permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'Reads files inside the project' }, input: { command: 'ls -la src' } })], attention: [item('a', 5)] });
     const row = screen.getByTestId('inbox-row');
     expect(within(row).getByTestId('approval-risk')).toHaveTextContent('Low risk');
+    expect(row).toHaveAttribute('data-kind', 'tool');
+    expect(within(row).getByTestId('approval-card')).toHaveAttribute('data-layout', 'two-line');
+    expect(row.querySelector('[data-risk-reason]')).toBeNull();
+    fireEvent.click(within(row).getByTestId('approval-show-all'));
     expect(row.querySelector('[data-risk-reason]')).toHaveTextContent('Reads files inside the project');
     expect(within(row).getByTestId('approval-command')).toHaveTextContent('ls -la src');
     expect(within(row).getByTestId('approval-row-head')).not.toHaveTextContent('idx'); // IDX-1183: one project in the list, so no project name on the card
@@ -92,6 +96,8 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(within(a!).getByTestId('approval-review')).toBeInTheDocument();
     expect(within(a!).queryByTestId('approval-allow')).toBeNull();
     expect(b).toHaveAttribute('data-risk', 'high');
+    expect(b!.querySelector('[data-bypass-held]')).toBeNull();
+    fireEvent.click(within(b!).getByTestId('approval-show-all'));
     expect(b!.querySelector('[data-bypass-held]')).toHaveTextContent('it publishes');
   });
 
@@ -236,9 +242,13 @@ describe('the Inbox page (IDX-1163)', () => {
     });
     const rows = screen.getAllByTestId('inbox-row');
     expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['terminal', 'plan', 'error']);
+    expect(screen.getByTestId('inbox-col-failed')).toContainElement(rows[2]!);
     expect(within(rows[2]!).getByTestId('risk-chip')).toHaveTextContent('Failed');
     expect(within(rows[2]!).getByTestId('row-ask')).toHaveTextContent('The CLI exited with code 1');
-    expect(within(rows[0]!).getByTestId('risk-chip')).toHaveTextContent('Needs you');
+    expect(within(rows[2]!).getByTestId('row-ask').className).not.toMatch(/danger|error/);
+    expect(within(rows[0]!).queryByTestId('risk-chip')).toBeNull();
+    expect(within(rows[0]!).getByTestId('inbox-reply')).toHaveAttribute('placeholder', 'Reply…');
+    expect(within(rows[0]!).getByTestId('inbox-reply-send')).toHaveTextContent('Send');
     expect(within(rows[1]!).getByTestId('risk-chip')).toHaveTextContent('Plan');
     const replyRow = rows.find((r) => r.getAttribute('data-kind') === 'terminal')!;
     await user.type(within(replyRow).getByTestId('inbox-reply'), 'Go ahead');
@@ -629,4 +639,39 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
     expect(answered).toHaveBeenCalledTimes(1);
     expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'deny' }));
   });
+
+  it('R3-11: a keyboard answer keeps that card through the settle, then selects the next card and does not arm it', async () => {
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    const { user, store } = seed({
+      sessions: [waiting('a', 5), waiting('b', 2)],
+      permissions: [ask('a', 5, safe), ask('b', 2, { risk: { level: 'serious', reason: 'Deletes the build' }, input: { command: 'rm -rf ./build' } })],
+      attention: [item('a', 5), item('b', 2)],
+      handlers: { 'session.answerPermission': (() => ({})) as never },
+    });
+    await arm();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-session', 'a');
+    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-active');
+    await user.keyboard('1');
+    act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
+    const ghost = await screen.findByTestId('inbox-row-answered');
+    expect(ghost).toHaveAttribute('data-session', 'a');
+    expect(ghost).toHaveAttribute('data-active');
+    const high = screen.getByTestId('inbox-row');
+    expect(high).toHaveAttribute('data-session', 'b');
+    expect(high).not.toHaveAttribute('data-active');
+    await user.keyboard('1');
+    expect(within(high).getByTestId('approval-card')).not.toHaveAttribute('data-state', 'review');
+    await act(() => new Promise((r) => setTimeout(r, HOME_PAGE.answeredLingerMs + 500)));
+    await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: 2500 });
+    const next = screen.getByTestId('inbox-row');
+    expect(next).toHaveAttribute('data-session', 'b');
+    expect(next).toHaveAttribute('data-active');
+    await user.keyboard('1');
+    expect(within(next).getByTestId('approval-card')).not.toHaveAttribute('data-state', 'review');
+    await user.keyboard('{ArrowUp}');
+    await arm();
+    await user.keyboard('1');
+    expect(within(next).getByTestId('approval-card')).toHaveAttribute('data-state', 'review');
+  }, 20000);
 });

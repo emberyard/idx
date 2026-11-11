@@ -108,6 +108,7 @@ describe('Put away in the sidebar', () => {
     for (const gone of [SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
       expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
     }
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
     expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null });

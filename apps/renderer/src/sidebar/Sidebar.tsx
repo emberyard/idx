@@ -9,7 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
-import { useNeedsYouCount } from '../store/attention';
+import { useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
@@ -38,16 +38,16 @@ import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count, testId }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; testId?: string }) {
+function NavItem({ icon, label, keys, current, onClick, count, failed, testId, roving }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; failed?: number | undefined; testId?: string; roving?: boolean }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
   const hasMeta = count !== undefined || !!keys;
   return (
     <Row variant="nav" size="md" title={label} leading={icon} selected={current}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
-      {...(testId ? { controlProps: { 'data-testid': testId } } : {})}
+      controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}) }}
       {...(hasMeta ? { meta: (
         <span className="grid text-right text-xs tabular-nums">
-          {count !== undefined ? <span className="col-start-1 row-start-1 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0"><span data-nav-count={count} className="font-normal text-attn-text">{count}</span></span> : null}
+          {count !== undefined || (failed !== undefined && failed > 0) ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{count !== undefined ? <span data-nav-count={count} className="font-normal text-attn-text">{count}</span> : null}{failed !== undefined && failed > 0 ? <span data-failed-count={failed} className="font-normal text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}</span> : null}
           {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(keys)}</span></span> : null}
         </span>
       ) } : {})} />
@@ -60,9 +60,12 @@ function NavItem({ icon, label, keys, current, onClick, count, testId }: { icon:
  */
 function InboxNav({ current }: { current: boolean }) {
   const actions = useActions();
-  const n = useNeedsYouCount();
-  return <NavItem testId="nav-inbox" icon={<Inbox aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')}
-    current={current} count={n > 0 ? n : undefined} onClick={() => actions.openHome()} />;
+  // Failures are counted apart from "needs you" (the Inbox page already splits them). The amber number is waits; the red number is failed chats.
+  const items = useNeedsYouList();
+  const failed = items.filter((i) => i.waiting.cause === 'error').length;
+  const n = items.length - failed;
+  return <NavItem testId="nav-inbox" roving icon={<Inbox aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')}
+    current={current} count={n > 0 ? n : undefined} failed={failed} onClick={() => actions.openHome()} />;
 }
 
 /**
@@ -127,9 +130,9 @@ export function Sidebar() {
               onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())} />
             {/* ticket 1163: the Inbox (where the window lands, with the Needs you count) sits between New chat and Projects; it replaces Home and Board. */}
             <InboxNav current={onInbox} />
-            <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
+            <NavItem roving icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
             {/* ticket 1183 (RM-28): Activity is a row with a word, not a bare gauge icon in the footer. */}
-            <NavItem testId="activity-button" icon={<Gauge aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Activity" keys={keysFor('activity.go')} current={onActivity} onClick={() => actions.openActivity()} />
+            <NavItem roving testId="activity-button" icon={<Gauge aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Activity" keys={keysFor('activity.go')} current={onActivity} onClick={() => actions.openActivity()} />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}

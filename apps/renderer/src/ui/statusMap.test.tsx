@@ -267,7 +267,7 @@ describe('IDX-1172: the sidebar row picks the mark by state, and every pick land
     ['working', { ...base, status: 'working', attn: { state: 'running', reason: null } }, 'running'],
     ['finished with a new reply', { ...base, status: 'done', attn: { state: 'new_reply', reason: null }, unread: true }, 'unread'],
     ['start failed', { ...base, startFailed: true }, 'error'],
-    ['limit reached', { ...base, limitTip: 'Account at its limit' }, 'limit'],
+    ['limit reached stays off the row', { ...base, limitTip: 'Account at its limit' }, 'idle'],
     ['idle', base, 'idle'],
   ];
   for (const [name, facts, kind] of CASES) {

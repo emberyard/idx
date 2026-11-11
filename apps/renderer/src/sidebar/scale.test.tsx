@@ -161,7 +161,8 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     expect(document.querySelector('[data-new-chat-in]')).toBeNull();
     await user.click(screen.getByRole('button', { name: /Show all 31/ }));
-    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p2' });
+    expect(store.getState().view).not.toBe('chats'); // IDX-1183 (R3-22): Show all expands in the sidebar
+    expect(screen.getAllByRole('button', { name: /Thread/ }).length).toBeGreaterThan(10);
     // ticket 112: switching project from a project window is the ⌘K switcher (projects and chats), not a modal list.
     await user.click(screen.getByRole('button', { name: 'Project: project-002. Switch project' }));
     expect(store.getState()).toMatchObject({ paletteOpen: true, paletteScope: 'recent' });

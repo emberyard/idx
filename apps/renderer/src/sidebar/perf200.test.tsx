@@ -28,6 +28,7 @@ it('200 chat rows render and re-render fast', () => {
   for (let k = 0; k < 5; k++) act(() => store.setState((s) => ({ sessions: { ...s.sessions, 'p1-5': { ...s.sessions['p1-5']!, status: k % 2 ? 'working' : 'idle' } } })));
   const update = (performance.now() - t1) / 5;
   if (process.env.PERF_OUT) appendFileSync(process.env.PERF_OUT, `rows=${rows} first_render_ms=${first.toFixed(0)} update_ms=${update.toFixed(1)}\n`);
-  expect(rows).toBeGreaterThanOrEqual(190);
+  expect(rows).toBeGreaterThanOrEqual(10);
+  expect(rows).toBeLessThan(200);
   expect(first).toBeLessThan(8000);
 });

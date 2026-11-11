@@ -63,17 +63,21 @@ describe('IDX-1183 Settings', () => {
     expect(document.querySelector('[data-jira-where]')!.className).toContain('bg-card');
   });
 
-  it('Settings is one centred column of the configured width (760: an 880 column put controls too far from their labels)', async () => {
+  it('Settings is a 720 px column anchored left of the pane (IDX-1183 r3)', async () => {
     page('general');
     const col = await screen.findByTestId('settings-column');
-    expect(parseInt(col.style.maxWidth, 10)).toBe(760);
+    expect(parseInt(col.style.maxWidth, 10)).toBe(720);
+    expect(col.className).toContain('ml-12');
   });
 
-  it('the settings search box shows a thin ring on focus, not the 2 px double edge', async () => {
-    renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
+  it('the settings search box rings only after Tab (IDX-1183 r3)', async () => {
+    const { user } = renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const box = (await screen.findByRole('combobox', { name: /search settings/i })).parentElement!;
-    expect(box.className).toContain('has-[:focus-visible]:shadow-[0_0_0_1px');
-    expect(box.className).not.toContain('focus-ring-within');
+    expect(box.className).not.toContain('shadow-[');
+    box.querySelector('input')!.focus();
+    expect(document.documentElement.hasAttribute('data-focus-kbd')).toBe(false);
+    await user.tab();
+    expect(document.documentElement.hasAttribute('data-focus-kbd')).toBe(true);
   });
 
   it('an empty state in a section can be centred (Connections: no tool servers)', () => {
@@ -82,10 +86,9 @@ describe('IDX-1183 Settings', () => {
     expect(container.firstElementChild!.className).toContain('text-center');
   });
 
-  it('Shared instructions: the CLI column is narrow, the two scope columns share the rest', async () => {
+  it('Shared instructions is a list, not a paragraph table (IDX-1183 r3)', async () => {
     renderWithIdx(<Sections><SharedInstructions /></Sections>, { client: createFakeHost({ 'instructions.status': () => ({ rows: [], source: null, secrets: [] }) } as never), state: { projects: {} } });
-    const cols = document.querySelectorAll('[data-shared-instructions] colgroup col');
-    expect(cols.length).toBeGreaterThanOrEqual(2);
-    expect(cols[0]!.className).toContain('w-28');
+    expect(document.querySelector('[data-shared-instructions] table')).toBeNull();
+    expect(document.querySelector('[data-shared-instructions] ul')).not.toBeNull();
   });
 });

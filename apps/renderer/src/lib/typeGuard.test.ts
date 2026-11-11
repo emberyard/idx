@@ -114,7 +114,7 @@ describe('type guard: desktop', () => {
     const prose = css.slice(css.indexOf('@utility prose-idx'));
     expect(prose).toMatch(/font-size: var\(--idx-text-read\)/);
     expect(prose).toMatch(/& h1 \{ font-size: var\(--idx-text-md-h1\)/);
-    expect(prose).toMatch(/& h2 \{ font-size: var\(--idx-text-title-section\)/);
+    expect(prose).toMatch(/& h2 \{ font-size: var\(--idx-text-read\)[^}]*font-weight: 600/);
     expect(prose).toMatch(/& h3 \{ font-size: var\(--idx-text-read\)[^}]*font-weight: 600/);
     expect(prose).toMatch(/& h4, & h5, & h6 \{ font-size: var\(--idx-text-read\)[^}]*font-weight: 500/);
     expect(prose).not.toMatch(/& h[1-6][^{]*\{ font-size: 1em/);
