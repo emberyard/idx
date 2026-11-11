@@ -59,4 +59,22 @@ describe('IDX-1183: the places that can answer a request', () => {
     }
     expect(found).toEqual(Object.fromEntries(Object.entries(ALLOWED).map(([k, v]) => [k, v.n])));
   });
+
+  it('phone-core’s armed Allow (`createPendingAllows`, #942: sends only after a press, when its Undo window ends) is wired nowhere yet', () => {
+    // A phone app that wires it hands it a send callback; list that file here (with its press path) once reviewed.
+    const WIRED: string[] = [];
+    const users: string[] = [];
+    for (const top of ['apps', 'packages']) {
+      for (const pkg of readdirSync(join(root, top))) {
+        const src = join(root, top, pkg, 'src');
+        try { statSync(src); } catch { continue; }
+        for (const f of files(src)) {
+          const rel = relative(root, f);
+          if (rel.startsWith('packages/phone-core/')) continue;
+          if (/createPendingAllows\(/.test(readFileSync(f, 'utf8'))) users.push(rel);
+        }
+      }
+    }
+    expect(users.sort()).toEqual(WIRED);
+  });
 });
