@@ -1,9 +1,5 @@
 {
-  "settings/About.tsx": {
-    "raw-button": 2
-  },
   "settings/Accounts.tsx": {
-    "raw-button": 3,
     "raw-check": 2,
     "xs-outside-row": 5
   },
@@ -11,25 +7,16 @@
     "hand-card": 1
   },
   "settings/BypassKinds.tsx": {
-    "hand-card": 2,
-    "raw-button": 1
+    "hand-card": 2
   },
   "settings/CliBridge.tsx": {
-    "hand-dialog": 1,
-    "raw-button": 1
+    "hand-dialog": 1
   },
   "settings/CliCard.tsx": {
-    "hand-card": 1,
-    "raw-button": 1
-  },
-  "settings/Diagnostics.tsx": {
-    "raw-button": 1
+    "hand-card": 1
   },
   "settings/JiraCard.tsx": {
     "hand-card": 1
-  },
-  "settings/LabsSettings.tsx": {
-    "raw-button": 1
   },
   "settings/LayeredDefaults.tsx": {
     "raw-textarea": 1,
@@ -40,10 +27,6 @@
   },
   "settings/McpServers.tsx": {
     "xs-outside-row": 2
-  },
-  "settings/OpenCodeSettings.tsx": {
-    "raw-button": 1,
-    "raw-input": 7
   },
   "settings/OtherFiles.tsx": {
     "hand-card": 1
@@ -57,13 +40,8 @@
   "settings/ProfileEnv.tsx": {
     "xs-outside-row": 1
   },
-  "settings/SettingsNav.tsx": {
-    "raw-button": 3
-  },
   "settings/SettingsSearch.tsx": {
-    "hand-chip": 1,
     "hand-menu": 1,
-    "raw-button": 1,
     "raw-input": 1
   },
   "settings/SettingsView.tsx": {
@@ -74,15 +52,11 @@
     "raw-table": 1,
     "xs-outside-row": 1
   },
-  "settings/SupervisorCard.tsx": {
-    "raw-button": 1
-  },
   "settings/WorkingRules.tsx": {
     "raw-textarea": 1,
     "xs-outside-row": 1
   },
   "settings/labExtras.tsx": {
-    "raw-button": 1,
     "raw-input": 1,
     "raw-textarea": 2,
     "xs-outside-row": 2
@@ -94,7 +68,6 @@
     "raw-button": 1
   },
   "settings/row/rows.tsx": {
-    "hand-card": 1,
-    "raw-button": 3
+    "hand-card": 1
   }
 }

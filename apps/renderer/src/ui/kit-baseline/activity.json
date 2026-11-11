@@ -6,34 +6,13 @@
     "raw-button": 3,
     "title-on-control": 2
   },
-  "activity/DiagnosticsHistory.tsx": {
-    "raw-table": 4
-  },
-  "activity/FilterPopover.tsx": {
-    "raw-button": 1,
-    "raw-input": 2,
-    "raw-select": 5
-  },
   "activity/InboxLimitsLine.tsx": {
     "raw-button": 1
   },
   "activity/LimitsRegion.tsx": {
-    "hand-card": 1,
-    "hand-meter": 1,
     "raw-input": 1
   },
   "activity/ScheduledRegion.tsx": {
-    "raw-button": 1,
-    "title-on-control": 1
-  },
-  "activity/TimeRegion.tsx": {
-    "hand-card": 1
-  },
-  "activity/WorklogCards.tsx": {
-    "hand-card": 1
-  },
-  "activity/parts.tsx": {
-    "hand-card": 1,
     "raw-button": 1,
     "title-on-control": 1
   }

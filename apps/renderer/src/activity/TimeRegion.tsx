@@ -84,7 +84,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
 
 function Tile({ id, label, ms, hint, swatch }: { id: string; label: string; ms: number; hint: string; swatch?: string | undefined }) {
   return (
-    <Card className="flex min-w-0 flex-col gap-0.5 px-3 py-2" data-time-tile={id} data-ms={Math.round(ms)}>
+    <Card className="flex min-w-0 flex-col gap-0.5 p-3" data-time-tile={id} data-ms={Math.round(ms)}>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {swatch ? <span aria-hidden className={`size-2 shrink-0 rounded-full ${swatch}`} /> : null}
         <span className="truncate">{label}</span>

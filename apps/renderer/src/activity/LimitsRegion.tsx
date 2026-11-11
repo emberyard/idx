@@ -5,37 +5,30 @@ import { CircleAlert, Ellipsis, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import type { UsageDailyRow } from '@idx/protocol/observability';
-import { cn } from '../lib/cn';
 import { formatUsd } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, DropdownMenu, IconButton, Skeleton, type MenuEntry } from '../ui';
+import { Button, Card as KitCard, DropdownMenu, IconButton, Skeleton, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { checkedText, newestCheck } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
 import { spendOf } from '../usage/usagePageModel';
 import { useRecheck } from '../usage/UsageBar';
 import { useEffect } from 'react';
-import { clockText, leftText, limitCards, pausedChats, windowState, type LimitCard, type LimitState } from './limitsModel';
+import { clockText, leftText, limitCards, pausedChats, windowState, type LimitCard } from './limitsModel';
+import { PaceMeter } from '../usage/PaceMeter';
 import { NotReported, Region } from './parts';
 
 const L = USAGE_ACTIVITY.page.copy.limits;
 const P = USAGE_ACTIVITY.page;
 
-const BAR_TONE: Record<LimitState, string> = { ok: 'bg-foreground/70', near: 'bg-attn', reached: 'bg-danger' };
-const clamp = (n: number): number => Math.min(ACCOUNTS.usage.percent, Math.max(0, n));
-
-/** A window's meter: 6 px, full card width. Ink below the warn line, `attn` from it, `danger` once reached. The tick is where an even pace would stand. */
-function Meter({ w, state }: { w: StripWindow; state: LimitState }) {
+/** A window's meter: the kit `Meter` with the tick where an even pace would stand. Ink below the warn line, `attn` from it, `danger` once reached. */
+function WindowMeter({ w }: { w: StripWindow }) {
   return (
-    <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={ACCOUNTS.usage.percent} aria-valuenow={w.percent === undefined ? undefined : clamp(w.percent)}
-      aria-valuetext={w.percent === undefined ? L.notReported : `${w.percent}%`} data-testid="activity-limit-meter" data-state={state}
-      className="relative block h-1.5 w-full overflow-hidden rounded-full bg-muted">
-      {w.percent !== undefined ? <span className={cn('absolute inset-y-0 left-0 rounded-full', BAR_TONE[state])} style={{ width: `${clamp(w.percent)}%` }} /> : null}
-      {w.evenPace !== undefined ? <span aria-hidden data-testid="activity-limit-pace" className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${clamp(w.evenPace)}%` }} /> : null}
-    </span>
+    <PaceMeter percent={w.percent === undefined ? undefined : Math.min(ACCOUNTS.usage.percent, Math.max(0, w.percent))} evenPace={w.evenPace} className="w-full"
+      label={`${w.label} usage`} valueText={w.percent === undefined ? L.notReported : `${w.percent}%`} testId="activity-limit-meter" paceTestId="activity-limit-pace" />
   );
 }
 
@@ -49,7 +42,7 @@ function WindowBlock({ w, now }: { w: StripWindow; now: number }) {
         <span className="type-ui" title={w.tooltip}>{w.label}</span>
         {w.percent === undefined && !w.reached ? <NotReported /> : <span className="type-ui font-medium tabular-nums" data-testid="activity-limit-percent">{w.percent === undefined ? '' : `${w.percent}%`}</span>}
       </span>
-      <Meter w={w} state={state} />
+      <WindowMeter w={w} />
       {w.applies ? <span className="type-meta text-muted-foreground">{w.applies}</span> : null}
       {state === 'reached' ? (
         <span className="type-meta text-danger-text" data-testid="activity-limit-reached">
@@ -133,9 +126,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
   ];
   const names = paused.slice(0, P.pausedNames).map((s) => s.title).join(', ');
   return (
-    <article data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind}
-      className={cn('group relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-lg border bg-card p-4', reached ? 'border-danger/60' : 'border-border')}>
-      {reached ? <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-danger" /> : null}
+    <KitCard variant={reached ? 'alert' : 'plain'} tone="danger" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden">
       <header className="flex min-w-0 items-center gap-2">
         {icon ? <BrandIcon id={icon} size="icon" /> : null}
         <h3 className="min-w-0 truncate card-title" title={a.label}>{a.label}</h3>
@@ -155,7 +146,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
         </p>
       ) : null}
       {c.kind === 'plan' && a.check?.ok === false ? <p className="type-meta text-danger-text">{L.failed(a.check.failure?.message ?? '')}</p> : null}
-    </article>
+    </KitCard>
   );
 }
 

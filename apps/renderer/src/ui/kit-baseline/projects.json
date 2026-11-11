@@ -1,7 +1,4 @@
 {
-  "projects/AddProjectDialog.tsx": {
-    "hand-card": 1
-  },
   "projects/ArchivedTab.tsx": {
     "hand-card": 1,
     "raw-button": 2,
@@ -16,9 +13,6 @@
     "raw-input": 1
   },
   "projects/ProjectsPage.tsx": {
-    "hand-card": 1,
-    "hand-tablist": 1,
-    "raw-button": 1,
     "xs-outside-row": 2
   },
   "projects/ProjectsTable.tsx": {

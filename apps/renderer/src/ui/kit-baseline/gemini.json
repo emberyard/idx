@@ -3,8 +3,6 @@
     "xs-outside-row": 1
   },
   "gemini/GeminiSetupNotice.tsx": {
-    "hand-card": 1,
-    "raw-button": 1,
     "xs-outside-row": 5
   }
 }
