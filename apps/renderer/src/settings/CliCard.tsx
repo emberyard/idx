@@ -3,7 +3,7 @@ import { EllipsisVertical } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { resetCliMemory } from '../composer/cliMemory';
 import { agentOf } from '../store/modes';
-import { Badge, Button, DropdownMenu, FoldToggle, IconButton, type MenuEntry } from '../ui';
+import { Badge, Button, DropdownMenu, FoldToggle, IconButton, type MenuEntry, Card as KitCard } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { type AnyCliPath, CliPathLine } from './CliPathField';
 import { useSettingReveal } from './reveal';
@@ -81,7 +81,7 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
     ...(forget ? [{ kind: 'item' as const, id: 'forget', label: forgetLabel, onSelect: () => setConfirming(true) }] : []),
   ];
   return (
-    <section data-cli-card={id} aria-label={title} ref={box} className="flex flex-col rounded-lg border border-border bg-card">
+    <KitCard padded={false} role="region" data-cli-card={id} aria-label={title} ref={box} className="flex flex-col">
       {bare ? null : (
         <header className="flex min-h-12 items-center gap-2 border-b border-border/70 px-4 py-2">
           {brand ? <BrandIcon id={brand} size="icon" /> : null}
@@ -106,6 +106,6 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
       {children}
       {more ? <CardMore keys={moreKeys}>{more}</CardMore> : null}
       {foot ? <footer className="flex items-center border-t border-border/70 px-4 py-2">{foot}</footer> : null}
-    </section>
+    </KitCard>
   );
 }

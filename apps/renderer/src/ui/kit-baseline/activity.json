@@ -1,19 +1,5 @@
 {
-  "activity/ActivityPage.tsx": {
-    "raw-input": 2
-  },
-  "activity/CostRegion.tsx": {
-    "raw-button": 3,
-    "title-on-control": 2
-  },
-  "activity/InboxLimitsLine.tsx": {
-    "raw-button": 1
-  },
-  "activity/LimitsRegion.tsx": {
-    "raw-input": 1
-  },
   "activity/ScheduledRegion.tsx": {
-    "raw-button": 1,
-    "title-on-control": 1
+    "raw-button": 1
   }
 }

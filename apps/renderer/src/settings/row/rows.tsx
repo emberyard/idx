@@ -2,7 +2,7 @@ import { ChevronDown, EllipsisVertical, RotateCcw, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { cn } from '../../lib/cn';
-import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry } from '../../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry, Card as KitCard } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -332,7 +332,7 @@ export function Section({ name, title, menu, menuKey, more, bare = false, childr
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{more}</p> : null}
-      {bare ? <div className="flex flex-col gap-3">{children}</div> : <div className="rounded-lg border border-border bg-card">{children}</div>}
+      {bare ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false}>{children}</KitCard>}
     </section>
   );
 }

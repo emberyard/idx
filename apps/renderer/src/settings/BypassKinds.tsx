@@ -3,7 +3,7 @@ import type { HostSettings } from '@idx/protocol/schemas';
 import { EllipsisVertical } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useIdx } from '../store/context';
-import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Segmented, type MenuEntry } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Segmented, type MenuEntry, Card as KitCard } from '../ui';
 import { Section, SettingRow, useHostSettings } from './row';
 
 const C = BYPASS_HELD.copy;
@@ -64,7 +64,7 @@ export function BypassKinds() {
           {BYPASS_HELD.groups.map((g) => (
             <div key={g.id} data-bypass-group={g.id} className="flex flex-col gap-2">
               <h3 className="group-label text-muted-foreground">{g.label}</h3>
-              <div className="rounded-lg border border-border bg-card">
+              <KitCard padded={false}>
                 {g.kinds.map((k) => {
                   const row = BYPASS_HELD.categories[k];
                   const value: Choice = held.includes(k) ? 'hold' : 'notify';
@@ -76,7 +76,7 @@ export function BypassKinds() {
                     </SettingRow>
                   );
                 })}
-              </div>
+              </KitCard>
             </div>
           ))}
         </div>
@@ -96,13 +96,13 @@ export function BypassKinds() {
               {rows.length > 0 ? <ForgetMenu onReset={() => setConfirmStop(true)} /> : null}
             </div>
             {rows.length === 0 ? <p data-bypass-learned-empty className="type-meta text-muted-foreground">{C.learnedEmpty}</p> : (
-              <div className="rounded-lg border border-border bg-card">
+              <KitCard padded={false}>
                 {rows.map(({ projectId, key }) => (
                   <SettingRow key={`${projectId}|${key}`} label={heldKeyLabel(key)} help={sentence(projects[projectId]?.name ?? projectId)} attrs={{ 'data-bypass-learned': key, 'data-setting-item': `${projectId}|${key}` }}>
                     <Button size="sm" variant="secondary" onClick={() => drop(projectId, key)}>{C.remove}</Button>
                   </SettingRow>
                 ))}
-              </div>
+              </KitCard>
             )}
           </div>
         ) : null}

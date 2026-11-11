@@ -10,7 +10,7 @@ import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, Card as KitCard, DropdownMenu, IconButton, Skeleton, type MenuEntry } from '../ui';
+import { Button, Card as KitCard, DropdownMenu, IconButton, Input, Skeleton, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { checkedText, newestCheck } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
@@ -97,9 +97,9 @@ function BalanceEditor({ id, onDone }: { id: string; onDone: () => void }) {
     <div className="flex flex-col gap-1.5" data-testid="activity-balance-editor">
       <p className="type-meta text-muted-foreground">{L.balanceHelp}</p>
       <div className="flex items-center gap-2">
-        <input aria-label={L.balanceInput} inputMode="decimal" placeholder={L.balanceInput} value={text} autoFocus onChange={(e) => setText(e.target.value)}
+        <Input size="sm" aria-label={L.balanceInput} inputMode="decimal" placeholder={L.balanceInput} value={text} autoFocus onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') set(); if (e.key === 'Escape') onDone(); }}
-          className="h-control-sm w-44 rounded-md border border-border bg-background px-2 type-ui tabular-nums focus-ring" />
+          className="w-44 tabular-nums" />
         <Button size="sm" variant="secondary" disabled={!ok} onClick={set}>{L.balanceSet}</Button>
       </div>
     </div>

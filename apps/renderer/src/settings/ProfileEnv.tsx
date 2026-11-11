@@ -46,7 +46,7 @@ export function ProfileEnvEditor({ profile, onSaved }: { profile: Profile; onSav
           {keys.map((k) => (
             <li key={k} className="flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate type-code text-muted-foreground">{`${k}=••••`}</code>
-              <Button size="xs" variant="quiet" disabled={busy} aria-label={`Remove ${k}`}
+              <Button size="sm" variant="quiet" disabled={busy} aria-label={`Remove ${k}`}
                 onClick={() => void save(k, null, "Variable wasn't removed")}>Remove</Button>
             </li>
           ))}

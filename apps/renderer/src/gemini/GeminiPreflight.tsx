@@ -67,7 +67,7 @@ export function AgyPreflightLine({ agy }: { agy: NonNullable<GeminiCheck['agy']>
   const label = `Antigravity CLI${agy.version ? ` ${agy.version}` : ''}`;
   const where = agy.where === 'chat' ? AGY_CHAT.copy.businessChat : AGY_CHAT.copy.consumerTerminalOnly;
   const signIn = agy.path ? (
-    <Button size="xs" variant="secondary" onClick={() => void actions.signInToGemini(agy.path!)}>
+    <Button size="sm" variant="secondary" onClick={() => void actions.signInToGemini(agy.path!)}>
       <SquareTerminal aria-hidden className="size-icon-sm" />Sign in
     </Button>
   ) : null;

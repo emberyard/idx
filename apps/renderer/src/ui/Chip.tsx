@@ -34,6 +34,8 @@ export interface ChipProps {
   onClick?: () => void;
   /** `removable`: called by the x button. */
   onRemove?: () => void;
+  /** `removable`: the x button's accessible name (default `Remove <label>`). */
+  removeLabel?: string;
   /** `status` and `risk`: the meaning tone. */
   tone?: ChipTone;
   /** `value`: the popup this chip opens. */
@@ -42,7 +44,7 @@ export interface ChipProps {
   className?: string;
   testId?: string;
 }
-export function Chip({ variant = 'filter', size = 'md', label, icon, selected = false, disabled = false, onClick, onRemove, tone = 'quiet', haspopup = 'listbox', expanded, className, testId }: ChipProps) {
+export function Chip({ variant = 'filter', size = 'md', label, icon, selected = false, disabled = false, onClick, onRemove, removeLabel, tone = 'quiet', haspopup = 'listbox', expanded, className, testId }: ChipProps) {
   const data = { 'data-kit': 'chip', 'data-variant': variant, 'data-size': size, 'data-testid': testId } as const;
   if (variant === 'status' || variant === 'risk') {
     return <span {...data} data-tone={tone} className={cn(base, heights[size], tones[tone], className)}>{icon}{label}</span>;
@@ -52,7 +54,7 @@ export function Chip({ variant = 'filter', size = 'md', label, icon, selected = 
       <span {...data} className={cn(base, heights[size], 'border border-field-border pr-1.5 text-muted-foreground', disabled && 'opacity-(--idx-effect-disabled-opacity)', className)}>
         {icon}{label}
         {/* A 20 high round button inside the chip, ringed inside so the focus ring never clips against the chip's edge. */}
-        <button type="button" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove} data-chip-remove
+        <button type="button" aria-label={removeLabel ?? `Remove ${label}`} disabled={disabled} onClick={onRemove} data-chip-remove
           className="-mr-1 grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed disabled:pointer-events-none"><X aria-hidden /></button>
       </span>
     );

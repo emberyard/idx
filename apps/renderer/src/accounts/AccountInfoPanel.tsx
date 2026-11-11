@@ -46,8 +46,8 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
                 {r.secret ? (
                   <span className="flex flex-wrap items-center gap-2">
                     <span data-testid="info-identity">{reveal ? r.secret.full : r.value}</span>
-                    <Button size="xs" variant="ghost" aria-label={reveal ? I.hide : I.reveal} onClick={() => setReveal((v) => !v)}>{reveal ? I.hide : I.reveal}</Button>
-                    <Button size="xs" variant="ghost" aria-label={`${I.copy} ${r.label}`} onClick={() => copyText(r.secret!.full)}>{I.copy}</Button>
+                    <Button size="sm" variant="ghost" aria-label={reveal ? I.hide : I.reveal} onClick={() => setReveal((v) => !v)}>{reveal ? I.hide : I.reveal}</Button>
+                    <Button size="sm" variant="ghost" aria-label={`${I.copy} ${r.label}`} onClick={() => copyText(r.secret!.full)}>{I.copy}</Button>
                   </span>
                 ) : r.value}
               </dd>

@@ -1,8 +1,0 @@
-{
-  "gemini/GeminiPreflight.tsx": {
-    "xs-outside-row": 1
-  },
-  "gemini/GeminiSetupNotice.tsx": {
-    "xs-outside-row": 5
-  }
-}

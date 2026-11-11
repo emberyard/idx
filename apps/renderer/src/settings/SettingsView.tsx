@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
-import { Button, DropdownMenu, IconButton, useOverlayStore } from '../ui';
+import { Button, DropdownMenu, IconButton, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { PAGES } from './pages';
 import { HostSettingsProvider, PageContext } from './row';
@@ -34,7 +34,7 @@ function TopNav({ section }: { section: string }) {
           trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${pageLabel(section as never)}`} className="min-w-40 justify-between">{pageLabel(section as never)}<span aria-hidden>▾</span></Button>} />
         <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="quiet" aria-pressed={searching} onClick={() => { setSearching(!searching); setQuery(''); }}><Search aria-hidden /></IconButton>
       </div>
-      {searching ? <div className="rounded-lg border border-border bg-card p-2"><SettingsSearch query={query} onQuery={setQuery} autoFocus /></div> : null}
+      {searching ? <KitCard size="sm" className="p-2"><SettingsSearch query={query} onQuery={setQuery} autoFocus /></KitCard> : null}
     </div>
   );
 }

@@ -112,8 +112,8 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
               </div>
               <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
               <div className="flex shrink-0 items-center gap-1">
-                {off ? null : <Button size="xs" variant="secondary" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}>{pending ? <Loader /> : <RefreshCw aria-hidden />}{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
-                <Button size="xs" variant="ghost" disabled={pending} aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} onClick={() => void act(s, off ? 'on' : 'off')}><Power aria-hidden />{off ? MCP.copy.enable : MCP.copy.disable}</Button>
+                {off ? null : <Button size="sm" variant="secondary" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}>{pending ? <Loader /> : <RefreshCw aria-hidden />}{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
+                <Button size="sm" variant="ghost" disabled={pending} aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} onClick={() => void act(s, off ? 'on' : 'off')}><Power aria-hidden />{off ? MCP.copy.enable : MCP.copy.disable}</Button>
               </div>
             </div>
             <p className="text-xs text-muted-foreground">{MCP.statusHelp[s.status] ?? ''}</p>

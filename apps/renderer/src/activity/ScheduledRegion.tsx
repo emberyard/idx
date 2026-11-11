@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, toast } from '../ui';
+import { Button, toast, Tooltip } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { leftText } from './limitsModel';
 import { Card, Region } from './parts';
@@ -58,7 +58,7 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
           <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>{C.cancelKeep}</Button>
         </span>
       ) : (
-        <Button size="sm" variant="ghost" title={C.cancelHint} className={cn('shrink-0 opacity-0 transition-quick focus-visible:opacity-100 group-hover:opacity-100')} onClick={() => setAsking(true)}>{C.cancel}</Button>
+        <Tooltip label={C.cancelHint}><Button size="sm" variant="ghost" className={cn('shrink-0 opacity-0 transition-quick focus-visible:opacity-100 group-hover:opacity-100')} onClick={() => setAsking(true)}>{C.cancel}</Button></Tooltip>
       )}
     </li>
   );

@@ -1,34 +1,9 @@
 {
-  "accounts/AccountFolder.tsx": {
-    "raw-check": 1,
-    "xs-outside-row": 6
-  },
-  "accounts/AccountInfoPanel.tsx": {
-    "xs-outside-row": 2
-  },
   "accounts/AddAccountWizard.tsx": {
-    "raw-button": 1,
-    "raw-table": 1
-  },
-  "accounts/ContinueWithAccount.tsx": {
-    "xs-outside-row": 1
-  },
-  "accounts/LimitReached.tsx": {
-    "title-on-control": 2,
-    "xs-outside-row": 5
-  },
-  "accounts/LimitStopped.tsx": {
-    "xs-outside-row": 1
+    "raw-button": 1
   },
   "accounts/PlanUsageChip.tsx": {
     "raw-button": 1,
     "title-on-control": 1
-  },
-  "accounts/ShareSetup.tsx": {
-    "raw-check": 1,
-    "xs-outside-row": 2
-  },
-  "accounts/SignInPanel.tsx": {
-    "xs-outside-row": 7
   }
 }

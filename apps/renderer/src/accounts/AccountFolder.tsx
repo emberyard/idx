@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountFolderState, Profile, RetiredFolder } from '../host/rpc';
 import { formatBytes, relativeAge } from '../lib/format';
 import { useClient } from '../store/context';
-import { Button, Dialog, Input, TextLink, toast } from '../ui';
+import { Button, Check, Dialog, Input, TextLink, toast } from '../ui';
 
 const C = ACCOUNTS.folder.copy;
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -45,8 +45,8 @@ export function AccountFolder({ account, hideSameIdentity = false }: { account: 
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className="shrink-0">{C.heading}</span>
         <code data-testid="account-folder-path" className="min-w-0 max-w-full truncate font-mono text-foreground" title={account.folder}>{account.folder}</code>
-        <Button size="xs" variant="ghost" aria-label={`${C.reveal}: ${account.label}`} disabled={state?.exists === false} onClick={() => void reveal()}>{C.reveal}</Button>
-        <Button size="xs" variant="ghost" aria-label={`${C.copyPath}: ${account.label}`} onClick={() => copyText(account.folder as string)}>{C.copyPath}</Button>
+        <Button size="sm" variant="ghost" aria-label={`${C.reveal}: ${account.label}`} disabled={state?.exists === false} onClick={() => void reveal()}>{C.reveal}</Button>
+        <Button size="sm" variant="ghost" aria-label={`${C.copyPath}: ${account.label}`} onClick={() => copyText(account.folder as string)}>{C.copyPath}</Button>
       </div>
       <p data-testid="account-folder-facts" className="truncate" title={facts.join(' · ')}>{facts.join(' · ')}</p>
       {state?.exists === false ? <p data-testid="account-folder-missing" className="text-muted-foreground">{C.missing}</p> : null}
@@ -86,12 +86,12 @@ export function RetiredFolders({ refreshKey }: { refreshKey: unknown }) {
                 {[f.exists ? `${f.sizeComplete === false ? 'more than ' : ''}${formatBytes(f.sizeBytes ?? 0)}` : 'not on disk any more', f.lastUsedAt !== undefined ? C.lastUsed(relativeAge(Date.now() - f.lastUsedAt)) : C.neverUsed, C.madeBy[f.origin]].join(' · ')}
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="xs" variant="ghost" disabled={!f.exists} aria-label={`${C.reveal}: ${f.label}`}
+                <Button size="sm" variant="ghost" disabled={!f.exists} aria-label={`${C.reveal}: ${f.label}`}
                   onClick={() => void client.call('account.revealRetired', { path: f.path }).catch((e: unknown) => toast({ title: "Couldn't open the folder", description: errText(e), tone: 'error' }))}>{C.reveal}</Button>
-                <Button size="xs" variant="ghost" aria-label={`${C.copyPath}: ${f.label}`} onClick={() => copyText(f.path)}>{C.copyPath}</Button>
+                <Button size="sm" variant="ghost" aria-label={`${C.copyPath}: ${f.label}`} onClick={() => copyText(f.path)}>{C.copyPath}</Button>
                 {f.exists
-                  ? <Button size="xs" variant="quiet" aria-label={`${C.alsoDelete} ${f.label}`} onClick={() => setTarget(f)}>{C.alsoDelete}</Button>
-                  : <Button size="xs" variant="quiet" aria-label={`${C.dismiss}: ${f.label}`} onClick={() => void client.call('account.dismissFolder', { path: f.path }).then(load)}>{C.dismiss}</Button>}
+                  ? <Button size="sm" variant="quiet" aria-label={`${C.alsoDelete} ${f.label}`} onClick={() => setTarget(f)}>{C.alsoDelete}</Button>
+                  : <Button size="sm" variant="quiet" aria-label={`${C.dismiss}: ${f.label}`} onClick={() => void client.call('account.dismissFolder', { path: f.path }).then(load)}>{C.dismiss}</Button>}
               </div>
             </div>
           ))}
@@ -129,7 +129,7 @@ function DeleteFilesDialog({ target, onClose, onDone }: { target: RetiredFolder 
         </label>
         {target.origin === 'adopted' ? (
           <label className="flex cursor-pointer items-start gap-2 text-xs">
-            <input type="checkbox" className="mt-0.5 accent-primary" checked={made} onChange={(e) => setMade(e.target.checked)} aria-label={C.deleteAdopted} />
+            <Check className="mt-0.5" checked={made} onChange={(e) => setMade(e.target.checked)} aria-label={C.deleteAdopted} />
             <span>{C.deleteAdopted}</span>
           </label>
         ) : null}

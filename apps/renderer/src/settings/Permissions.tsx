@@ -7,7 +7,7 @@ import { preload, type PermissionState } from '../host/preload';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Badge, type BadgeTone, Button, Dialog, toast } from '../ui';
+import { Badge, type BadgeTone, Button, Dialog, toast, Card as KitCard } from '../ui';
 import { SwitchRow, useHomeValue, type HomeValue } from './row';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
@@ -93,7 +93,7 @@ function Group({ group }: { group: PermissionGroup }) {
     <section className="flex flex-col gap-2" data-perm-group={group}>
       <h2 className="section-title">{g.title}</h2>
       <p className="text-xs text-muted-foreground">{g.help}</p>
-      <ul className="rounded-lg border border-border bg-card">{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul>
+      <KitCard padded={false}><ul>{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul></KitCard>
     </section>
   );
 }
@@ -110,13 +110,13 @@ export function PermissionsCenter({ guard = true }: { guard?: boolean } = {}) {
   return (
     <div className="flex flex-col gap-4" data-perm-center>
       <p className="text-xs text-muted-foreground">{PERMISSIONS.intro}</p>
-      <p className="rounded-lg border border-border bg-card px-3 py-2 text-xs" data-perm-inheritance>{PERMISSIONS.inheritance}</p>
+      <KitCard size="sm" data-perm-inheritance><p className="type-meta">{PERMISSIONS.inheritance}</p></KitCard>
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={!loaded || steps.length === 0} onClick={() => setSetup(true)}>Set up all recommended</Button>
         <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{PERMISSIONS.buttons.recheck}</Button>
         {loaded && steps.length === 0 ? <span className="text-xs text-muted-foreground">Nothing left to set up.</span> : null}
       </div>
-      {guard ? <div className="rounded-lg border border-border bg-card"><AutomationGuardRow /></div> : null}
+      {guard ? <KitCard padded={false}><AutomationGuardRow /></KitCard> : null}
       {(['recommended', 'optional', 'never'] as const).map((g) => <Group key={g} group={g} />)}
       <SetupFlow open={setup} onClose={() => setSetup(false)} />
     </div>

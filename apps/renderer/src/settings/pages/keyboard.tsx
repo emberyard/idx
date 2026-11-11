@@ -37,7 +37,7 @@ function MutedRow() {
           {muted.map((id) => (
             <li key={id} className="flex h-7 items-center justify-between gap-2 type-ui">
               <span className="min-w-0 truncate">{shortcutInfo(id).label}</span>
-              <Button size="xs" variant="secondary" onClick={() => muteShortcut(id, false)}>{C.unmute}</Button>
+              <Button size="sm" variant="secondary" onClick={() => muteShortcut(id, false)}>{C.unmute}</Button>
             </li>
           ))}
         </ul>

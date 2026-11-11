@@ -1,23 +1,12 @@
 {
-  "projects/ArchivedTab.tsx": {
-    "hand-card": 1,
-    "raw-button": 2,
-    "raw-check": 2,
-    "raw-input": 1
-  },
   "projects/FoundFolders.tsx": {
     "raw-button": 1
   },
   "projects/PastChatsTab.tsx": {
-    "hand-chip": 1,
-    "raw-input": 1
-  },
-  "projects/ProjectsPage.tsx": {
-    "xs-outside-row": 2
+    "hand-chip": 1
   },
   "projects/ProjectsTable.tsx": {
-    "raw-button": 3,
-    "raw-input": 1,
-    "title-on-control": 1
+    "raw-button": 2,
+    "raw-input": 1
   }
 }

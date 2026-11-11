@@ -40,9 +40,9 @@ export function CursorSetupNotice({ kind, version, onRetry, retryLabel = 'Try ag
       {detail ? <div className="text-xs text-muted-foreground">{detail}</div> : null}
       <div className="text-xs text-muted-foreground">{R.neverAuto}</div>
       <div className="flex flex-wrap items-center gap-1.5">
-        {command ? <Button size="xs" variant="primary" onClick={() => void copyText(command, kind === 'missing' ? 'Install command' : 'Update command')}>{kind === 'missing' ? R.copyInstall : R.copyUpdate}</Button> : null}
-        {kind === 'missing' ? <Button size="xs" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button> : null}
-        {onRetry ? <Button size="xs" variant={kind === 'signed-out' ? 'primary' : 'ghost'} onClick={onRetry}>{retryLabel}</Button> : null}
+        {command ? <Button size="sm" variant="primary" onClick={() => void copyText(command, kind === 'missing' ? 'Install command' : 'Update command')}>{kind === 'missing' ? R.copyInstall : R.copyUpdate}</Button> : null}
+        {kind === 'missing' ? <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button> : null}
+        {onRetry ? <Button size="sm" variant={kind === 'signed-out' ? 'primary' : 'ghost'} onClick={onRetry}>{retryLabel}</Button> : null}
       </div>
     </Card>
   );

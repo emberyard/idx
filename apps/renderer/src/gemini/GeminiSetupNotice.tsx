@@ -58,16 +58,16 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
       <div className="flex flex-wrap items-center gap-1.5">
         {kind === 'missing' ? (
           <>
-            <Button size="xs" variant="primary" onClick={() => void preload().openExternal(GEMINI_CLI.installDocsUrl)}>Install Gemini CLI</Button>
-            <Button size="xs" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
+            <Button size="sm" variant="primary" onClick={() => void preload().openExternal(GEMINI_CLI.installDocsUrl)}>Install Gemini CLI</Button>
+            <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : (
           <>
-            <Button size="xs" variant="primary" onClick={() => actions.openSettings('profiles')}>Add API key</Button>
-            {check?.path ? <Button size="xs" variant="secondary" onClick={() => void actions.signInToGemini(check.path!)}>Sign in with Google (work or school)</Button> : null}
+            <Button size="sm" variant="primary" onClick={() => actions.openSettings('profiles')}>Add API key</Button>
+            {check?.path ? <Button size="sm" variant="secondary" onClick={() => void actions.signInToGemini(check.path!)}>Sign in with Google (work or school)</Button> : null}
           </>
         )}
-        {onRetry ? <Button size="xs" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
+        {onRetry ? <Button size="sm" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
         {kind === 'signed-out' ? (
           <TextLink
             onClick={() => void preload().openExternal(GEMINI_CLI.apiKeyUrl)}>Get a free key</TextLink>

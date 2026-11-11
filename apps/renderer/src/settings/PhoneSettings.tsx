@@ -7,7 +7,7 @@ import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Switch, toast } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Switch, toast, Tooltip } from '../ui';
 import { PhoneAccessDefault } from './PhoneAccessDefault';
 import { Row } from './parts';
 import { AdvancedFold, Section, SettingRow } from './row';
@@ -241,7 +241,7 @@ export function PhoneSettings() {
         <AdvancedFold count={2}>
           <Section name="Tailscale setup" title={C.tailscaleTitle}>
             <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
-              {!s.tailscale.installed ? <Button size="sm" variant="secondary" title={PHONE_REMOTE.tailscale.downloadUrl} onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button> : null}
+              {!s.tailscale.installed ? <Tooltip label={PHONE_REMOTE.tailscale.downloadUrl}><Button size="sm" variant="secondary" onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button></Tooltip> : null}
             </SettingRow>
             {s.tailscale.serving ? null : (
               <SettingRow label={C.copyCommand}

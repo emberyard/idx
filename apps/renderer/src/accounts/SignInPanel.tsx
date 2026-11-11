@@ -43,11 +43,11 @@ export function SignInPanel({ account, state, onDiagnose }: { account: Pick<Prof
       <div className="flex flex-wrap items-center gap-1.5">
         {live && claude && !logout ? (
           <>
-            <Button size="xs" variant="secondary" disabled={!state.link} onClick={() => state.link && void preload().openExternal(state.link)}>Open sign-in link in my browser</Button>
-            <Button size="xs" variant="secondary" disabled={!state.link} onClick={() => state.link && copy(state.link)}>Copy link</Button>
+            <Button size="sm" variant="secondary" disabled={!state.link} onClick={() => state.link && void preload().openExternal(state.link)}>Open sign-in link in my browser</Button>
+            <Button size="sm" variant="secondary" disabled={!state.link} onClick={() => state.link && copy(state.link)}>Copy link</Button>
           </>
         ) : null}
-        {live ? <Button size="xs" variant="secondary" onClick={() => checkNow(client, account.id)}>Check now</Button> : null}
+        {live ? <Button size="sm" variant="secondary" onClick={() => checkNow(client, account.id)}>Check now</Button> : null}
         {live ? (
           <TextLink onClick={() => showTerminal(account.id, !state.shown)}>
             {state.shown ? 'Hide terminal' : 'Show sign-in terminal'}
@@ -55,12 +55,12 @@ export function SignInPanel({ account, state, onDiagnose }: { account: Pick<Prof
         ) : null}
         {state.phase === 'failed' ? (
           <>
-            <Button size="xs" onClick={() => { dismissSignIn(client, account.id); startSignIn(client, account, state.mode); }}>Retry</Button>
-            <Button size="xs" variant="secondary" onClick={onDiagnose}>Diagnose</Button>
+            <Button size="sm" onClick={() => { dismissSignIn(client, account.id); startSignIn(client, account, state.mode); }}>Retry</Button>
+            <Button size="sm" variant="secondary" onClick={onDiagnose}>Diagnose</Button>
           </>
         ) : null}
-        {!live && state.phase !== 'checking' ? <Button size="xs" variant="ghost" onClick={() => dismissSignIn(client, account.id)}>{state.phase === 'failed' ? 'Close' : 'Done'}</Button> : null}
-        {live ? <Button size="xs" variant="ghost" onClick={() => dismissSignIn(client, account.id)}>Cancel</Button> : null}
+        {!live && state.phase !== 'checking' ? <Button size="sm" variant="ghost" onClick={() => dismissSignIn(client, account.id)}>{state.phase === 'failed' ? 'Close' : 'Done'}</Button> : null}
+        {live ? <Button size="sm" variant="ghost" onClick={() => dismissSignIn(client, account.id)}>Cancel</Button> : null}
       </div>
       {live && claude && !logout ? <p className="text-xs text-muted-foreground">{ACCOUNTS.signIn.claudeBrowserHint}</p> : null}
       {showTerm && registry ? (

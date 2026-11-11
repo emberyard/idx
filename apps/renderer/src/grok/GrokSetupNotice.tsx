@@ -51,11 +51,11 @@ export function GrokSetupNotice({ kind, check, onRetry, retryLabel = 'Try again'
       <div className="flex flex-wrap items-center gap-1.5">
         {kind === 'missing' ? (
           <>
-            <Button size="xs" variant="primary" onClick={() => void copyText(GROK_CLI.installCommand, 'Install command')}>Copy install command</Button>
-            <Button size="xs" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
+            <Button size="sm" variant="primary" onClick={() => void copyText(GROK_CLI.installCommand, 'Install command')}>Copy install command</Button>
+            <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : null}
-        {onRetry ? <Button size="xs" variant={kind === 'signed-out' ? 'primary' : 'ghost'} onClick={onRetry}>{retryLabel}</Button> : null}
+        {onRetry ? <Button size="sm" variant={kind === 'signed-out' ? 'primary' : 'ghost'} onClick={onRetry}>{retryLabel}</Button> : null}
       </div>
     </Card>
   );

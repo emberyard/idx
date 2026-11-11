@@ -88,7 +88,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
         <FaqLink />
         {/* ticket 734: the Mode menu of an Antigravity chat; agy reads the flag when it starts, so the menu says a change waits for the next start or resume. */}
         <ModePicker />
-        {exited ? <Button size="xs" variant="ghost" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity again'}</Button> : null}
+        {exited ? <Button size="sm" variant="ghost" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity again'}</Button> : null}
       </div>
     </div>
   );

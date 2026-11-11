@@ -8,7 +8,7 @@ import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useClient, useIdx } from '../store/context';
-import { Button, IconButton, toast } from '../ui';
+import { Button, IconButton, toast, Card as KitCard } from '../ui';
 import { Section, SettingRow } from './row';
 import { DotSwitchRow } from './trustRows';
 
@@ -109,8 +109,7 @@ export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
   const name = project?.name ?? ask.projectId;
   return (
     <div className={cn('mx-auto w-full px-gutter pb-2', width)}>
-      <section role="region" aria-labelledby={titleId} data-other-file-ask={ask.cli} data-other-file-inline=""
-        className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
+      <KitCard size="sm" role="region" aria-labelledby={titleId} data-other-file-ask={ask.cli} data-other-file-inline="" className="flex min-w-0 flex-col gap-2 type-meta">
         <div className="flex min-w-0 items-center gap-2">
           <ShieldQuestion aria-hidden className="size-icon shrink-0 text-muted-foreground" />
           <h2 id={titleId} className="section-title min-w-0 flex-1">{titleOf(ask, cli)}</h2>
@@ -123,7 +122,7 @@ export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
           <AskAnswers ask={ask} answer={answer} />
         </div>
         {open ? <div id={detailId}><AskDetail ask={ask} cli={cli} name={name} /></div> : null}
-      </section>
+      </KitCard>
     </div>
   );
 }

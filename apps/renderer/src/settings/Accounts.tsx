@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
-import { Badge, Button, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, TextLink, toast, Tooltip, type MenuEntry } from '../ui';
+import { Badge, Button, Check as CheckField, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, TextLink, toast, Tooltip, type MenuEntry } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, stateLabel } from '../accounts/parts';
@@ -195,7 +195,7 @@ function LicenceField({ values, saved, onChange }: { values: Record<string, stri
   const on = (values[GOOGLE_ROUTES.licenceKey] ?? saved?.[GOOGLE_ROUTES.licenceKey as keyof AccountConfig] ?? '') === GOOGLE_ROUTES.licenceValue;
   return (
     <label data-testid="licence-field" className="flex cursor-pointer items-start gap-2 text-xs">
-      <input type="checkbox" className="mt-0.5 accent-primary" checked={on} aria-label={GOOGLE_ROUTES.copy.licenceLabel}
+      <CheckField className="mt-0.5" checked={on} aria-label={GOOGLE_ROUTES.copy.licenceLabel}
         onChange={(e) => onChange(GOOGLE_ROUTES.licenceKey, e.target.checked ? GOOGLE_ROUTES.licenceValue : '')} />
       <span className="flex flex-col gap-0.5"><span className="text-foreground">{GOOGLE_ROUTES.copy.licenceLabel}</span><span className="text-muted-foreground">{GOOGLE_ROUTES.copy.licenceHint}</span></span>
     </label>
@@ -269,7 +269,7 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
           options={CUSTOM.copy.headers.map(([value, label, hint]) => ({ value, label, hint }))} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="xs" variant="secondary" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
+        <Button type="button" size="sm" variant="secondary" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
         {check.text ? (
           <span role="status" data-testid="endpoint-check" data-ok={check.ok || undefined} className={cn('text-xs', check.ok ? 'text-ok-text' : 'text-muted-foreground')}>{check.text}</span>
         ) : null}
@@ -368,7 +368,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
           <ConfigFields kind={kind} values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
           {canExist && source === 'new' ? (
             <label className="flex cursor-pointer items-start gap-2 text-xs">
-              <input type="checkbox" className="mt-0.5 accent-primary" checked={share} onChange={(e) => setShare(e.target.checked)} aria-label={ACCOUNTS.share.copy.modes.share} />
+              <CheckField className="mt-0.5" checked={share} onChange={(e) => setShare(e.target.checked)} aria-label={ACCOUNTS.share.copy.modes.share} />
               <span className="flex flex-col gap-0.5"><span className="text-foreground">{ACCOUNTS.share.copy.modes.share}</span><span className="text-muted-foreground">{ACCOUNTS.share.copy.modeHint.share}</span></span>
             </label>
           ) : null}
@@ -441,8 +441,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const problem = !checking && status?.problem ? (
     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-problem">
       <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status)}</span>
-      <Button size="xs" variant="secondary" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
-      {info.signIn ? null : <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
+      <Button size="sm" variant="secondary" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
+      {info.signIn ? null : <Button size="sm" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
     </span>
   ) : null;
   // ticket 1165: the row's actions sit in one ⋯ menu; a signed-out account keeps its "Sign in" button in plain sight.
@@ -487,7 +487,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {!checking && status?.state === 'not-signed-in' && info.signIn && !signIn ? (
             <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-signed-out-hint">
               <span>Sign in to use this account.</span>
-              <Button size="xs" variant="secondary" aria-label={`Sign in ${account.label} (from status)`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
+              <Button size="sm" variant="secondary" aria-label={`Sign in ${account.label} (from status)`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
             </span>
           ) : null}
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
@@ -495,7 +495,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {sameNameAs && !renaming ? (
             <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{ACCOUNTS.copy.duplicateNameExisting(sameNameAs)}</span>
-              <Button size="xs" variant="secondary" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
+              <Button size="sm" variant="secondary" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
             </span>
           ) : null}
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
