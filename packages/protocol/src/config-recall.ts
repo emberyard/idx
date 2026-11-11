@@ -164,6 +164,10 @@ export const RECALL = {
     projectFilter: 'Project',
     hideAgent: 'Hide agent runs',
     started: (a: string, b: string) => `started ${a} \u00b7 last ${b}`,
+    /** IDX-1183: a CLI that saves no start time or folder (Cursor) says so, never a made-up age or an empty cell. */
+    startedNone: (b: string) => `start not recorded \u00b7 last ${b}`,
+    timeNone: 'Time not recorded',
+    folderNone: 'Folder not recorded',
     inIdx: 'In IDX',
     resume: 'Resume',
     open: 'Open',

@@ -21,7 +21,7 @@ export function LabsSettings() {
   return (
     <Sections>
       {load === 'unreachable' ? <p role="status" className="type-meta text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{LABS.copy.unreachable}</p> : null}
-      <Section name={LABS.section} more={<><span>{LABS.copy.intro}</span> <span>{LABS.copy.limitedNote}</span></>}>
+      <Section name={LABS.section} title={LABS.copy.sectionTitle} more={<><span>{LABS.copy.intro}</span> <span>{LABS.copy.limitedNote}</span></>}>
         {rows.length === 0 ? (
           <EmptyState compact icon={FlaskConical} title={LABS.section} description={LABS.copy.empty} />
         ) : (
@@ -63,7 +63,7 @@ function LabItem({ row }: { row: LabRow }) {
   return (
     <li data-lab={row.id} data-lab-state={row.state} className="relative">
       <SettingRow label={row.name} help={labLine(row)} more={more} below={below}>
-        <Segmented label={row.name} value={row.state} onValueChange={(v) => move(v)} options={LAB_STATES.map((s) => ({ value: s, label: C.stateLabels[s] }))} />
+        <Segmented label={row.name} value={row.state} onValueChange={(v) => move(v)} options={LAB_STATES.map((s) => ({ value: s, label: C.stateLabels[s], ...(s === 'off' ? { quiet: true } : {}) }))} />
       </SettingRow>
       {asking && extra?.Confirm ? <extra.Confirm row={row} next={asking} onDone={(ok) => { const next = asking; setAsking(null); if (ok) void setLab({ id: row.id, state: next }); }} /> : null}
     </li>

@@ -1,4 +1,5 @@
 import { SHORTCUT_LEARNING, SHORTCUT_SCOPE_LABELS, SHORTCUTS, type ShortcutScope, shortcutInfo, type ShortcutId, INTERRUPT } from '#config';
+import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { muteShortcut, resetShortcutHints } from '../../keys/hints';
 import { useLearn } from '../../keys/learnStore';
@@ -30,7 +31,7 @@ function MutedRow() {
   const mutedMap = useLearn((l) => l.state.muted);
   const muted = Object.keys(mutedMap) as ShortcutId[];
   return (
-    <SettingRow k="mutedShortcuts" {...(muted.length === 0 ? { help: C.mutedNone } : {})}
+    <SettingRow k="mutedShortcuts"
       below={muted.length === 0 ? null : (
         <ul data-testid="muted-hints" className="flex flex-col">
           {muted.map((id) => (
@@ -55,7 +56,10 @@ function ShortcutList() {
   const shown = scopes.map((scope) => ({ scope, rows: SHORTCUTS.filter((s) => s.scope === scope && match(s)) })).filter((g) => g.rows.length > 0);
   return (
     <>
-      <Input type="search" size="sm" aria-label="Filter shortcuts" data-testid="shortcut-filter" placeholder="Filter shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-70" />
+      <div className="relative">
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-icon-sm -translate-y-1/2 text-muted-foreground" />
+        <Input type="search" size="sm" aria-label="Filter shortcuts" data-testid="shortcut-filter" placeholder="Filter shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9 [&::-webkit-search-cancel-button]:hidden" />
+      </div>
       {shown.length === 0 ? <p className="type-meta text-muted-foreground">No shortcut matches.</p> : null}
       {shown.map(({ scope, rows }) => (
         <Section key={scope} name={SHORTCUT_SCOPE_LABELS[scope]}>

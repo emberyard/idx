@@ -1,7 +1,7 @@
 import { CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { EllipsisVertical, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
+import { Check, Circle, EllipsisVertical, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
 import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -467,7 +467,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   return (
     <div data-account={account.id} data-account-kind={kind} className="flex flex-col gap-2 border-b border-border/70 px-4 py-3 last:border-b-0">
       <div className="flex items-start gap-3">
-        <AccountIcon account={account} />
+        <AccountIcon account={account} className="mt-2 text-foreground" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* ticket 82: the row keeps the rename field's height, so starting a rename never shifts it. */}
           <p className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm font-medium">
@@ -569,8 +569,20 @@ function AntigravityTypeField({ values, saved, onChange }: { values: Record<stri
   );
 }
 
+/** ticket 1183: a chip says whether its account is signed in: a check and "Signed in" (ok), a ring and the plain state otherwise, never colour alone. */
+function GlanceState({ status }: { status: AccountStatus | undefined }) {
+  if (!status) return null;
+  const ok = status.state === 'signed-in' || status.state === 'configured';
+  return (
+    <span data-testid="glance-state" data-state={status.state} className={cn('flex items-center gap-1', ok ? 'text-ok-text' : 'text-muted-foreground')}>
+      {ok ? <Check aria-hidden className="size-icon-status" /> : <Circle aria-hidden className="size-icon-status" />}{stateLabel(status)}
+    </span>
+  );
+}
+
 /** Ticket 282 "Connected accounts at a glance": one chip per account, billing, headroom, the default, shared usage. */
 function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
+  const { statuses } = useAccountsCtx();
   const details = useAccountMeta((s) => s.details);
   const usage = useAccountMeta((s) => s.usage);
   const defaultId = usePrefs((s) => s.defaultProfileId);
@@ -578,11 +590,15 @@ function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
   const entries = glanceEntries({ accounts, details, usage, defaultId: defaultId ?? DEFAULT_PROFILE_ID, now: Date.now(), metered: isMetered });
   return (
     <section data-testid="glance-strip" aria-label={ACCOUNTS.info.glance.heading} className="flex flex-col gap-1.5">
-      <h2 className="section-title">{ACCOUNTS.info.glance.heading}</h2>
+      <h2 className="group-label text-muted-foreground">{ACCOUNTS.info.glance.heading}</h2>
       <ul className="flex flex-wrap gap-2">
         {entries.map((e) => (
           <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-3 py-1.5 text-xs">
-            <span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              {(() => { const p = accounts.find((x) => x.id === e.id); const mark = p ? brandIconForAccountKind(p.kind ?? p.provider) : null; return mark ? <BrandIcon id={mark} size="icon-sm" /> : null; })()}
+              <span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}
+            </span>
+            <GlanceState status={statuses[e.id]} />
             {e.billing === CAPABILITY_COPY.billing.varies && e.headroom === ACCOUNTS.info.glance.notReported ? null : (
               <span className="text-muted-foreground">
                 {e.billing !== CAPABILITY_COPY.billing.varies ? e.billing : null}
@@ -611,7 +627,7 @@ function problemReason(status: AccountStatus): string {
 /** The usual new account for each CLI's card foot: the wizard opens on it. */
 const FOOT_KIND: Record<'claude' | 'gemini' | 'antigravity', AccountKindId> = { claude: 'claude-subscription', gemini: 'gemini-google', antigravity: 'antigravity-google' };
 
-interface AccountsCtx { accounts: Profile[]; row(a: Profile): ReactNode; openAdd(kind?: AccountKindId): void; refresh(): void }
+interface AccountsCtx { accounts: Profile[]; statuses: Record<string, AccountStatus>; row(a: Profile): ReactNode; openAdd(kind?: AccountKindId): void; refresh(): void }
 const AccountsContext = createContext<AccountsCtx | null>(null);
 function useAccountsCtx(): AccountsCtx {
   const c = useContext(AccountsContext);
@@ -696,7 +712,7 @@ export function AccountsController({ children }: { children: ReactNode }) {
   const details = useAccountMeta((s) => s.details);
   const refresh = useCallback(() => { void actions.refreshProfiles(); }, [actions]);
   const value: AccountsCtx = {
-    accounts, refresh, openAdd: (kind) => setAdd({ open: true, kind: kind ?? 'claude-subscription' }),
+    accounts, statuses, refresh, openAdd: (kind) => setAdd({ open: true, kind: kind ?? 'claude-subscription' }),
     row: (a) => {
       const mail = details[a.id]?.email?.toLowerCase();
       const other = mail ? accounts.find((o) => o.id !== a.id && kindInfo(o).agent === kindInfo(a).agent && details[o.id]?.email?.toLowerCase() === mail) : undefined;

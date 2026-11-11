@@ -48,7 +48,7 @@ export function JiraCard() {
           <Input aria-label={c.site} placeholder={c.sitePlaceholder} value={site} autoComplete="off" spellCheck={false} onChange={(e) => setSite(e.target.value)} className="w-72 max-w-full" />
         </SettingRow>
         <SettingRow label={c.email}>
-          <Input aria-label={c.email} type="email" value={email} autoComplete="off" spellCheck={false} onChange={(e) => setEmail(e.target.value)} className="w-72 max-w-full" />
+          <Input aria-label={c.email} type="email" placeholder={c.emailPlaceholder} value={email} autoComplete="off" spellCheck={false} onChange={(e) => setEmail(e.target.value)} className="w-72 max-w-full" />
         </SettingRow>
         <SettingRow label={c.token} legacyHelp={configured && status?.tokenHint ? `${status.tokenHint}. ${c.tokenHelp}` : c.tokenHelp}>
           <Input aria-label={c.token} type="password" placeholder={configured ? status?.tokenHint ?? c.tokenPlaceholder : c.tokenPlaceholder} value={token} autoComplete="off" spellCheck={false}
@@ -72,7 +72,7 @@ export function JiraCard() {
       </Dialog>
       {lab.state === 'off' ? <p data-jira-off className="text-xs text-muted-foreground">{c.switchOff}</p> : null}
       {error ? <p role="alert" data-jira-error className="text-xs text-error-foreground">{error}</p> : null}
-      <ul aria-label="Where credentials live" data-jira-where className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <ul aria-label="Where credentials live" data-jira-where className="flex flex-col gap-1.5 rounded-lg border border-border bg-card px-4 py-3 type-meta text-muted-foreground">
         {c.whereLines.map((l) => <li key={l}>{l}</li>)}
       </ul>
     </div>

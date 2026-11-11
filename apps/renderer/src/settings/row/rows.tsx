@@ -190,7 +190,7 @@ export function SelectRow<V extends string>({ k, label, help, more, enc, model, 
 }
 
 /** Commits on blur or Enter, Esc puts the saved value back. An invalid value says so in place of the help line and is not saved. */
-export function TextRow({ k, label, help, more, enc, model, disabled, path = false, placeholder, validate, testId }: ModelProps<string> & { path?: boolean; placeholder?: string; validate?(v: string): string | null }) {
+export function TextRow({ k, label, help, more, enc, model, disabled, path = false, short = false, placeholder, validate, testId }: ModelProps<string> & { path?: boolean; /** A short figure (dollars): same field width as a NumberRow, right-aligned. */ short?: boolean; placeholder?: string; validate?(v: string): string | null }) {
   const m = useModel<string>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const [draft, setDraft] = useState<string | null>(null);
@@ -207,7 +207,7 @@ export function TextRow({ k, label, help, more, enc, model, disabled, path = fal
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
       <Input size="sm" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
-        className={cn(path ? 'w-100' : 'w-70')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        className={cn(short ? 'w-28 text-right tabular-nums' : path ? 'w-100' : 'w-70')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
     </SettingRow>
   );
@@ -233,9 +233,9 @@ export function NumberRow({ k, label, help, more, enc, model, disabled, unit, mi
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
       <Input size="sm" inputMode="numeric" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? (m.default === null || m.default === undefined ? '' : String(m.default))}
-        disabled={disabled || !m.ready} className="w-24 text-right tabular-nums" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        disabled={disabled || !m.ready} className="w-28 text-right tabular-nums" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
-      {unit ? <span className="w-16 shrink-0 type-meta text-muted-foreground">{unit}</span> : null}
+      {unit ? <span className="shrink-0 type-meta text-muted-foreground">{unit}</span> : null}
     </SettingRow>
   );
 }

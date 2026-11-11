@@ -1,4 +1,4 @@
-import { DISPLAY, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES, MCP, SETTINGS_NAV, SIMPLER } from '#config';
+import { DISPLAY, GEMINI_MODE_COPY, LAYOUT, GEMINI_UNAVAILABLE_MODES, MCP, SETTINGS_NAV, SIMPLER } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
@@ -40,7 +40,7 @@ describe('IDX-792 settings round 2', () => {
 
   it('S25: the settings column is capped', () => {
     const { container } = renderWithIdx(ui, { state: { view: 'settings' } });
-    expect((container.querySelector('[data-settings-layout]') as HTMLElement | null)?.style.maxWidth).toBe('760px');
+    expect((container.querySelector('[data-settings-layout]') as HTMLElement | null)?.style.maxWidth).toBe(`${LAYOUT.settingsColumnWidth}px`);
   });
 
   it('S20: a long description is one line; the full sentence is the hover title', () => {

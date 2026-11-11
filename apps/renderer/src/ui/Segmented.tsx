@@ -2,7 +2,9 @@ import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
 
 /** `disabled`: cannot be picked right now; `hint` then says why (tooltip). */
-export interface SegmentedOption<V extends string> { value: V; label: string; hint?: string; disabled?: boolean }
+export interface SegmentedOption<V extends string> { value: V; label: string; hint?: string; disabled?: boolean;
+  /** ticket 1183: when picked, an outline only (no fill): the "nothing" choice (Off) must not look like the "something" one (On). */
+  quiet?: boolean }
 export interface SegmentedProps<V extends string> {
   label: string;
   options: readonly SegmentedOption<V>[];
@@ -43,7 +45,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
             className={cn('rounded-sm px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'min-w-0 flex-1',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
-              on ? 'bg-overlay-selected text-foreground-strong' : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
+              on ? (o.quiet ? 'bg-transparent text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]' : 'bg-overlay-selected text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
             {o.label}
           </button>
         );

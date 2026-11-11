@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { USAGE_ACTIVITY } from '#config';
+import { LAYOUT, USAGE_ACTIVITY } from '#config';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { ScheduledJob } from '@idx/protocol/scheduled';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
@@ -87,7 +87,10 @@ describe('Activity page: limits (ticket 1165)', () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const work = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'work'); if (!c) throw new Error('no card'); return c; });
     expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/Limit reached · resets in 1h 0\dm/);
-    expect(within(work).getByTestId('activity-limit-paused')).toHaveTextContent('Paused here: Write the release note');
+    expect(within(work).getByTestId('activity-limit-paused')).toHaveTextContent('Likely paused here: Write the release note');
+    // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
+    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
+    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('title', expect.stringContaining('Inferred by IDX'));
     const max = cards().find((x) => x.dataset.account === 'max')!;
     expect(max).toHaveTextContent('Near limit');
     expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('91%');
@@ -263,5 +266,35 @@ describe('keys that live on Activity (ticket 1165, section 8)', () => {
     await user.click(await screen.findByRole('button', { name: C.time.worklog }));
     await waitFor(() => expect(document.querySelectorAll('[data-setting-key="trackerBaseUrl"]')).toHaveLength(1));
     expect(document.querySelectorAll('[data-setting-key="usageCredit"]')).toHaveLength(1);
+  });
+});
+
+describe('IDX-1183: Activity when no cost is reported', () => {
+  const noCost = () => host({ 'usage.activity': (q) => result({ rows: [row('claude', 'claude', { costCliUsd: null, chats: 4 })], rowCount: 1, totals: totals({ costCliUsd: null, turns: 4, chats: 4 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 4, costCliUsd: null }], ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
+  it('the Daily chart draws turns per day (the host\'s count) and says so, instead of an empty chart of dashes', async () => {
+    renderWithIdx(<ActivityPage />, { client: noCost(), state });
+    const daily = await screen.findByTestId('activity-daily');
+    expect(within(daily).getByRole('heading', { name: 'Turns per day' })).toBeInTheDocument();
+    const today = daily.querySelector<HTMLElement>(`[data-day="${new Date(NOW).toISOString().slice(0, 10)}"]`);
+    const fill = today?.querySelector<HTMLElement>('div > div');
+    expect(fill?.style.height).toBe('100%');
+    expect(within(daily).queryByText('—')).toBeNull();
+  });
+  it('a table cell with no cost is a quiet dash that still says "Not reported" to a screen reader and on hover', async () => {
+    renderWithIdx(<ActivityPage />, { client: noCost(), state });
+    const table = await screen.findByTestId('activity-by-cli-table');
+    const cell = within(table).getAllByText('Not reported')[0]!;
+    expect(cell.closest('[title="Not reported"]')).not.toBeNull();
+    expect(cell.className).toContain('sr-only');
+  });
+  it('a failed limit read is not prefixed twice ("Could not read: Could not check")', async () => {
+    expect(USAGE_ACTIVITY.page.copy.limits.failed('Could not check. The last figures stay as they were.')).toBe('Could not check. The last figures stay as they were.');
+    expect(USAGE_ACTIVITY.page.copy.limits.failed('timed out')).toBe('Could not read: timed out');
+  });
+  it('Activity is one centred column of the configured width, and its regions are cards', async () => {
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    const column = await screen.findByTestId('activity-column');
+    expect(column.style.maxWidth).toBe(`${LAYOUT.activityColumnWidth}px`);
+    expect(screen.getByTestId('activity-time').className).toContain('bg-card');
   });
 });

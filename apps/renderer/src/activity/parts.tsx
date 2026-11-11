@@ -7,15 +7,15 @@ import { VirtualList } from '../ui';
 const P = USAGE_ACTIVITY.page;
 
 /** A card: the one surface every region on the page uses (card fill, hairline, radius lg, no shadow). */
-export const Card = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('rounded-lg border border-border bg-card', className)}>{children}</div>;
+export const Card = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('rounded-lg border border-border bg-transparent', className)}>{children}</div>;
 
 /** A titled block inside a fold. */
 export const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-2"><h3 className="group-label text-muted-foreground">{title}</h3>{children}</section>;
 
 /** A region of the page: its own heading row (title, optional note, actions), then its body. Each region fails and loads on its own. */
-export function Region({ id, title, note, actions, children, className }: { id: string; title: ReactNode; note?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Region({ id, title, note, actions, children, className, card = true }: { id: string; title: ReactNode; note?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; /** ticket 1183: the region is one card (the surface Settings uses), unless it is a row of cards itself (Limits). */ card?: boolean }) {
   return (
-    <section data-testid={id} aria-label={typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-3', className)}>
+    <section data-testid={id} aria-label={typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-3', card && 'rounded-lg border border-border bg-card p-4', className)}>
       <div className="flex min-h-control-sm flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="section-title">{title}</h2>
         {note ? <span className="type-meta text-muted-foreground">{note}</span> : null}
@@ -28,8 +28,10 @@ export function Region({ id, title, note, actions, children, className }: { id: 
 }
 
 /** A figure the host did not supply is the plain words, quiet, never a zero. */
-export function NotReported({ className }: { className?: string }) {
-  return <span className={cn('type-meta text-muted-foreground', className)}>{USAGE_ACTIVITY.copy.notReported}</span>;
+export function NotReported({ className, dash = false }: { className?: string; /** ticket 1183: a table cell shows a quiet dash (the words stay for screen readers and on hover); the headline says it once. */ dash?: boolean }) {
+  return dash
+    ? <span className={cn('type-meta text-muted-foreground', className)} title={USAGE_ACTIVITY.copy.notReported}>—<span className="sr-only">{USAGE_ACTIVITY.copy.notReported}</span></span>
+    : <span className={cn('type-meta text-muted-foreground', className)}>{USAGE_ACTIVITY.copy.notReported}</span>;
 }
 
 export interface Column<T> {
