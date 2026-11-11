@@ -1,54 +1,197 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Easing, PanResponder, View } from 'react-native';
-import { back, useApp } from './store';
-import { MOTION, SPACE, reduceMotionNow, useReduceMotion } from './theme';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
+import type { Connection } from '@idx/phone-core';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { noteLeftChat } from './links';
+import { setNavDrivers, useApp, type Route } from './store';
+import { ChangesScreen } from './screens/Changes';
+import { ChatV2 } from './screens/ChatV2';
+import { InboxV2 } from './screens/InboxV2';
+import { NewChatScreen } from './screens/NewChat';
+import { ProjectDetail } from './screens/ProjectDetail';
+import { ProjectsScreen } from './screens/Projects';
+import { ResultDetailScreen } from './screens/ResultDetail';
+import { ResultsScreen } from './screens/Results';
+import { SettingsScreen } from './screens/Settings';
+import { UsageScreen } from './screens/Usage';
+import { ShellFrame } from './tabs';
+import { useTheme } from './theme';
 
-function routeKey(name: string, id?: string): string {
-  return id ? `${name}:${id}` : name;
+/** Stack param list. `root` is the tab shell (Inbox or Projects). */
+export type PhoneParams = {
+  root: undefined;
+  chat: { id: string };
+  project: { id: string };
+  'new-chat': { projectId?: string };
+  changes: { id: string; summaryId: string };
+  results: undefined;
+  result: { id: string };
+  usage: undefined;
+  settings: undefined;
+};
+
+export const navigationRef = createNavigationContainerRef<PhoneParams>();
+
+const Conn = createContext<Connection | null>(null);
+function useConn(): Connection {
+  const conn = useContext(Conn);
+  if (!conn) throw new Error('Phone navigation is mounted without a connection');
+  return conn;
+}
+
+function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> | undefined): Route {
+  const p = params as { id?: string; projectId?: string; summaryId?: string } | undefined;
+  if (name === 'chat' && p?.id) return { name: 'chat', id: p.id };
+  if (name === 'project' && p?.id) return { name: 'project', id: p.id };
+  if (name === 'new-chat') return p?.projectId ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
+  if (name === 'changes' && p?.id && p.summaryId) return { name: 'changes', id: p.id, summaryId: p.summaryId };
+  if (name === 'results') return { name: 'results' };
+  if (name === 'result' && p?.id) return { name: 'result', id: p.id };
+  if (name === 'usage') return { name: 'usage' };
+  if (name === 'settings') return { name: 'settings' };
+  return { name: 'inbox' };
+}
+
+function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams[keyof PhoneParams] } {
+  switch (route.name) {
+    case 'chat': return { name: 'chat', params: { id: route.id } };
+    case 'project': return { name: 'project', params: { id: route.id } };
+    case 'new-chat': return { name: 'new-chat', params: route.projectId ? { projectId: route.projectId } : {} };
+    case 'changes': return { name: 'changes', params: { id: route.id, summaryId: route.summaryId } };
+    case 'results': return { name: 'results' };
+    case 'result': return { name: 'result', params: { id: route.id } };
+    case 'usage': return { name: 'usage' };
+    case 'settings': return { name: 'settings' };
+    default: return { name: 'root' };
+  }
+}
+
+/** IDX-1185 PH-67: the system search bar under the large Inbox title. */
+export function inboxSearchOptions(): NativeStackNavigationOptions {
+  return {
+    headerShown: true,
+    headerLargeTitle: true,
+    title: PHONE_REMOTE.native.copy.inbox,
+    headerBackVisible: false,
+    headerSearchBarOptions: {
+      placeholder: PHONE_V2.copy.search.placeholder,
+      hideWhenScrolling: false,
+      autoCapitalize: 'none',
+      onChangeText: (e) => useApp.setState({ inboxQuery: e.nativeEvent.text }),
+    },
+  };
+}
+
+const Stack = createNativeStackNavigator<PhoneParams>();
+
+function RootScreen() {
+  const conn = useConn();
+  const tab = useApp((s) => s.tab);
+  return (
+    <ShellFrame>
+      {tab === 'inbox' ? <InboxV2 conn={conn} /> : <ProjectsScreen conn={conn} />}
+    </ShellFrame>
+  );
+}
+function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
+  return <ChatV2 id={route.params.id} conn={useConn()} />;
+}
+function ProjectScreenNav({ route }: { route: { params: PhoneParams['project'] } }) {
+  const conn = useConn();
+  return <ShellFrame><ProjectDetail id={route.params.id} conn={conn} /></ShellFrame>;
+}
+function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
+  return <NewChatScreen conn={useConn()} projectId={route.params.projectId} />;
+}
+function ChangesNav({ route }: { route: { params: PhoneParams['changes'] } }) {
+  return <ChangesScreen conn={useConn()} id={route.params.id} summaryId={route.params.summaryId} />;
+}
+function ResultsNav() {
+  return <ResultsScreen conn={useConn()} />;
+}
+function ResultNav({ route }: { route: { params: PhoneParams['result'] } }) {
+  return <ResultDetailScreen conn={useConn()} id={route.params.id} />;
+}
+function UsageNav() {
+  return <UsageScreen conn={useConn()} />;
+}
+function SettingsNav() {
+  const origin = useApp((s) => s.hosts?.[0]?.origin ?? '');
+  return <SettingsScreen conn={useConn()} origin={origin} />;
 }
 
 /**
- * Push and pop for the phone's own stack (no extra native navigator). A new screen slides in from the right (a short cross-fade
- * with Reduce Motion on). A drag that starts at the left edge and moves right goes back to the screen underneath.
+ * IDX-1185 PH-27: the system stack. Interactive back swipe, a large title on the lists, and the search bar.
+ * Pushed screens keep their own bar (a chevron, no long back word) and the system pop gesture.
  */
-export function NavFrame({ children }: { children: ReactNode }) {
-  const route = useApp((s) => s.route);
-  const depth = useApp((s) => s.history.length);
-  const reduce = useReduceMotion();
-  const x = useRef(new Animated.Value(0)).current;
-  const fade = useRef(new Animated.Value(1)).current;
-  const depthRef = useRef(depth);
-  const key = routeKey(route.name, 'id' in route ? route.id : undefined);
+export function PhoneNav({ conn }: { conn: Connection }) {
+  const { c, name } = useTheme();
+  const screenOptions = useMemo<NativeStackNavigationOptions>(() => ({
+    headerShown: false,
+    gestureEnabled: true,
+    fullScreenGestureEnabled: false,
+    headerTintColor: c.foreground,
+    headerStyle: { backgroundColor: c.background },
+    headerTitleStyle: { color: c['foreground-strong'] },
+    contentStyle: { backgroundColor: c.background },
+  }), [c, name]);
 
-  // IDX-942: the screen moves only on a real push or pop, never on the first screen at launch, and never again when the Reduce Motion
-  // answer arrives (read when the screen changes, not as a trigger: it used to replay the slide as a fade).
-  const firstScreen = useRef(true);
   useEffect(() => {
-    const dir = depth >= depthRef.current ? 1 : -1;
-    depthRef.current = depth;
-    if (firstScreen.current) { firstScreen.current = false; return; }
-    if (reduceMotionNow()) {
-      x.setValue(0);
-      fade.setValue(0.4);
-      Animated.timing(fade, { toValue: 1, duration: MOTION.fast, useNativeDriver: true }).start();
-      return;
-    }
-    x.setValue(dir * (SPACE.xxl * 4));
-    Animated.timing(x, { toValue: 0, duration: MOTION.base, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [key, depth, x, fade]);
-
-  const pan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => depthRef.current > 0 && g.x0 < SPACE.xl && g.dx > SPACE.sm && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderMove: (_, g) => { if (g.dx > 0 && !reduceMotionNow()) x.setValue(g.dx); },
-    onPanResponderRelease: (_, g) => {
-      if (g.dx > SPACE.xxl * 2) back();
-      else Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
-    },
-  })).current;
+    useApp.setState({ nativeChrome: true });
+    setNavDrivers({
+      go: (route) => {
+        if (!navigationRef.isReady()) return false;
+        const next = paramsOf(route);
+        if (next.name === 'root') navigationRef.navigate('root');
+        else navigationRef.navigate(next.name as 'chat', next.params as PhoneParams['chat']);
+        return true;
+      },
+      back: () => {
+        if (!navigationRef.isReady() || !navigationRef.canGoBack()) return false;
+        navigationRef.goBack();
+        return true;
+      },
+    });
+    return () => {
+      setNavDrivers({ go: null, back: null });
+      useApp.setState({ nativeChrome: false });
+    };
+  }, []);
 
   return (
-    <Animated.View style={{ flex: 1, opacity: fade, transform: [{ translateX: x }] }} {...pan.panHandlers} testID="nav-frame">
-      <View style={{ flex: 1 }}>{children}</View>
-    </Animated.View>
+    <Conn.Provider value={conn}>
+      <NavigationContainer
+        ref={navigationRef}
+        onStateChange={(state) => {
+          if (!state) return;
+          const current = state.routes[state.index];
+          if (!current) return;
+          const route = routeOf(current.name, current.params as never);
+          const history = state.routes.slice(0, state.index).map((r) => ({ route: routeOf(r.name, r.params as never), tab: useApp.getState().tab }));
+          const prev = useApp.getState().route;
+          if (prev.name === 'chat' && route.name === 'inbox') noteLeftChat(prev.id);
+          useApp.setState({ route, history });
+        }}
+      >
+        <Stack.Navigator initialRouteName="root" screenOptions={screenOptions}>
+          <Stack.Screen name="root" component={RootScreen} options={inboxSearchOptions()} />
+          <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal' }} />
+          <Stack.Screen name="project" component={ProjectScreenNav} />
+          <Stack.Screen name="new-chat" component={NewChatNav} />
+          <Stack.Screen name="changes" component={ChangesNav} />
+          <Stack.Screen name="results" component={ResultsNav} />
+          <Stack.Screen name="result" component={ResultNav} />
+          <Stack.Screen name="usage" component={UsageNav} />
+          <Stack.Screen name="settings" component={SettingsNav} />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </Conn.Provider>
   );
+}
+
+/** @deprecated The stack replaced the hand-made pan. Kept so a stray import still mounts the system navigator's child. */
+export function NavFrame({ children }: { children: ReactNode }) {
+  return <>{children}</>;
 }

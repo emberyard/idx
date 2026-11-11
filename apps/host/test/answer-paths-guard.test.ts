@@ -19,7 +19,7 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'apps/renderer/src/inbox/NeedsRow.tsx': { n: 1, why: 'press on a question option in the Inbox' },
   'apps/desktop/src/main/host/host-api.ts': { n: 1, why: 'press on "Allow" in a macOS notification' },
   'apps/host/src/phone/desktop-page.ts': { n: 1, why: 'press on the paired desktop browser page' },
-  'apps/phone/src/parts/Approve.tsx': { n: 1, why: 'phone press' },
+  'apps/phone/src/parts/Approve.tsx': { n: 3, why: 'phone press (Deny, medium confirm, hold); low-risk Allow sends only after that press, when the shared Undo window ends (two bindings of the same sender: the page host and the card)' },
   'apps/phone/src/parts/PermissionCard.tsx': { n: 1, why: 'phone press' },
   'apps/mobile/src/chat/Approval.tsx': { n: 1, why: 'phone press' },
   'apps/mobile/src/net.ts': { n: 2, why: 'phone Inbox press (Allow after Undo, only the pressed request; Deny)' },
@@ -60,9 +60,11 @@ describe('IDX-1183: the places that can answer a request', () => {
     expect(found).toEqual(Object.fromEntries(Object.entries(ALLOWED).map(([k, v]) => [k, v.n])));
   });
 
-  it('phone-core’s armed Allow (`createPendingAllows`, #942: sends only after a press, when its Undo window ends) is wired nowhere yet', () => {
+  it('phone-core’s armed Allow (`createPendingAllows`, #942: sends only after a press, when its Undo window ends) is wired only on the reviewed press path', () => {
     // A phone app that wires it hands it a send callback; list that file here (with its press path) once reviewed.
-    const WIRED: string[] = [];
+    const WIRED: string[] = [
+      'apps/phone/src/parts/Approve.tsx', // pressAllow / pressAllowAll, then the Undo window; the sender is session.answerPermission allow
+    ];
     const users: string[] = [];
     for (const top of ['apps', 'packages']) {
       for (const pkg of readdirSync(join(root, top))) {

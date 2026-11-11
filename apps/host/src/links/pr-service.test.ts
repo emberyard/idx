@@ -317,14 +317,14 @@ describe('pr.create: the two exact commands, and what is recorded', () => {
 describe('checks: polling reads only, with the spec\'s interval and stop rules', () => {
   const ghPoll = (from: number): string[] => e.fx.ghCalls().slice(from).map((c) => `${c.argv[0]} ${c.argv[1]}`);
 
-  it('polls `pr view` and `pr checks` only; every 5 s while a check is pending and the chat is visible, 120 s when it is not', async () => {
+  it('polls `pr view` and `pr checks` only; every 10 s while a check is pending and the chat is visible, 3 min when it is not', async () => {
     e = await makeShipEnv();
     await onBranch();
     await open();
     e.fx.gh({ checks: [CHECK('typecheck', 'build', 'pending', 777), CHECK('lint', 'lint', 'pass', 778)] });
     e.focused.add(e.sid);
     let from = e.fx.ghCalls().length;
-    e.env.tick(4_000);
+    e.env.tick(9_000);
     await e.pr.tick();
     expect(e.fx.ghCalls().length).toBe(from); // not due yet
     e.env.tick(2_000);
@@ -332,27 +332,57 @@ describe('checks: polling reads only, with the spec\'s interval and stop rules',
     expect(ghPoll(from)).toEqual(['pr view', 'pr checks']);
     expect(e.prEvents.at(-1)).toMatchObject({ pr: { checks: 'pending' } });
     expect((e.prEvents.at(-1)!.checks as unknown[]).length).toBe(2);
-    // Visible and still pending: due again 5 s later.
+    // Visible and still pending: due again 10 s later.
     from = e.fx.ghCalls().length;
-    e.env.tick(31_000);
+    e.env.tick(9_000);
+    await e.pr.tick();
+    expect(e.fx.ghCalls().length).toBe(from);
+    e.env.tick(2_000);
     await e.pr.tick();
     expect(ghPoll(from)).toEqual(['pr view', 'pr checks']);
-    // The chat is no longer visible: 120 s.
+    // The chat is no longer visible: 3 min.
     e.focused.clear();
     from = e.fx.ghCalls().length;
     e.env.tick(31_000);
     await e.pr.tick();
     expect(e.fx.ghCalls().length).toBe(from + 2); // that one was already scheduled as visible
     from = e.fx.ghCalls().length;
-    e.env.tick(60_000);
+    e.env.tick(90_000);
     await e.pr.tick();
     expect(e.fx.ghCalls().length).toBe(from);
-    e.env.tick(61_000);
+    e.env.tick(91_000);
     await e.pr.tick();
     expect(ghPoll(from)).toEqual(['pr view', 'pr checks']);
     // Only read commands, across the whole run.
     expect(new Set(ghVerbs())).toEqual(new Set(['repo view', 'pr view', 'pr create', 'pr checks']));
     expect(ghWrites().filter((a) => a[1] !== 'create')).toEqual([]);
+  });
+
+  it('only the one visible chat keeps the fast rate when several chats report visible', async () => {
+    e = await makeShipEnv();
+    await onBranch();
+    await open();
+    const projectId = e.env.sessions.get(e.sid).projectId;
+    const other = await e.env.sessions.create({ projectId, kind: 'claude' });
+    const now = e.env.deps.now();
+    // The same open pull request, watched from two chats that both report visible.
+    e.pr.track(e.sid, 894, now);
+    e.pr.track(other.id, 894, now);
+    e.focused.add(e.sid);
+    e.focused.add(other.id);
+    e.fx.gh({ checks: [CHECK('typecheck', 'build', 'pending', 777)] });
+    const reads = (): number => e.fx.ghCalls().filter((c) => c.argv[0] === 'pr' && (c.argv[1] === 'view' || c.argv[1] === 'checks')).length;
+    e.env.tick(REVIEW.checks.pollMs + 1_000);
+    await e.pr.tick(); // one first look for each chat
+    const afterFirst = reads();
+    e.env.tick(REVIEW.checks.pollMs + 1_000);
+    await e.pr.tick();
+    expect(reads() - afterFirst).toBe(2); // only one chat, pr view + pr checks
+    const mid = reads();
+    e.env.tick(REVIEW.checks.idlePollMs - REVIEW.checks.pollMs - 2_000);
+    await e.pr.tick();
+    // The other chat is not due yet. The fast chat has been due again, so exactly one more pair.
+    expect(reads() - mid).toBe(2);
   });
 
   it('resets the fix count when every check passed', async () => {
@@ -438,18 +468,18 @@ describe('checks: polling reads only, with the spec\'s interval and stop rules',
     await open();
     e.fx.gh({ offline: true });
     e.env.tick(31_000);
-    await e.pr.tick(); // failure 1: next in 120 s
+    await e.pr.tick(); // failure 1: next in 180 s
     let from = e.fx.ghCalls().length;
-    e.env.tick(60_000);
+    e.env.tick(90_000);
     await e.pr.tick();
     expect(e.fx.ghCalls().length).toBe(from); // backing off
-    e.env.tick(61_000);
-    await e.pr.tick(); // failure 2: next in 240 s
+    e.env.tick(91_000);
+    await e.pr.tick(); // failure 2: next in 360 s
     from = e.fx.ghCalls().length;
-    e.env.tick(200_000);
+    e.env.tick(300_000);
     await e.pr.tick();
     expect(e.fx.ghCalls().length).toBe(from);
-    e.env.tick(41_000);
+    e.env.tick(61_000);
     await e.pr.tick(); // failure 3
     expect(e.pr.polling()).toEqual([]);
     expect(e.prEvents.at(-1)!.unavailable).toBe('Checks unavailable: Could not reach the remote. Check the network, then try again.');

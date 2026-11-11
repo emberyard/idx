@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from './cx';
 import { Button } from './Button';
 
@@ -15,9 +15,19 @@ export type SheetVariant = (typeof SHEET_VARIANTS)[number];
 export const SHEET_SIZES = { max: 90 } as const;
 const SHEET_CLASS: Record<SheetVariant, string> = { action: 'sheet pick mode-pick', confirm: 'sheet sheet-confirm', review: 'sheet sheet-confirm sheet-high', tall: 'sheet' };
 export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge, group, className, children, ...rest }: { variant?: SheetVariant; onClose(): void; asks?: boolean; /** The red edge of the Bypass confirmation. */ serious?: boolean; /** A coloured top edge (the ship sheet's third step is amber). */ edge?: 'medium'; /** `group`: a labelled group of choices (the mode picker): a section with role group; its title is the first child with `data-sheet-title`. */ group?: boolean | undefined; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'role' | 'onClick'>) {
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const root = panel.current;
+    if (!root) return;
+    const title = root.querySelector<HTMLElement>('[data-sheet-title], h2');
+    const target = title ?? root;
+    if (target.tabIndex < 0) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    root.scrollTop = 0;
+  }, []);
   return (
     <div className="sheet-back" role="presentation" onClick={onClose} data-kit="sheet-backdrop">
-      <section {...rest} role={group ? 'group' : asks ? 'alertdialog' : 'dialog'} aria-modal={group ? undefined : true} className={cx(SHEET_CLASS[variant], serious && 'card-serious', edge === 'medium' && 'sheet-medium', className)} data-kit="sheet" data-variant={variant} data-size="max" onClick={(e) => e.stopPropagation()}>{children}</section>
+      <section {...rest} ref={panel} role={group ? 'group' : asks ? 'alertdialog' : 'dialog'} aria-modal={group ? undefined : true} className={cx(SHEET_CLASS[variant], serious && 'card-serious', edge === 'medium' && 'sheet-medium', className)} data-kit="sheet" data-variant={variant} data-size="max" onClick={(e) => e.stopPropagation()}>{children}</section>
     </div>
   );
 }

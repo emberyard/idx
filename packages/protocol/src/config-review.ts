@@ -312,9 +312,14 @@ export const REVIEW = {
 
   /** Checks back into the chat (section 6). */
   checks: {
-    /** While any check is pending and the chat is visible in a window; otherwise `idlePollMs`. PR state with no check pending uses `JIRA_LINKS.gh.pollMs`. */
-    pollMs: 5_000,
-    idlePollMs: 120_000,
+    /**
+     * While a check is pending and this is the one visible, focused chat.
+     * At most one polled pull request uses this; every other polled pull request uses `idlePollMs`.
+     * PR state with no check pending uses `JIRA_LINKS.gh.pollMs`.
+     */
+    pollMs: 10_000,
+    /** Pending checks on every pull request that is not the one visible, focused chat. 3 minutes keeps 19 of these, plus one fast poll, under 1,500 `gh` calls an hour. */
+    idlePollMs: 180_000,
     /** Stop polling this long after the last push. */
     stopAfterMs: 6 * 60 * 60_000,
     /** At most this many PRs polled at once (oldest-pushed dropped first). */

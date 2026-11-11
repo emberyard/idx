@@ -5,6 +5,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
+import { resetPendingAllows } from './parts/Approve';
 import { PermissionCard } from './parts/PermissionCard';
 import { NO_SAFETY, usePhone } from './store';
 
@@ -21,7 +22,7 @@ const show = (p: Permission) => render(<ConnContext.Provider value={conn}><Permi
 const answers = () => call.mock.calls.filter((c) => c[0] === 'session.answerPermission').map((c) => (c[1] as { decision: string }).decision);
 
 beforeEach(() => { vi.useFakeTimers(); call.mockClear(); usePhone.setState({ conn: 'online', safety: NO_SAFETY }); });
-afterEach(() => { cleanup(); vi.useRealTimers(); usePhone.setState({ conn: 'connecting', safety: NO_SAFETY }); });
+afterEach(() => { resetPendingAllows(); cleanup(); vi.useRealTimers(); usePhone.setState({ conn: 'connecting', safety: NO_SAFETY }); });
 
 describe('approval lock (phone web)', () => {
   it('the hold time is the shared constant and Undo is the shared 5 s (values unchanged)', () => {
@@ -53,10 +54,10 @@ describe('approval lock (phone web)', () => {
     expect(answers()).toEqual(['allow']);
   });
 
-  it('medium risk: Cancel is the default focus and closes the sheet without answering', () => {
+  it('medium risk: the sheet title takes focus, and Cancel closes the sheet without answering', () => {
     show(perm('caution'));
     fireEvent.click(screen.getByTestId('allow'));
-    expect(document.activeElement).toBe(screen.getByTestId('allow-confirm-cancel'));
+    expect(document.activeElement).toBe(document.getElementById('allow-r1'));
     fireEvent.click(screen.getByTestId('allow-confirm-cancel'));
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(answers()).toEqual([]);
