@@ -14,6 +14,7 @@ import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
+import { HostLink, storedRelayUrl, useAnywhereEnabled } from './link.js';
 import { probeTailscale } from './tailscale.js';
 
 export interface PhoneServiceDeps {
@@ -111,6 +112,8 @@ export class PhoneService {
   readonly push: PhonePush;
   private readonly pairing: PairingCodes;
   private gateway: Gateway | null = null;
+  /** IDX-1185: relay dial. Null while Use anywhere is off, so nothing is opened. */
+  private hostLink: HostLink | null = null;
   private error: string | undefined;
   private tailscaleCache: { at: number; port: number; value: PhoneTailscale } | null = null;
   private changeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -125,11 +128,23 @@ export class PhoneService {
   /** Start listening if the user left it on. Never throws (a busy port is shown in Settings). */
   async start(): Promise<void> {
     await this.apply();
+    this.ensureLink();
+  }
+
+  /** Dials the relay only when Use anywhere is stored on and a relay URL is stored. Otherwise no socket. */
+  private ensureLink(): void {
+    this.hostLink?.close();
+    this.hostLink = null;
+    if (!useAnywhereEnabled(this.deps.db) || !storedRelayUrl(this.deps.db)) return;
+    this.hostLink = new HostLink({ db: this.deps.db, now: this.deps.now, log: (m) => this.deps.log(m) });
+    this.hostLink.start();
   }
 
   async close(): Promise<void> {
     if (this.changeTimer) clearTimeout(this.changeTimer);
     await this.applying;
+    this.hostLink?.close();
+    this.hostLink = null;
     const g = this.gateway;
     this.gateway = null;
     await g?.close();

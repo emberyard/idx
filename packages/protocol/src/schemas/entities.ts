@@ -528,7 +528,7 @@ export const PhoneDevice = z.object({
   pairedAt: Timestamp,
   lastSeenAt: Timestamp.optional(),
   /** How it last connected: through Tailscale (or another HTTPS proxy on this Mac) or straight over home Wi-Fi. */
-  lastVia: z.enum(['tailscale', 'lan']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'relay']).optional(),
   /** Phone sockets open now. */
   connected: z.number().int().nonnegative(),
   /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */

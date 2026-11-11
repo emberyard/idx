@@ -1095,4 +1095,15 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
   `,
+  // v57 (IDX-1185 L3): phone device records gain a schema version. Old rows stay in `settings` under `phone:devices`
+  // and keep every field they had (token hash, name, paired-at). The reader accepts a row with or without the new
+  // fields. `schema` is ignored by an older build's parser, so the row still pairs.
+  `
+  UPDATE settings
+  SET value = (
+    SELECT json_group_array(json_set(j.value, '$.schema', 2))
+    FROM json_each(settings.value) AS j
+  )
+  WHERE key = 'phone:devices' AND json_valid(value) AND json_type(value) = 'array';
+  `,
 ];

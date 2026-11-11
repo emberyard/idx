@@ -1,4 +1,5 @@
 export * from './config.js';
+export * from './link-host.js';
 export * from './acp-share.js';
 export * from './brand-icons.js';
 export * from './config-guide.js';

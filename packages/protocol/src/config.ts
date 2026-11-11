@@ -1644,7 +1644,7 @@ export const PHONE_REMOTE = {
     /** IDX-1185: a phone asked to move a chat into Bypass. Switching to a stricter mode is still allowed. */
     bypassOnMac: 'Change to Bypass on the Mac',
     /** IDX-1185: the path named on the decision line. */
-    phonePath: { tailscale: 'Tailscale', lan: 'Wi-Fi' } as const,
+    phonePath: { tailscale: 'Tailscale', lan: 'Wi-Fi', relay: 'the relay' } as const,
     tailscaleTitle: 'Tailscale (recommended)',
     tailscaleWhy: 'Tailscale links your phone and this Mac privately, from anywhere, with HTTPS. It is free for personal use.',
     tailscaleMissing: 'Tailscale is not installed on this Mac.',

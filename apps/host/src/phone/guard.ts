@@ -1,4 +1,5 @@
 import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
+import { LINK_HOST } from '@idx/protocol';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
 
@@ -22,6 +23,13 @@ export const GUARD_COPY = {
   images: 'Pictures cannot be sent from a phone yet.',
   folder: 'Pick a folder from the list.',
   account: 'This account cannot start this kind of chat from a phone.',
+  guestWrite: LINK_HOST.copy.guestWrite,
+  browserStepUp: LINK_HOST.copy.browserStepUp,
+  stepUpRequired: LINK_HOST.copy.stepUpRequired,
+  stepUpFailed: LINK_HOST.copy.stepUpFailed,
+  stepUpLocked: LINK_HOST.copy.stepUpLocked,
+  passkeyStale: LINK_HOST.copy.passkeyStale,
+  guestExpired: LINK_HOST.copy.guestExpired,
 } as const;
 
 /** What the guard needs to know about an account (null = no such account). */
@@ -30,13 +38,37 @@ export interface GuardContext {
   folders: () => Promise<readonly string[]>;
   /** The account a new chat would run on (`undefined` id = the default account). */
   account?: ((id: string | undefined) => GuardAccount | null) | undefined;
-  /** IDX-624 S2: the paired phone making the call (from its cookie, never from params) and its checked page Origin. */
+  /** IDX-624 S2: the paired phone making the call (from its cookie or the Noise session, never from params) and its checked page Origin. */
   /**
    * IDX-679: Bypass from a phone. `facts` are the Mac's safety prefs (read at call time), `confirm` records the project's confirmation,
    * `projectOf` finds a chat's project. Without them every Bypass needs the phone's own confirmation each time and nothing is recorded.
    */
   bypass?: { facts: () => BypassFacts; confirm: (projectId: string) => void; projectOf: (sessionId: string) => string | null } | undefined;
-  caller?: { deviceId: string; origin: string | undefined } | undefined;
+  caller?: PhoneCaller | undefined;
+  /**
+   * IDX-1185: relay step-up. `risk` and the signed text are the Mac's own record of the request.
+   * `verify` checks the signature against the challenge this Mac issued. It does not take message bytes from the caller.
+   */
+  stepUp?: {
+    now: () => number;
+    risk: (permissionId: string) => 'low' | 'medium' | 'high' | 'held' | null;
+    actionText: (permissionId: string) => string | null;
+    verify: (input: { deviceId: string; permissionId: string; decision: 'allow' | 'always' | 'bypass'; signatureB64: string }) => 'ok' | 'bad' | 'locked';
+  } | undefined;
+}
+
+/** Who is calling. Wi-Fi and Tailscale leave `channel` unset, and the guard then behaves as it did before the relay. */
+export interface PhoneCaller {
+  deviceId: string;
+  origin: string | undefined;
+  channel?: 'relay' | 'tailscale' | 'lan' | undefined;
+  kind?: 'native' | 'browser' | 'guest' | undefined;
+  assurance?: 'none' | 'face-id' | 'passkey' | undefined;
+  /** When a browser passkey last succeeded, ms. The transport sets this. The request cannot. */
+  passkeyAt?: number | undefined;
+  answersLocked?: boolean | undefined;
+  /** Guest absolute expiry, ms. */
+  expiresAt?: number | undefined;
 }
 
 /**
@@ -44,11 +76,79 @@ export interface GuardContext {
  * already confirmed or Always use Bypass is on). The phone's confirm step sends `confirmBypass: true`; the host records it as the
  * desktop does and strips the flag before forwarding.
  */
+const GUEST_OK = new Set<string>(LINK_HOST.guestMethods);
+
+function stripCallerFields(p: Record<string, unknown>): Record<string, unknown> {
+  const { confirmBypass: _c, phoneName: _n, phonePath: _p, phoneAssurance: _a, stepUp: _s, ...rest } = p;
+  return rest;
+}
+
+/** Relay only. Wi-Fi and Tailscale never enter here. */
+function relayPermission(method: string, p: Record<string, unknown>, ctx: GuardContext): GuardResult | null {
+  const caller = ctx.caller;
+  if (!caller || caller.channel !== 'relay') return null;
+  if (caller.expiresAt !== undefined && (ctx.stepUp === undefined || ctx.stepUp.now() >= caller.expiresAt)) return refuse(GUARD_COPY.guestExpired);
+  if (caller.kind === 'guest' && !GUEST_OK.has(method)) return refuse(GUARD_COPY.guestWrite);
+  if (caller.answersLocked && (method === 'session.answerPermission' || method === 'session.setMode' || method === 'session.create')) {
+    return refuse(GUARD_COPY.stepUpLocked);
+  }
+  return null;
+}
+
+type StepDecision = 'allow' | 'always' | 'bypass';
+
+/**
+ * A high-risk Allow, Always allow, or any Bypass change on the relay. The signature is checked against the Mac's
+ * challenge for this device, request and decision. Browser-kind devices are refused. A guest never reaches this.
+ */
+function requireRelayStepUp(decision: StepDecision, permissionId: string, p: Record<string, unknown>, ctx: GuardContext): GuardResult | { ok: true } {
+  const caller = ctx.caller!;
+  if (caller.kind !== 'native') return refuse(GUARD_COPY.browserStepUp);
+  if (!ctx.stepUp) return refuse(GUARD_COPY.stepUpRequired);
+  const sig = p.stepUp;
+  if (typeof sig !== 'string' || sig.length === 0) return refuse(GUARD_COPY.stepUpRequired);
+  const verdict = ctx.stepUp.verify({ deviceId: caller.deviceId, permissionId, decision, signatureB64: sig });
+  if (verdict === 'locked') return refuse(GUARD_COPY.stepUpLocked);
+  if (verdict !== 'ok') return refuse(GUARD_COPY.stepUpFailed);
+  return { ok: true };
+}
+
+function relayAnswer(p: Record<string, unknown>, ctx: GuardContext): GuardResult | null {
+  const caller = ctx.caller;
+  if (!caller || caller.channel !== 'relay') return null;
+  const decision = p.decision;
+  const permissionId = typeof p.permissionId === 'string' ? p.permissionId : '';
+  if (decision === 'deny') return null;
+  if (decision === 'always') {
+    const step = requireRelayStepUp('always', permissionId, p, ctx);
+    return step.ok ? null : step;
+  }
+  if (decision !== 'allow') return refuse(GUARD_COPY.method);
+  const risk = ctx.stepUp?.risk(permissionId) ?? null;
+  if (risk === null) return refuse(GUARD_COPY.stepUpRequired);
+  if (risk === 'high' || risk === 'held') {
+    const step = requireRelayStepUp('allow', permissionId, p, ctx);
+    return step.ok ? null : step;
+  }
+  if (caller.kind === 'browser') {
+    const at = caller.passkeyAt;
+    if (caller.assurance !== 'passkey' || at === undefined || !ctx.stepUp || ctx.stepUp.now() - at > LINK_HOST.passkeyFreshMs) return refuse(GUARD_COPY.passkeyStale);
+  }
+  if (caller.kind === 'guest') return refuse(GUARD_COPY.guestWrite);
+  return null;
+}
+
 function bypassGate(mode: unknown, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
-  const { confirmBypass, phoneName: _phoneName, phonePath: _phonePath, ...rest } = p;
+  const rest = stripCallerFields(p);
   if (mode !== 'bypass') return { ok: true, rest };
+  if (ctx.caller?.channel === 'relay') {
+    const id = typeof p.permissionId === 'string' ? p.permissionId : typeof p.id === 'string' ? p.id : '';
+    const step = requireRelayStepUp('bypass', id, p, ctx);
+    return step.ok ? { ok: true, rest } : { ok: false, message: step.message };
+  }
   // IDX-1185: one constant. 'mac-only' refuses moving into Bypass and records nothing. 'face-id' is the later lane.
   if (PHONE_REMOTE.bypassFromPhone === 'mac-only') return { ok: false, message: GUARD_COPY.bypassOnMac };
+  const confirmBypass = p.confirmBypass;
   const confirmed = projectId !== null && ctx.bypass ? bypassConfirmedFor(ctx.bypass.facts(), projectId) : false;
   if (!confirmed) {
     if (confirmBypass !== true || projectId === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
@@ -65,6 +165,8 @@ function bypassGate(mode: unknown, projectId: string | null, p: Record<string, u
 export async function guardCall(method: string, raw: unknown, ctx: GuardContext): Promise<GuardResult> {
   if (!ALLOWED.has(method)) return refuse(GUARD_COPY.method);
   const p = record(raw);
+  const relayBlock = relayPermission(method, p, ctx);
+  if (relayBlock) return relayBlock;
   // A phone's own alerts: always the calling phone (a `deviceId` in the params is replaced), never another one.
   if (DEVICE_SCOPED.has(method)) {
     if (!ctx.caller) return refuse(GUARD_COPY.method);
@@ -98,8 +200,9 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     }
     case 'session.answerPermission': {
       if (p.mode !== undefined && (typeof p.mode !== 'string' || !MODES.has(p.mode))) return refuse(GUARD_COPY.mode);
-      const { phoneName: _n, phonePath: _path, ...clean } = p;
-      const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, clean, ctx);
+      const answered = relayAnswer(p, ctx);
+      if (answered && !answered.ok) return answered;
+      const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
       return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
     }
     case 'session.setMode': {

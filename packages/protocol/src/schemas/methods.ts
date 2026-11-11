@@ -712,7 +712,9 @@ export const methods = {
       via: z.enum(['mac', 'phone', 'agent']).optional(),
       /** IDX-1185: set by the phone gateway from the paired device, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
-      phonePath: z.enum(['tailscale', 'lan']).optional(),
+      phonePath: z.enum(['tailscale', 'lan', 'relay']).optional(),
+      /** Set by the host from the transport. Face ID or a passkey, when that answer needed one. */
+      phoneAssurance: z.enum(['face-id', 'passkey']).optional(),
     }),
     result: Permission,
   },
