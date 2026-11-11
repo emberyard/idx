@@ -46,7 +46,7 @@ export interface ApprovalCardProps {
 
 /** The two answer slots keep one width in every state, so Allow never moves under the pointer. */
 const SLOT = 'min-w-24';
-const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-focus-within/perm:opacity-100';
+const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100';
 
 /** The risk chip: shape (icon) plus word, never colour alone (drawn by `CardFrame`'s `RiskChipView`). */
 export function RiskChip({ permission }: { permission: Permission }) {
@@ -202,7 +202,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
         </div>
           {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, visible on hover or focus (nothing here is the next action). */}
           {(canAnswer || state === 'review') && !reason ? (
-            <div data-testid="approval-secondary" className="order-first mr-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100">
+            <div data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100">
               {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
                 <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}

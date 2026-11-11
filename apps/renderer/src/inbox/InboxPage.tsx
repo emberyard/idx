@@ -22,7 +22,7 @@ import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
-import { doneRows, listed, needsKind, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { doneRows, listed, needsKind, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
 import { usePendingRequests } from './usePendingRequests';
@@ -173,7 +173,8 @@ function NeedsColumn({ list, fetched, now, activeKey, narrow, onCopied, stacked,
   }, [shape]);
   // ticket 1183: the project is named on a card only when the waiting requests span several projects; only the focused card (the first, until a key moves) has the filled button.
   const showProject = new Set(entries.map((e) => e.projectId)).size > 1;
-  const focusId = activeKey?.startsWith('n:') ? activeKey.slice(2) : activeKey === null ? entries[0]?.sessionId : undefined;
+  const answerable = (e: NeedsYouEntry): boolean => { const r = e.waiting.requests[0]; const k = needsKind(e.waiting, fetched); return !(r && (k === 'tool' || k === 'edit') && riskTier(r) === 'high'); };
+  const focusId = activeKey?.startsWith('n:') ? activeKey.slice(2) : activeKey === null ? (entries.find(answerable) ?? entries[0])?.sessionId : undefined;
   const items: ReactNode[] = entries.map((e) => (
     <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
   ));
