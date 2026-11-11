@@ -176,6 +176,14 @@
       ]
     },
     {
+      "test": "apps/renderer/src/composer/bypassAsksSource.test.ts",
+      "scans": [
+        "apps/phone/src/",
+        "apps/mobile/src/",
+        "packages/protocol/src/config-bypass.ts"
+      ]
+    },
+    {
       "test": "apps/host/test/answer-paths-guard.test.ts",
       "scans": [
         "apps/",
