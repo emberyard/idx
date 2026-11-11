@@ -8,6 +8,7 @@ import { Approval } from '../src/chat/Approval';
 import { InboxV2 } from '../src/screens/InboxV2';
 import { SettingsScreen } from '../src/screens/Settings';
 import { useApp } from '../src/store';
+import { statusWord } from '../src/ui';
 
 // IDX-1164 (wave 3, lane K5): the iPhone app says the shared phone words. Render the Inbox, the approval card (low, medium, high), the chat header and Settings
 // on shared fixtures; none of the words the phones must not say appears (except the one listed below), and the words that have a PHONE_WORDS key are the
@@ -66,6 +67,11 @@ describe('native words parity', () => {
       expect(texts).toContain(level === 'serious' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow);
     });
   }
+
+  it('a failed chat says Failed (header and rows), not "Stopped with an error"', () => {
+    expect(statusWord('error')).toBe(PHONE_WORDS.state.failed);
+    expect(statusWord('needs_you')).toBeTruthy();
+  });
 
   it('Settings shows no dropped word', async () => {
     useApp.setState({ conn: 'online', hosts: [], v2: true });

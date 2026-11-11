@@ -4,6 +4,7 @@ import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Session } from '@idx/protocol/schemas';
 import { Button, Chevron, Loader, Meter, Row, T } from './kit';
 import { useApp, type Place } from './store';
@@ -144,7 +145,7 @@ export function useKeyboardUp(): boolean {
 }
 
 export function statusWord(st: Session['status']): string | null {
-  return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? A.failed : null;
+  return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? PHONE_WORDS.state.failed : null;
 }
 
 const SEC = 1000;

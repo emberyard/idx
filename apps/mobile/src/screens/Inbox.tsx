@@ -4,6 +4,7 @@ import { has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { GLOSSARY, PHONE_REMOTE, SNOOZE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { unpairMac } from '../cache';
 import { loadHome } from '../net';
 import { go, useApp } from '../store';
@@ -78,7 +79,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
                 return (
                   <Row key={r.session.id} testID={`needs-${r.session.id}`} first={i === 0} strong kind={r.session.kind}
                     eyebrow={projectName(r.project)} age={ago(r.item.since)} title={r.session.title || GLOSSARY.newChat}
-                    detail={r.item.summary ?? (error ? A.failed : A.waiting)} detailTone={error ? 'error' : 'needs'}
+                    detail={r.item.summary ?? (error ? PHONE_WORDS.state.failed : A.waiting)} detailTone={error ? 'error' : 'needs'}
                     onPress={() => go({ name: 'chat', id: r.session.id })} />
                 );
               })}

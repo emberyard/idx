@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Session } from '@idx/protocol/schemas';
 import { WIDGETS } from '@idx/tokens';
 import { useApp } from '../store';
@@ -31,7 +32,7 @@ const SESSION_STATE: Readonly<Record<string, StatusState>> = { needs_you: 'needs
 /** The word for a chat's state, in the contract's tone (Needs you amber, Failed red, Working quiet). Nothing for a state with no word. */
 export function StatusChip({ status, testID }: { status: Session['status']; testID?: string }) {
   const state = SESSION_STATE[status];
-  const text = status === 'working' ? A.working : status === 'needs_you' ? A.waiting : status === 'error' ? A.failed : null;
+  const text = status === 'working' ? A.working : status === 'needs_you' ? A.waiting : status === 'error' ? PHONE_WORDS.state.failed : null;
   if (!state || !text) return null;
   return <Badge text={text} tone={TONE_BADGE[WIDGETS.statusChip.tone[state]] ?? 'neutral'} {...(testID ? { testID } : {})} />;
 }

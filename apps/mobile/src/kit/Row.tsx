@@ -95,7 +95,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
       {trailing}
     </>
   );
-  const rowStyle = trailing === null ? [st.row, st.rowEnd] : st.row;
+  const rowStyle = trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
   if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{body}</View>;
   return (
     <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState }} onPress={onPress} testID={testID}
