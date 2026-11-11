@@ -479,6 +479,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useEffect(() => { void endEdit(); }, [key, endEdit]);
 
   const lastEsc = useRef(0);
+  // R2-08: an Esc that closes a menu, popover or dialog is never the first of an Esc Esc. The window sees it before the layer closes (count > 0).
+  const layerClosedAt = useRef(0);
+  useEffect(() => {
+    const on = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && useOverlayStore.getState().count > 0) layerClosedAt.current = Date.now(); };
+    window.addEventListener('keydown', on, true);
+    return () => window.removeEventListener('keydown', on, true);
+  }, []);
+  const layerJustClosed = () => Date.now() - layerClosedAt.current <= REWIND.layerCloseMs;
   // Ticket 359: vim keys. Off until Settings says so. The memory is per composer; the switch is for the whole window.
   const vimOn = useVimSettings((s) => s.enabled);
   const [vimMode, setVimMode] = useState<'insert' | 'normal'>('insert');
@@ -709,6 +717,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // meaning "Stop this turn?" (above), so the two never compete; an open dialog or menu keeps its own Esc.
     if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && !working && !confirmOpen && text.length === 0 && att.items.length === 0) {
       const now = Date.now();
+      if (layerJustClosed()) { lastEsc.current = 0; return; }
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
       lastEsc.current = twice ? 0 : now;
       if (twice && useOverlayStore.getState().count === 0 && (idxStore.getState().messages[sessionId] ?? []).some((m) => m.role === 'user')) {

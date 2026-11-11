@@ -1,6 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { useRef } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REWIND } from '#config';
 import { Composer } from '../composer/Composer';
 import { useStopConfirm } from '../composer/stopState';
@@ -8,6 +8,7 @@ import { Transcript } from '../chat/Transcript';
 import type { RewindPlan } from '../host/rpc';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { useOverlayStore } from '../ui';
 import { RewindPanel } from './RewindPanel';
 import { useRewind } from './rewindStore';
 
@@ -148,6 +149,40 @@ describe('IDX-227 entry points', () => {
     await user.type(box(), 'draft');
     await user.keyboard('{Escape}{Escape}');
     expect(screen.queryByTestId('rewind-panel')).toBeNull();
+  });
+
+  it('R2-08: Esc that closes a layer, and the Esc right after it, never open Rewind; a fresh Esc Esc later still does', async () => {
+    const { user } = renderWithIdx(<Harness />, { state: state() });
+    const clock = vi.spyOn(Date, 'now');
+    await user.click(box());
+    clock.mockReturnValue(10_000);
+    const layer = useOverlayStore.getState().push(null);
+    await user.keyboard('{Escape}'); // closes a menu (a layer was open)
+    act(() => useOverlayStore.getState().pop(layer));
+    clock.mockReturnValue(10_200);
+    await user.keyboard('{Escape}{Escape}');
+    expect(screen.queryByTestId('rewind-panel')).toBeNull();
+    clock.mockReturnValue(11_000);
+    await user.keyboard('{Escape}{Escape}');
+    expect(screen.getByTestId('rewind-panel')).toBeInTheDocument();
+    clock.mockRestore();
+  });
+
+  it('R2-08: opened from the message box it sits above the box (8 px clear of the box slot), not over it', async () => {
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 800, width: 800, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('data-testid') === 'composer-slot' ? rect(500, 600) : rect(0, 600);
+    });
+    function WithSlot() {
+      const ref = useRef<HTMLDivElement>(null);
+      return <div ref={ref} className="relative"><RewindPanel sessionId="s1" boundary={ref} /><div data-testid="composer-slot"><Composer /></div></div>;
+    }
+    renderWithIdx(<WithSlot />, { state: state() });
+    open(null);
+    const panel = await screen.findByTestId('rewind-panel');
+    expect(panel).toHaveAttribute('data-anchored', 'composer');
+    expect(panel.style.bottom).toBe('108px'); // 600 (host bottom) - 500 (slot top) + 8
+    spy.mockRestore();
   });
 
   it('on a running turn Esc keeps meaning Stop this turn; it never opens Rewind', async () => {

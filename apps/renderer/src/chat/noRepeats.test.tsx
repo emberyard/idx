@@ -42,7 +42,7 @@ describe('IDX-230: nothing is said twice', () => {
   it('a REACHED limit shows once too (the banner with Continue with another account; the line stays quiet)', () => {
     const { container } = renderWithIdx(<><LimitBanner sessionId="s1" /><UsageWarning profileId="personal" sessionId="s1" /></>,
       { state: base([limit('Usage limit reached · weekly limit', 'rejected')]) });
-    expect(screen.getAllByText(/Weekly limit reached on Personal/)).toHaveLength(1);
+    expect(screen.getAllByText(/Weekly limit reached/)).toHaveLength(1);
     expect(repeatedTexts(container)).toEqual([]);
   });
   it('the chat header and the composer do not repeat the title, project, model or account', () => {
