@@ -111,7 +111,7 @@ function RuleRow({ rule, disabled, onToggle, onText, onReset }: { rule: WorkingR
             onBlur={() => { const t = draft.trim(); if (t !== rule.text.trim()) onText(t); }}
             className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 type-code text-foreground shadow-none focus-ring disabled:opacity-(--idx-effect-disabled-opacity)" />
         ) : undefined}>
-        <Badge tone={rule.source === 'built-in' ? 'neutral' : 'primary'}>{C.sourceLabel[rule.source]}</Badge>
+        {rule.source === 'built-in' ? null : <Badge tone="primary">{C.sourceLabel[rule.source]}</Badge>}
         <Switch aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
         <DropdownMenu label={`${rule.title} menu`} align="end"
           entries={[{ kind: 'item', id: 'edit', label: `${C.editLabel}…`, onSelect: () => setOpen(!open) }]}

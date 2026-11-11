@@ -13,11 +13,14 @@ function BypassMark() {
   return <><Icon aria-hidden className="size-icon-sm shrink-0" /><ModeGlyph mode="bypass" /><span className="font-medium">{info.label}</span></>;
 }
 
-/** The line above the message box while a chat is in Bypass: red, with the shield-alert icon, the bars and the word. Never only colour. */
+/**
+ * The notice above the message box while a chat is in Bypass: a red band with the shield-alert icon, the bars and the word, then the whole sentence
+ * (it wraps, it is never cut off). The box under it wears a red edge too (`data-mode="bypass"`), so the mode reads at a glance. Never only colour.
+ */
 export function BypassLine() {
   return (
-    <p role="status" data-bypass-line className={`mb-2 flex items-center gap-1.5 px-1 text-xs ${modeClass('bypass', 'text')}`}>
-      <BypassMark /><span aria-hidden>·</span><span className="min-w-0">{MENU_DANGER.bypass}</span>
+    <p role="status" data-bypass-line className={`mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-md bg-danger-surface px-3 py-2 text-sm text-pretty ${modeClass('bypass', 'text')}`}>
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><BypassMark /></span><span aria-hidden>·</span><span className="min-w-0 flex-1 basis-60">{MENU_DANGER.bypass}</span>
     </p>
   );
 }

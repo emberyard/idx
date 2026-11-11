@@ -252,6 +252,8 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   &:focus-within { outline-color: var(--idx-input); }
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
+  /* ticket 1183: a chat in Bypass wears the mode's red on the box itself (and keeps it while focused), so Bypass is never just a pill. */
+  &[data-mode='bypass'], &[data-mode='bypass']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-danger); }
 }
 @utility surface-grain {
   position: relative;
@@ -653,7 +655,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* order:-1 only on the New chat page. On an existing empty chat it pulled the composer over the header. */
 [data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
-[data-new-chat-page][data-placement='center'] :is([data-new-chat-heading], [data-in-row]) { order: -1; }
+/* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
+   and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
+[data-new-chat-page][data-placement='center'] :is([data-new-chat-intro], [data-autonomous-offer]) { order: -1; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* An existing empty or one-exchange chat keeps its header pinned. The composer sits up from the
    bottom (optical centre). The old rule centred the header with the text, so the sentence hit the rule. */

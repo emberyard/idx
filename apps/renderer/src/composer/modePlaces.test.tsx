@@ -1,4 +1,4 @@
-import { GLOSSARY, MODE_MENU, MODELS, PERMISSION_MODES, modeTone, type PermissionModeId } from '#config';
+import { GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, modeTone, type PermissionModeId } from '#config';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -170,6 +170,19 @@ describe('every mode in every place (ticket 1171)', () => {
     });
   }
 
+  it('ticket 1183: a Bypass chat is unmistakable and complete: a red band with the whole sentence (never cut), and a red edge on the box itself', async () => {
+    const { unmount } = renderWithIdx(<BypassLine />);
+    const line = document.querySelector('[data-bypass-line]')!;
+    expect(line).toHaveClass('bg-danger-surface');
+    expect(line.className).not.toMatch(/truncate|line-clamp|overflow-hidden|whitespace-nowrap/);
+    expect(line).toHaveTextContent(MENU_DANGER.bypass);
+    unmount();
+    renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
+    expect(await screen.findByRole('form', { name: 'Composer' })).toHaveAttribute('data-mode', 'bypass');
+    document.body.innerHTML = '';
+    renderWithIdx(<Composer />, { client: host(), state: chat('ask') });
+    expect(await screen.findByRole('form', { name: 'Composer' })).not.toHaveAttribute('data-mode');
+  });
   it('Bypass: the line above the box and the confirmation draw the same red mark (icon, bars, word)', () => {
     const { unmount } = renderWithIdx(<BypassLine />);
     const line = document.querySelector('[data-bypass-line]')!;

@@ -1,0 +1,10 @@
+{
+  "headline": "A Bypass chat is now unmistakable, and the chat screen, new chat and Inbox are tidier.",
+  "improved": [
+    "A chat in Bypass shows a red band with its whole warning (it no longer cuts off) and a red edge on the message box.",
+    "In a narrow window the side panel now covers the whole chat column instead of leaving half-hidden text beside it.",
+    "In the Inbox, an answered card keeps the project and chat name beside Allowed or Denied, finished chats get a green dot, and a working row no longer repeats its time.",
+    "On the new chat screen the heading and project row sit above the message box again, and the one-time Bypass offer is a quiet line under it.",
+    "The empty Inbox is larger on a big screen, and the model menu is wider."
+  ]
+}

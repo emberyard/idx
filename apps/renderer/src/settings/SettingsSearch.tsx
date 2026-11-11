@@ -38,7 +38,7 @@ export function SettingsSearch({ query, onQuery, autoFocus = false }: { query: s
   const typing = query.trim().length > 0;
   return (
     <div className="flex min-h-0 flex-col gap-1">
-      <div className="flex h-control items-center gap-2 rounded-control border border-field-border bg-background/40 px-2 transition-quick hover:border-foreground/40 focus-ring-within">
+      <div className="flex h-control items-center gap-2 rounded-control border border-field-border bg-background/40 px-2 transition-quick hover:border-foreground/40 has-[:focus-visible]:border-[var(--idx-focus)] has-[:focus-visible]:shadow-[0_0_0_1px_var(--idx-focus)]">
         <Search aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
         <input ref={input} type="search" autoFocus={autoFocus} aria-label={C.boxLabel} placeholder={C.boxPlaceholder} value={query}
           role="combobox" aria-expanded={typing} aria-controls={LIST_ID} aria-autocomplete="list"
@@ -75,7 +75,7 @@ export function SettingsSearch({ query, onQuery, autoFocus = false }: { query: s
                     {/* The value is set apart (as in ⌘K), so it reads as the setting's state, not more of its name. */}
                     {r.value ? <span data-setting-value className="max-w-1/2 shrink-0 truncate rounded-sm border border-sidebar-border px-1.5 text-xs text-sidebar-muted-foreground" title={r.value}>{r.value}</span> : null}
                   </span>
-                  {r.where ? <span className="truncate text-xs text-sidebar-muted-foreground">{r.where}</span> : null}
+                  {r.where ? <span className="line-clamp-2 text-xs text-sidebar-muted-foreground" title={r.where}>{r.where}</span> : null}
                 </span>
               </div>
               );

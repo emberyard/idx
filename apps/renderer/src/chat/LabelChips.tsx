@@ -16,7 +16,7 @@ const keyOf = (l: ChatLabels | undefined): string => (l ? JSON.stringify(l) : ''
  * its page. The tooltip says where the label came from and what a click does. Settings can hide them all.
  * The "did" line sits in the tooltip of the group. CLI and model are not repeated here (the composer shows both).
  */
-export function LabelChips({ sessionId, className, hideTicket, pr }: { sessionId: string; className?: string | undefined; hideTicket?: string | undefined; pr?: PrInfo | null | undefined }) {
+export function LabelChips({ sessionId, className, hideTicket, pr, branch }: { sessionId: string; /** The branch the header's badge already shows: a label naming the same branch is not a second chip (ticket 1183). */ branch?: string | undefined; className?: string | undefined; hideTicket?: string | undefined; pr?: PrInfo | null | undefined }) {
   const actions = useActions();
   const on = usePrefs((p) => p.chatHeaderLabels !== false);
   const key = useIdx((s) => keyOf(s.sessions[sessionId]?.labels));
@@ -29,7 +29,7 @@ export function LabelChips({ sessionId, className, hideTicket, pr }: { sessionId
   const open = (url: string): void => { void preload().openExternal(url); };
   const chips: Array<{ id: string; text: string; tip: string; act: () => void }> = [];
   // ticket 819: no ticket chip here. A key read from chat text is a guess (an example, a quote); the chat's own verified ticket has its chip beside this group.
-  if (labels.branch) {
+  if (labels.branch && labels.branch !== branch) {
     const b = labels.branch;
     chips.push({ id: 'branch', text: b, tip: c.branchTip(b), act: () => copy(b, b) });
   }

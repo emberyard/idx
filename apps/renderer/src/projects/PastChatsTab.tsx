@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { shortPath } from '../browse/Browser';
-import { folderName, openPastChat, projectsByFolder, resumePlan } from '../recall/pastChat';
+import { folderName, openPastChat, projectsByFolder, resumePlan, whenText, whereText } from '../recall/pastChat';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, projectLabel } from '../store/selectors';
 import { Badge, Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, Segmented, SkeletonList, Switch, toast, Tooltip, Truncate, VirtualList } from '../ui';
@@ -36,7 +36,7 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead }: {
 }) {
   const plan = resumePlan(hit, projectByFolder);
   const projectId = projectByFolder.get(hit.folder.replace(/\/+$/, ''));
-  const where = projectId && projects[projectId] ? projects[projectId]!.name : hit.folder ? shortPath(hit.folder) : RECALL.copy.noFolder;
+  const where = whereText(projectId && projects[projectId] ? projects[projectId]!.name : undefined, hit.folder, shortPath);
   const cliName = RECALL_CLI_NAMES[hit.cli];
   const copy = P.resumeCommand[hit.cli];
   const menu: MenuEntry[] = copy ? [{ kind: 'item', id: 'copy-resume', label: P.copyResume, icon: Copy,
@@ -51,7 +51,7 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead }: {
           {hit.agent ? <span>{RECALL.copy.agentTag}</span> : null}
         </span>
       </span>
-      <span className="hidden w-44 shrink-0 text-xs tabular-nums text-muted-foreground @xl:block">{P.started(formatAge(now - hit.startedAt), formatAge(now - hit.updatedAt))}</span>
+      <span className="hidden w-52 shrink-0 text-xs tabular-nums text-muted-foreground @xl:block" data-testid="past-chat-when">{whenText(hit, now, formatAge)}</span>
       <span className="flex w-16 shrink-0 justify-start">{hit.held ? <Badge tone="neutral">{P.inIdx}</Badge> : null}</span>
       <div className="flex w-80 shrink-0 items-center justify-end gap-1">
         {plan.kind === 'read-only' ? (
@@ -184,7 +184,7 @@ export function PastChatsTab() {
         <label className="relative flex min-w-48 flex-1 basis-48 items-center">
           <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
           <input type="search" aria-label={`Search ${P.searchLabel}`} placeholder={`Search ${P.searchLabel}`} value={typed} autoFocus onChange={(e) => setTyped(e.target.value)}
-            className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-ring" />
+            className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:border-[var(--idx-focus)] focus-visible:shadow-[0_0_0_1px_var(--idx-focus)] focus-visible:outline-none" />
         </label>
         <DropdownMenu label={P.projectFilter} align="end" entries={projectEntries} search={{ label: P.projectFilter, placeholder: P.projectFilter, empty: P.allProjects }}
           trigger={(p) => <Button {...p} size="xs" variant="outline" data-testid="past-chats-project">{folder?.name ?? P.allProjects}<ChevronDown aria-hidden /></Button>} />

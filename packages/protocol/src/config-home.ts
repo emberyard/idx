@@ -33,6 +33,8 @@ export const HOME_PAGE = {
   /** A Working row shows "quiet 2m" after this long without output, and in amber after the second figure. */
   quietAfterMs: 30_000,
   quietAmberMs: 5 * 60_000,
+  /** ticket 1183: a working row shows "quiet" only when output stopped this long after the run began (else it repeats the elapsed time beside it). */
+  quietSameMs: 5000,
   /** An answered Needs you row keeps its height and says what happened for this long (and while the pointer is in its column). */
   answeredLingerMs: 3_000,
   /** An answered row fades for this long (the motion token `exit`, 120) before its place is closed up. */
@@ -71,6 +73,12 @@ export const HOME_PAGE = {
       noProjectTitle: 'Add a project to begin',
       noProjectMeaning: 'A project is a folder on this Mac. Chats you start in it show up here when they need you.',
       addProject: 'Add a project',
+      /** ticket 1183: what the three columns will hold, under the one next step of a fresh Inbox (a word and a short line each). */
+      explain: [
+        { id: 'needs', word: 'Needs you', line: 'A request waiting for your OK or an answer' },
+        { id: 'working', word: 'Working', line: 'Chats that are busy right now' },
+        { id: 'done', word: 'Done today', line: 'What finished, with a way into the changes' },
+      ],
     },
     /** First launch / no chat at all: one line and one next step. */
     nextTitle: 'A project is a folder on this Mac.',

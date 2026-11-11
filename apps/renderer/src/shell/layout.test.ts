@@ -58,6 +58,13 @@ describe('responsive panel', () => {
     expect(overlayPanelWidth(200, 626)).toBe(LAYOUT.rightPanel.min);
     expect(overlayPanelWidth(540, 300)).toBe(300);
   });
+  it('ticket 1183: under fullWidthBelow a floating panel covers the whole chat column (no half-covered text, table or box beside it)', () => {
+    const w = LAYOUT.rightPanel.fullWidthBelow - 1;
+    expect(overlayPanelWidth(358, w - 204, w)).toBe(w - 204);
+    expect(panelPlacement(w, 204)).toBe('overlay');
+    // at and above the line it is the part-width sheet again
+    expect(overlayPanelWidth(540, 1000, LAYOUT.rightPanel.fullWidthBelow)).toBe(540);
+  });
 });
 
 describe('wide windows (ticket 211)', () => {

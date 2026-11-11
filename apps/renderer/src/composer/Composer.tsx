@@ -827,7 +827,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <form
         aria-label="Composer"
         title={midTurn && !shell ? words.hint : undefined}
-        data-mode={shell ? 'shell' : undefined}
+        data-mode={shell ? 'shell' : mode === 'bypass' ? 'bypass' : undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.

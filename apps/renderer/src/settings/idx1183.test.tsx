@@ -1,0 +1,91 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { LABS } from '#config';
+import { Segmented } from '../ui/Segmented';
+import { Tabs } from '../ui/Tabs';
+import { EmptyState } from '../ui/EmptyState';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import { SettingsNav } from './SettingsNav';
+import { SettingsView } from './SettingsView';
+import { Sections } from './row';
+import { SharedInstructions } from './SharedInstructions';
+import { Plug } from 'lucide-react';
+
+const page = (section: string, extra: Record<string, unknown> = {}) => renderWithIdx(<SettingsView />, { client: createFakeHost({ 'settings.get': () => ({}), ...extra } as never), state: { view: 'settings', settingsSection: section as never } });
+
+describe('IDX-1183 Settings', () => {
+  it('Notifications: every figure field (Watch alerts and Spend alerts) is the same width and right-aligned', async () => {
+    page('notifications');
+    await screen.findByRole('heading', { level: 1, name: 'Notifications' });
+    const fields = [...document.querySelectorAll<HTMLInputElement>('[data-settings-row] input:not([type=checkbox])')].filter((i) => /limit|after/i.test(i.getAttribute('aria-label') ?? ''));
+    expect(fields.length).toBeGreaterThanOrEqual(4);
+    for (const f of fields) { expect(f.className, f.getAttribute('aria-label') ?? '').toContain('w-28'); expect(f.className).toContain('text-right'); }
+  });
+
+  it('Labs: the section heading is not the page title again, and Off looks different from On when picked', async () => {
+    page('labs');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Labs' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: LABS.copy.sectionTitle })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Labs' })).toBeNull();
+    const { container } = render(<Segmented label="x" value="off" onValueChange={() => undefined} options={[{ value: 'off', label: 'Off', quiet: true }, { value: 'on', label: 'On' }]} />);
+    const off = within(container).getByRole('radio', { name: 'Off' });
+    expect(off.className).not.toContain('bg-overlay-selected');
+    const on = render(<Segmented label="y" value="on" onValueChange={() => undefined} options={[{ value: 'off', label: 'Off', quiet: true }, { value: 'on', label: 'On' }]} />);
+    expect(within(on.container).getByRole('radio', { name: 'On' }).className).toContain('bg-overlay-selected');
+  });
+
+  it('a picked two-way choice has an edge as well as a fill (Tell me / Hold and ask)', () => {
+    const { container } = render(<Segmented label="z" value="a" onValueChange={() => undefined} options={[{ value: 'a', label: 'Tell me' }, { value: 'b', label: 'Hold and ask' }]} />);
+    expect(within(container).getByRole('radio', { name: 'Tell me' }).className).toContain('shadow-[inset');
+    expect(within(container).getByRole('radio', { name: 'Hold and ask' }).className).not.toContain('shadow-[inset');
+  });
+
+  it('Bypass wears the danger colour whether or not it is picked; the other tabs do not', () => {
+    const { container } = render(<Tabs label="t" value="ask" onValueChange={() => undefined} items={[{ value: 'ask', label: 'Ask first' }, { value: 'full', label: 'Bypass', danger: true }]} />);
+    expect(within(container).getByRole('tab', { name: 'Bypass' }).className).toContain('text-danger-text');
+    expect(within(container).getByRole('tab', { name: 'Ask first' }).className).not.toContain('danger');
+  });
+
+  it('Keyboard: "None muted" is said once, and the filter field has its search icon', async () => {
+    page('shortcuts');
+    await screen.findByRole('heading', { level: 1, name: 'Keyboard' });
+    const row = document.querySelector('[data-setting-key="mutedShortcuts"]') as HTMLElement;
+    expect(row.textContent!.match(/None muted/g)).toHaveLength(1);
+    expect(screen.getByTestId('muted-none')).toBeInTheDocument();
+    expect(screen.getByTestId('shortcut-filter').parentElement!.querySelector('svg')).not.toBeNull();
+  });
+
+  it('Connections: the Jira email field has a placeholder, and the credential notes sit in a card', async () => {
+    page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
+    const email = await screen.findByLabelText('Email');
+    expect(email).toHaveAttribute('placeholder', 'you@example.com');
+    expect(document.querySelector('[data-jira-where]')!.className).toContain('bg-card');
+  });
+
+  it('Settings is one centred column wider than 760', async () => {
+    page('general');
+    const col = await screen.findByTestId('settings-column');
+    expect(parseInt(col.style.maxWidth, 10)).toBeGreaterThan(760);
+  });
+
+  it('the settings search box shows a thin ring on focus, not the 2 px double edge', async () => {
+    renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
+    const box = (await screen.findByRole('combobox', { name: /search settings/i })).parentElement!;
+    expect(box.className).toContain('has-[:focus-visible]:shadow-[0_0_0_1px');
+    expect(box.className).not.toContain('focus-ring-within');
+  });
+
+  it('an empty state in a section can be centred (Connections: no tool servers)', () => {
+    const { container } = render(<EmptyState compact centered icon={Plug} title="None" description="Add one." />);
+    expect(container.firstElementChild!.className).toContain('items-center');
+    expect(container.firstElementChild!.className).toContain('text-center');
+  });
+
+  it('Shared instructions: the CLI column is narrow, the two scope columns share the rest', async () => {
+    renderWithIdx(<Sections><SharedInstructions /></Sections>, { client: createFakeHost({ 'instructions.status': () => ({ rows: [], source: null, secrets: [] }) } as never), state: { projects: {} } });
+    const cols = document.querySelectorAll('[data-shared-instructions] colgroup col');
+    expect(cols.length).toBeGreaterThanOrEqual(2);
+    expect(cols[0]!.className).toContain('w-28');
+  });
+});

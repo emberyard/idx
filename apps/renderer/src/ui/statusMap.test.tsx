@@ -202,7 +202,7 @@ const ui = (
 const WAITING: Record<string, { shape: string; hue: Mark['hue'] }> = {
   low: { shape: 'triangle-open', hue: 'attn' },
   medium: { shape: 'triangle', hue: 'attn' },
-  high: { shape: 'octagon', hue: 'danger' },
+  high: { shape: 'triangle', hue: 'attn' }, // IDX-1183: a list row that waits on you is amber whatever the risk; red means failed
   ask: { shape: 'triangle', hue: 'attn' }, // a question wears the SAME mark and hue as an approval
   fail: { shape: 'cross', hue: 'danger' }, // a failure is red with its cross, never also amber
 };

@@ -258,18 +258,19 @@ export function ProjectStrip() {
                 }}
               />
             ) : (
-            // ticket 611: the item reserves PROJECT_CLOSE.endSlot px at its right end for every tab; the menu button (front tab only) and the × sit
+            // ticket 1183: every tab reserves room for the close button only (PROJECT_CLOSE.endSlot); the front tab's menu button shows on hover over the label's end, on the tab's own fill, so no tab carries a wide empty end. A tab the strip clips (even partly) is invisible, never a lone letter: it is in the "N more" menu.
+            // ticket 611: the item reserves px at its right end; the menu button (front tab only) and the × sit
             // over that slot, so focus changes toggle visibility only, never width. Middle-click closes too.
             <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }}
               onMouseEnter={() => warm.current?.hover(orderedRef.current, i)}
               onMouseLeave={() => warm.current?.leave()}
-              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-overlay-selected shadow-none' : 'hover:bg-overlay-hover')}>
+              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', hidden.includes(id) && id !== activeId && 'invisible', id === activeId ? 'bg-overlay-selected shadow-none' : 'hover:bg-overlay-hover')}>
             {tabEl}
             {id === activeId ? (
               // The tab in front carries a menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works). ticket 1160: shown on hover, focus or while open.
               <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
                 data-strip-menu={id} style={{ right: PROJECT_CLOSE.hit + PROJECT_CLOSE.gap }}
-                className={cn('absolute top-1/2 -translate-y-1/2 shrink-0', menuFor === id ? 'visible' : 'invisible group-hover/tab:visible group-focus-within/tab:visible')} onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
+                className={cn('absolute top-1/2 -translate-y-1/2 shrink-0 bg-overlay-selected', menuFor === id ? 'visible' : 'invisible group-hover/tab:visible group-focus-within/tab:visible')} onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
                 <ChevronDown />
               </IconButton>
             ) : null}

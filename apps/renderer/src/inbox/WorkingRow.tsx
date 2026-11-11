@@ -24,7 +24,9 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
   const { session } = row;
   const project = useIdx((s) => s.projects[row.projectId]);
   const step = liveStepOf(store.getState(), session.id, now);
-  const quiet = narrow ? null : quietMs(lastSignal(session.id), now);
+  const silent = narrow ? null : quietMs(lastSignal(session.id), now);
+  // ticket 1183: "quiet 7m" next to "7m" says one thing twice; it shows when output stopped after the run started, and always once it is long enough to warn (amber).
+  const quiet = silent !== null && (silent >= HOME_PAGE.quietAmberMs || now - row.startedAt - silent > HOME_PAGE.quietSameMs) ? silent : null;
   const amber = quiet !== null && quiet >= HOME_PAGE.quietAmberMs;
   const elapsed = formatElapsed(Math.max(0, now - row.startedAt));
   const root = useRef<HTMLLIElement>(null);
@@ -34,7 +36,7 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
       className={cn('group/row relative flex h-9 min-w-0 items-center gap-2 pr-4 pl-5 transition-quick hover:bg-overlay-hover', active && 'bg-overlay-selected')}>
       <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind="running" label={C.working} /></span>
       <button type="button" data-testid="row-title" onClick={() => void actions.openChat(row.projectId, session.id)} title={`${sessionLabel(session)}\n${placeOf(project)}`}
-        className="flex min-w-0 shrink items-center gap-2 text-left text-sm text-foreground focus-ring-inset">
+        className="flex min-w-0 max-w-[55%] shrink items-center gap-2 text-left text-sm text-foreground focus-ring-inset">
         <Truncate text={sessionLabel(session)} className="min-w-0" />
         <CliMark session={session} surface="panel" />
       </button>

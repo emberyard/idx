@@ -62,7 +62,7 @@ describe('Trust level tabs (ticket 586)', () => {
     expect(tab).toHaveAttribute('aria-selected', 'false');
     expect(tab.querySelector('svg')).not.toBeNull();
     expect(tab.className).not.toMatch(/error/);
-    expect(tab).toHaveClass('text-muted-foreground');
+    expect(tab).toHaveClass('text-danger-text'); // IDX-1183: Bypass is the red end of the mode scale even before it is picked (amber never marks a mode)
     expect(tab.querySelector('[data-tab-check]')).toBeNull();
     // The real choice (Balanced) is the one raised option.
     expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveAttribute('aria-selected', 'true');

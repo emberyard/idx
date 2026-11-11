@@ -1,0 +1,8 @@
+{
+  "headline": "The sidebar and the chat header read cleanly.",
+  "behind": [
+    "A sidebar row no longer lets the pull request and branch chips cover its title: the state word, then the pull request number, step aside first, and the branch is in the header and on hover.",
+    "Finished chats show a green check, a chat that needs you shows the amber triangle whatever the risk (red is only for failed), and the header lists each fact once.",
+    "The sidebar footer no longer clips the account name, and the project tabs no longer leave a wide empty end or a lone letter when the window is narrow."
+  ]
+}

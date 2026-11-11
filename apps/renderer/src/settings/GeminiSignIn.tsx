@@ -45,8 +45,7 @@ export function SecretsNote({ status }: { status: SecretsStatus | null }) {
  * Settings ▸ Profiles ▸ Reset saved keys…: the way out of a lost or foreign Keychain key. Main (which alone holds the
  * provider token) wipes every saved key on the host and deletes the wrapped key file; the next save makes a new key.
  */
-export function ResetSavedKeys({ onReset }: { onReset(): void }) {
-  const status = useSecretsStatus();
+export function ResetSavedKeys({ onReset, status }: { onReset(): void; status: SecretsStatus | null }) {
   const [open, setOpen] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
   if (status === null || (!status.sealed && status.state !== 'unavailable')) return null;

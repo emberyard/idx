@@ -59,7 +59,9 @@ export function drawerWidth(preferred: number, windowWidth: number): number {
 }
 
 /** Width of a floating panel: its stored/default width, never wider than the space beside the window edge. */
-export function overlayPanelWidth(preferred: number, available: number): number {
+export function overlayPanelWidth(preferred: number, available: number, windowWidth: number = Number.POSITIVE_INFINITY): number {
+  // ticket 1183: a small window gets a full-width sheet over the chat column, so no chat text, table or message box is left half-covered beside it.
+  if (windowWidth < LAYOUT.rightPanel.fullWidthBelow) return Math.round(Math.max(available, 0));
   return Math.round(Math.max(Math.min(LAYOUT.rightPanel.min, available), Math.min(preferred, available)));
 }
 

@@ -2380,6 +2380,8 @@ export const LAYOUT = {
      * IDX-1178: 720 = the 680 reading column plus its gutters, counted against the panel's DEFAULT width, so 1440 floats it and 1920 docks it.
      */
     dockChatMin: 720,
+    /** IDX-1183 (WAVE5 section 3): under this window width a floating panel covers the whole chat column (a full-width sheet); a part-width one left chat text and the table cut off at its edge. */
+    fullWidthBelow: 1100,
   },
   /** The chat column never gets narrower than this when the panel or sidebar grows. */
   mainMin: 360,
@@ -2414,6 +2416,15 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
+  /** ticket 1183: a sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number and a quiet mode badge, yield before the title gets narrower. */
+  sidebarRowMinTitle: 150,
+  /** ticket 1183: below this title width (px) the Bypass badge on a chat row drops its word and keeps its red shield. */
+  sidebarRowMinTitleBypass: 96,
+  /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
+  headerChipWordsMinWidth: 1100,
+  headerAreaChipsMinWidth: 1000,
+  /** ticket 1183: the branch badge in the chat header shows from this header width (px); the pull request chip, the more useful of the two, from `headerPhoneLabelMinWidth`. */
+  headerBranchMinWidth: 900,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
@@ -2421,10 +2432,13 @@ export const LAYOUT = {
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
-   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size. The wide 1400 column (IDX-814) is gone:
+   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183: 880, up from 760: a 760 column left 700 px empty on each side of a 2560 window). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
-  settingsColumnWidth: 760,
+  settingsColumnWidth: 880,
+  /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen). */
+  activityColumnWidth: 1440,
+  projectsColumnWidth: 1280,
   settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
@@ -3056,8 +3070,8 @@ export const PROJECT_CLOSE = {
   gap: 6,
   /** Width (px) of the menu button; with `hit` and `gap` it makes the end slot every tab reserves. */
   menuHit: 24,
-  /** IDX-611: end slot reserved on EVERY tab (menu button + gap + close), so focus never changes a tab's width. */
-  endSlot: 24 + 6 + 24,
+  /** IDX-611: end slot reserved on EVERY tab, so focus never changes a tab's width. ticket 1183: the close button only; the front tab's menu button shows on hover over the label's end (it used to reserve 54 px on every tab: a wide empty end). */
+  endSlot: 24,
   /** The "Closed <name>. Undo" toast stays this long (ms). */
   undoToastMs: 8000,
   /** The one-time "open projects only" note stays this long (ms). */
@@ -10498,12 +10512,14 @@ export const USAGE_ACTIVITY = {
       readsSettings: 'Which CLIs IDX reads is set per CLI in Settings > Accounts & CLIs.',
       limits: {
         title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
-        none: 'No account reports plan limits yet.', failed: (why: string) => `Could not read: ${why}`, neverRead: 'Not read yet',
+        none: 'No account reports plan limits yet.', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
         near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
         resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
         resetsIn: (left: string) => `resets in ${left}`, reachedLine: (left: string) => `Limit reached · resets in ${left}`, reachedNoReset: 'Limit reached · reset time not reported',
         ahead: (n: number) => `Ahead of pace +${n}`,
-        paused: (names: string) => `Paused here: ${names}`, pausedNone: 'No chat is stopped by it right now.',
+        paused: (names: string) => `Likely paused here: ${names}`, pausedNone: 'No chat looks stopped by it right now.',
+        /** IDX-1183: no CLI reports which chats a limit paused; IDX works it out from chat states, so it says "likely" and why. */
+        pausedWhy: 'Inferred by IDX, not reported by the CLI: chats on this account that are working, waiting for you or failed while the limit is reached, plus chats whose own transcript says the limit was hit.',
         pausedMore: (n: number) => `+${n} more`,
         spentToday: 'Spent today', spentMonth: 'This month', costNone: 'Not reported',
         balance: 'Balance you typed', balanceLeft: 'Left', estimated: 'Estimated', spentSince: (usd: string) => `${usd} spent since`, setBalance: 'Set balance', clearBalance: 'Clear balance',
@@ -10513,7 +10529,7 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       cost: {
-        title: 'Cost', byCli: 'By CLI', daily: 'Daily', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
+        title: 'Cost', byCli: 'By CLI', daily: 'Daily', dailyTurns: 'Turns per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
         total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'turn' : 'turns'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
         vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',
         unpriced: (n: number) => (n === 1 ? '1 turn had no cost from the CLI.' : `${n.toLocaleString('en-US')} turns had no cost from the CLI.`),
@@ -13287,6 +13303,8 @@ export const LABS = {
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
+    /** IDX-1183: the section's own heading (the page is already titled Labs). */
+    sectionTitle: 'Features',
     stateLabels: { off: 'Off', limited: 'Limited', on: 'On' } as Record<LabState, string>,
     writes: 'Writes',
     limitedProjects: 'Limited to these projects',

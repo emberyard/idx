@@ -78,6 +78,7 @@ function SharedTable({ projectId }: { projectId: string | null }) {
   return (
     <>
       <table className="w-full table-fixed border-collapse text-left">
+        <colgroup><col className="w-28" />{scopes.map((sc) => <col key={sc.scope} />)}</colgroup>
         <thead>
           <tr className="border-b border-border/70 type-meta text-muted-foreground">
             <th scope="col" className="px-4 py-2 font-medium">CLI</th>
