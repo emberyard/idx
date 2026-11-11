@@ -1,4 +1,5 @@
-import { isAbsolute, normalize, relative, resolve, sep } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import { CODEX_CLI } from '@idx/protocol/config'
 import type { DriverPermission, FileChange, PermissionAnswer } from '@idx/protocol/driver'
 import { resolvedChangePath } from '@idx/protocol'
@@ -29,20 +30,44 @@ export function fileChangesOf(changes: readonly FileUpdateChange[], cwd: string)
   return changes.map((c) => ({ path: resolvedChangePath(cwd, c.path), ...lineCounts(c) }))
 }
 
-/** True when `path` (absolute, or relative to `cwd`) resolves inside `cwd`. A path that cannot be resolved is not inside. */
+/** The path with every link of its existing part resolved (the part that does not exist yet is appended as written). Undefined when nothing can be resolved. */
+function realOf(abs: string): string | undefined {
+  try {
+    let head = abs
+    const tail: string[] = []
+    while (!existsSync(head)) {
+      const up = dirname(head)
+      if (up === head) return undefined
+      tail.unshift(basename(head))
+      head = up
+    }
+    return join(realpathSync(head), ...tail)
+  } catch { return undefined }
+}
+
+/**
+ * True when `path` (absolute, or relative to `cwd`) is inside `cwd`, by its spelling AND with links resolved: a link inside the project that points outside is
+ * outside. A folder or path that cannot be resolved is not inside.
+ */
 export function insideProject(cwd: string, path: string): boolean {
   if (cwd === '' || !isAbsolute(cwd) || path === '' || path.includes('\0')) return false
   const abs = normalize(isAbsolute(path) ? path : resolve(cwd, path))
-  const rel = relative(normalize(cwd), abs)
+  const spelled = relative(normalize(cwd), abs)
+  if (spelled === '' || spelled.startsWith('..') || isAbsolute(spelled)) return false
+  const realCwd = realOf(normalize(cwd))
+  const realAbs = realOf(abs)
+  if (realCwd === undefined || realAbs === undefined) return false
+  const rel = relative(realCwd, realAbs)
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
 /** Files an automatic "accept edits" must not answer: Git internals, Codex's own config and rules, secrets and shell start-up files. */
 const SENSITIVE = [
   /(^|\/)\.git(\/|$)/, /(^|\/)\.codex(\/|$)/, /(^|\/)\.ssh(\/|$)/, /(^|\/)\.aws(\/|$)/, /(^|\/)\.env(\.|$)/, /(^|\/)\.(zsh|bash)(rc|_profile|_login)$/, /(^|\/)\.profile$/,
-  /(^|\/)\.npmrc$/, /(^|\/)\.netrc$/, /(^|\/)id_(rsa|ed25519|ecdsa)(\.pub)?$/, /\.(pem|key)$/, /(^|\/)(AGENTS|CLAUDE)\.md$/, /(^|\/)\.github\/workflows\//,
+  /(^|\/)\.npmrc$/, /(^|\/)\.netrc$/, /(^|\/)id_(rsa|ed25519|ecdsa)(\.pub)?$/, /\.(pem|key)$/, /(^|\/)(agents|claude)\.md$/, /(^|\/)\.github\/workflows\//,
 ]
-export const sensitivePath = (path: string): boolean => SENSITIVE.some((re) => re.test(path.split(sep).join('/')))
+/** Case-insensitive: the Mac's folders are, so `.GIT` is `.git`. */
+export const sensitivePath = (path: string): boolean => SENSITIVE.some((re) => re.test(path.split(sep).join('/').toLowerCase()))
 
 /** An "accept edits" mode answers a file-change request itself only when EVERY path (and a rename's target) is known, inside the project and not sensitive. */
 export function editsInsideProject(cwd: string, changes: readonly FileUpdateChange[] | undefined): boolean {

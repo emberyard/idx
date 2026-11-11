@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CODEX_CLI, PERMISSION_MODE_IDS } from '@idx/protocol/config'
 import type { DriverMessage, DriverPermission, IdxPermissionMode, SessionStatus } from '@idx/protocol/driver'
@@ -247,31 +250,43 @@ describe('approvals: no write without an IDX approval', () => {
     })
   }
 
-  it('Accept edits answers a file change itself only for files inside the project that are not sensitive; everything else is a card', async () => {
-    const { server, d, ev } = make()
-    await start(d, 'accept-edits')
-    const items: Record<string, Record<string, unknown>> = {
-      inside: server.fileItem('f-in', [{ path: '/proj/src/a.ts', kind: 'update', diff: '@@\n-a\n+b' }]),
-      relative: server.fileItem('f-rel', [{ path: 'src/b.ts', kind: 'add', diff: 'b' }]),
-      outside: server.fileItem('f-out', [{ path: '/etc/hosts', kind: 'update', diff: '@@\n-a\n+b' }]),
-      dotdot: server.fileItem('f-dd', [{ path: '/proj/../secret.txt', kind: 'update', diff: '@@\n-a\n+b' }]),
-      git: server.fileItem('f-git', [{ path: '/proj/.git/hooks/pre-commit', kind: 'add', diff: 'x' }]),
-      env: server.fileItem('f-env', [{ path: '/proj/.env', kind: 'update', diff: '@@\n-a\n+b' }]),
-      codex: server.fileItem('f-cx', [{ path: '/proj/.codex/config.toml', kind: 'update', diff: '@@\n-a\n+b' }]),
-      mixed: server.fileItem('f-mix', [{ path: '/proj/ok.ts', kind: 'add', diff: 'x' }, { path: '/tmp/out.ts', kind: 'add', diff: 'x' }]),
-      move: { ...server.fileItem('f-mv', [{ path: '/proj/a.ts', kind: 'update', diff: '@@\n-a\n+b' }]), changes: [{ path: '/proj/a.ts', kind: { type: 'update', move_path: '/other/a.ts' }, diff: '@@\n-a\n+b' }] },
+  it('Accept edits answers a file change itself only for files inside the project that are not sensitive (links resolved); everything else is a card', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-codex-proj-')))
+    const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'idx-codex-out-')))
+    mkdirSync(join(root, 'src'))
+    symlinkSync(elsewhere, join(root, 'link'))
+    try {
+      const { server, d, ev } = make()
+      await d.start({ cwd: root, mode: 'accept-edits', profileEnv: {} })
+      const upd = '@@\n-a\n+b'
+      const items: Record<string, Record<string, unknown>> = {
+        inside: server.fileItem('f-in', [{ path: `${root}/src/a.ts`, kind: 'update', diff: upd }]),
+        relative: server.fileItem('f-rel', [{ path: 'src/b.ts', kind: 'add', diff: 'b' }]),
+        outside: server.fileItem('f-out', [{ path: '/etc/hosts', kind: 'update', diff: upd }]),
+        dotdot: server.fileItem('f-dd', [{ path: `${root}/../secret.txt`, kind: 'update', diff: upd }]),
+        viaLink: server.fileItem('f-ln', [{ path: `${root}/link/passwd`, kind: 'add', diff: 'x' }]),
+        git: server.fileItem('f-git', [{ path: `${root}/.git/hooks/pre-commit`, kind: 'add', diff: 'x' }]),
+        gitUpper: server.fileItem('f-GIT', [{ path: `${root}/.GIT/config`, kind: 'update', diff: upd }]),
+        env: server.fileItem('f-env', [{ path: `${root}/.env`, kind: 'update', diff: upd }]),
+        codex: server.fileItem('f-cx', [{ path: `${root}/.codex/config.toml`, kind: 'update', diff: upd }]),
+        mixed: server.fileItem('f-mix', [{ path: `${root}/ok.ts`, kind: 'add', diff: 'x' }, { path: '/tmp/out.ts', kind: 'add', diff: 'x' }]),
+        move: { ...server.fileItem('f-mv', [{ path: `${root}/a.ts`, kind: 'update', diff: upd }]), changes: [{ path: `${root}/a.ts`, kind: { type: 'update', move_path: '/other/a.ts' }, diff: upd }] },
+      }
+      const replies: Record<string, Promise<Frame>> = {}
+      await turn(d, server, async (id) => {
+        server.turnStarted(id)
+        for (const [name, item] of Object.entries(items)) { server.itemStarted(id, item); replies[name] = server.fileApproval(String(item.id)) }
+      })
+      await until('all requests seen', () => Object.keys(replies).length === Object.keys(items).length)
+      await Promise.all([replies.inside, replies.relative])
+      expect(answered(server).filter((a) => a.decision === 'accept')).toHaveLength(2) // inside and relative only
+      await until('cards', () => ev.permissions.length === 9)
+      expect(ev.permissions.map((p) => p.toolUseId).sort()).toEqual(['f-GIT', 'f-cx', 'f-dd', 'f-env', 'f-git', 'f-ln', 'f-mix', 'f-mv', 'f-out'].sort())
+      expect(answered(server)).toHaveLength(2) // the nine others wait
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(elsewhere, { recursive: true, force: true })
     }
-    const replies: Record<string, Promise<Frame>> = {}
-    await turn(d, server, async (id) => {
-      server.turnStarted(id)
-      for (const [name, item] of Object.entries(items)) { server.itemStarted(id, item); replies[name] = server.fileApproval(String(item.id)) }
-    })
-    await until('all requests seen', () => Object.keys(replies).length === Object.keys(items).length)
-    await Promise.all([replies.inside, replies.relative])
-    expect(answered(server).filter((a) => a.decision === 'accept')).toHaveLength(2) // inside and relative only
-    await until('cards', () => ev.permissions.length === 7)
-    expect(ev.permissions.map((p) => p.toolUseId).sort()).toEqual(['f-cx', 'f-dd', 'f-env', 'f-git', 'f-mix', 'f-mv', 'f-out'].sort())
-    expect(answered(server)).toHaveLength(2) // the seven others wait
   })
 
   it('Accept edits does not answer a command (only edits)', async () => {
