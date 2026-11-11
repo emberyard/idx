@@ -6,7 +6,7 @@ import type { ChatResult } from '@idx/protocol/schemas';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
-import { Button, EmptyState, Skeleton, T, TextButton } from '../kit';
+import { Badge, Button, EmptyState, Skeleton, T, TextButton } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const R = PHONE_REMOTE.v2.result;
@@ -78,10 +78,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
             {d.checks.length === 0 ? <T style={[TYPE.subhead, st.pad, { color: c['muted-foreground'] }]} testID="result-checks-none">{R.checksNone}</T> : (
               <View style={st.chips} testID="result-checks">
                 {d.checks.map((ch) => (
-                  <View key={ch.id} style={[st.chip, { borderColor: ch.ok ? c.ok : c.danger, backgroundColor: c.card }]} testID={`check-${ch.id}`}>
-                    <T style={[TYPE.footnote, { color: ch.ok ? c['ok-text'] : c['danger-text'] }]}>{ch.ok ? R.checkPassed : R.checkFailed}</T>
-                    <T style={[TYPE.footnote, { color: c.foreground }]}>{ch.label}</T>
-                  </View>
+                  <Badge key={ch.id} tone={ch.ok ? 'ok' : 'danger'} text={`${ch.ok ? R.checkPassed : R.checkFailed} ${ch.label}`} testID={`check-${ch.id}`} />
                 ))}
               </View>
             )}
@@ -122,7 +119,6 @@ const st = StyleSheet.create({
   pad: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm },
   line: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginHorizontal: SPACE.lg },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl, paddingHorizontal: SPACE.md, borderRadius: SPACE.lg, borderWidth: HAIRLINE },
   file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
   path: { flex: 1 },
   next: { margin: SPACE.lg, gap: SPACE.sm },
