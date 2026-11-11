@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
@@ -169,7 +169,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
   const agentModes = useIdx((s) => s.agentModes);
-  const { gemini: draftGemini, grok: draftGrok, cursor: draftCursor, kimi: draftKimi, opencode: draftOpenCode } = useChatAgent();
+  const { gemini: draftGemini, grok: draftGrok, cursor: draftCursor, codex: draftCodex, kimi: draftKimi, opencode: draftOpenCode } = useChatAgent();
   const [modeNote, setModeNote] = useState('');
   /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
   const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
@@ -479,6 +479,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useEffect(() => { void endEdit(); }, [key, endEdit]);
 
   const lastEsc = useRef(0);
+  // R2-08: an Esc that closes a menu, popover or dialog is never the first of an Esc Esc. The window sees it before the layer closes (count > 0).
+  const layerClosedAt = useRef(0);
+  useEffect(() => {
+    const on = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && useOverlayStore.getState().count > 0) layerClosedAt.current = Date.now(); };
+    window.addEventListener('keydown', on, true);
+    return () => window.removeEventListener('keydown', on, true);
+  }, []);
+  const layerJustClosed = () => Date.now() - layerClosedAt.current <= REWIND.layerCloseMs;
   // Ticket 359: vim keys. Off until Settings says so. The memory is per composer; the switch is for the whole window.
   const vimOn = useVimSettings((s) => s.enabled);
   const [vimMode, setVimMode] = useState<'insert' | 'normal'>('insert');
@@ -651,7 +659,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
-      const allowed = draftKimi || kimiChat ? kimiPermissionModes() : draftOpenCode || opencodeChat ? opencodePermissionModes() : draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
+      const allowed = draftCodex ? codexPermissionModes(agentModes ?? undefined) : draftKimi || kimiChat ? kimiPermissionModes() : draftOpenCode || opencodeChat ? opencodePermissionModes() : draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
       const next = nextMode(mode, allowed);
       if (next) {
         e.preventDefault();
@@ -709,6 +717,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // meaning "Stop this turn?" (above), so the two never compete; an open dialog or menu keeps its own Esc.
     if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && !working && !confirmOpen && text.length === 0 && att.items.length === 0) {
       const now = Date.now();
+      if (layerJustClosed()) { lastEsc.current = 0; return; }
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
       lastEsc.current = twice ? 0 : now;
       if (twice && useOverlayStore.getState().count === 0 && (idxStore.getState().messages[sessionId] ?? []).some((m) => m.role === 'user')) {

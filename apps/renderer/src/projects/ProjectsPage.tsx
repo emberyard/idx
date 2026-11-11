@@ -87,7 +87,7 @@ export function ProjectsPage() {
         items={[
           { value: 'projects', label: PROJECTS_PAGE.tabs.projects, badge: total, testId: 'projects-tab-projects' },
           { value: 'past', label: PROJECTS_PAGE.tabs.past, testId: 'projects-tab-past' },
-          { value: 'archived', label: PROJECTS_PAGE.tabs.archived, badge: archivedCount ?? 0, testId: 'projects-tab-archived' },
+          { value: 'archived', label: PROJECTS_PAGE.tabs.archived, ...(archivedCount ? { badge: archivedCount } : {}), testId: 'projects-tab-archived' },
         ]} />
       {shown === 'archived'
         ? <div id="projects-panel-archived" role="tabpanel" aria-labelledby="projects-tab-archived" className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>

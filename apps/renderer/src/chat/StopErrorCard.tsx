@@ -1,4 +1,4 @@
-import { Copy, LifeBuoy, RotateCw } from 'lucide-react';
+import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopExcerpt, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
@@ -42,11 +42,13 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const [open, setOpen] = useState(false);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
-    <div role="alert" data-testid="session-stopped" className="transcript-card border-border bg-card p-4 text-sm text-foreground shadow-[inset_4px_0_0_var(--idx-error)]">
+    <div role="alert" data-testid="session-stopped" className="transcript-card border-border bg-card p-4 text-sm text-foreground">
       <div className="flex items-start gap-2">
+        <CircleAlert aria-hidden className="mt-0.5 size-icon shrink-0 text-danger-text" />
         <div className="min-w-0 flex-1">
-          <p className="sr-only">{STOP_ERROR.title}</p>
-          <p data-testid="stop-reason" className="font-medium">{reason}</p>
+          {/* R2-14: a title and the reason under it; the red is the icon alone (no rail). */}
+          <p className="card-title">{STOP_ERROR.title}</p>
+          <p data-testid="stop-reason" className="text-muted-foreground">{reason}</p>
           {detail !== null && excerpt !== null ? (
             <pre data-testid="stop-detail" className="mt-2 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{open ? detail : excerpt.text}</pre>
           ) : null}
@@ -55,7 +57,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
               <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
             </Button>
             {message.trim() !== '' ? <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button> : null}
-            <Tooltip label={STOP_ERROR.logHint}><Button size="sm" variant="ghost" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy aria-hidden />{STOP_ERROR.log}</Button></Tooltip>
+            <Tooltip label={STOP_ERROR.logHint}><Button size="sm" variant="ghost" onClick={() => actions.openSettings('diagnostics')}><FileText aria-hidden />{STOP_ERROR.log}</Button></Tooltip>
             {excerpt?.clipped ? (
               <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
             ) : null}

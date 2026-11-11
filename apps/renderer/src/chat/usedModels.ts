@@ -25,7 +25,7 @@ export function usedModelEntries(a: { requested: string | null | undefined; kind
     ...(used.length > 0 ? [{ kind: 'label', id: 'used-head', label: `Used in this chat${answering}` } as MenuEntry] : [{ kind: 'label', id: 'used-none', label: 'No replies yet' } as MenuEntry]),
     ...used.map((u): MenuEntry => ({
       kind: 'label', id: `m:${u.model}`,
-      label: `${modelLabel(u.model, models)} · ${plural(u.replies, 'reply', 'replies')} · ${formatDuration(u.ms)} · ${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out${metered && u.costUsd > 0 ? ` · ≈ ${formatUsd(u.costUsd)}` : ''}`,
+      label: `${modelLabel(u.model, models)} · ${plural(u.replies, 'reply', 'replies')} · ${formatDuration(u.ms)} · ${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out${metered && u.costUsd > 0 ? ` · ≈ ${formatUsd(u.costUsd)}${u.unknownCost ? ` + ${u.unknownCost} not reported` : ''}` : ''}`,
     })),
   ];
 }

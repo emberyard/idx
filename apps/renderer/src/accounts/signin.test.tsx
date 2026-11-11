@@ -171,7 +171,8 @@ describe('ticket 274: Check always answers in place', () => {
     await act(async () => release({ ...SIGNED_OUT, checkedAt: Date.now() }));
     await waitFor(() => expect(within(r).queryByTestId('account-checking')).toBeNull());
     expect(within(r).getByText('Not signed in', { exact: false })).toBeInTheDocument();
-    expect(within(r).getByRole('button', { name: 'Sign in Claude account 2 (from status)' })).toBeInTheDocument();
+    // ticket 1183 r2: one Sign in per account (the row's own button), not a second one in the status line
+    expect(within(r).getAllByRole('button', { name: /^Sign in Claude account 2/ })).toHaveLength(1);
   });
 
   it('Signed in shows plan and email; Timed out says what was slow and Retry waits longer; CLI missing and errors are text, never silence', async () => {

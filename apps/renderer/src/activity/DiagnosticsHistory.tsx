@@ -191,7 +191,7 @@ function Coverage({ d }: { d: TimeInsights }) {
           {days.map((c) => (
             <li key={c.day} className="flex items-center gap-3 text-xs" data-coverage-day={c.day} data-measured={Math.round(c.measured)} data-elapsed={Math.round(c.elapsed)}>
               <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{c.day}</span>
-              <div aria-hidden className="hatch-unmeasured h-2 min-w-0 flex-1 overflow-hidden rounded-full border border-border"><span className="block h-full bg-primary" style={{ width: `${pct(c.measured, c.elapsed)}%` }} /></div>
+              <div aria-hidden className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-well"><span className="block h-full bg-foreground/60" style={{ width: `${pct(c.measured, c.elapsed)}%` }} /></div>
               <span className="w-12 shrink-0 text-right font-mono tabular-nums">{pct(c.measured, c.elapsed)}%</span>
               <span className="w-28 shrink-0 text-right font-mono tabular-nums text-muted-foreground">{C.coverageDay(dur(c.measured), dur(c.elapsed))}</span>
             </li>

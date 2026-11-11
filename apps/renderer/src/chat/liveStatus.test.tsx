@@ -165,11 +165,14 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     // IDX-1177 T10: no quiet part while the agent spoke 5 s ago; it shows after 30 s of silence, in the same string, joined with " · ".
     expect(line().querySelector('[data-live-age]')).toBeNull();
     act(() => { vi.advanceTimersByTime(25_000); });
-    expect(line().querySelector('[data-live-age]')?.textContent).toMatch(/^ · quiet \d+s$/);
+    expect(line().querySelector('[data-live-age]')).toBeNull();
+    // R2-07: the quiet part waits for 60 s of silence and says "no output for", never the jargon "quiet".
+    act(() => { vi.advanceTimersByTime(30_000); });
+    expect(line().querySelector('[data-live-age]')?.textContent).toMatch(/^ · no output for 1m \d+s$/);
     expect(line().textContent).not.toMatch(/\s{2}|·\s*·/);
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.stop })).toBeNull();
     act(() => { vi.advanceTimersByTime(60_000); });
-    expect(line().textContent).toMatch(/No activity for 1m \d+s/);
+    expect(line().textContent).toMatch(/No activity for 2m \d+s/);
     expect(line()).toHaveAttribute('data-quiet', 'quiet');
     act(() => { screen.getByRole('button', { name: LIVE_STATUS.copy.stop }).click(); });
     // IDX-665: Stop asks "Stop this turn?" (above the composer) before anything stops.

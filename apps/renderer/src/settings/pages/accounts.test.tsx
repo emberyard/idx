@@ -68,8 +68,9 @@ describe('IDX-1165 Accounts & CLIs: every key once', () => {
     const grok = await card('Grok');
     await waitFor(() => expect(within(grok).getByTestId('cli-chip')).toHaveAttribute('data-found', 'false'));
     expect(within(grok).getByTestId('grok-path-status')).toHaveTextContent('Not installed');
-    // The card foot: Add account on Claude, Gemini and Antigravity only; the head has its own.
-    for (const n of ['Claude', 'Gemini', 'Antigravity']) expect(within(await card(n)).getByRole('button', { name: `Add account to ${n}` })).toBeInTheDocument();
+    // IDX-1183 r2: one Add account on the page (the head's); the cards' feet no longer repeat it.
+    expect(document.querySelectorAll('[data-testid="cli-card-add-account"]')).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: 'Add account' })).toHaveLength(1);
     expect(within(await card('Cursor')).queryByTestId('cli-card-add-account')).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Add account' }));
     expect(await screen.findByRole('dialog', { name: 'Add an account' })).toBeInTheDocument();
@@ -258,15 +259,10 @@ describe('IDX-1183 Accounts & CLIs', () => {
     }
   });
 
-  it('the glance chips say who is signed in: a check and "Signed in" for one, a ring and "Not signed in" for the other', async () => {
+  it('there is no "Connected accounts at a glance" strip repeating the cards (IDX-1183 r2)', async () => {
     setup();
     await screen.findByRole('region', { name: 'Claude' });
-    await waitFor(() => expect(document.querySelectorAll('[data-testid="glance-state"]').length).toBeGreaterThan(1));
-    const state = (id: string) => document.querySelector(`[data-glance="${id}"] [data-testid="glance-state"]`) as HTMLElement;
-    expect(state('personal').dataset.state).toBe('signed-in');
-    expect(state('personal')).toHaveTextContent(/signed in/i);
-    expect(state('gem').dataset.state).toBe('not-signed-in');
-    expect(state('gem').className).not.toBe(state('personal').className);
+    expect(document.querySelector('[data-testid="glance-strip"]')).toBeNull();
   });
 
   it('a CLI path row is one line of help and one line of status (the long "found at ..." line is cut and kept in the tooltip)', async () => {

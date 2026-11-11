@@ -21,6 +21,8 @@ describe('Settings ▸ Claude Code path (IDX-47)', () => {
         : { found: true, path: saved, source: 'setting', version: '2.1.295', signedIn: true, tried: [] }),
     });
     const { user } = open(client);
+    await screen.findByRole('textbox', { name: 'Claude Code path' });
+    await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!); // IDX-1183 r2: the status line is behind Details
     expect(await screen.findByText(/Claude Code 2\.1\.295 at \/opt\/homebrew\/bin\/claude \(from your shell PATH\) · signed in/)).toBeInTheDocument();
     const field = screen.getByRole('textbox', { name: 'Claude Code path' });
     expect(field).toHaveAttribute('placeholder', 'Automatic');
@@ -42,6 +44,8 @@ describe('Settings ▸ Claude Code path (IDX-47)', () => {
         : { found: true, path: '/a/claude', source: 'common', version: '2.1.0', signedIn: null, tried: [] }),
     });
     const { user } = open(client);
+    await screen.findByRole('textbox', { name: 'Claude Code path' });
+    await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!); // IDX-1183 r2: the status line is behind Details
     await screen.findByText(/Claude Code 2\.1\.0 at \/a\/claude/);
     await user.type(screen.getByRole('textbox', { name: 'Claude Code path' }), '/nope/claude{Enter}');
     await waitFor(() => expect(saved).toBe('/nope/claude'));

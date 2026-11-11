@@ -5,9 +5,9 @@ import { create } from 'zustand';
 import { PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
 import { preload, type PermissionState } from '../host/preload';
 import { errorMessage } from '../lib/useAsync';
-import { useClient } from '../store/context';
+import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Badge, type BadgeTone, Button, Dialog, toast, Card as KitCard } from '../ui';
+import { Badge, type BadgeTone, Button, Dialog, Notice, toast, Card as KitCard } from '../ui';
 import { SwitchRow, useHomeValue, type HomeValue } from './row';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
@@ -208,26 +208,30 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
   );
 }
 
-/** First run: one calm screen offering the walk. Skipping, finishing or stopping is remembered; it never returns unless asked. */
+/**
+ * First run: an offer for the walk, once. ticket 1183 (UX-01): not a modal over the new chat (it took the focus off the message box the moment a first folder was opened):
+ * a calm notice at the top that waits until a first chat exists, so the person types first and is asked after. Skipping, finishing or stopping is remembered; it never returns unless asked.
+ */
 export function PermissionsIntro() {
   const seen = usePrefs((p) => p.permissionsIntroSeen);
   const firstRun = useFirstRunPending();
+  const hasChat = useIdx((s) => Object.keys(s.sessions).length > 0);
   const loaded = usePermissions((s) => s.loaded);
   const states = usePermissions((s) => s.states);
   const steps = useMemo(() => setupSteps(states), [states]);
   const [walking, setWalking] = useState(false);
-  const skip = useRef<HTMLButtonElement>(null);
   const S = PERMISSIONS.setup;
   const hasMac = useMemo(() => steps.length > 0, [steps]);
-  if (seen || firstRun || !loaded || (!hasMac && !walking)) return null;
+  if (seen || firstRun || !loaded || (!hasChat && !walking) || (!hasMac && !walking)) return null;
   if (walking) return <SetupFlow open onClose={() => setWalking(false)} />;
+  const dismiss = (): void => usePrefs.getState().update({ permissionsIntroSeen: true });
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) usePrefs.getState().update({ permissionsIntroSeen: true }); }} title={S.title} description={S.intro} initialFocusRef={skip}>
-      <div className="flex justify-end gap-2 p-4" data-perm-intro>
-        <Button ref={skip} variant="secondary" onClick={() => usePrefs.getState().update({ permissionsIntroSeen: true })}>Skip for now</Button>
-        <Button onClick={() => setWalking(true)}>{S.start}</Button>
-      </div>
-    </Dialog>
+    <div data-perm-intro className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-4">
+      <Notice variant="info" title={S.title} onDismiss={dismiss} dismissLabel={S.notNow} className="pointer-events-auto w-full max-w-xl shadow-menu"
+        action={<Button size="sm" variant="secondary" onClick={() => setWalking(true)}>{S.start}</Button>}>
+        {S.intro}
+      </Notice>
+    </div>
   );
 }
 

@@ -34,6 +34,8 @@ export interface SelectProps {
   /** Starts open (a picture of the open list). */
   defaultOpen?: boolean;
 }
+/** ticket 1164 (K6): contract props (`KIT.Select.props`), typed against `SelectProps`. */
+export const SELECT_PROPS = ['testId'] as const satisfies readonly (keyof SelectProps)[];
 export function Select({ value, onValueChange, options, label, placeholder, emptyText, size = 'md', disabled = false, invalid = false, loading = false, className, id, testId, 'aria-describedby': describedBy, defaultOpen = false }: SelectProps) {
   const [open, setOpen] = useState(defaultOpen);
   const trigger = useRef<HTMLButtonElement>(null);

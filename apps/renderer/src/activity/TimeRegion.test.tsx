@@ -38,20 +38,22 @@ describe('Where did my time go (ticket 732)', () => {
     expect(await screen.findByRole('heading', { name: USAGE_ACTIVITY.page.copy.time.title })).toBeInTheDocument();
     await view.user.click(screen.getByRole('radio', { name: 'Today' }));
     const tile = async (id: string) => waitFor(() => { const el = document.querySelector(`[data-time-tile=${id}]`); if (!el) throw new Error('no tile'); return el as HTMLElement; });
+    // IDX-1183 r2 (R2-55): the tiles wrap from 9rem, so a label is never cut
+    expect((await tile('focus')).parentElement!.style.gridTemplateColumns).toContain('minmax(9rem');
     expect((await tile('focus')).textContent).toContain('42m');
     expect((await tile('agent')).textContent).toContain('1h 30m');
-    expect((await tile('agent')).textContent).toContain('1h 10m with at least one agent working');
+    expect((await tile('agent')).getAttribute('title')).toContain('1h 10m with at least one agent working');
     expect((await tile('wait')).textContent).toContain('18m');
-    expect((await tile('wait')).textContent).toContain('1 wait · median 18m');
-    expect((await tile('review')).textContent).toContain('12m');
+    expect((await tile('wait')).getAttribute('title')).toContain('1 wait · median 18m');
     const unmeasured = await tile('notMeasured');
-    expect(unmeasured.textContent).toContain('Mac asleep 8h 0m');
-    expect(unmeasured.textContent).toContain('No input 20m');
+    expect(unmeasured.getAttribute('title')).toContain('Mac asleep 8h 0m');
+    expect(unmeasured.getAttribute('title')).toContain('No input 20m');
     // hatched bands carry their reason
     expect([...document.querySelectorAll('[data-time-gap]')].map((g) => g.getAttribute('data-time-gap'))).toEqual(['asleep', 'idle']);
     expect(screen.getByText(/20m 0s of agent time is judged from terminal output/)).toBeInTheDocument();
     // groups: by CLI and by ticket
     const { user } = view;
+    await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
     await user.click(screen.getByRole('button', { name: /By CLI/ }));
     await user.click(screen.getByRole('button', { name: /By ticket/ }));
     const clis = document.querySelector('[data-time-group=clis]') as HTMLElement;
@@ -64,9 +66,12 @@ describe('Where did my time go (ticket 732)', () => {
     const { user } = renderWithIdx(<ActivityPage />, { ...timeState, client: h });
     await waitFor(() => expect(document.querySelectorAll('[data-time-day]')).toHaveLength(1));
     expect(screen.getByTestId('activity-time-before')).toHaveTextContent(TIME_LEDGER.copy.gapCause.before);
-    expect(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepForward })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepBack }));
-    await waitFor(() => expect(screen.getByRole('button', { name: USAGE_ACTIVITY.page.copy.stepForward })).toBeEnabled());
+    // IDX-1183 r2: the period stepper lives in the page menu.
+    const item = async (name: string) => { await user.click(screen.getByTestId('activity-menu')); return screen.findByRole('menuitem', { name }); };
+    expect(await item(USAGE_ACTIVITY.page.copy.stepForward)).toHaveAttribute('aria-disabled', 'true');
+    await user.click(await screen.findByRole('menuitem', { name: USAGE_ACTIVITY.page.copy.stepBack }));
+    await waitFor(async () => expect(await item(USAGE_ACTIVITY.page.copy.stepForward)).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.keyboard('{Escape}');
     const calls = h.calls.filter((c) => c.method === 'time.summary').map((c) => c.params as { from: number; to: number });
     expect(calls.at(-1)!.to).toBeLessThan(calls[0]!.to);
     expect(calls.at(-1)!.to - calls.at(-1)!.from).toBeGreaterThanOrEqual(7 * 24 * 60 * M - 3_600_000);
@@ -85,8 +90,9 @@ describe('Where did my time go (ticket 732)', () => {
     const h = createFakeHost({ 'time.summary': (p) => summarizeSpans([], { from: p.from, to: p.to, now: Date.now(), since: null, enabled: true }) });
     renderWithIdx(<ActivityPage />, { ...timeState, client: h });
     expect(await screen.findByText(TIME_LEDGER.copy.neverRecorded)).toBeInTheDocument();
-    expect(screen.getByText(USAGE_ACTIVITY.page.copy.time.empty)).toBeInTheDocument();
-    expect(document.querySelector('[data-time-tile=notMeasured]')!.textContent).toContain('Before recording began');
+    // IDX-1183 r2: nothing recorded is one line, not a row of zero tiles.
+    expect(screen.getByText(USAGE_ACTIVITY.page.copy.time.nothingYet)).toBeInTheDocument();
+    expect(document.querySelector('[data-time-tile]')).toBeNull();
   });
 
   // IDX-1165 (wave 4): the Diagnostics time card is gone (Export moves to Activity, Delete to Data ▸ Recorded activity), so its test went with it.

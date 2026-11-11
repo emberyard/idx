@@ -70,6 +70,8 @@ export interface ProfileServiceOptions {
   kimiEnabled?: (() => boolean) | undefined;
   /** Unused. OpenCode is listed like Cursor. Kept so older callers still compile. */
   opencodeEnabled?: (() => boolean) | undefined;
+  /** IDX-1167: is Codex offered as an agent (Labs > Codex as an agent)? Absent = offered (unit tests of accounts). The host always passes it. */
+  codexOffered?: (() => boolean) | undefined;
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
 }
 
@@ -155,7 +157,8 @@ export class ProfileService {
 
   /** What `profile.list` sends to windows. Every built-in tool is listed. */
   listPublic(): Profile[] {
-    return this.list();
+    // IDX-1167: Codex is not offered anywhere while its Labs switch is Off: no picker row, no account card, no phone start.
+    return this.opts.codexOffered && !this.opts.codexOffered() ? this.list().filter((p) => p.provider !== 'codex') : this.list();
   }
 
   /** The Settings switch for DeepSeek Harness (read on every list). Set once by the host. */

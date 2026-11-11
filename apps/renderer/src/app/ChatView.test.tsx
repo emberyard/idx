@@ -55,3 +55,13 @@ it('over the composer slab only the slab overlay shows; a drop there leaves no c
   fireEvent.drop(form, { dataTransfer: dt });
   expect(screen.queryByTestId('chat-drop-zone')).toBeNull();
 });
+
+it('R2-16: the New chat page is the hero heading, the In choices and the box; no "Start new chats in Bypass?" offer under it', async () => {
+  const { createFakeHost } = await import('../test/fakeHost');
+  const client = createFakeHost({ 'settings.get': () => ({}) as never });
+  renderWithIdx(<ChatView />, { client, state: { activeProjectId: null, windowProjectIds: [], projects: {} } });
+  expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on today?');
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText(/Start new chats in Bypass/)).toBeNull();
+  expect(client.calls.some((c) => c.method === 'settings.set')).toBe(false);
+});

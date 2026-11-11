@@ -1,4 +1,4 @@
-import { CLI_READINESS, GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, modeTone, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { CLI_READINESS, GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, modeTone, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Lock, Plus, UserRound } from 'lucide-react';
@@ -231,9 +231,9 @@ export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
 
 /** ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known); ticket 504: the Chat settings popover lists the same modes. */
 export function useAllowedModes(): readonly string[] {
-  const { gemini, grok, cursor, kimi, opencode, dsh, antigravity } = useChatAgent();
+  const { gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity } = useChatAgent();
   const agentModes = useIdx((s) => s.agentModes);
-  return useMemo(() => (dsh ? DSH_CLI.modes : antigravity ? agyPermissionModes() : kimi ? kimiPermissionModes() : opencode ? opencodePermissionModes() : grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, kimi, opencode, dsh, antigravity, agentModes]);
+  return useMemo(() => (dsh ? DSH_CLI.modes : codex ? codexPermissionModes(agentModes ?? undefined) : antigravity ? agyPermissionModes() : kimi ? kimiPermissionModes() : opencode ? opencodePermissionModes() : grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity, agentModes]);
 }
 
 /** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
@@ -246,9 +246,9 @@ export function ModePicker() {
   // ticket 63: a chat not started yet begins in Claude Code's own default mode (like the terminal); say where it came from.
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
-  const { agent: memoryAgent, antigravity } = useChatAgent();
-  // ticket 734: Antigravity has its own mode wording and list, and no mode memory (a new Antigravity chat starts at Ask first).
-  const chatAgent = antigravity ? 'antigravity' as const : memoryAgent;
+  const { agent: memoryAgent, antigravity, codex } = useChatAgent();
+  // ticket 734: Antigravity has its own mode wording and list, and no mode memory (a new Antigravity chat starts at Ask first). ticket 1167: Codex dims what its gate does not allow, with the reason.
+  const chatAgent = antigravity ? 'antigravity' as const : codex ? 'codex' as const : memoryAgent;
   const agent = memoryAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
@@ -288,7 +288,7 @@ export function ModePicker() {
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           { kind: 'separator', id: 'judge-sep' },
-          { kind: 'item', id: MODE_JUDGE.id, label: MODE_JUDGE.label, icon: modeIcon(MODE_JUDGE.icon), description: MODE_JUDGE.description, onSelect: () => actions.openSettings('permissions') },
+          { kind: 'item', id: MODE_JUDGE.id, label: MODE_JUDGE.label, icon: modeIcon(MODE_JUDGE.icon), tooltip: MODE_JUDGE.description, onSelect: () => actions.openSettings('permissions') },
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
           ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
@@ -343,7 +343,8 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
   const defaultHere = usePrefs((s) => (projectId ? s.defaultAccountByProject[projectId] : undefined));
   const flow = useSwitchFlow(chatId);
   const canSwitch = locked && switchTargets(profiles, current).length > 0;
-  const detail = (p: Profile): string => `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`;
+  // R2-10: a subtitle only when it adds facts: "Gemini (your setup)" under "Gemini" says nothing, so that part is dropped.
+  const detail = (p: Profile): string => [...(metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : '').split(' · ').filter((x) => x !== '' && !/\(your setup\)$/.test(x)), isMetered(p) ? ACCOUNTS.copy.meteredBadge : ''].filter(Boolean).join(' · ');
   if (locked) {
     // ticket 288: a started chat can move to another account of the same CLI, after a warning. Always by hand.
     entries.push({ kind: 'label', id: 'switch-head', label: CAPABILITY_COPY.switch.heading });
@@ -355,7 +356,6 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const list = profiles.filter((p) => kindInfo(p).agent === provider);
       // DeepSeek Harness (preview) is in the profile list only while its Settings switch is on, so no check is needed here.
       if (list.length === 0) continue;
-      if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });
       const name = AGENT_CHOICE_LABEL[provider];
       const blocked = terminalStart && !TERMINAL_START_CLIS[provider];
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
@@ -370,7 +370,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
         ].filter(Boolean).join(' · ');
         entries.push({
           kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === current?.id,
-          ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : {}),
+          ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : (notSetUp as readonly string[]).includes(provider) && p.id !== current?.id ? { tag: CLI_READINESS.notSetUpTag } : {}),
           ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
           onSelect: () => choose(p),
         });
@@ -379,7 +379,6 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     // ticket 1162: the "Not set up" line left the New chat page; it is here and in Settings ▸ Accounts.
     if (notSetUp.length > 0 && !terminalStart) {
       entries.push({ kind: 'separator', id: 'not-set-up-sep' });
-      entries.push({ kind: 'label', id: 'not-set-up', label: CLI_READINESS.notSetUp(notSetUp.map((c) => AGENT_CHOICE_LABEL[c]).join(', ')) });
       entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, onSelect: () => (projectId ? actions.openSettings('profiles') : useCliReadiness.getState().requestCards()) });
     }
     // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).

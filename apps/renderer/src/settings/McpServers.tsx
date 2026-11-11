@@ -1,5 +1,5 @@
 import { MCP } from '#config';
-import { CircleAlert, EllipsisVertical, Plug, Power, RefreshCw } from 'lucide-react';
+import { CircleAlert, Ellipsis, Plug, Power, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
@@ -88,7 +88,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
                 {off ? null : (
                   <DropdownMenu label={`${s.name} menu`} align="end"
                     entries={[{ kind: 'item', id: 'reconnect', label: MCP.copy.reconnect, icon: RefreshCw, disabled: pending, onSelect: () => void act(s, 'reconnect') }]}
-                    trigger={(p) => <IconButton {...p} label={`${s.name}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
+                    trigger={(p) => <IconButton {...p} label={`${s.name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
                 )}
               </SettingRow>
             </li>

@@ -37,10 +37,10 @@ function PanelBody({ sessionId, messageId, boundary }: { sessionId: string; mess
   const actions = useActions();
   const close = useRewind((s) => s.close);
   const done = () => { close(); actions.focusComposer(); };
-  // Anchor: just under the prompt row (above it when there is no room); above the message box (the foot of the chat) when no row is in view.
+  // Anchor: just under the prompt row (above it when there is no room); above the message box (the foot of the chat) when no row is in view (R2-08: above the message box slot, not over it).
   const foot = useRef<HTMLSpanElement>(null);
   const anchor = useMemo<RefObject<HTMLElement | null>>(() => ({
-    get current() { return (messageId ? boundary.current?.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(messageId)}"]`) : null) ?? foot.current; },
+    get current() { return (messageId ? boundary.current?.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(messageId)}"]`) : null) ?? boundary.current?.querySelector<HTMLElement>('[data-testid="composer-slot"]') ?? foot.current; },
   }), [boundary, messageId]);
   return (
     <>

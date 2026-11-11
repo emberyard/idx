@@ -1,8 +1,7 @@
 import { DAY_MS, LAYOUT, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
-import { ChevronLeft, ChevronRight, Ellipsis, RefreshCw } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
-import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { Dialog, DropdownMenu, IconButton, Input, Segmented, toast, type MenuEntry } from '../ui';
@@ -77,7 +76,13 @@ export function ActivityPage() {
     const filterText = describeFilters(filters, anchor, projectName, [], (id) => profiles.find((p) => p.id === id)?.label ?? id);
     void client.call('usage.activityExport', { query: { ...query, limit: A.rowsMax }, format, filterText }).then((r) => saved(r.path), failed);
   };
+  const refreshNow = (): void => { void run().then(reload); reload(); };
+  // ticket 1183 r2: the page header is the title, the range and one menu; the period stepper and Refresh live in the menu.
   const entries: MenuEntry[] = [
+    { kind: 'item', id: 'earlier', label: H.stepBack, onSelect: stepBack },
+    { kind: 'item', id: 'later', label: H.stepForward, disabled: atNow, onSelect: stepForward },
+    { kind: 'item', id: 'refresh', label: H.refresh, disabled: busy !== null, onSelect: refreshNow },
+    { kind: 'separator', id: 's0' },
     { kind: 'item', id: 'csv', label: H.menu.csv, onSelect: () => exportActivity('csv') },
     { kind: 'item', id: 'json', label: H.menu.json, onSelect: () => exportActivity('json') },
     { kind: 'separator', id: 's1' },
@@ -90,8 +95,8 @@ export function ActivityPage() {
 
   return (
     <div ref={scroller} className="@container h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
-      <div className="sticky top-0 z-10 border-b border-border bg-background px-gutter py-2">
-       <div style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="sticky top-0 z-10 border-b border-border bg-background py-2">
+       <div style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex min-h-12 px-gutter flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
         <span className="flex-1" />
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
@@ -101,24 +106,15 @@ export function ActivityPage() {
             <Input size="sm" type="date" aria-label={A.copy.to} value={filters.to} max={dayString(anchor)} onChange={(e) => set({ to: e.target.value })} />
           </span>
         ) : null}
-        <span className="flex items-center gap-0.5">
-          <IconButton label={H.stepBack} size="sm" variant="quiet" onClick={stepBack}><ChevronLeft /></IconButton>
-          <span className="min-w-20 text-center type-ui tabular-nums" data-testid="activity-period">{periodLabel(filters, anchor)}</span>
-          <IconButton label={H.stepForward} size="sm" variant="quiet" disabled={atNow} onClick={stepForward}><ChevronRight /></IconButton>
-        </span>
-        <IconButton label={H.refresh} size="sm" variant="quiet" data-testid="activity-refresh" disabled={busy !== null} onClick={() => { void run().then(reload); reload(); }}><RefreshCw className={cn(busy !== null && 'animate-spin')} /></IconButton>
+        <span className="min-w-20 text-center type-ui tabular-nums text-muted-foreground" data-testid="activity-period">{periodLabel(filters, anchor)}</span>
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
       <div data-testid="activity-column" style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex w-full flex-col gap-6 px-gutter pt-6 pb-12">
         <LimitsRegion nonce={nonce} />
-        <div className="grid min-w-0 items-start gap-6 @5xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
-          <div className="flex min-w-0 flex-col gap-6">
-            <ScheduledRegion nonce={nonce} />
-            <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
-          </div>
-        </div>
+        <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
+        <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
+        <ScheduledRegion nonce={nonce} />
       </div>
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>

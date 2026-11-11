@@ -13,7 +13,7 @@ afterEach(async () => { for (const d of drivers.splice(0)) await d.stop().catch(
 
 function make(o: FakeOptions = {}, deps: Partial<ConstructorParameters<typeof CodexDriver>[1]> = {}) {
   const server = new FakeAppServer(o)
-  const d = new CodexDriver('s1', { codexPath: () => '/fake/bin/codex', spawn: server.spawn, baseEnv: {}, quietHintMs: 60_000, cancelGraceMs: 150, handshakeTimeoutMs: 3000, ...deps })
+  const d = new CodexDriver('s1', { codexPath: () => '/fake/bin/codex', spawn: server.spawn, baseEnv: {}, quietHintMs: 60_000, cancelGraceMs: 150, handshakeTimeoutMs: 3000, gate: () => ({ verified: true }), ...deps })
   drivers.push(d)
   const ev = {
     messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined }>, permissions: [] as DriverPermission[],
@@ -673,5 +673,84 @@ describe('models, effort, images, mode, perf', () => {
     await d.stop()
     expect(server.killed).toContain('SIGTERM')
     expect(d.status).toBe('idle')
+  })
+})
+
+
+describe('IDX-1167 safety gate: write modes need a recorded live check and a setup that cannot act without IDX', () => {
+  const rules = { kind: 'rules' as const, reason: CODEX_CLI.gate.rules }
+  const mcp = { kind: 'mcp' as const, reason: CODEX_CLI.gate.mcp }
+
+  it('unverified (no gate): only Plan only and Ask first are offered; Accept edits and Bypass are refused with the plain reason and nothing is spawned', async () => {
+    for (const mode of ['accept-edits', 'bypass'] as const) {
+      const { server, d, ev } = make({}, { gate: undefined })
+      await expect(start(d, mode)).rejects.toThrow(CODEX_CLI.gate.notVerified)
+      expect(server.received).toEqual([])
+      expect(ev.failures.at(-1)).toMatchObject({ code: 'unsafe_config' })
+    }
+    const { server, d } = make({}, { gate: undefined })
+    expect(await d.supportedModes()).toEqual(['ask', 'plan'])
+    await start(d, 'ask')
+    expect(server.sent('thread/start')).toHaveLength(1)
+    await expect(d.setMode('bypass')).rejects.toThrow(CODEX_CLI.gate.notVerified)
+    await d.setMode('plan')
+  })
+
+  it('verified: Accept edits and Bypass are offered and run; Auto and Don\'t ask stay dimmed (they run as Ask first)', async () => {
+    const { d } = make({}, { gate: () => ({ verified: true }) })
+    expect(await d.supportedModes()).toEqual(['ask', 'accept-edits', 'plan', 'bypass'])
+    await start(d, 'accept-edits')
+    await d.setMode('bypass')
+  })
+
+  it('allow rules in the owner\'s ~/.codex/rules: every writing mode is refused with the reason, Plan only still runs, nothing is spawned for Ask first', async () => {
+    for (const mode of ['ask', 'accept-edits', 'bypass'] as const) {
+      const { server, d } = make({}, { gate: () => ({ verified: true, blocked: [rules] }) })
+      await expect(start(d, mode)).rejects.toThrow(CODEX_CLI.gate.rules)
+      expect(server.received).toEqual([])
+    }
+    const { server, d } = make({}, { gate: () => ({ verified: true, blocked: [rules] }) })
+    expect(await d.supportedModes()).toEqual(['plan', 'blocked:rules'])
+    await start(d, 'plan')
+    expect(server.sent('thread/start')[0]!.params).toMatchObject({ approvalPolicy: 'never', sandbox: 'read-only' })
+  })
+
+  it('MCP tools Codex may run without asking: the same refusal, with its own reason', async () => {
+    const { server, d } = make({}, { gate: () => ({ verified: true, blocked: [mcp] }) })
+    await expect(start(d, 'ask')).rejects.toThrow(CODEX_CLI.gate.mcp)
+    expect(server.received).toEqual([])
+    expect(await d.supportedModes()).toEqual(['plan', 'blocked:mcp'])
+  })
+
+  it('a rule added after the chat started refuses the next message (no message is shown, no turn/start is sent)', async () => {
+    let blocked = false
+    const { server, d, ev } = make({}, { gate: () => ({ verified: true, ...(blocked ? { blocked: [rules] } : {}) }) })
+    await start(d, 'ask')
+    blocked = true
+    await expect(d.send({ text: 'hi' })).rejects.toThrow(CODEX_CLI.gate.rules)
+    expect(server.sent('turn/start')).toHaveLength(0)
+    expect(ev.messages).toEqual([])
+  })
+
+  it('a gate that cannot answer is the strictest one', async () => {
+    const { d } = make({}, { gate: () => { throw new Error('boom') } })
+    await expect(start(d, 'bypass')).rejects.toThrow(CODEX_CLI.gate.notVerified)
+  })
+})
+
+describe('IDX-1167 unknown is never zero: cost', () => {
+  it('a Codex turn that reports tokens carries costUsd null and totalCostUsd null (Codex reports no cost), never 0', async () => {
+    const { server, d, ev } = make()
+    await start(d)
+    await turn(d, server, async (id) => {
+      server.turnStarted(id)
+      server.itemCompleted(id, server.agentItem('m1', 'ok'))
+      server.tokenUsage(id, { totalTokens: 150, inputTokens: 100, cachedInputTokens: 40, outputTokens: 50, reasoningOutputTokens: 5 }, { totalTokens: 150, inputTokens: 100, outputTokens: 50 })
+      server.turnCompleted(id)
+    })
+    await until('done', () => d.status === 'done')
+    const usage = partsOf(ev.messages, 'usage')[0] as { costUsd: number | null; totalCostUsd: number | null }
+    expect(usage.costUsd).toBeNull()
+    expect(usage.totalCostUsd).toBeNull()
   })
 })

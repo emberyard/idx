@@ -46,7 +46,8 @@ export function Storage({ plan }: { plan: ReturnType<typeof usePlan> }) {
   return (
     <Section name={P.sections.storage}>
       <AsyncBoundary status={plan.status} error={plan.status === 'error' ? C.listFailedBody : plan.error} onRetry={plan.retry} isEmpty={plan.data === null} empty={null}
-        skeleton={<SkeletonList rows={4} />} errorTitle={C.listFailedTitle}>
+        skeleton={<SkeletonList rows={4} />} errorTitle={C.listFailedTitle}
+        errorState={<SettingRow label={C.listFailedTitle} help={C.listFailedBody}><Button size="sm" variant="secondary" onClick={plan.retry}>Retry</Button></SettingRow>}>
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
       <ChatCopies />

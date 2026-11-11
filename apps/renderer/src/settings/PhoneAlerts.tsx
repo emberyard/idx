@@ -1,4 +1,4 @@
-import { EllipsisVertical } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { PHONE_REMOTE } from '#config';
 import type { PhoneAlertKind, PhoneAlerts as Alerts, PhoneDevice, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { useEffect, useRef, useState } from 'react';
@@ -50,7 +50,7 @@ function PhoneBlock({ device, onChange }: { device: PhoneDevice; onChange: (a: A
         {a.subscribed ? (
           <DropdownMenu label={`${device.name}: more`} align="end"
             entries={[{ kind: 'item', id: 'test', label: PHONE_REMOTE.app.alertsTest, disabled: busy, onSelect: () => void test() }]}
-            trigger={(p) => <IconButton {...p} label={`${device.name}: more`} size="xs" variant="quiet" data-testid="phone-alerts-menu"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={`${device.name}: more`} size="xs" variant="quiet" data-testid="phone-alerts-menu"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
         <Switch aria-label={`${AL.enabled}: ${device.name}`} checked={a.enabled} disabled={busy} onChange={(e) => void set({ enabled: e.target.checked })} />
       </SettingRow>
