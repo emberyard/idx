@@ -39,13 +39,12 @@ describe('a narrow window keeps more of a chat title', () => {
     expect(LAYOUT.sidebar.narrow).toBeGreaterThan(LAYOUT.sidebar.min);
     expect(sidebarWidthFor(LAYOUT.sidebar.min, 1024)).toBe(LAYOUT.sidebar.min);
   });
-  it('the branch chip ends in an ellipsis (a block that truncates, not a flex box that clips)', async () => {
+  it('the branch chip ends in an ellipsis (its text is a truncating box inside the chip)', async () => {
     const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'feat/IDX-1164-kit-sidebar-inbox-panel', worktree: false, dirty: false, ahead: null, behind: null, copy: false }] }) });
     renderWithIdx(<BranchBadge sessionId="s1" />, { client });
     const chip = await screen.findByText(/feat\/IDX-1164/);
+    // The text sits in its own truncating box: a flex box that holds bare text clips it without an ellipsis.
     expect(chip.className).toMatch(/(^|\s)truncate(\s|$)/);
-    expect(chip.className).toMatch(/(^|\s)inline-block(\s|$)/);
-    expect(chip.className).not.toMatch(/inline-flex/);
-    expect(chip).toHaveAttribute('title', expect.stringContaining('feat/IDX-1164'));
+    expect(chip.parentElement).toHaveAttribute('title', expect.stringContaining('feat/IDX-1164'));
   });
 });
