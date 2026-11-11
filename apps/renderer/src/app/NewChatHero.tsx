@@ -4,7 +4,7 @@ import { NewChatHeading } from '../newchat/NewChatHeading';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { SquareTerminal } from 'lucide-react';
-import { DropdownMenu } from '../ui';
+import { DropdownMenu, IconButton, Tooltip } from '../ui';
 
 /**
  * Title over the centred composer of an empty chat. A quick chat's folder name is generated, so it is never shown.
@@ -22,7 +22,7 @@ export function EmptyCliAction() {
       kind: 'item', id: 'claude-terminal', icon: SquareTerminal,
       label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
       onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
-    }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} title={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground state-fill hover:text-foreground"><SquareTerminal aria-hidden className="size-icon-sm" /></button>} />
+    }]} trigger={(p) => <Tooltip label={NEW_CHAT_TERMINAL_LINK.menu}><IconButton {...p} label={NEW_CHAT_TERMINAL_LINK.menu} size="sm" variant="quiet" data-testid="empty-chat-menu"><SquareTerminal aria-hidden /></IconButton></Tooltip>} />
   );
 }
 

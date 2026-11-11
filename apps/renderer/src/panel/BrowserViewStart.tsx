@@ -43,7 +43,7 @@ function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: str
           <span className="min-w-0 flex-1 truncate type-code">{hp}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{s.process} · {s.pid}</span>
         </button>
-        <Button ref={confirm.trigger} size="xs" variant="ghost-muted" aria-label={copy.stopAria(hp)} data-action="stop-dev-server" onClick={confirm.ask}>{copy.stop}</Button>
+        <Button ref={confirm.trigger} size="xs" variant="quiet" aria-label={copy.stopAria(hp)} data-action="stop-dev-server" onClick={confirm.ask}>{copy.stop}</Button>
       </div>
       {startedBy || s.leaked ? (
         <p className="flex flex-wrap items-center gap-x-2 px-2 text-xs text-muted-foreground">

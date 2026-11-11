@@ -70,3 +70,25 @@ describe('ticket 935: matching and order', () => {
     expect(distinctHint('Fix totals', 'Totals are off by a cent')).toBe('Totals are off by a cent');
   });
 });
+
+// ticket 1183 (R2-69): ranked by match, matched characters marked, hidden-text-only hits dropped while visible ones exist.
+import { matchRanges as ranges } from './palette';
+describe('ticket 1183 palette search', () => {
+  it('marks the matched characters of a label', () => {
+    expect(ranges('check', 'Run the checkout flow')).toEqual([[8, 5]]);
+    expect(ranges('rtc', 'Run the checkout')).toEqual([[0, 1], [4, 1], [8, 1]]);
+    expect(ranges('zzz', 'Run the checkout')).toEqual([]);
+  });
+  it('drops rows that matched only hidden text while a row matches what is drawn', () => {
+    const base = { group: 'Chats' as const, running: false, recency: 0 };
+    const rows = [
+      { ...base, id: 'a', label: 'Review the checkout flow' },
+      { ...base, id: 'b', label: 'Old scratch notes', match: 'please check this' },
+    ] as unknown as Parameters<typeof rankPalette>[0];
+    const out = rankPalette(rows, 'check', 0, 10);
+    expect(out.map((r) => r.id)).toEqual(['a']);
+    expect(out[0]!.marks).toEqual([[11, 5]]);
+    // with no visible match the hidden hit stays
+    expect(rankPalette([rows[1]!], 'check', 0, 10).map((r) => r.id)).toEqual(['b']);
+  });
+});

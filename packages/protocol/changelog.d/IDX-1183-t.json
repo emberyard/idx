@@ -1,0 +1,8 @@
+{
+  "headline": "The dark app now reads as sidebar, page and cards instead of one flat slab.",
+  "behind": [
+    "Dark surfaces step apart: sidebar, page, cards and menus each sit a clear but calm step from the next, and the grain that muddied the sidebar is gone.",
+    "Hover and selected rows are quieter, controls come in two heights (28 and 32), chips are 20, and coloured left rails are a clean 3 px edge.",
+    "Menus from the message box open above its edge, toasts float above the message box, the search box shows its focus ring only for keyboard use, and the search palette marks what matched."
+  ]
+}

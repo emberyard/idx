@@ -51,7 +51,7 @@ export function LinkChooser() {
         ) : null}
         <div className="flex justify-end gap-2">
           <Button ref={first} variant="primary" size="sm" onClick={() => choose('panel')}>{C.chooserPanel}</Button>
-          <Button variant="outline" size="sm" onClick={() => choose('browser')}>{C.chooserBrowser}</Button>
+          <Button variant="secondary" size="sm" onClick={() => choose('browser')}>{C.chooserBrowser}</Button>
         </div>
       </div>
     </Dialog>

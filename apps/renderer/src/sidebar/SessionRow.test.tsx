@@ -121,7 +121,8 @@ describe('SessionRow (IDX-15)', () => {
   it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });
-    expect(b.querySelector('button')!.firstElementChild?.firstElementChild?.firstElementChild).toBe(glyph);
+    // ticket 1164 (K2): the kit Row's leading slot holds the mark, first in the row's one button.
+    expect(b.querySelector('button')!.firstElementChild?.firstElementChild).toBe(glyph);
     expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {

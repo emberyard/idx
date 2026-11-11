@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useLab } from '../store/labs';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 /**
  * ticket 726 (Labs `integrations.jira-pr`): a New chat box that holds only a ticket key (PROJECT-123) offers to load that ticket. One click reads its
@@ -65,14 +65,16 @@ export function TicketStart() {
     <section aria-label={JIRA_LINKS.copy.cardTitle} data-ticket-start className="mx-auto flex w-full max-w-chat-fluid flex-col gap-1.5 px-gutter pt-2">
       {status.configured ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" disabled={busy} title={JIRA_LINKS.copy.loadTicketHelp} data-ticket-load onClick={() => { void load(); }}>
-            {busy ? JIRA_LINKS.copy.loading(key) : JIRA_LINKS.copy.loadTicket(key)}
-          </Button>
+          <Tooltip label={JIRA_LINKS.copy.loadTicketHelp}>
+            <Button size="sm" variant="secondary" disabled={busy} data-ticket-load onClick={() => { void load(); }}>
+              {busy ? JIRA_LINKS.copy.loading(key) : JIRA_LINKS.copy.loadTicket(key)}
+            </Button>
+          </Tooltip>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>{JIRA_LINKS.copy.notConfigured}</span>
-          <Button size="sm" variant="outline" data-ticket-settings onClick={() => actions.openSettings('connections')}>{JIRA_LINKS.copy.openSettings}</Button>
+          <Button size="sm" variant="secondary" data-ticket-settings onClick={() => actions.openSettings('connections')}>{JIRA_LINKS.copy.openSettings}</Button>
         </div>
       )}
       {error ? <p role="alert" data-ticket-error className={cn('text-xs text-error-foreground')}>{error}</p> : null}

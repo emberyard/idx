@@ -3,7 +3,7 @@ import { type RefObject, useLayoutEffect, useState } from 'react';
 
 export interface Rect { left: number; top: number; width: number; height: number }
 export type FloatSide = 'top' | 'bottom';
-export interface FloatOpts { side: FloatSide; align: 'start' | 'end' | 'center' }
+export interface FloatOpts { side: FloatSide; align: 'start' | 'end' | 'center'; /** Menus and popovers: clear the edge of the box the anchor sits in (`avoidBox`). Tooltips stay on their anchor. */ avoid?: boolean }
 export interface Viewport { width: number; height: number }
 /**
  * Where a floating element goes. `maxHeight` is the room on the chosen side (the element scrolls inside it);
@@ -73,6 +73,19 @@ function watch(update: () => void, els: (HTMLElement | null | undefined)[]): () 
   };
 }
 
+/**
+ * ticket 1183 (R2-11): a chip inside the message box opened its menu from the chip's own edge, so the menu covered the top of the box (45 px) and drew over
+ * its edge. An anchor that sits inside a box marked `[data-float-clear]` (the message box, `.composer-surface`, is one) places the menu against THAT box's
+ * edge instead, keeping the anchor's own left and width for alignment. The gap and the viewport margin are the collision padding.
+ */
+export const FLOAT_CLEAR = '[data-float-clear], .composer-surface';
+export function avoidBox(anchor: Element, a: Rect): Rect {
+  const box = anchor.closest(FLOAT_CLEAR);
+  if (!box) return a;
+  const b = box.getBoundingClientRect();
+  return { left: a.left, width: a.width, top: b.top, height: b.height };
+}
+
 export function useFloating(
   anchor: RefObject<HTMLElement | null>,
   floating: RefObject<HTMLElement | null>,
@@ -83,12 +96,13 @@ export function useFloating(
   useLayoutEffect(() => {
     if (!open) return;
     const update = () => {
-      const a = anchor.current?.getBoundingClientRect();
+      const a0 = anchor.current?.getBoundingClientRect();
+      const a = a0 && anchor.current && opts.avoid ? avoidBox(anchor.current, a0) : a0;
       const el = floating.current;
       const f = el?.getBoundingClientRect();
       if (!a || !el || !f) return;
       // Natural height: a capped (scrolling) element reports its full content in scrollHeight.
-      const p = placeFloating(a, { width: f.width, height: Math.max(f.height, el.scrollHeight) }, { ...opts, viewport: viewport() });
+      const p = placeFloating(a, { width: f.width, height: Math.max(f.height, el.scrollHeight) }, { side: opts.side, align: opts.align, viewport: viewport() });
       setPos((prev) => (same(prev, p) ? prev : p));
     };
     update();

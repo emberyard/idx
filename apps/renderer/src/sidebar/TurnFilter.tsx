@@ -6,7 +6,7 @@ import { useActions, useIdxStore } from '../store/context';
 import { matchesTurnFilter, turnCounts, type TurnFilterId } from '../store/turn';
 import { useTurnFilter } from './turnFilterStore';
 import { useTurnEntries } from './useTurnEntries';
-import { toast } from '../ui';
+import { Chip, toast } from '../ui';
 import { sessionLabel } from '../store/selectors';
 
 const CHOICES: ReadonlyArray<{ id: Exclude<TurnFilterId, 'all'>; label: string }> = [
@@ -33,14 +33,8 @@ export function TurnFilter() {
         const n = counts[c.id];
         const on = filter === c.id;
         return (
-          <button key={c.id} type="button" aria-pressed={on} data-turn-choice={c.id} disabled={n === 0 && !on}
-            onClick={() => set(on ? 'all' : c.id)}
-            className={cn('inline-flex h-control-xs items-center gap-1 rounded-md px-1.5 text-2xs font-medium transition-quick disabled:opacity-40',
-              on ? 'bg-sidebar-row-active text-sidebar-foreground shadow-none' : 'text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground')}>
-            {c.id === 'flagged' ? <Flag aria-hidden className="size-icon-status" /> : null}
-            {c.label}
-            <span className="tabular-nums text-sidebar-muted-foreground">{TURN.filter.count(n)}</span>
-          </button>
+          <Chip key={c.id} variant="filter" size="sm" label={`${c.label} ${TURN.filter.count(n)}`} selected={on} disabled={n === 0 && !on}
+            onClick={() => set(on ? 'all' : c.id)} testId={`turn-choice-${c.id}`} icon={c.id === 'flagged' ? <Flag aria-hidden /> : undefined} />
         );
       })}
     </div>

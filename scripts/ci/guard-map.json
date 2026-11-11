@@ -157,6 +157,17 @@
       "scans": [
         "packages/tokens/src/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/ellipsisGlyph.test.ts",
+      "scans": [
+        "apps/desktop/src/",
+        "apps/phone/src/",
+        "apps/mobile/src/",
+        "packages/protocol/src/",
+        "packages/adapter-codex/src/",
+        "packages/adapter-gemini/src/"
+      ]
     }
   ],
   "notGuards": {

@@ -109,7 +109,7 @@ it('Keep / Discard are not offered for a regular project; New sandbox always is'
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'sandbox');
   expect(screen.queryByText(/Move to a project/)).toBeNull();
   expect(screen.queryByText(/Discard sandbox/)).toBeNull();
-  expect(screen.getByText('New sandbox')).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: /New sandbox/ })).toBeInTheDocument(); // the typed word is a <mark> inside the label (ticket 1183)
 });
 
 it('searches message text across sessions after a pause and opens the matching session (audit Later)', async () => {
