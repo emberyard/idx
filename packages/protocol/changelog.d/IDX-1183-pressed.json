@@ -1,8 +1,0 @@
-{
-  "headline": "A pressed Allow still goes through after you leave the card.",
-  "behind": [
-    "Pressing Allow on a low-risk request, or Allow all safe, still waits 5 seconds so you can undo it. Leaving the card, opening another chat, or the window losing focus no longer drops that press.",
-    "While those 5 seconds run, a quiet notice stays up wherever you are: Undo, or Run now. It does not take focus.",
-    "The press is dropped, and nothing is sent, only when that request is gone or changed, the chat is stopped or archived, the connection drops, or the app is closing. The card says which."
-  ]
-}

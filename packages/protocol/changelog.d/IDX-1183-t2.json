@@ -1,8 +1,0 @@
-{
-  "headline": "Fewer edges and no decoration: one card, one shadow recipe, still loaders.",
-  "behind": [
-    "Approval and Inbox cards lose their coloured left bar; the risk chip carries the colour. Dark cards are a fill step with no border.",
-    "Corners come in four sizes (6, 8, 12, 16), floating layers share one shadow, and a card title is 14.",
-    "Running chats in the list no longer pulse; hover and selected states are plain fills."
-  ]
-}

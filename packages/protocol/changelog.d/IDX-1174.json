@@ -1,6 +1,0 @@
-{
-  "headline": "Small fixes.",
-  "behind": [
-    "The quick check for pull requests into dev no longer fails on a desktop notices test: it now tests before it builds, like the full check."
-  ]
-}
