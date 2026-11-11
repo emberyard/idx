@@ -33,7 +33,7 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
               {switchLines(from, warning).map((l) => <li key={l}>{l}</li>)}
             </ul>
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setWarning(null)}>{CAPABILITY_COPY.switch.cancel}</Button>
+              <Button variant="secondary" onClick={() => setWarning(null)}>{CAPABILITY_COPY.switch.cancel}</Button>
               <Button onClick={() => { const p = warning; setWarning(null); proceed(p); }}>{CAPABILITY_COPY.switch.confirm}</Button>
             </div>
           </div>

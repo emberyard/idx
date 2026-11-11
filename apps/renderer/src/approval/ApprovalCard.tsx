@@ -171,7 +171,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
               {state === 'review' ? (
                 <HoldAllow armed={armed} disabled={resuming} className={SLOT} onDone={flow.holdDone} />
               ) : high ? (
-                <Button size="sm" variant="outline" data-testid="approval-review" data-review disabled={resuming} className={cn(SLOT, 'border-error/70 text-error-foreground hover:bg-error-surface')} onClick={click('allow')}>
+                <Button size="sm" variant="secondary" data-testid="approval-review" data-review disabled={resuming} className={cn(SLOT, 'border-error/70 text-error-foreground hover:bg-error-surface')} onClick={click('allow')}>
                   {SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} className={hint} /></Button>
               ) : (
                 <Button size="sm" data-testid="approval-allow" className={SLOT} disabled={resuming} onClick={click('allow')}>{allowLabel} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
@@ -188,14 +188,14 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
       {/* Secondary answers: never in the two slots, quiet (muted text, foreground on hover), after the slots in reading and tab order. Their key hints show only while the card has focus. */}
       {(canAnswer || state === 'review') && !reason ? (
         <div data-testid="approval-secondary" className="mt-1 flex min-w-0 flex-wrap items-center justify-end gap-1">
-          {state === 'review' ? <Button size="sm" variant="ghost-muted" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
+          {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
           {allowAlways && state !== 'review' ? (
-            <Button size="sm" variant="ghost-muted" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
+            <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
               className="type-meta max-w-full" onClick={click('always')}>
               <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} className={hint} />
             </Button>
           ) : null}
-          <Button size="sm" variant="ghost-muted" className="type-meta" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
+          <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
         </div>
       ) : null}
       {reason ? (
@@ -246,7 +246,7 @@ function RowCommand({ permission, command, showAll, onShowAll }: { permission: P
           <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
         </code>
       )}
-      {long ? <Button size="xs" variant="ghost-muted" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
+      {long ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
     </div>
   );
 }

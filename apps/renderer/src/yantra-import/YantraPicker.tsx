@@ -12,7 +12,7 @@ import { formatAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient } from '../store/context';
-import { AsyncBoundary, Badge, Button, Dialog, EmptyState, Input, SkeletonList, toast, Truncate } from '../ui';
+import { AsyncBoundary, Badge, Button, Check, Dialog, EmptyState, Input, SkeletonList, toast, Truncate } from '../ui';
 
 const C = YANTRA_IMPORT.copy;
 
@@ -43,7 +43,7 @@ const detect = (client: HostClient): Promise<boolean> => client.call('yantra.det
 export function YantraHomeButton() {
   const yes = useYantraFound();
   if (!yes) return null;
-  return <Button size="xs" variant="outline" onClick={openYantraPicker}><FolderInput aria-hidden />{C.menu}</Button>;
+  return <Button size="sm" variant="secondary" onClick={openYantraPicker}><FolderInput aria-hidden />{C.menu}</Button>;
 }
 
 /** Mounted once per window (App root). */
@@ -102,7 +102,7 @@ function Picker({ onDone }: { onDone(): void }) {
     <div className="flex min-h-0 flex-col gap-3 pt-3">
       <div className="flex items-center gap-2 px-4">
         <Input ref={search} autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={C.search} aria-label={C.search} className="flex-1" />
-        <Button size="xs" variant="ghost" disabled={shownPickable.length === 0} onClick={toggleShown}>{allShownPicked ? 'Select none' : 'Select all'}</Button>
+        <Button size="sm" variant="ghost" disabled={shownPickable.length === 0} onClick={toggleShown}>{allShownPicked ? 'Select none' : 'Select all'}</Button>
       </div>
       <div className="max-h-composer-max min-h-0 overflow-y-auto border-y border-border">
         <AsyncBoundary status={list.status} error={list.error} onRetry={list.retry} isEmpty={rows.length === 0} errorTitle="Yantra's project list didn't load"
@@ -114,13 +114,13 @@ function Picker({ onDone }: { onDone(): void }) {
               return (
                 <li key={p.path} data-yantra-row={p.path} className="border-b border-border last:border-b-0">
                   <label className={can ? 'flex cursor-pointer items-center gap-3 px-4 py-2 state-fill' : 'flex items-center gap-3 px-4 py-2 opacity-60'}>
-                    <input type="checkbox" className="accent-primary" disabled={!can} checked={can && picked.has(p.path)} onChange={() => toggle(p.path)} aria-label={p.name} />
+                    <Check disabled={!can} checked={can && picked.has(p.path)} onChange={() => toggle(p.path)} aria-label={p.name} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="flex min-w-0 items-center gap-2">
                         <Truncate text={p.name} className="text-sm font-medium text-foreground" />
                         {p.sandbox ? <Badge>{C.sandbox}</Badge> : null}
-                        {p.missing ? <Badge tone="warning">{C.missing}</Badge> : null}
-                        {p.inIdx ? <Badge tone="success">{C.already}</Badge> : null}
+                        {p.missing ? <Badge tone="attn">{C.missing}</Badge> : null}
+                        {p.inIdx ? <Badge tone="ok">{C.already}</Badge> : null}
                       </span>
                       <Truncate text={p.path} className="type-code text-muted-foreground" />
                     </span>
@@ -134,9 +134,9 @@ function Picker({ onDone }: { onDone(): void }) {
       </div>
       <div className="flex items-center gap-3 px-4 pb-4">
         <label className="mr-auto flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <input type="checkbox" className="accent-primary" checked={openAfter} onChange={(e) => setOpenAfter(e.target.checked)} />{C.openAfter}
+          <Check checked={openAfter} onChange={(e) => setOpenAfter(e.target.checked)} />{C.openAfter}
         </label>
-        <Button variant="outline" onClick={onDone}>Cancel</Button>
+        <Button variant="secondary" onClick={onDone}>Cancel</Button>
         <Button disabled={picked.size === 0 || busy} onClick={() => void add()}>{picked.size > 0 ? `Add ${picked.size}` : 'Add'}</Button>
       </div>
     </div>

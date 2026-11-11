@@ -4,7 +4,7 @@ import type { SupervisorChat } from '@idx/protocol/supervisor';
 import { useCallback, useEffect, useState } from 'react';
 import { formatDuration, formatUsd } from '../lib/format';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Input, Switch, toast } from '../ui';
+import { Input, Switch, TextLink, toast } from '../ui';
 import { Card, Row } from './parts';
 import { SettingRow } from './row';
 import type { SupervisorList } from '../host/rpc';
@@ -128,7 +128,7 @@ function FlagRow({ chat }: { chat: SupervisorChat }) {
     <li data-supervisor-chat={chat.sessionId} className="flex flex-col gap-1 px-3 py-2">
       <div className="flex items-baseline gap-2">
         <span className="min-w-0 truncate text-sm font-medium" title={`${chat.projectName} · ${chat.chatName}`}>{chat.projectName} · {chat.chatName}</span>
-        {projectId ? <button type="button" className="shrink-0 text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => void actions.openChat(projectId, chat.sessionId)}>{C.open}</button> : null}
+        {projectId ? <TextLink className="shrink-0" onClick={() => void actions.openChat(projectId, chat.sessionId)}>{C.open}</TextLink> : null}
       </div>
       <ul className="flex flex-col gap-0.5">
         {chat.flags.map((f) => (

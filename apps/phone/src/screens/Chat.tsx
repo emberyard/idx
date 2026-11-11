@@ -16,10 +16,12 @@ import { usePr } from '../ship';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
-import { BypassSheet, Header, Loader, ModeMark, modeClass, ago, elapsed, statusWord, useCliName, when } from '../parts/ui';
+import { BypassSheet, Header, ModeMark, modeClass, ago, elapsed, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
+import { BareButton, Button, Chip, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -72,7 +74,7 @@ export function workingLine(messages: readonly Message[], now: number, lastOutpu
   const steps = turnSteps(messages);
   const step = steps.length > 0 ? steps[steps.length - 1]!.title : null;
   const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
-  return [step ?? A.working, since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null, quiet].filter(Boolean).join(' · ');
+  return [step ?? PHONE_WORDS.state.running, since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null, quiet].filter(Boolean).join(' · ');
 }
 
 /**
@@ -298,23 +300,21 @@ export function ChatScreen({ id }: { id: string }) {
           {rail.map((s) => {
             const line = waiting[s.id]?.title || s.preview || statusWord(s.status);
             return (
-              <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><span className="row-meta">{when(s.lastEventAt, now)}</span>{line ? <span className="rail-line">{line}</span> : null}</a></li>
+              <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><RowMeta>{when(s.lastEventAt, now)}</RowMeta>{line ? <span className="rail-line">{line}</span> : null}</a></li>
             );
           })}
         </ul>
       ) : null}
       </div>
       {picking ? (
-        <div className="sheet-back" role="presentation" onClick={() => setPicking(false)}>
-          <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>
-            <legend>{A.mode}</legend>
-            {PHONE_REMOTE.modes.map((m) => (
-              <button key={m} type="button" className={`choice${modeClass(m)}`} data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
-                <ModeMark mode={m} /><small>{permissionModeInfo(m).description}</small>
-              </button>
-            ))}
-          </fieldset>
-        </div>
+        <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
+          <span className="pick-label" id="mode-pick-title">{A.mode}</span>
+          {PHONE_REMOTE.modes.map((m) => (
+            <RowButton key={m} variant="selectable" className={modeClass(m)} data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
+              <ModeMark mode={m} /><small>{permissionModeInfo(m).description}</small>
+            </RowButton>
+          ))}
+        </Sheet>
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="chat-body">
@@ -326,9 +326,9 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
-        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
+        {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
-        {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
+        {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
@@ -338,21 +338,21 @@ export function ChatScreen({ id }: { id: string }) {
       </div>
       {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
       {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
-      {atEnd ? null : <button type="button" className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</button>}
+      {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
           {session ? (
-            <button type="button" className={`mode-inline${modeClass(session.permissionMode ?? 'ask')}`} data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+            <Chip inline variant="value" className={modeClass(session.permissionMode ?? 'ask')} data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
               <ModeMark mode={session.permissionMode ?? 'ask'} />
-            </button>
+            </Chip>
           ) : null}
-          {canDictate ? <button type="button" className={`round-btn round-quiet dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></button> : null}
-          <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
+          {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+          <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
-          {text.trim() || sending ? <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={sending}><Icon name="up" /></button> : null}
+          {working ? <IconButton round="quiet" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton> : null}
+          {text.trim() || sending ? <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending}><Icon name="up" /></IconButton> : null}
         </div>
       </form>
       </div>

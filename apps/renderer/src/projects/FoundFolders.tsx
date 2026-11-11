@@ -69,14 +69,14 @@ function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { C
         {f.lastActivityAt === null ? PROJECT_CARDS.copy.never : `${PROJECT_CARDS.copy.states[f.state]} · ${formatAge(now - f.lastActivityAt)}`}
       </span>
       <div className={COL.actions}>
-        <Button size="xs" variant="outline" data-found-add={f.path} aria-label={`${C.addAsProject}: ${name}`} onClick={onAdd}><FolderPlus aria-hidden />{C.add}</Button>
+        <Button size="xs" variant="secondary" data-found-add={f.path} aria-label={`${C.addAsProject}: ${name}`} onClick={onAdd}><FolderPlus aria-hidden />{C.add}</Button>
         <Button size="xs" variant="ghost" data-found-ignore={f.path} aria-label={`${C.ignore}: ${name}`} onClick={onIgnore}>{C.ignore}</Button>
         <Tooltip label={C.reveal}>
-          <IconButton label={`${C.reveal}: ${name}`} size="xs" variant="ghost-muted" data-found-reveal={f.path} onClick={() => void preload().revealInFinder(f.path)}><FolderOpen /></IconButton>
+          <IconButton label={`${C.reveal}: ${name}`} size="xs" variant="quiet" data-found-reveal={f.path} onClick={() => void preload().revealInFinder(f.path)}><FolderOpen /></IconButton>
         </Tooltip>
         <DropdownMenu label="Found folder actions" align="end" open={menu} onOpenChange={setMenu}
           entries={menu ? [{ kind: 'item', id: 'ignore-parent', label: C.ignoreParent, onSelect: onIgnoreParent }] : []}
-          trigger={(p) => <IconButton {...p} label={`Found folder actions: ${name}`} size="xs" variant="ghost-muted" data-found-menu={f.path}><Ellipsis /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`Found folder actions: ${name}`} size="xs" variant="quiet" data-found-menu={f.path}><Ellipsis /></IconButton>} />
       </div>
     </div>
   );
@@ -91,7 +91,7 @@ function Worktrees({ f, now }: { f: FoundFolder; now: number }) {
           <Truncate text={w.branch ?? shortPath(w.path)} className="w-40 shrink-0 text-foreground" />
           <Truncate text={w.path} className="min-w-0 flex-1" />
           <span className="shrink-0 tabular-nums text-muted-foreground">{w.lastAt === null ? '' : formatAge(now - w.lastAt)}</span>
-          <IconButton label={`${C.reveal}: ${w.path}`} size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(w.path)}><FolderOpen /></IconButton>
+          <IconButton label={`${C.reveal}: ${w.path}`} size="xs" variant="quiet" onClick={() => void preload().revealInFinder(w.path)}><FolderOpen /></IconButton>
         </li>
       ))}
     </ul>
@@ -155,7 +155,7 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
             <Button size="xs" variant="ghost" data-found-restore onClick={() => void run(() => client.call('found.restore', {}))}>{C.restoreIgnored}</Button>
           </span>
         ) : null}
-        <Button size="xs" variant="outline" data-found-scan disabled={s.running} onClick={() => void run(() => client.call('found.scan', {}))}>{s.running ? <Loader /> : <RefreshCw aria-hidden />}{C.scanNow}</Button>
+        <Button size="xs" variant="secondary" data-found-scan disabled={s.running} onClick={() => void run(() => client.call('found.scan', {}))}>{s.running ? <Loader /> : <RefreshCw aria-hidden />}{C.scanNow}</Button>
       </div>
       {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-muted-foreground">{C.partial}</p> : null}
       {res.cap !== null ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.limited(res.cap)}</p> : null}

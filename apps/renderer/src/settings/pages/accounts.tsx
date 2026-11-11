@@ -42,7 +42,7 @@ function HeadActions({ onDetected }: { onDetected(): void }) {
   };
   return (
     <PageActions>
-      <Button size="sm" variant="outline" loading={busy} disabled={!host.ready} data-setting-action="action:detectAll" data-setting-key="action:detectAll" onClick={() => void run()}>Detect all</Button>
+      <Button size="sm" variant="secondary" loading={busy} disabled={!host.ready} data-setting-action="action:detectAll" data-setting-key="action:detectAll" onClick={() => void run()}>Detect all</Button>
       <AddAccountButton />
     </PageActions>
   );

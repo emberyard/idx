@@ -30,7 +30,7 @@ export function ChecksList({ checks, unavailable }: { checks: readonly PrCheck[]
             <span className="min-w-0 flex-1 truncate text-foreground" title={c.name}>{c.name}</span>
             {c.workflow ? <span className="hidden min-w-0 max-w-40 truncate text-muted-foreground @md:inline" title={c.workflow}>{c.workflow}</span> : null}
             <span className="w-14 shrink-0 text-right tabular-nums text-muted-foreground">{d === null ? '' : SHIP_UI.duration(d)}</span>
-            {c.link ? <Button size="xs" variant="ghost-muted" onClick={() => void preload().openExternal(c.link)}>{REVIEW.copy.checksList.open}</Button> : <span className="w-10 shrink-0" />}
+            {c.link ? <Button size="sm" variant="quiet" onClick={() => void preload().openExternal(c.link)}>{REVIEW.copy.checksList.open}</Button> : <span className="w-10 shrink-0" />}
           </li>
         );
       })}

@@ -6,7 +6,7 @@ import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { asOfText, resetText, windowInfo } from './meta';
 import { cn } from '../lib/cn';
-import { Badge, Button, Dialog } from '../ui';
+import { Badge, Button, Dialog, Meter } from '../ui';
 import { kindInfo } from '../store/profiles';
 
 /** Company mark for the account (ticket 813). A kind with no company keeps a generic mark. */
@@ -55,10 +55,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
         return (
           <div key={w.id} data-usage-window={w.id} className="contents">
             <span className="truncate" title={info.tooltip}>{name}</span>
-            <span role="meter" aria-label={`${name} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
-              className="relative h-1 overflow-hidden rounded-full bg-muted">
-              <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(w.percent ?? 0))} style={{ width: `${p}%` }} />
-            </span>
+            <Meter value={p} label={`${name} usage`} valueText={`${w.percent ?? 0}% used`} />
             <span className="text-right tabular-nums" title={(w.percent ?? 0) >= 100 ? ACCOUNTS.copy.meterFull : (w.percent ?? 0) >= ACCOUNTS.usage.warnAtPercent ? ACCOUNTS.copy.meterNear : undefined}>{w.percent}%{(w.percent ?? 0) >= 100 ? <CircleAlert aria-hidden className="ml-0.5 inline size-icon-sm text-danger" /> : null}{(w.percent ?? 0) >= ACCOUNTS.usage.warnAtPercent ? <span className="sr-only"> {(w.percent ?? 0) >= 100 ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}</span> : null}</span>
             <span className={cn('hidden truncate sm:inline', p >= ACCOUNTS.usage.warnAtPercent && 'font-medium', p >= 100 ? 'text-danger-text' : p >= ACCOUNTS.usage.warnAtPercent ? 'text-attn-text' : undefined)}>{p >= ACCOUNTS.usage.warnAtPercent ? `${p >= 100 ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}${reset ? ' \u00b7 ' : ''}` : ''}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
           </div>
@@ -142,7 +139,7 @@ export function MeteredConfirm({ account, open, onCancel, onConfirm }: { account
         <p>{kindInfo(account).label}. {ACCOUNTS.copy.meteredBody}</p>
       </div>
       <div className="flex justify-end gap-2 p-4">
-        <Button ref={cancel} variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button ref={cancel} variant="secondary" onClick={onCancel}>Cancel</Button>
         <Button onClick={onConfirm}>{ACCOUNTS.copy.meteredConfirm}</Button>
       </div>
     </Dialog>

@@ -19,6 +19,8 @@ import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
+import { ButtonLink, Notice } from './kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export const ConnContext = createContext<Connection | null>(null);
 export function useConn(): Connection {
@@ -154,13 +156,13 @@ function Banner({ route }: { route: Route }) {
   const a = PHONE_REMOTE.app;
   if (conn === 'unpaired') {
     return (
-      <div className="banner banner-error" role="alert" data-testid="phone-unpaired">
+      <Notice banner variant="error" role="alert" data-testid="phone-unpaired">
         <p>{a.unpaired}</p>
-        <a className="btn btn-secondary" href="/pair">{a.pairAgain}</a>
-      </div>
+        <ButtonLink start href="/pair">{PHONE_WORDS.buttons.pairAgain}</ButtonLink>
+      </Notice>
     );
   }
-  return <div className="banner" role="status" data-testid="phone-offline">{conn === 'connecting' ? a.connecting : a.offline}</div>;
+  return <Notice banner role="status" data-testid="phone-offline">{conn === 'connecting' ? a.connecting : a.offline}</Notice>;
 }
 
 /** IDX-624: the phone app. Every screen reads the store; the connection keeps it current (events) and reloads after a reconnect. */

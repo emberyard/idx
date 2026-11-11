@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { useId } from 'react';
 import { cn } from '../lib/cn';
 
@@ -20,7 +20,7 @@ const fills: Record<CardVariant, string> = {
 const rails: Record<CardTone, string> = { attn: 'bg-attn', danger: 'bg-danger' };
 const padding = { md: 'p-4', sm: 'p-3' } as const;
 
-export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
+export interface CardProps extends Omit<ComponentPropsWithRef<'div'>, 'title'> {
   variant?: CardVariant;
   size?: keyof typeof CARD_PADDING;
   /** The rail colour of an `alert` card. */
