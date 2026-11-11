@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
-import { Button, DropdownMenu, IconButton, useOverlayStore } from '../ui';
+import { Button, DropdownMenu, IconButton, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { PAGES } from './pages';
 import { HostSettingsProvider, PageContext } from './row';
@@ -31,10 +31,10 @@ function TopNav({ section }: { section: string }) {
       <div className="flex items-center gap-2">
         <DropdownMenu label={SETTINGS_NAV.copy.topNavLabel} align="start"
           entries={PAGE_LIST.map((p) => ({ kind: 'item' as const, id: p.id, label: p.label, checked: p.id === section, onSelect: () => actions.openSettings(p.id) }))}
-          trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${pageLabel(section as never)}`} className="min-w-40 justify-between">{pageLabel(section as never)}<span aria-hidden>▾</span></Button>} />
-        <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="ghost-muted" aria-pressed={searching} onClick={() => { setSearching(!searching); setQuery(''); }}><Search aria-hidden /></IconButton>
+          trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${pageLabel(section as never)}`} className="min-w-40 justify-between">{pageLabel(section as never)}<span aria-hidden>▾</span></Button>} />
+        <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="quiet" aria-pressed={searching} onClick={() => { setSearching(!searching); setQuery(''); }}><Search aria-hidden /></IconButton>
       </div>
-      {searching ? <div className="rounded-lg border border-border bg-card p-2"><SettingsSearch query={query} onQuery={setQuery} autoFocus /></div> : null}
+      {searching ? <KitCard size="sm" className="p-2"><SettingsSearch query={query} onQuery={setQuery} autoFocus /></KitCard> : null}
     </div>
   );
 }
@@ -47,7 +47,7 @@ function PageMenu({ section, title }: { section: string; title: string }) {
     <>
       <DropdownMenu label={SETTINGS_NAV.copy.pageMenu} align="end"
         entries={[{ kind: 'item', id: 'reset-page', label: SETTINGS_NAV.copy.resetPage, onSelect: reset.open }]}
-        trigger={(p) => <IconButton {...p} label={SETTINGS_NAV.copy.pageMenu} size="sm" variant="ghost-muted" data-testid="settings-reset"><EllipsisVertical aria-hidden /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={SETTINGS_NAV.copy.pageMenu} size="sm" variant="quiet" data-testid="settings-reset"><EllipsisVertical aria-hidden /></IconButton>} />
       {reset.dialog}
     </>
   );

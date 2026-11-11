@@ -1,15 +1,15 @@
 import { USAGE_ACTIVITY } from '#config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow } from '@idx/protocol/observability';
-import { X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, formatUsd, relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
-import { Button, Segmented, toast } from '../ui';
+import { CircleAlert } from 'lucide-react';
+import { Button, Chip, Segmented, TextLink, toast, Tooltip } from '../ui';
 import { changePercent, cliLabel, hasFilters, rowName, type ActivityFilters } from '../usage/activityModel';
-import { cliMarkId, cliOrder, dayBars, filterChips, footerOf, isComplete, sharePercent, sumColumn, type DayBar } from './costModel';
+import { cliMarkId, cliOrder, dayBars, filterChips, footerOf, isComplete, sharePercent, type DayBar } from './costModel';
 import { FilterButton } from './FilterPopover';
 import { Card, DataTable, NotReported, Region, sortBy, type Column, type TableSort } from './parts';
 
@@ -106,15 +106,17 @@ function nameCell(group: ActivityGroupBy, r: ActivityRow, onOpen: (r: ActivityRo
     const where = [r.projectName ?? A.copy.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
     return (
       <span className="flex min-w-0 flex-col">
-        <button type="button" disabled={!r.projectId || (r.label === null && r.status === null)} title={name} aria-label={C.openChat(name)} onClick={() => onOpen(r)} className="truncate rounded-sm text-left hover:underline focus-ring disabled:no-underline">{name}</button>
+        <Tooltip label={name}><TextLink tone="inherit" disabled={!r.projectId || (r.label === null && r.status === null)} aria-label={C.openChat(name)} onClick={() => onOpen(r)} className="truncate no-underline hover:underline disabled:no-underline">{name}</TextLink></Tooltip>
         <span className="truncate type-meta text-muted-foreground" title={where}>{where}</span>
       </span>
     );
   }
   return (
-    <button type="button" title={name} aria-label={C.filterRow(name)} onClick={() => onFilter(r)} className="flex min-w-0 items-center gap-2 rounded-sm text-left hover:underline focus-ring">
-      {group === 'cli' ? <CliMark cli={r.key} /> : null}<span className="truncate">{name}</span>
-    </button>
+    <Tooltip label={name}>
+      <TextLink tone="inherit" aria-label={C.filterRow(name)} onClick={() => onFilter(r)} className="flex min-w-0 items-center gap-2 no-underline hover:underline">
+        {group === 'cli' ? <CliMark cli={r.key} /> : null}<span className="truncate">{name}</span>
+      </TextLink>
+    </Tooltip>
   );
 }
 
@@ -197,9 +199,9 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
     <Region id="activity-cost" title={C.title}
       actions={<FilterButton filters={filters} set={set} options={cliRes?.options} profiles={profiles} onClear={clear} />}>
       {enabled === false ? (
-        <p className="flex flex-wrap items-center gap-3 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="outline" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>
+        <p className="flex flex-wrap items-center gap-3 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="secondary" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>
       ) : byCli.status === 'error' ? (
-        <p role="alert" data-testid="activity-cost-error" className="flex flex-wrap items-center gap-2 type-ui text-danger-text">{A.copy.failed(byCli.error ?? '')}<Button size="sm" variant="outline" onClick={byCli.retry}>{A.copy.retry}</Button></p>
+        <p role="alert" data-testid="activity-cost-error" className="flex flex-wrap items-center gap-2 type-ui text-danger-text"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{A.copy.failed(byCli.error ?? '')}<Button size="sm" variant="secondary" onClick={byCli.retry}>{A.copy.retry}</Button></p>
       ) : !cliRes ? (
         <p className="type-ui text-muted-foreground" aria-busy>{A.copy.loading}</p>
       ) : nothingEver || t!.turns === 0 && !hasFilters(filters) ? (
@@ -217,7 +219,7 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
           </div>
           {chips.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="activity-chips">
-              {chips.map((c) => <button key={c.id} type="button" aria-label={C.chipRemove(c.label)} onClick={() => set(c.remove)} className="inline-flex h-control-xs items-center gap-1 rounded-full border border-border bg-background px-2.5 type-caption state-fill focus-ring">{c.label}<X aria-hidden className="size-icon-sm" /></button>)}
+              {chips.map((c) => <Chip key={c.id} variant="removable" size="sm" label={c.label} removeLabel={C.chipRemove(c.label)} onRemove={() => set(c.remove)} />)}
               <Button size="sm" variant="ghost" onClick={clear}>{C.clear}</Button>
             </div>
           ) : null}
@@ -234,7 +236,7 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
                     <Segmented label={C.breakdown} value={group} onValueChange={(g) => set({ group: g })} options={A.groups.map((g) => ({ value: g.id, label: g.label }))} />
                   </div>
                 </div>
-                {groupState.status === 'error' ? <p role="alert" className="flex flex-wrap items-center gap-2 type-ui text-danger-text">{A.copy.failed(groupState.error ?? '')}<Button size="sm" variant="outline" onClick={groupState.retry}>{A.copy.retry}</Button></p>
+                {groupState.status === 'error' ? <p role="alert" className="flex flex-wrap items-center gap-2 type-ui text-danger-text"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{A.copy.failed(groupState.error ?? '')}<Button size="sm" variant="secondary" onClick={groupState.retry}>{A.copy.retry}</Button></p>
                   : !groupRes ? <p className="type-ui text-muted-foreground" aria-busy>{A.copy.loading}</p>
                     : <Breakdown res={groupRes} group={group} filters={filters} now={now} onRow={filterBy} onOpen={open} />}
               </div>

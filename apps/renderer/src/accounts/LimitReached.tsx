@@ -9,7 +9,7 @@ import { openLink } from '../links/openLink';
 import { forkTargets, useForkTo } from '../chat/ForkToCli';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, IconButton, Switch, toast } from '../ui';
+import { Button, IconButton, Switch, toast, Tooltip } from '../ui';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
 import { reminderKey, useChatLimit, useLimitReminders, whenText } from './limit';
@@ -80,7 +80,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
             {armed && reach.resetsAt !== undefined ? (
               <span data-testid="limit-resume-armed" className="flex items-center gap-1">
                 {L.resumeArmed(whenText(reach.resetsAt, now))}
-                <Button size="xs" variant="ghost-muted" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
+                <Button size="sm" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
               </span>
             ) : (
               <span className="flex items-center gap-1.5">
@@ -96,22 +96,22 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
         <span className="flex flex-wrap items-center gap-1">
           <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly />
           {canHandOff ? (
-            <Button size="xs" variant="ghost" data-testid="limit-handoff" title={L.continueTip} onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button>
+            <Tooltip label={L.continueTip}><Button size="sm" variant="ghost" data-testid="limit-handoff" onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
           ) : null}
           {reach.resetsAt !== undefined ? (
             waiting ? (
               <span data-testid="limit-waiting" className="flex items-center gap-1 text-xs text-muted-foreground" title={C.waitingNote}>
                 <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
-                <Button size="xs" variant="ghost-muted" onClick={cancel}>{C.cancelWait}</Button>
+                <Button size="sm" variant="quiet" onClick={cancel}>{C.cancelWait}</Button>
               </span>
             ) : (
-              <Button size="xs" variant="ghost" data-testid="limit-wait" title={C.waitingNote} onClick={wait}><BellRing />{C.wait}</Button>
+              <Tooltip label={C.waitingNote}><Button size="sm" variant="ghost" data-testid="limit-wait" onClick={wait}><BellRing />{C.wait}</Button></Tooltip>
             )
           ) : null}
           {caps.usageStyle === 'plan-windows' ? (
-            <Button size="xs" variant="ghost" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
+            <Button size="sm" variant="ghost" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
           ) : null}
-          <IconButton label={C.dismiss} size="xs" variant="ghost-muted" onClick={() => setDismissed(key)}><X /></IconButton>
+          <IconButton label={C.dismiss} size="xs" variant="quiet" onClick={() => setDismissed(key)}><X /></IconButton>
         </span>
       </div>
     </div>

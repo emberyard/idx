@@ -24,7 +24,7 @@ export function LinkRows() {
               {entries.map(([site, way]) => (
                 <li key={site} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
                   <span className="min-w-0 truncate">{site}: {way === 'browser' ? C.siteBrowser : C.sitePanel}</span>
-                  <Button size="xs" variant="ghost-muted" aria-label={`${C.remove} ${site}`} onClick={() => forgetSite(site)}>{C.remove}</Button>
+                  <Button size="sm" variant="quiet" aria-label={`${C.remove} ${site}`} onClick={() => forgetSite(site)}>{C.remove}</Button>
                 </li>
               ))}
             </ul>

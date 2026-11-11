@@ -9,6 +9,8 @@ import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
 import { RiskPill, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
+import { Button, Notice, RiskChip, RowMeta } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_WEB.copy.needs;
@@ -42,25 +44,25 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const headline = identify ? chatName : ask;
   const tone = failed || kind === 'high' ? 'danger' : 'needs';
   const project = row.project && !row.project.quick ? row.project.name : null;
-  const consequence = failed ? (row.item.summary && row.item.summary !== A.failed ? row.item.summary : null) : !p ? (row.item.summary ?? N.checking) : p.risk?.reason && p.risk.reason !== ask ? p.risk.reason : null;
+  const consequence = failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed ? row.item.summary : null) : !p ? (row.item.summary ?? N.checking) : p.risk?.reason && p.risk.reason !== ask ? p.risk.reason : null;
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
   const lead = <p className={`needs-ask needs-ask-lead${tone === 'danger' && !identify ? ' word-danger' : ''}`} dir="auto">{headline}</p>;
   return (
     <article className={`needs-card needs-${tone}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
       <div className="needs-top">
-        <span className="row-meta">
+        <RowMeta>
           <CliMark session={row.session} />
           {project ? <span className="shrink">{project}</span> : null}
           <span>{when(row.item.since, now)}</span>
-        </span>
-        {failed ? <span className="pill pill-high">{A.failed}</span>
+        </RowMeta>
+        {failed ? <RiskChip risk="high">{PHONE_WORDS.state.failed}</RiskChip>
           : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
-            : kind === 'question' || kind === 'plan' ? <span className="pill pill-quiet">{PHONE_V2.copy.risk[kind]}</span> : null}
+            : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
       </div>
       {/* The ask is the link into the chat (the chat's own title, which repeated it, is gone: POLISH PH2). */}
       {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
-      {consequence ? <p className="notice needs-consequence" dir="auto">{consequence}</p> : null}
+      {consequence ? <Notice className="needs-consequence" dir="auto">{consequence}</Notice> : null}
       {shown.length > 0 ? (
         <ul className="needs-options" data-testid="needs-options">
           {shown.map((o) => <li key={o.label}><b>{o.label}</b>{o.description ? <span dir="auto">{o.description}</span> : null}</li>)}
@@ -71,13 +73,13 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
       {quiet ? null : p && swipeApprovable(p) ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} />
         : p && kind === 'high' && !p.isQuestion && !p.elicitation ? (
           <>
-            {consequence ? null : <p className="notice word-danger">{N.seriousHint}</p>}
+            {consequence ? null : <Notice className="word-danger">{N.seriousHint}</Notice>}
             <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} onReview={open} />
           </>
         ) : (
           <div className="actions actions-row">
-            {failed ? null : <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={!online} onClick={later}>{N.later}</button>}
-            <button type="button" className="btn btn-primary" data-testid="open" onClick={open}>{kind === 'question' ? N.answer : N.open}</button>
+            {failed ? null : <Button variant="quiet" later data-testid="later" disabled={!online} onClick={later}>{PHONE_WORDS.buttons.later}</Button>}
+            <Button variant="primary" data-testid="open" onClick={open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
           </div>
         )}
     </article>

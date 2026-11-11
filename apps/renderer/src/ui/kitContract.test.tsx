@@ -41,6 +41,7 @@ import { Tabs } from './Tabs';
 import { Textarea } from './Textarea';
 import { ToastViewport, toast, useToasts } from './Toast';
 import { Tooltip } from './Tooltip';
+import { TextLink } from './TextLink';
 import { Truncate } from './Truncate';
 import { VirtualList } from './VirtualList';
 
@@ -97,6 +98,7 @@ const SCENES: Record<KitName, (variant: string, sz?: string) => ReactElement | n
   Kbd: (v, s) => <Kbd keys="cmd+k" tone={v as 'default'} size={s as 'md'} />,
   Fold: () => <Fold id="f" label="Fold">x</Fold>,
   StatusGlyph: (v) => <StatusGlyph kind={({ attn: 'approval', danger: 'error', ok: 'done', neutral: 'idle' } as const)[v as 'attn']} label="Status" />,
+  TextLink: () => <TextLink>Link</TextLink>,
   Truncate: (v) => <Truncate text="text" lines={v === 'multi-line' ? 2 : 1} />,
   VirtualList: () => <VirtualList label="List" items={['a']} rowPx={28} getKey={(i) => i} renderRow={(i) => <span>{i}</span>} />,
   ResizeHandle: (v) => <ResizeHandle orientation={v as 'vertical'} label="Resize" value={5} min={0} max={9} defaultValue={5} direction={1} onChange={noop} />,

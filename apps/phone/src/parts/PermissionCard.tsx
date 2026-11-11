@@ -7,6 +7,8 @@ import { useConn } from '../app';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
 import { CommandWell, RiskPill, RiskReason, ToolActions, riskFor } from './Approve';
+import { Button, Card, CardHead, CardScroll, Input, Notice, RiskChip, RowButton } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { RiskPill };
 
@@ -50,11 +52,11 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
 
   if (p.elicitation) {
     return (
-      <section className="card" data-testid="permission">
+      <Card data-testid="permission">
         <h3>{p.elicitation.serverName}</h3>
         <p>{p.elicitation.message}</p>
         <p className="muted">{A.formOnMac}</p>
-      </section>
+      </Card>
     );
   }
 
@@ -74,47 +76,47 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
       void answer({ decision: 'allow', answers });
     };
     return (
-      <section className="card card-question" data-testid="permission">
-        <div className="card-scroll">
-          <div className="card-head"><h3>{A.answerRequest}</h3><span className="pill pill-quiet">{C.labelQuestion}</span></div>
+      <Card question data-testid="permission">
+        <CardScroll>
+          <CardHead><h3>{A.answerRequest}</h3><RiskChip risk="quiet">{PHONE_WORDS.risk.question}</RiskChip></CardHead>
           {qs.map((q, i) => (
             <fieldset key={q.question} className="question">
               <legend>{q.question}</legend>
               <div className="choices">
                 {q.options.map((o) => (
-                  <button key={o.label} type="button" aria-pressed={(picks[i] ?? []).includes(o.label)} className="choice" onClick={() => toggle(i, o.label, q.multiSelect)}>
+                  <RowButton key={o.label} variant="selectable" aria-pressed={(picks[i] ?? []).includes(o.label)} onClick={() => toggle(i, o.label, q.multiSelect)}>
                     <span>{o.label}</span>{o.description ? <small>{o.description}</small> : null}
-                  </button>
+                  </RowButton>
                 ))}
               </div>
-              <input className="field" aria-label={A.otherAnswer} placeholder={A.otherAnswer} value={other[i] ?? ''}
+              <Input aria-label={A.otherAnswer} placeholder={A.otherAnswer} value={other[i] ?? ''}
                 onChange={(e) => { const v = e.target.value; setOther((cur) => cur.map((x, j) => (j === i ? v : x))); }} />
             </fieldset>
           ))}
-        </div>
+        </CardScroll>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => void answer({ decision: 'deny' })}>{A.deny}</button>
-          <button type="button" className="btn btn-primary" disabled={!complete || busy} onClick={submit}>{A.sendAnswer}</button>
+          <Button disabled={busy} onClick={() => void answer({ decision: 'deny' })}>{PHONE_WORDS.buttons.deny}</Button>
+          <Button variant="primary" disabled={!complete || busy} onClick={submit}>{PHONE_WORDS.buttons.sendAnswer}</Button>
         </div>
-      </section>
+      </Card>
     );
   }
 
   if (p.tool === 'ExitPlanMode') {
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
     return (
-      <section className="card" data-testid="permission">
-        <div className="card-scroll">
-          <div className="card-head"><h3>{title}</h3><span className="pill pill-quiet">{PHONE_V2.copy.risk.plan}</span></div>
+      <Card data-testid="permission">
+        <CardScroll>
+          <CardHead><h3>{title}</h3><RiskChip risk="quiet">{PHONE_WORDS.risk.plan}</RiskChip></CardHead>
           {plan ? <div className="plan"><RichText text={plan} /></div> : null}
-        </div>
+        </CardScroll>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => void answer({ decision: 'deny', message: PERMISSION_ANSWER.keepPlanning })}>{A.keepPlanning}</button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void answer({ decision: 'allow' })}>{A.approvePlan}</button>
+          <Button disabled={busy} onClick={() => void answer({ decision: 'deny', message: PERMISSION_ANSWER.keepPlanning })}>{PHONE_WORDS.buttons.keepPlanning}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => void answer({ decision: 'allow' })}>{PHONE_WORDS.buttons.approvePlan}</Button>
         </div>
-      </section>
+      </Card>
     );
   }
 
@@ -122,15 +124,15 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   // serious), the whole command, then the answer buttons (shared with the Inbox card).
   const risk = riskFor(p);
   return (
-    <section className={`card card-risk card-${risk}`} data-risk={risk} data-testid="permission">
-      <div className="card-scroll">
-        <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></div>
+    <Card risk={risk} data-testid="permission">
+      <CardScroll>
+        <CardHead><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></CardHead>
         <h3>{title}</h3>
         <RiskReason p={p} risk={risk} />
         {detail ? <CommandWell text={detail} /> : null}
-        {risk === 'high' ? <p className="notice">{C.highNote}</p> : null}
-      </div>
+        {risk === 'high' ? <Notice>{C.highNote}</Notice> : null}
+      </CardScroll>
       <ToolActions p={p} sessionId={sessionId} variant="chat" />
-    </section>
+    </Card>
   );
 }

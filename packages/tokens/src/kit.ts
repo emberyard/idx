@@ -19,7 +19,7 @@ export type KitName =
   | 'Button' | 'IconButton' | 'Input' | 'SearchField' | 'Textarea' | 'Select' | 'Field' | 'Switch' | 'Check' | 'Segmented' | 'Tabs'
   | 'Row' | 'Card' | 'Notice' | 'Badge' | 'Chip' | 'Meter' | 'Table' | 'DropdownMenu' | 'Listbox' | 'Popover' | 'Dialog' | 'DialogFooter'
   | 'Sheet' | 'Toast' | 'Tooltip' | 'EmptyState' | 'Loader' | 'Skeleton' | 'Kbd' | 'Fold' | 'StatusGlyph' | 'Truncate' | 'VirtualList'
-  | 'ResizeHandle' | 'StopConfirm';
+  | 'ResizeHandle' | 'StopConfirm' | 'TextLink';
 
 export interface KitSpec {
   variants: readonly string[];
@@ -185,6 +185,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
   Kbd: spec({ variants: ['default', 'on-primary', 'on-inverse'], sizes: { desktop: { md: 20, sm: 16 } }, states: ['rest'], roles: { default: { rest: 'muted' } }, ink: { default: { rest: 'muted-foreground' } }, tokens: ['muted', 'muted-foreground', 'primary-foreground'], radius: 'xs', motion: null, minTarget: T(16), surfaces: D }),
   Fold: spec({ variants: ['default'], states: ['rest', 'hover', 'focus', 'open'], tokens: [...overlay, 'muted-foreground', 'foreground', 'focus'], radius: 'md', motion: 'fast', minTarget: T(28), surfaces: D }),
   StatusGlyph: spec({ variants: ['attn', 'danger', 'ok', 'neutral'], sizes: { desktop: { sm: 12, md: 16 } }, states: ['rest'], tokens: ['attn', 'danger', 'ok', 'muted-foreground'], radius: 'full', motion: null, minTarget: T(12), surfaces: D }),
+  TextLink: spec({ variants: ['inline'], states: ['rest', 'hover', 'focus', 'disabled'], tokens: ['muted-foreground', 'foreground', 'focus'], radius: 'xs', motion: 'fast', role: 'button', minTarget: T(16), surfaces: D }),
   Truncate: spec({ variants: ['one-line', 'multi-line'], states: ['rest'], tokens: ['foreground'], radius: 'xs', motion: null, minTarget: T(24), surfaces: D }),
   VirtualList: spec({ variants: ['list'], states: ['rest'], tokens: ['foreground'], radius: 'xs', motion: null, role: 'list', minTarget: T(28), surfaces: D }),
   ResizeHandle: spec({ variants: ['horizontal', 'vertical'], states: ['rest', 'hover', 'pressed', 'focus'], tokens: [...overlay, 'focus', 'border'], radius: 'xs', motion: 'fast', role: 'separator', minTarget: T(8), surfaces: D }),

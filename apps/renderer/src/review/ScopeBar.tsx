@@ -33,17 +33,17 @@ export function ScopeBar(p: ScopeBarProps) {
         options={(['turn', 'commit', 'chat'] as const).map((s) => ({ value: s, label: C.scope[s], disabled: p.disabled[s] !== undefined, ...(p.disabled[s] ? { hint: p.disabled[s] } : {}) }))} />
       {p.scope === 'turn' && p.turns.length > 1 ? (
         <DropdownMenu label="Turn" entries={p.turns.map((t) => ({ kind: 'item' as const, id: t.messageId, label: t.label, checked: t.checked, onSelect: () => p.onTurn(t.messageId) }))}
-          trigger={(t) => <Button {...t} size="xs" variant="ghost" data-testid="turn-picker">{p.turnLabel}<ChevronDown /></Button>} />
+          trigger={(t) => <Button {...t} size="sm" variant="ghost" data-testid="turn-picker">{p.turnLabel}<ChevronDown /></Button>} />
       ) : null}
       <div className="flex-1" />
       <Segmented<'unified' | 'split'> label="Diff layout" size="xs" value={p.mode} onValueChange={p.onMode}
         options={[{ value: 'unified', label: C.unified }, { value: 'split', label: C.split, disabled: p.splitOff, ...(p.splitOff ? { hint: C.tooNarrow } : {}) }]} />
       <Tooltip label={C.wrap}>
-        <IconButton label={C.wrap} size="xs" variant="ghost-muted" aria-pressed={p.wrap} data-testid="wrap-toggle" onClick={p.onWrap}><WrapText /></IconButton>
+        <IconButton label={C.wrap} size="xs" variant="quiet" aria-pressed={p.wrap} data-testid="wrap-toggle" onClick={p.onWrap}><WrapText /></IconButton>
       </Tooltip>
-      <Button size="xs" variant="ghost-muted" aria-pressed={p.whitespaceHidden} data-testid="whitespace-toggle" onClick={p.onWhitespace}>{C.whitespace}</Button>
+      <Button size="sm" variant="quiet" aria-pressed={p.whitespaceHidden} data-testid="whitespace-toggle" onClick={p.onWhitespace}>{C.whitespace}</Button>
       <DropdownMenu label="More" entries={p.menu} align="end" openOn="first"
-        trigger={(t) => <IconButton {...t} label="More" size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
+        trigger={(t) => <IconButton {...t} label="More" size="xs" variant="quiet"><Ellipsis /></IconButton>} />
     </div>
   );
 }

@@ -54,13 +54,13 @@ export function CommentBox({ target }: { target: DraftTarget }) {
         {asking ? (
           <>
             <span role="alertdialog" aria-label={C.discardComment} className="type-meta text-foreground">{C.discardComment}</span>
-            <Button size="xs" variant="ghost" onClick={() => setAsking(false)}>Keep writing</Button>
-            <Button size="xs" variant="outline" data-testid="comment-discard" onClick={b.act.cancelDraft}>{C.discard}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Keep writing</Button>
+            <Button size="sm" variant="secondary" data-testid="comment-discard" onClick={b.act.cancelDraft}>{C.discard}</Button>
           </>
         ) : (
           <>
-            <Button size="xs" variant="ghost" data-testid="comment-cancel" onClick={() => { if (text.length > 0) setAsking(true); else b.act.cancelDraft(); }}>{DANGER_DIALOGS.cancel}</Button>
-            <Button size="xs" variant="primary" data-testid="comment-add-confirm" disabled={!text.trim()} onClick={add}>{C.commentAdd}</Button>
+            <Button size="sm" variant="ghost" data-testid="comment-cancel" onClick={() => { if (text.length > 0) setAsking(true); else b.act.cancelDraft(); }}>{DANGER_DIALOGS.cancel}</Button>
+            <Button size="sm" variant="primary" data-testid="comment-add-confirm" disabled={!text.trim()} onClick={add}>{C.commentAdd}</Button>
           </>
         )}
       </div>
@@ -84,7 +84,7 @@ export function ThreadRow({ comment }: { comment: ReviewComment }) {
       <span className={cn('type-ui min-w-0 flex-1 truncate', state === 'outdated' || state === 'resolved' ? 'text-muted-foreground' : 'text-foreground')} title={comment.text}>{comment.text}</span>
       {word ? <span className="type-caption shrink-0 text-subtle-foreground">{word}</span> : null}
       <DropdownMenu label={`Comment ${b.pinNumber(comment)}`} entries={entries} align="end"
-        trigger={(p) => <IconButton {...p} label={`Comment ${b.pinNumber(comment)} menu`} size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={`Comment ${b.pinNumber(comment)} menu`} size="xs" variant="quiet"><Ellipsis /></IconButton>} />
     </div>
   );
 }

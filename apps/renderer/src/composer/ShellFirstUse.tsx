@@ -21,8 +21,8 @@ export function ShellFirstUse({ folder, onRun, onCancel }: { folder: string; onR
         <p id="shell-first-detail" className="mt-0.5">{C.firstUseDetail(folder)}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Button data-run size="xs" variant="primary" onClick={onRun}>{C.firstUseRun}</Button>
-        <Button size="xs" variant="ghost-muted" onClick={onCancel}>{C.firstUseCancel}</Button>
+        <Button data-run size="sm" variant="primary" onClick={onRun}>{C.firstUseRun}</Button>
+        <Button size="sm" variant="quiet" onClick={onCancel}>{C.firstUseCancel}</Button>
       </div>
     </div>
   );

@@ -55,7 +55,7 @@ export function FileList(p: FileListProps) {
               {m.kind === 'text' ? <span className="pointer-events-none"><Counts add={m.file.add} del={m.file.del} /></span> : null}
               {p.canRevert && m.kind === 'text' && !reverted ? (
                 <span className="absolute inset-y-0 right-1 flex items-center bg-card opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100">
-                  <IconButton label={`${C.revertFile} ${m.path}`} size="xs" variant="ghost-muted" onClick={() => p.onRevert(m)}><Undo2 /></IconButton>
+                  <IconButton label={`${C.revertFile} ${m.path}`} size="xs" variant="quiet" onClick={() => p.onRevert(m)}><Undo2 /></IconButton>
                 </span>
               ) : null}
             </div>

@@ -4,6 +4,7 @@ import type { Profile } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { accountKind } from './parts';
+import { TextLink } from '../ui';
 
 /**
  * ticket 278 the ONE way a component asks what an account can do. Everything reads ACCOUNT_CAPABILITIES (config.ts); no component
@@ -79,9 +80,9 @@ function GeminiShellKey({ account }: { account: Pick<Profile, 'kind' | 'provider
   return (
     <p data-testid="gemini-shell-key" className="mt-1 text-xs text-muted-foreground">
       {USAGE_READERS.gemini.shellKey}{' '}
-      <button type="button" className="underline" onClick={() => { void client.call('gemini.adoptShellKey', { id: account.id }).then((r) => { if (r.saved) setSaved(true); }); }}>
+      <TextLink onClick={() => { void client.call('gemini.adoptShellKey', { id: account.id }).then((r) => { if (r.saved) setSaved(true); }); }}>
         {USAGE_READERS.gemini.useIt}
-      </button>
+      </TextLink>
     </p>
   );
 }
@@ -92,9 +93,9 @@ export function CapabilityFold({ account }: { account: Pick<Profile, 'kind' | 'p
   const caps = capabilitiesOf(account);
   return (
     <div data-testid="capability-fold" className="flex flex-col gap-1 text-xs">
-      <button type="button" aria-expanded={open} aria-label={`${CAPABILITY_COPY.heading}: ${account.label}`} className="inline-flex h-control-xs items-center self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>
+      <TextLink aria-expanded={open} aria-label={`${CAPABILITY_COPY.heading}: ${account.label}`} className="inline-flex h-control-xs items-center self-start" onClick={() => setOpen((v) => !v)}>
         {CAPABILITY_COPY.heading}
-      </button>
+      </TextLink>
       {open ? (
         <ul className="flex flex-col gap-0.5">
           <li className="text-muted-foreground">{CAPABILITY_COPY.billing[caps.billing]}</li>

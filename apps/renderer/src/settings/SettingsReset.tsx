@@ -49,7 +49,7 @@ export function useSettingsReset(section: string, title: string): { count: numbe
         </ul>
         <p className="type-meta text-muted-foreground">{C.kept}</p>
         <div className="flex justify-end gap-2">
-          <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>{C.cancel}</Button>
+          <Button ref={cancel} variant="secondary" onClick={() => setOpen(false)}>{C.cancel}</Button>
           <Button data-testid="settings-reset-confirm" onClick={() => apply(changes)}>{C.confirm}</Button>
         </div>
       </div>

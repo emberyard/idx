@@ -42,3 +42,4 @@ export * from './Select';
 export * from './SearchField';
 export * from './Popover';
 export * from './kitImpl';
+export * from './TextLink';
