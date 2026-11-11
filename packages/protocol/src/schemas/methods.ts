@@ -708,8 +708,8 @@ export const methods = {
       mode: PermissionMode.optional(),
       /** IDX-234: the reply to an MCP elicitation (decision allow = accept, deny = decline; `cancel` closes it unanswered). */
       elicitation: ElicitationAnswer.optional(),
-      /** IDX-1183: where the answer came from, for the quiet decision line in the transcript. Set by the host for a phone; absent = this Mac. */
-      via: z.enum(['mac', 'phone']).optional(),
+      /** IDX-1183: where the answer came from, for the quiet decision line in the transcript. Set by the host for a phone and for another chat (Act for me); absent = this Mac. */
+      via: z.enum(['mac', 'phone', 'agent']).optional(),
     }),
     result: Permission,
   },
