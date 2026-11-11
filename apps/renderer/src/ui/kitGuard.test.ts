@@ -88,7 +88,7 @@ describe('kit guard: desktop', () => {
   it('scans the renderer and finds the files that are listed', () => {
     // ticket 1164 (K2): a sanity floor, not a target: the files still holding a violation fell below 100 as the lanes converted them.
     expect(Object.keys(actual).length).toBeGreaterThan(40);
-    expect(baselineFiles.length).toBeGreaterThan(20);
+    expect(baselineFiles.length).toBeGreaterThan(8); // ticket 1164 (K6): was 20; a folder's baseline file is deleted when it reaches zero, so the floor follows the ratchet down
   });
   it('every exempt entry has a reason and matches something that exists', () => {
     for (const e of exempt) {
