@@ -481,3 +481,14 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
     expect(tid('approval-card')).not.toHaveTextContent('Needs you');
   });
 });
+
+describe('IDX-1183 UX-15: one Deny while the note box is open', () => {
+  it('the card\'s own Deny and Allow row is gone while the note form is open, and back after Cancel', () => {
+    show(makePermission({ id: 'n1', sessionId: 's1', input: { command: 'pnpm test' }, risk: { level: 'caution', reason: 'x' } }));
+    mouse(tid('approval-deny-note'));
+    expect(maybe('approval-deny')).toBeNull();
+    expect(maybe('approval-allow')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(tid('approval-deny')).toBeInTheDocument();
+  });
+});

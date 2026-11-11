@@ -40,16 +40,13 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
     expect(writes(client)).toEqual([]);
   });
 
-  it('a private repository is Medium: the first press shows the exact push and gh commands, the second runs them', async () => {
+  it('IDX-1183 UX-47: a private repository takes ONE confirm: the sheet shows the exact push and gh commands, and one press runs them', async () => {
     const { create } = mount();
     await screen.findByTestId('ship-commits');
-    expect(screen.getByTestId('ship-confirm')).toHaveAttribute('data-risk', 'medium');
-    await tap(allow());
-    expect(create).not.toHaveBeenCalled();
     expect(screen.getByTestId('ship-sends')).toHaveTextContent('This sends to o/r on GitHub:');
     expect(screen.getByTestId('ship-commands').textContent).toBe('git push -u origin feat/ABC-12-x\ngh pr create --base dev --head feat/ABC-12-x --title "ABC-12 Add is_sorted helper" --body-file -');
-    expect(screen.getByTestId('approval-confirm')).toHaveTextContent('Allow this?');
-    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(screen.queryByTestId('approval-confirm')).toBeNull();
+    expect(create).not.toHaveBeenCalled();
     await tap(allow());
     expect(create).toHaveBeenCalledTimes(1);
     expect(create.mock.calls[0]![0]).toEqual({ sessionId: 's1', base: 'dev', title: 'ABC-12 Add is_sorted helper', body: 'Add is_sorted helper\n\nFiles: 2 (+21 −2)', draft: false });

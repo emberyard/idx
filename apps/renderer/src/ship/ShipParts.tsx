@@ -39,21 +39,29 @@ export function failingRunIds(checks: readonly { bucket: string; link: string }[
   return [...ids];
 }
 
-/** What pressing the ship row's one action does (also the card's C key). Failing checks: one press sends (Medium from the 3rd send: a card asks first). */
-export function useShipRun(sessionId: string, state: ShipState | null, fixSends: number): (() => void) | null {
+/** The ids of the review comments waiting to be sent (drafts) in this chat. */
+function draftIdsOf(r: { comments: readonly { id: string; state: string }[] } | null): string[] {
+  return r ? r.comments.filter((c) => c.state === 'draft').map((c) => c.id) : [];
+}
+
+/** What pressing the ship row's one action does (also the card's C key). Failing checks: one press sends the failure AND the review comments waiting (one message; Medium from the 3rd send: a card asks first). `drafts` = how many comments ride along. */
+export function useShipRun(sessionId: string, state: ShipState | null, fixSends: number): ((() => void) & { drafts: number }) | null {
   const client = useClient();
+  const review = useReview(sessionId, state?.action === 'send-failure');
+  const ids = draftIdsOf(review);
   if (state === null || state.action === null) return null;
+  const withDrafts = (f: () => void): (() => void) & { drafts: number } => Object.assign(f, { drafts: ids.length });
   switch (state.action) {
-    case 'commit': return () => openSheet(sessionId, 'commit');
+    case 'commit': return withDrafts(() => openSheet(sessionId, 'commit'));
     case 'push-pr':
-    case 'open-pr-sheet': return () => openSheet(sessionId, 'ship');
-    case 'open-pr': return () => { if (state.pr?.url) void preload().openExternal(state.pr.url); };
-    case 'send-failure': return () => {
+    case 'open-pr-sheet': return withDrafts(() => openSheet(sessionId, 'ship'));
+    case 'open-pr': return withDrafts(() => { if (state.pr?.url) void preload().openExternal(state.pr.url); });
+    case 'send-failure': return withDrafts(() => {
       const { tier } = confirmFor('send-failure', { sendNumber: fixSends + 1 });
       if (tier === 'low') {
-        void client.call('pr.sendFailure', { sessionId }).then(() => markFixSent(sessionId), (e: unknown) => toast({ title: errorMessage(e), tone: 'error' }));
+        void client.call('pr.sendFailure', { sessionId, ...(ids.length > 0 ? { withComments: ids } : {}) }).then(() => { markFixSent(sessionId); refreshShip(sessionId); }, (e: unknown) => toast({ title: errorMessage(e), tone: 'error' }));
       } else openSheet(sessionId, 'fix');
-    };
+    });
   }
 }
 
@@ -62,10 +70,11 @@ const ACTION_WORD = { commit: C.card.commit, 'push-pr': C.card.pushAndOpenPr, 'o
 /** The ship row's one action slot. */
 export function ShipAction({ sessionId, state, fixSends }: { sessionId: string; state: ShipState; fixSends: number }) {
   const run = useShipRun(sessionId, state, fixSends);
-  const { sheet } = useShipUi(sessionId);
+  const { sheet, fixSentAt } = useShipUi(sessionId);
   // While a sheet is open it carries the one confirming button; a second primary in the footer would compete with it.
   if (state.action === null || run === null || sheet !== null) return null;
-  return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action onClick={run}>{ACTION_WORD[state.action]}</Button>;
+  const word = state.action === 'send-failure' ? (run.drafts > 0 ? C.card.sendAll(run.drafts) : fixSentAt !== null ? C.card.fixRunning : ACTION_WORD['send-failure']) : ACTION_WORD[state.action];
+  return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action {...(state.action === 'send-failure' && fixSentAt !== null ? { 'data-fix-running': '' } : {})} onClick={run}>{word}</Button>;
 }
 
 /** "Re-run failed checks" as a quiet button left of the action (Medium: it spends CI minutes): the same look as Undo and Undo commit. */
@@ -79,11 +88,12 @@ export function RerunLink({ sessionId }: { sessionId: string }) {
 function FixConfirm({ sessionId, fixSends }: { sessionId: string; fixSends: number }) {
   const client = useClient();
   const report = useAsync(() => client.call('pr.failureReport', { sessionId }), [client, sessionId]);
+  const ids = draftIdsOf(useReview(sessionId, true));
   return (
     <ShipConfirm id={`fix:${sessionId}:${fixSends}`} sessionId={sessionId} action="send-failure" ctx={{ sendNumber: fixSends + 1 }} headline={C.thirdSend(fixSends)}
       consequence={SHIP_UI.sendFixWhat} label={C.card.sendFailure}
       detail={<ReportFold text={report.data?.text ?? null} error={report.error} open />}
-      onConfirm={async () => { await client.call('pr.sendFailure', { sessionId, confirmThird: true }); markFixSent(sessionId); }}
+      onConfirm={async () => { await client.call('pr.sendFailure', { sessionId, confirmThird: true, ...(ids.length > 0 ? { withComments: ids } : {}) }); markFixSent(sessionId); }}
       onNotNow={() => closeSheet(sessionId)} onDone={() => closeSheet(sessionId)} describeError={errorMessage} />
   );
 }

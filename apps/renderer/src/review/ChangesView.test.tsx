@@ -80,6 +80,12 @@ describe('changes-view', () => {
     expect(calls(client, 'session.revert')).toHaveLength(0);
     expect(client.disk['src/sort.py']).toBe('new');
   });
+  it('IDX-1183 UX-45: Revert file exists once per file (its header), not again on the list row', async () => {
+    view();
+    await ready();
+    expect(screen.getAllByRole('button', { name: /^Revert file src\/sort\.py/ })).toHaveLength(1);
+    expect(within(screen.getByTestId('file-list')).queryByRole('button', { name: /Revert file/ })).toBeNull();
+  });
   it('IDX-1183 UX-43: a file that is new since the last commit offers only "Delete file"; one change of it has no Revert', async () => {
     const client = reviewHost({ byScope: { commit: result([file('notes.txt', { status: 'added', patch: '@@ -0,0 +1,1 @@\n+hi\n', add: 1, del: 0, hunkHashes: ['n1'] })], { source: 'git' }) } });
     const { user } = view(client);
