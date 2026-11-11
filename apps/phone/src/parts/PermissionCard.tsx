@@ -1,20 +1,16 @@
 import { useState } from 'react';
-import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PERMISSION_ANSWER, PHONE_REMOTE } from '@idx/protocol/config';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
 import { CommandWell, RiskPill, RiskReason, ToolActions, riskFor } from './Approve';
-import { Button, Card, CardHead, CardScroll, Input, Notice, RiskChip, RowButton } from '../kit';
+import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { RiskPill };
 
 const A = PHONE_REMOTE.app;
-const C = PHONE_CHAT_V2.copy;
-const W = PHONE_WEB.copy.approval;
 
 type Answer = { decision: PermissionDecision; answers?: Record<string, string | string[]>; message?: string };
 
@@ -126,11 +122,10 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
-        <CardHead><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></CardHead>
+        <CardHead><RiskPill risk={risk} /></CardHead>
         <h3>{title}</h3>
         <RiskReason p={p} risk={risk} />
         {detail ? <CommandWell text={detail} /> : null}
-        {risk === 'high' ? <Notice>{C.highNote}</Notice> : null}
       </CardScroll>
       <ToolActions p={p} sessionId={sessionId} variant="chat" />
     </Card>
