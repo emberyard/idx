@@ -176,6 +176,14 @@
       ]
     },
     {
+      "test": "packages/protocol/test/config-plain-node.test.ts",
+      "scans": [
+        "apps/desktop/package.json",
+        "apps/desktop/scripts/",
+        "apps/desktop/electron-builder.ts"
+      ]
+    },
+    {
       "test": "apps/renderer/src/composer/bypassAsksSource.test.ts",
       "scans": [
         "apps/phone/src/",

@@ -16,7 +16,7 @@ export * from './intel-render.js';
 export * from './cli-loaded.js';
 export * from './config-start-failure.js';
 export * from './config-approval-card.js';
-export * from './config-bypass.js';
+// Bypass names are declared in config.ts (above). config-bypass.ts re-exports them for the "./config-bypass" subpath.
 export * from './config-review.js';
 export * from './secret-scan.js';
 export * from './ship-allow.js';
