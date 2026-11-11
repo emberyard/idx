@@ -1,0 +1,17 @@
+appId: dev.emberyard.idx.phone
+# IDX-1185: Review opens the hold sheet. The hold control is allow-confirm-send. A short tap must not send; this flow only opens it.
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: allow
+    timeout: 15000
+- tapOn:
+    id: allow
+- extendedWaitUntil:
+    visible:
+      id: allow-confirm-send
+    timeout: 8000
+- assertVisible:
+    id: risk-pill

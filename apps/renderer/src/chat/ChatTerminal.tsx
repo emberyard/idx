@@ -5,18 +5,15 @@ import { useState } from 'react';
 import { useSessionActions } from '../store/sessionActions';
 import { Button } from '../ui';
 import { useActions, useIdx } from '../store/context';
-import { EMPTY_TERMINALS, type IdxState, type TerminalTab } from '../store/store';
+import type { TerminalTab } from '../store/store';
 import { TerminalView } from '../terminal';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking } from '../startfailure/failedStarts';
 import { usePrefs } from '../theme/prefs';
 import { useAttentionFlash, useChatAttention, WaitingChip } from './TerminalAttention';
+import { chatTerminalTab } from './chatTerminalTab';
 
-/** ticket 115: the terminal tab that shows this chat in the chat column (its `claude` holds the conversation), if any. */
-export function chatTerminalTab(s: IdxState, projectId: string | null, sessionId: string | null): TerminalTab | undefined {
-  if (!projectId || !sessionId) return undefined;
-  return (s.terminals[projectId] ?? EMPTY_TERMINALS).find((t) => t.inChat === true && t.launch?.type === 'claude-handoff' && t.launch.sessionId === sessionId);
-}
+export { chatTerminalTab };
 
 export function useChatTerminalTab(projectId: string | null, sessionId: string | null): TerminalTab | undefined {
   return useIdx((s) => chatTerminalTab(s, projectId, sessionId));

@@ -1,11 +1,37 @@
 import { Platform, Vibration } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 
 /**
- * A short buzz when Allow is armed or a confirm is accepted. iOS ignores the length and always buzzes for about 0.4 s, which feels
- * like an error, so on the iPhone this stays silent until the app has a real haptics module (the visible Undo line carries it).
+ * IDX-1185 PH-07: the iPhone uses expo-haptics. Android keeps a short vibration.
+ * The feel of each buzz is checked on a real iPhone by the owner; the calls are what the tests see.
  */
-export function tapHaptic(): void {
-  if (Platform.OS === 'ios') return;
+function ios(): boolean {
+  return Platform.OS === 'ios';
+}
+
+/** Light impact: Deny, and Later. */
+export function denyHaptic(): void {
+  if (ios()) { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); return; }
   Vibration.vibrate(PHONE_V2.hapticMs);
+}
+
+/** Selection tick when a high-risk hold starts. */
+export function holdStartHaptic(): void {
+  if (ios()) void Haptics.selectionAsync();
+}
+
+/** Success when an Allow is actually sent (after undo, from the confirm sheet, or when the hold completes). */
+export function allowSentHaptic(): void {
+  if (ios()) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+}
+
+/** Warning when a hold is released before it finishes. Nothing is sent. */
+export function holdCancelHaptic(): void {
+  if (ios()) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+}
+
+/** Older call sites. On iOS this is the same light impact as Deny. */
+export function tapHaptic(): void {
+  denyHaptic();
 }

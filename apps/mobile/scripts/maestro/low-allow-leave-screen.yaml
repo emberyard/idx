@@ -1,0 +1,21 @@
+appId: dev.emberyard.idx.phone
+# IDX-1185 PH-01: Allow, leave the chat, the undo line is still there (the send is armed).
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: allow
+    timeout: 15000
+- tapOn:
+    id: allow
+- extendedWaitUntil:
+    visible:
+      id: allow-undo
+    timeout: 8000
+- tapOn:
+    id: bar-back
+- extendedWaitUntil:
+    visible:
+      id: allow-undo
+    timeout: 8000
