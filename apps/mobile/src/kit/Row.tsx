@@ -83,7 +83,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
               <View style={st.meta}>
                 {kind && !eyebrow ? <View style={[st.lead, st.leadTop]}><CliMark kind={kind} /></View> : null}
                 <View style={[st.lead, st.leadTop]}>
-                  {dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : detailTone === 'running' ? <View style={st.spin}><Loader /></View> : null}
+                  {dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : detailTone === 'running' ? <Loader size="tiny" /> : null}
                 </View>
                 <T style={[TYPE.subhead, st.grow, { color: detailColor }]} numberOfLines={detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T>
               </View>
@@ -141,7 +141,5 @@ const st = StyleSheet.create({
   leadTop: { alignSelf: 'flex-start', height: TYPE.subhead.lineHeight },
   age: { marginTop: (TYPE.body.lineHeight! - TYPE.footnote.lineHeight!) / 2 },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  /** The loader is 20 pt; it sits in the 16 pt dot column at 0.75. */
-  spin: { transform: [{ scale: 0.75 }] },
   unread: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.body.lineHeight! - SPACE.sm) / 2 },
 });

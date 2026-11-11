@@ -177,7 +177,7 @@ export function ConnectionLine() {
   const bad = conn === 'unpaired';
   return (
     <View style={[s.conn, { backgroundColor: c.muted }]} testID={`conn-${conn}`} accessibilityRole="alert">
-      {conn === 'connecting' ? <Loader /> : <View style={[s.dot, { backgroundColor: c['subtle-foreground'] }]} />}
+      {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: c['subtle-foreground'] }]} />}
       <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]}>{text}</T>
     </View>
   );

@@ -63,8 +63,16 @@ export function Meter({ percent, width, testID, label, tone }: { percent: number
 export const LOADER_VARIANTS = ['spinner'] as const;
 export const LOADER_SIZES = { md: SPACE.lg } as const;
 /** The one spinner. */
-export function Loader({ size = 'small', testID }: { size?: 'small' | 'large'; testID?: string }) {
+export function Loader({ size = 'small', testID }: { size?: 'small' | 'large' | 'tiny'; testID?: string }) {
   const { c } = useTheme();
+  // `tiny` is the status-dot box (12 pt): a list row or the Mac card draws it where a dot would sit, so the text column does not move.
+  if (size === 'tiny') {
+    return (
+      <View style={st.tiny}>
+        <View style={st.tinyScale}><ActivityIndicator size="small" color={c['muted-foreground']} testID={testID} accessibilityRole="progressbar" /></View>
+      </View>
+    );
+  }
   return <ActivityIndicator size={size} color={c['muted-foreground']} testID={testID} accessibilityRole="progressbar" />;
 }
 
@@ -126,6 +134,8 @@ const st = StyleSheet.create({
   notice: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: NOTICE_SIZES.md, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   track: { height: METER_SIZES.bar, borderRadius: RADIUS.pill, overflow: 'hidden' },
   fill: { height: METER_SIZES.bar },
+  tiny: { width: SPACE.md, height: SPACE.md, alignItems: 'center', justifyContent: 'center' },
+  tinyScale: { transform: [{ scale: 0.6 }] },
   empty: { alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.xxl },
   emptyCompact: { paddingVertical: SPACE.xl },
   emptyIcon: { width: HIT + SPACE.lg, height: HIT + SPACE.lg, borderRadius: (HIT + SPACE.lg) / 2, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.xs },
