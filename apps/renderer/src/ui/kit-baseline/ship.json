@@ -1,26 +1,26 @@
 {
+  "ship/AutoText.tsx": {
+    "raw-textarea": 1
+  },
   "ship/ChecksList.tsx": {
     "deprecated-variant": 1,
     "xs-outside-row": 1
   },
   "ship/CommitSheet.tsx": {
-    "hand-card": 1,
-    "raw-button": 2,
-    "raw-check": 2,
-    "raw-textarea": 1
+    "raw-button": 2
   },
   "ship/PrChip.tsx": {
     "raw-button": 1,
     "title-on-control": 1
   },
-  "ship/ShipBar.tsx": {
-    "hand-chip": 1
+  "ship/Radio.tsx": {
+    "raw-check": 1
   },
   "ship/ShipParts.tsx": {
-    "raw-button": 3
+    "deprecated-variant": 3,
+    "xs-outside-row": 1
   },
   "ship/ShipSheet.tsx": {
-    "raw-select": 1,
-    "raw-textarea": 1
+    "raw-select": 1
   }
 }

@@ -50,7 +50,7 @@ function PhoneBlock({ device, onChange }: { device: PhoneDevice; onChange: (a: A
         {a.subscribed ? (
           <DropdownMenu label={`${device.name}: more`} align="end"
             entries={[{ kind: 'item', id: 'test', label: PHONE_REMOTE.app.alertsTest, disabled: busy, onSelect: () => void test() }]}
-            trigger={(p) => <IconButton {...p} label={`${device.name}: more`} size="xs" variant="ghost-muted" data-testid="phone-alerts-menu"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={`${device.name}: more`} size="xs" variant="quiet" data-testid="phone-alerts-menu"><EllipsisVertical aria-hidden /></IconButton>} />
         ) : null}
         <Switch aria-label={`${AL.enabled}: ${device.name}`} checked={a.enabled} disabled={busy} onChange={(e) => void set({ enabled: e.target.checked })} />
       </SettingRow>
@@ -61,8 +61,8 @@ function PhoneBlock({ device, onChange }: { device: PhoneDevice; onChange: (a: A
       )) : null}
       <Dialog open={confirming} onOpenChange={setConfirming} title={AL.resetTitle(device.name)} description={AL.resetBody} severity="danger" initialFocusRef={cancel}>
         <DialogFooter>
-          <Button ref={cancel} variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
-          <Button variant="outline" data-testid="phone-alerts-reset" onClick={() => { setConfirming(false); void set({ reset: true }); }}>{AL.reset}</Button>
+          <Button ref={cancel} variant="secondary" onClick={() => setConfirming(false)}>Cancel</Button>
+          <Button variant="secondary" data-testid="phone-alerts-reset" onClick={() => { setConfirming(false); void set({ reset: true }); }}>{AL.reset}</Button>
         </DialogFooter>
       </Dialog>
     </div>

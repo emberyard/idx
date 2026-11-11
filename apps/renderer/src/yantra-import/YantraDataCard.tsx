@@ -10,7 +10,7 @@ export function YantraDataCard() {
   return (
     <Card>
       <Row label={YANTRA_IMPORT.copy.settingsLabel} description={`${YANTRA_IMPORT.copy.settingsDescription} ${YANTRA_IMPORT.copy.promise}`}>
-        <Button size="sm" variant="outline" onClick={openYantraPicker}>{YANTRA_IMPORT.copy.menu}</Button>
+        <Button size="sm" variant="secondary" onClick={openYantraPicker}>{YANTRA_IMPORT.copy.menu}</Button>
       </Row>
     </Card>
   );

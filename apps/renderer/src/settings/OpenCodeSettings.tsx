@@ -5,6 +5,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import type { CliSpec } from './CliPathField';
 import { SwitchRow } from './row';
+import { Input, Button } from '../ui';
 
 const SOURCE: Record<NonNullable<CursorCheck['source']>, string> = {
   setting: 'this setting', env: OPENCODE_CLI.envPath, 'login-shell': 'your shell PATH', common: 'a standard install location',
@@ -51,14 +52,14 @@ export function OpenCodeCustomForm() {
     <div className="mt-2 flex w-full max-w-settings-field flex-col gap-1" data-testid="opencode-custom">
       <p className="text-sm text-foreground">{C.heading}</p>
       <p className="text-xs text-muted-foreground">{C.hint}</p>
-      <input aria-label={C.providerId} placeholder={C.providerId} value={id} maxLength={C.idMax} onChange={(e) => setId(e.target.value)} className="rounded-sm border border-border bg-background px-2 py-1 text-sm" />
-      <input aria-label={C.providerName} placeholder={C.providerName} value={name} maxLength={C.nameMax} onChange={(e) => setName(e.target.value)} className="rounded-sm border border-border bg-background px-2 py-1 text-sm" />
-      <input aria-label={C.baseUrl} placeholder={C.baseUrl} value={baseUrl} maxLength={C.urlMax} onChange={(e) => setBaseUrl(e.target.value)} className="rounded-sm border border-border bg-background px-2 py-1 text-sm" spellCheck={false} />
-      <input aria-label={C.modelId} placeholder={C.modelId} value={modelId} maxLength={C.modelMax} onChange={(e) => setModelId(e.target.value)} className="rounded-sm border border-border bg-background px-2 py-1 text-sm" spellCheck={false} />
-      <input aria-label={C.modelName} placeholder={C.modelName} value={modelName} maxLength={C.nameMax} onChange={(e) => setModelName(e.target.value)} className="rounded-sm border border-border bg-background px-2 py-1 text-sm" />
-      <input aria-label={C.context} placeholder={C.context} value={context} onChange={(e) => setContext(e.target.value)} className="rounded-sm border border-border bg-background px-2 py-1 text-sm" inputMode="numeric" />
-      <input aria-label={C.keyEnv} placeholder={C.keyEnv} value={keyEnv} maxLength={C.envMax} onChange={(e) => setKeyEnv(e.target.value)} className="rounded-sm border border-border bg-background px-2 py-1 text-sm" spellCheck={false} />
-      <button type="button" className="self-start rounded-sm border border-border px-2 py-1 text-sm" onClick={() => void save()}>{C.save}</button>
+      <Input size="sm" aria-label={C.providerId} placeholder={C.providerId} value={id} maxLength={C.idMax} onChange={(e) => setId(e.target.value)} />
+      <Input size="sm" aria-label={C.providerName} placeholder={C.providerName} value={name} maxLength={C.nameMax} onChange={(e) => setName(e.target.value)} />
+      <Input size="sm" aria-label={C.baseUrl} placeholder={C.baseUrl} value={baseUrl} maxLength={C.urlMax} onChange={(e) => setBaseUrl(e.target.value)} spellCheck={false} />
+      <Input size="sm" aria-label={C.modelId} placeholder={C.modelId} value={modelId} maxLength={C.modelMax} onChange={(e) => setModelId(e.target.value)} spellCheck={false} />
+      <Input size="sm" aria-label={C.modelName} placeholder={C.modelName} value={modelName} maxLength={C.nameMax} onChange={(e) => setModelName(e.target.value)} />
+      <Input size="sm" aria-label={C.context} placeholder={C.context} value={context} onChange={(e) => setContext(e.target.value)} inputMode="numeric" />
+      <Input size="sm" aria-label={C.keyEnv} placeholder={C.keyEnv} value={keyEnv} maxLength={C.envMax} onChange={(e) => setKeyEnv(e.target.value)} spellCheck={false} />
+      <Button variant="secondary" size="sm" className="self-start" onClick={() => void save()}>{C.save}</Button>
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
       {listed.data ? <p className="text-xs text-muted-foreground">{listed.data.providers.map((p) => `${p.name} (${p.models.length})`).join(', ') || listed.data.path}</p> : null}
     </div>

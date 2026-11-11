@@ -7,7 +7,7 @@ import { preload, type PermissionState } from '../host/preload';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Badge, type BadgeTone, Button, Dialog, toast } from '../ui';
+import { Badge, type BadgeTone, Button, Dialog, toast, Card as KitCard } from '../ui';
 import { SwitchRow, useHomeValue, type HomeValue } from './row';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
@@ -81,7 +81,7 @@ function PermRow({ def }: { def: PermissionDef }) {
       <p className="text-xs break-words text-muted-foreground"><span className="font-medium">Risk: </span>{def.risk}</p>
       <div className="flex flex-wrap gap-2 pt-1">
         {canGrant(def, status) ? <Button size="sm" data-perm-grant={def.id} aria-label={`${B.grant}: ${def.name}`} onClick={() => { void grant(def.id); }}>{B.grant}</Button> : null}
-        {def.pane !== null ? <Button size="sm" variant="outline" data-perm-pane={def.id} aria-label={`${B.openSettings}: ${def.name}`} onClick={() => { void openPane(def.id); }}>{B.openSettings}</Button> : null}
+        {def.pane !== null ? <Button size="sm" variant="secondary" data-perm-pane={def.id} aria-label={`${B.openSettings}: ${def.name}`} onClick={() => { void openPane(def.id); }}>{B.openSettings}</Button> : null}
       </div>
     </li>
   );
@@ -93,7 +93,7 @@ function Group({ group }: { group: PermissionGroup }) {
     <section className="flex flex-col gap-2" data-perm-group={group}>
       <h2 className="section-title">{g.title}</h2>
       <p className="text-xs text-muted-foreground">{g.help}</p>
-      <ul className="rounded-lg border border-border bg-card">{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul>
+      <KitCard padded={false}><ul>{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul></KitCard>
     </section>
   );
 }
@@ -110,13 +110,13 @@ export function PermissionsCenter({ guard = true }: { guard?: boolean } = {}) {
   return (
     <div className="flex flex-col gap-4" data-perm-center>
       <p className="text-xs text-muted-foreground">{PERMISSIONS.intro}</p>
-      <p className="rounded-lg border border-border bg-card px-3 py-2 text-xs" data-perm-inheritance>{PERMISSIONS.inheritance}</p>
+      <KitCard size="sm" data-perm-inheritance><p className="type-meta">{PERMISSIONS.inheritance}</p></KitCard>
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={!loaded || steps.length === 0} onClick={() => setSetup(true)}>Set up all recommended</Button>
         <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{PERMISSIONS.buttons.recheck}</Button>
         {loaded && steps.length === 0 ? <span className="text-xs text-muted-foreground">Nothing left to set up.</span> : null}
       </div>
-      {guard ? <div className="rounded-lg border border-border bg-card"><AutomationGuardRow /></div> : null}
+      {guard ? <KitCard padded={false}><AutomationGuardRow /></KitCard> : null}
       {(['recommended', 'optional', 'never'] as const).map((g) => <Group key={g} group={g} />)}
       <SetupFlow open={setup} onClose={() => setSetup(false)} />
     </div>
@@ -198,7 +198,7 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
       <div className="flex flex-wrap justify-between gap-2 p-4">
         <Button variant="ghost" onClick={finish}>{S.stop}</Button>
         <div className="flex gap-2">
-          {!acted ? <Button variant="outline" onClick={advance}>{S.skipStep}</Button> : null}
+          {!acted ? <Button variant="secondary" onClick={advance}>{S.skipStep}</Button> : null}
           {acted
             ? <Button ref={first} data-setup-next onClick={advance}>{S.next}</Button>
             : <Button ref={first} data-setup-go onClick={() => { setActed(true); void (prompt ? grant(def.id) : openPane(def.id)); }}>{prompt ? PERMISSIONS.buttons.grant : PERMISSIONS.buttons.openSettings}</Button>}
@@ -224,7 +224,7 @@ export function PermissionsIntro() {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) usePrefs.getState().update({ permissionsIntroSeen: true }); }} title={S.title} description={S.intro} initialFocusRef={skip}>
       <div className="flex justify-end gap-2 p-4" data-perm-intro>
-        <Button ref={skip} variant="outline" onClick={() => usePrefs.getState().update({ permissionsIntroSeen: true })}>Skip for now</Button>
+        <Button ref={skip} variant="secondary" onClick={() => usePrefs.getState().update({ permissionsIntroSeen: true })}>Skip for now</Button>
         <Button onClick={() => setWalking(true)}>{S.start}</Button>
       </div>
     </Dialog>
@@ -252,7 +252,7 @@ export function DriftBanner() {
         {drift.map((d) => (
           <li key={d.id} className="flex items-center gap-2" data-drift-id={d.id}>
             <span className="min-w-0 flex-1 truncate">{d.name}</span>
-            <Button size="sm" variant="outline" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
+            <Button size="sm" variant="secondary" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
               onClick={() => { void (fixFor(d, statusOf(states, d.id)) === 'grant' ? grant(d.id) : openPane(d.id)); }}>{D.fix}</Button>
           </li>
         ))}

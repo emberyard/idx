@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { AsyncBoundary, Badge, Button, DropdownMenu, IconButton, SkeletonList, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, DropdownMenu, IconButton, SkeletonList, Textarea, toast } from '../ui';
 import { Section, SettingRow } from './row';
 
 /**
@@ -53,11 +53,10 @@ function ItemRow({ item, onSave }: { item: LayeredItemView; onSave: (text: strin
     <div className="flex flex-col gap-2">
       {editing ? (
         <div className="flex flex-col gap-2">
-          <textarea aria-label={`${C.edit}: ${item.title}`} rows={5} maxLength={LAYERED_DEFAULTS.textMaxChars} value={draft} onChange={(e) => setDraft(e.target.value)}
-            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 type-code text-foreground shadow-none focus-ring" />
+          <Textarea variant="code" aria-label={`${C.edit}: ${item.title}`} rows={5} maxLength={LAYERED_DEFAULTS.textMaxChars} value={draft} onChange={(e) => setDraft(e.target.value)} />
           <div className="flex gap-2">
-            <Button size="xs" onClick={() => { void onSave(draft).then(() => setEditing(false)); }}>{C.save}</Button>
-            <Button size="xs" variant="ghost" onClick={() => setEditing(false)}>{C.cancel}</Button>
+            <Button size="sm" onClick={() => { void onSave(draft).then(() => setEditing(false)); }}>{C.save}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>{C.cancel}</Button>
           </div>
         </div>
       ) : null}
@@ -83,7 +82,7 @@ function ItemRow({ item, onSave }: { item: LayeredItemView; onSave: (text: strin
             { kind: 'item', id: 'edit', label: `${C.edit}…`, onSelect: () => setEditing(!editing) },
             { kind: 'item', id: 'diff', label: C.diff, checked: showDiff, onSelect: () => setShowDiff(!showDiff) },
           ]}
-          trigger={(p) => <IconButton {...p} label={`${item.title}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`${item.title}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
       </SettingRow>
     </div>
   );

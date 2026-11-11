@@ -45,7 +45,7 @@ export function SyncCheckCard() {
       <div className="flex min-w-0 flex-col gap-3 p-3" data-sync-check>
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 text-xs text-muted-foreground">{C.intro}</p>
-          <Button size="sm" variant="outline" disabled={busy} data-sync-run onClick={() => run(result !== null)}>{busy ? C.running : result ? C.again : C.run}</Button>
+          <Button size="sm" variant="secondary" disabled={busy} data-sync-run onClick={() => run(result !== null)}>{busy ? C.running : result ? C.again : C.run}</Button>
         </div>
         {failed ? <p className="text-sm text-error-foreground" role="alert" data-sync-failed>{C.failed}</p> : null}
         {result === null && !failed ? <p className="text-sm text-muted-foreground" data-sync-idle>{C.notRun}</p> : null}

@@ -34,7 +34,7 @@ export function PreviousVersion() {
       <div data-testid="rollback-description">
         <SettingRow label={C.row} help={busy ? progressText(progress) : description} more={long}>
           {ready ? (
-            <Button size="sm" variant="outline" data-testid="rollback-open" disabled={blocked || busy} onClick={() => setConfirming(true)}>{C.button(ready.target.version)}</Button>
+            <Button size="sm" variant="secondary" data-testid="rollback-open" disabled={blocked || busy} onClick={() => setConfirming(true)}>{C.button(ready.target.version)}</Button>
           ) : null}
         </SettingRow>
       </div>
@@ -99,8 +99,8 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
         ) : null}
         {error ? <p role="alert" className="text-xs text-error-foreground">{error}</p> : null}
         <div className="flex justify-end gap-2">
-          <Button ref={cancel} variant="outline" data-dialog-cancel onClick={onClose}>{C.cancel}</Button>
-          <Button variant="destructive" data-testid="rollback-confirm-button" disabled={losses === null} onClick={() => void go()}>{C.confirm(v)}</Button>
+          <Button ref={cancel} variant="secondary" data-dialog-cancel onClick={onClose}>{C.cancel}</Button>
+          <Button variant="danger" data-testid="rollback-confirm-button" disabled={losses === null} onClick={() => void go()}>{C.confirm(v)}</Button>
         </div>
       </div>
     </Dialog>
@@ -118,9 +118,9 @@ function Fallback({ info, reason }: { info: Ready; reason: string | null }) {
       {reason ? <p className="text-xs text-muted-foreground">{reason}</p> : null}
       <ol className="list-decimal pl-5 text-xs text-muted-foreground">{C.fallbackSteps(v).map((s) => <li key={s}>{s}</li>)}</ol>
       <div className="flex flex-wrap gap-2">
-        {info.target.dmgUrl ? <Button size="sm" variant="outline" onClick={() => void preload().rollback.openDmg(v)}><Download aria-hidden />{C.dmgButton(v)}</Button> : null}
+        {info.target.dmgUrl ? <Button size="sm" variant="secondary" onClick={() => void preload().rollback.openDmg(v)}><Download aria-hidden />{C.dmgButton(v)}</Button> : null}
         {canRestore ? (
-          <Button size="sm" variant="destructive" onClick={() => void preload().rollback.restoreAndQuit(v)}>{info.restore.kind === 'required' ? C.fallbackRestore : C.fallbackNoRestore}</Button>
+          <Button size="sm" variant="danger" onClick={() => void preload().rollback.restoreAndQuit(v)}>{info.restore.kind === 'required' ? C.fallbackRestore : C.fallbackNoRestore}</Button>
         ) : null}
       </div>
     </div>
