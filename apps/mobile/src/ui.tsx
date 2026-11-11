@@ -3,6 +3,7 @@ import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Switch, T
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { REVIEW } from '@idx/protocol/config-review';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { BrandMark, isBrandIcon } from './BrandMark';
 import { ModeBars, modeInk } from './ModeMark';
@@ -143,6 +144,7 @@ export function placeTitle(place: Place, sessions: Readonly<Record<string, Sessi
   if (r.name === 'chat') return sessions[r.id]?.title || GLOSSARY.newChat;
   if (r.name === 'project') return projects.find((p) => p.id === r.id)?.name ?? N.project;
   if (r.name === 'new-chat') return GLOSSARY.newChat;
+  if (r.name === 'changes') return REVIEW.copy.tabLabel;
   if (r.name === 'results') return N.results;
   if (r.name === 'result') return A.result;
   if (r.name === 'usage') return PHONE_USAGE.copy.title;

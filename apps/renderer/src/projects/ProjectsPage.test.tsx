@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { PROJECTS_PAGE } from '#config';
+import { LAYOUT, PROJECTS_PAGE } from '#config';
 import { InboxPage } from '../inbox/InboxPage';
 import { useActions } from '../store/context';
 import { createFakeHost } from '../test/fakeHost';
@@ -204,5 +204,16 @@ describe('old routes land on the right place (ticket 1165)', () => {
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
     await r.user.click(screen.getByTestId('projects-tab-past'));
     expect(await screen.findByTestId('projects-past')).toBeInTheDocument();
+  });
+
+  it('IDX-1183: one centred column, the row menu is on every row at rest and Open and Pin join it on hover', () => {
+    renderWithIdx(<ProjectsPage />, { state });
+    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.projectsColumnWidth}px`);
+    for (const row of rowsOf()) {
+      const menu = within(row).getByRole('button', { name: /^Project actions/ });
+      expect(menu.closest('[class*="opacity-0"]'), 'the menu is never inside the hover-only group').toBeNull();
+      const open = within(row).getByRole('button', { name: 'Open' });
+      expect(open.closest('[class*="opacity-0"]')).not.toBeNull();
+    }
   });
 });

@@ -22,7 +22,7 @@ function List({ title, items, testId }: { title: string; items: readonly string[
  * files, and one next action at the bottom. Every sentence is the agent's own (the Mac sorts them by rules, never a model); a section with
  * nothing in it is left out, and the short summary stays when the Mac sent no detail.
  */
-export function ResultDetail({ result, loading, repeats = false }: { result: ChatResult; loading: boolean; repeats?: boolean }) {
+export function ResultDetail({ result, loading, repeats = false, hideFiles = false }: { result: ChatResult; loading: boolean; repeats?: boolean; hideFiles?: boolean }) {
   const d = result.detail;
   const next = nextAction(result);
   const worked = result.workedMs !== null ? A.worked(Math.round(result.workedMs / UNITS.secondMs), result.steps ?? 0) : null;
@@ -47,7 +47,7 @@ export function ResultDetail({ result, loading, repeats = false }: { result: Cha
           <p className="notice">{loading ? R.detailsLoading : R.detailsMissing}</p>
         </>
       )}
-      {result.files.count > 0 ? (
+      {!hideFiles && result.files.count > 0 ? (
         <div className="result-block" data-testid="result-files">
           <h3>{R.files} · {result.files.count} <span className="notice">+{result.files.add} −{result.files.del}</span></h3>
           <ul className="files">{result.files.list.map((f) => <li key={f.path}><code>{f.path}</code> <span className="notice">+{f.add} −{f.del}</span></li>)}</ul>
@@ -55,13 +55,15 @@ export function ResultDetail({ result, loading, repeats = false }: { result: Cha
         </div>
       ) : null}
       {worked ? <p className="notice">{worked}</p> : null}
+      {hideFiles && next.kind === 'review' ? null : (
       <div className="result-next" data-testid="result-next">
         <p className={`notice${next.kind === 'failed' ? ' word-danger' : ''}`}>{next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : next.kind === 'failed' ? PHONE_WEB.copy.result.nextFailed : R.nextDone}</p>
-        {next.kind === 'review' && result.summaryId
+        {!hideFiles && next.kind === 'review' && result.summaryId
           ? <a className="btn btn-primary btn-wide" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{R.actionReview}</a>
           : null}
         {next.kind === 'reply' || next.kind === 'failed' ? <button type="button" className="btn btn-primary btn-wide" data-testid="result-reply" onClick={() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus()}>{next.kind === 'failed' ? PHONE_WEB.copy.result.actionFailed : R.actionReply}</button> : null}
       </div>
+      )}
     </section>
   );
 }

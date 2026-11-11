@@ -115,12 +115,12 @@ export function CliPathLine<C extends CheckLike>({ cli }: { cli: CliPathHandle<C
     <SettingRow k={spec.pathKey}
       below={(
         <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)}
-          className={warnLine && status !== CLI_PATH.missingHere ? 'w-full text-left type-meta text-foreground' : 'w-full text-left type-meta text-muted-foreground'}>
+          title={status} className={warnLine && status !== CLI_PATH.missingHere ? 'w-full truncate text-left type-meta text-foreground' : 'w-full truncate text-left type-meta text-muted-foreground'}>
           {warnLine && status !== CLI_PATH.missingHere ? <TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{status}
         </p>
       )}>
       {quiet ? null : (
-        <Input size="sm" aria-label={label} placeholder="Automatic" spellCheck={false} maxLength={spec.maxLength} className="w-100 type-code"
+        <Input size="sm" aria-label={label} placeholder="Automatic" spellCheck={false} maxLength={spec.maxLength} className="w-100"
           disabled={!cli.ready} value={cli.value} onChange={(e) => cli.setDraft(e.target.value)}
           onBlur={() => { if (cli.draft !== null) void cli.save(cli.draft); if (!cli.value) cli.setEditing(false); }}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />

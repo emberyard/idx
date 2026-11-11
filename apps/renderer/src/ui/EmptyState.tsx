@@ -17,8 +17,10 @@ export interface EmptyStateProps {
   variant?: 'inline' | 'page';
   /** ticket 1183: `large` is the page variant scaled for a whole screen on a big display (a bigger disc, a section title, a wider line): the first screen of a fresh install is not a corner of a huge field. */
   size?: 'normal' | 'large';
+  /** ticket 1183: centre the inline look (a section's empty state in Settings), like the page variant. */
+  centered?: boolean;
 }
-export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false, variant = 'inline', size = 'normal' }: EmptyStateProps) {
+export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false, variant = 'inline', size = 'normal', centered = false }: EmptyStateProps) {
   const error = tone === 'error';
   const large = size === 'large';
   if (variant === 'page') {
@@ -39,7 +41,7 @@ export function EmptyState({ icon: Icon, title, description, action, tone = 'neu
   }
   // ticket 962: one quiet mark, one line, one action. The stacked rotated cards were a generic empty illustration.
   return (
-    <div role={error ? 'alert' : 'status'} className={cn('flex flex-col items-start text-left', compact ? 'gap-1.5 py-2' : 'gap-2 py-4')}>
+    <div role={error ? 'alert' : 'status'} className={cn('flex flex-col', centered ? 'items-center text-center' : 'items-start text-left', compact ? 'gap-1.5 py-2' : 'gap-2 py-4')}>
       <Icon aria-hidden className={cn('size-icon', error ? 'text-error-foreground' : 'text-muted-foreground')} />
       <p className={cn('max-w-md text-sm font-medium [overflow-wrap:anywhere]', error ? 'text-error-foreground' : 'text-foreground')}>{title}</p>
       {description ? <p className="max-w-md text-sm text-muted-foreground [overflow-wrap:anywhere]">{description}</p> : null}

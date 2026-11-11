@@ -51,7 +51,8 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
     totals.unpriced > 0 && cost !== undefined ? CHAT_TOTALS.partial(totals.unpriced) : undefined,
   ].filter((x): x is string => x !== undefined);
   // A waiting sentence ("Context after the next reply") is not a meter. Show the line only when a number exists.
-  if (windows.length === 0 && context === undefined && cost === undefined && totals.unpriced === 0) return null;
+  // ticket 1183: at rest the button carries only numbers (context, cost, plan windows). "Not priced" and a waiting "Context" are hover text, never a chip.
+  if (windows.length === 0 && context === undefined && cost === undefined) return null;
   // ticket 1176 (H1): the cache note that was its own header chip now lives in this button's hover text.
   const cache = cacheKind === 'claude' && !cacheWorking ? cacheWarm(messagesNow, now) : null;
   const cacheLine = cache ? `${CACHE_WARM.copy.title}: ${cache.state === 'warm' ? CACHE_WARM.copy.warmTip(CACHE_WARM.ttlNames[cache.ttl]) : CACHE_WARM.copy.coldTip(CACHE_WARM.ttlNames[cache.ttl])}` : undefined;
@@ -68,8 +69,6 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
       {showWindows ? windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />) : null}
       {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
       {cost !== undefined ? <span data-testid="chat-header-cost">{cost}</span> : null}
-      {cost === undefined && totals.unpriced > 0 ? <span data-testid="chat-header-unpriced">{CHAT_TOTALS.unpricedShort}</span> : null}
-      {gap !== undefined ? <span data-testid="chat-header-context-gap" title={reports === false ? CHAT_HEADER_METER.noneWhy(CLI_FEATURES.names[kind as 'cursor']) : gap}>{reports ? CHAT_HEADER_METER.context : gap}</span> : null}
     </button>
   );
 }

@@ -190,6 +190,16 @@ describe('IDX-747: the usage bar', () => {
     expect(item).toHaveTextContent(`Personal${USAGE_BAR.copy.unavailableShort}`);
     expect(item).not.toHaveTextContent(USAGE_BAR.copy.unavailable('Personal'));
   });
+  it('IDX-1183: in the sidebar footer a failed check is one truncating line "Personal unavailable" with its hover, and no underlined Open Accounts link beside it (it clipped the name to "F")', () => {
+    useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'rate_limited', message: USAGE_SAMPLES.copy.failure.rate_limited! } } } }, details: {} });
+    setLab('on');
+    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
+    const item = screen.getByTestId('usage-bar-unavailable');
+    expect(item).toHaveClass('truncate', 'min-w-0');
+    expect(item).toHaveAttribute('title', expect.stringContaining('Personal'));
+    expect(item).toHaveTextContent('Personal unavailable');
+    expect(within(screen.getByTestId('thin-usage-bar')).queryByRole('button', { name: USAGE_BAR.copy.openAccounts })).toBeNull();
+  });
   it('ticket 925 + 941: a CLI with no plan limit that the app has read is on the bar as "No plan limit from this CLI"; one never read or not installed is not', async () => {
     useAccountMeta.setState({
       usage: { gemini: { accountId: 'gemini', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } } },

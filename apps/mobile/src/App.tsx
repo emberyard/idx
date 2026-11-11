@@ -24,6 +24,8 @@ import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
+import { ChangesScreen } from './screens/Changes';
+import { putPr } from './ship';
 import { UsageScreen } from './screens/Usage';
 import { SettingsScreen } from './screens/Settings';
 
@@ -60,6 +62,7 @@ function Paired({ host }: { host: PairedHost }) {
       case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
       case 'new-chat': return <NewChatScreen conn={conn} projectId={route.projectId} />;
       case 'project': return <Shell><ProjectDetail key={route.id} id={route.id} conn={conn} /></Shell>;
+      case 'changes': return <ChangesScreen conn={conn} id={route.id} summaryId={route.summaryId} />;
       case 'results': return <ResultsScreen conn={conn} />;
       case 'result': return <ResultDetailScreen conn={conn} id={route.id} />;
       case 'usage': return <UsageScreen conn={conn} />;
@@ -118,6 +121,8 @@ function useLive(conn: Connection): void {
       conn.on('snooze.changed', (p) => useApp.setState({ snoozes: p.items })),
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
+      // IDX-1166: the Mac pushes a chat's pull request and checks when they change; the app never polls.
+      conn.on('pr', (p) => putPr(p.sessionId, { pr: p.pr, checks: p.checks, loaded: true, unavailable: p.unavailable })),
     ];
     // Back in front: check the socket (a frozen one is replaced) and reload what the screens show.
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void conn.resume(); });

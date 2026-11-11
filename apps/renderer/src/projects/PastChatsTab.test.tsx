@@ -138,4 +138,12 @@ describe('Projects > Past chats (ticket 1165)', () => {
     const methods = new Set(client.calls.map((c) => c.method));
     expect([...methods].filter((m) => !/^recall\./.test(m))).toEqual([]);
   });
+
+  it('IDX-1183: a Cursor chat (no folder, no start time) says "Folder not recorded" and "start not recorded", with the last change it has', async () => {
+    renderWithIdx(<PastChatsTab />, { state: ready, client: host([hit('7', { cli: 'cursor', title: 'Cursor only', folder: '', startedAt: 0, updatedAt: NOW - 2 * 3_600_000 })]) });
+    const row = (await screen.findByText('Cursor only')).closest('[data-testid="past-chat-row"]') as HTMLElement;
+    expect(row).toHaveTextContent('Folder not recorded');
+    expect(within(row).getByTestId('past-chat-when')).toHaveTextContent('start not recorded · last 2h');
+    expect(row).not.toHaveTextContent('No folder');
+  });
 });
