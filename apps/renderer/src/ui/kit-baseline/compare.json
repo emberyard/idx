@@ -1,0 +1,9 @@
+{
+  "compare/CompareDialog.tsx": {
+    "deprecated-variant": 3,
+    "raw-button": 1,
+    "raw-select": 1,
+    "raw-textarea": 1,
+    "xs-outside-row": 6
+  }
+}

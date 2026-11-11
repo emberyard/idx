@@ -1,0 +1,8 @@
+{
+  "recall/PastChatViewer.tsx": {
+    "deprecated-variant": 3,
+    "raw-button": 1,
+    "title-on-control": 1,
+    "xs-outside-row": 2
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "openNow/OpenNowDialog.tsx": {
+    "deprecated-variant": 2,
+    "raw-button": 1,
+    "title-on-control": 1
+  },
+  "openNow/closeMany.tsx": {
+    "deprecated-variant": 1
+  }
+}

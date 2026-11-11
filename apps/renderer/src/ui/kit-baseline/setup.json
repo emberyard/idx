@@ -1,0 +1,6 @@
+{
+  "setup/FirstRunSetup.tsx": {
+    "deprecated-variant": 2,
+    "xs-outside-row": 2
+  }
+}

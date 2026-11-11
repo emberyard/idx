@@ -68,6 +68,12 @@ rv('no bare numeric literals (renderer)', ['src/lib/constantsLint.test.ts'], 'mo
 rv('one definition of waiting for you (renderer)', ['src/store/needsYouSites.test.ts'], 'count through store/needsYou.ts, or add the file to NOT_A_COUNT with the reason', flags.renderer);
 rv('docs/KT.md in sync', ['src/guide/InAppGuide.test.tsx'], 'UPDATE_KT=1 pnpm --filter @idx/renderer exec vitest run src/guide/InAppGuide.test.tsx', flags.kt);
 rv('transcript row-count budgets', ['src/chat/TranscriptPaging.test.tsx', 'src/app/perf-budgets.test.tsx'], 'keep rendered rows within the budgets in config.ts (see the failure below)', flags.renderer);
+// ticket 1164 (wave 3 kit): the three ratchets on hand-built controls. Each runs when its own surface (or the scanner) changes; a count may only go down.
+const kitScanner = files.some((f) => /^scripts\/lint\/kit-(scan|baseline)/.test(f));
+const jest = (dir, args) => ({ cmd: pkgBin(dir, 'jest'), args, cwd: join(root, dir) });
+add('kit guard: desktop controls (renderer)', files.some((f) => /^apps\/renderer\/src\/.*\.tsx$/.test(f)) || kitScanner ? vitest('apps/renderer', ['run', 'src/ui/kitGuard.test.ts']) : 'skip', 'use the kit (Button, Select, Dialog, Row, Meter...) instead of a hand-built control; the baselines only go down: node scripts/lint/kit-baseline.mjs desktop');
+add('kit guard: phone web controls', files.some((f) => f.startsWith('apps/phone/')) || kitScanner ? vitest('apps/phone', ['run', 'src/kit/kitGuard.test.ts']) : 'skip', 'use the component from apps/phone/src/kit; lower the baseline with node scripts/lint/kit-baseline.mjs phone');
+add('kit guard: native controls (mobile)', files.some((f) => f.startsWith('apps/mobile/')) || kitScanner ? jest('apps/mobile', ['--ci', 'kitGuard', 'kitContract']) : 'skip', 'use the component from apps/mobile/src/kit; lower the baseline with node scripts/lint/kit-baseline.mjs native');
 add('spacing + radius scale (warns until every polish lane merged)', flags.styleScan ? node(['scripts/lint/spacing-radius.mjs']) : 'skip', 'use the spacing steps and radius names in docs (see scripts/lint/spacing-radius.mjs output); allow-list: scripts/lint/spacing-radius.allow.json');
 add('icons + focus-ring rules', flags.styleScan ? node(['scripts/lint/icons.mjs']) : 'skip', 'use size-icon / size-icon-sm / size-icon-status / size-icon-lg; keep the svg.lucide stroke rule in styles.css');
 add('third-party notices up to date', flags.notices ? vitest('apps/desktop', ['run', 'src/notices/notices.test.ts']) : 'skip', 'pnpm --filter @idx/desktop notices');

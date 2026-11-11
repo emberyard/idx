@@ -1,0 +1,48 @@
+{
+  "details/AgentChip.tsx": {
+    "deprecated-variant": 1,
+    "raw-button": 1,
+    "title-on-control": 1,
+    "xs-outside-row": 1
+  },
+  "details/CliLoadedView.tsx": {
+    "deprecated-variant": 3,
+    "title-on-control": 1
+  },
+  "details/DetailsView.tsx": {
+    "deprecated-variant": 13,
+    "hand-tablist": 1,
+    "kit-override": 4,
+    "raw-button": 1,
+    "title-on-control": 1,
+    "xs-outside-row": 7
+  },
+  "details/FileView.tsx": {
+    "deprecated-variant": 6,
+    "title-on-control": 1,
+    "xs-outside-row": 6
+  },
+  "details/ItemViews.tsx": {
+    "deprecated-variant": 5,
+    "xs-outside-row": 5
+  },
+  "details/LinesViewer.tsx": {
+    "deprecated-variant": 5,
+    "kit-override": 1,
+    "raw-button": 1
+  },
+  "details/MemoryView.tsx": {
+    "deprecated-variant": 6,
+    "raw-button": 1,
+    "raw-textarea": 1,
+    "title-on-control": 1,
+    "xs-outside-row": 2
+  },
+  "details/OpenChip.tsx": {
+    "deprecated-variant": 1,
+    "kit-override": 1,
+    "raw-button": 1,
+    "title-on-control": 2,
+    "xs-outside-row": 1
+  }
+}

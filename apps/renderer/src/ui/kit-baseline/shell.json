@@ -1,0 +1,44 @@
+{
+  "shell/ProjectStrip.tsx": {
+    "deprecated-variant": 1,
+    "hand-tablist": 1,
+    "raw-button": 2,
+    "title-on-control": 2
+  },
+  "shell/StartedElsewhere.tsx": {
+    "deprecated-variant": 7,
+    "raw-button": 1,
+    "xs-outside-row": 5
+  },
+  "shell/TilesView.tsx": {
+    "deprecated-variant": 2,
+    "raw-button": 2,
+    "title-on-control": 1
+  },
+  "shell/TopBar.tsx": {
+    "deprecated-variant": 4,
+    "kit-override": 1,
+    "raw-button": 1,
+    "title-on-control": 2
+  },
+  "shell/UpdateControls.tsx": {
+    "deprecated-variant": 3
+  },
+  "shell/UpdateFooter.tsx": {
+    "hand-meter": 1
+  },
+  "shell/UpdatePill.tsx": {
+    "deprecated-variant": 1,
+    "kit-override": 1,
+    "xs-outside-row": 1
+  },
+  "shell/WhatsNew.tsx": {
+    "hand-card": 1
+  },
+  "shell/WindowLock.tsx": {
+    "deprecated-variant": 2
+  },
+  "shell/closeProjectConfirm.tsx": {
+    "deprecated-variant": 2
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "chat/AgentActivity.tsx": {
+    "deprecated-variant": 2,
+    "raw-button": 3,
+    "title-on-control": 1,
+    "xs-outside-row": 2
+  },
+  "chat/AnswerActions.tsx": {
+    "deprecated-variant": 3
+  },
+  "chat/ApprovalRow.tsx": {
+    "raw-button": 1,
+    "title-on-control": 1
+  },
+  "chat/AwayChoiceRow.tsx": {
+    "deprecated-variant": 1,
+    "xs-outside-row": 1
+  },
+  "chat/BackgroundWork.tsx": {
+    "deprecated-variant": 6,
+    "hand-meter": 1,
+    "raw-button": 2,
+    "title-on-control": 1,
+    "xs-outside-row": 5
+  },
+  "chat/BypassOfferRow.tsx": {
+    "deprecated-variant": 2,
+    "xs-outside-row": 2
+  },
+  "chat/ChatHeaderMeter.tsx": {
+    "hand-meter": 1,
+    "raw-button": 1,
+    "title-on-control": 1
+  },
+  "chat/ChatLinks.tsx": {
+    "title-on-control": 1
+  },
+  "chat/ChatStatus.tsx": {
+    "deprecated-variant": 5,
+    "hand-card": 1,
+    "hand-dialog": 1,
+    "own-floating": 1,
+    "raw-button": 4,
+    "title-on-control": 3
+  },
+  "chat/ChatStatusPill.tsx": {
+    "hand-chip": 1
+  },
+  "chat/ChatTerminal.tsx": {
+    "deprecated-variant": 2,
+    "xs-outside-row": 2
+  },
+  "chat/ChatWidthMenu.tsx": {
+    "deprecated-variant": 1
+  },
+  "chat/ChildResultRow.tsx": {
+    "deprecated-variant": 1,
+    "xs-outside-row": 1
+  },
+  "chat/CodeBlock.tsx": {
+    "deprecated-variant": 2,
+    "kit-override": 2,
+    "raw-button": 1
+  },
+  "chat/CommandSteps.tsx": {
+    "deprecated-variant": 2,
+    "xs-outside-row": 1
+  },
+  "chat/ContextChangesSection.tsx": {
+    "raw-table": 1
+  },
+  "chat/ContextReviewCard.tsx": {
+    "deprecated-variant": 1,
+    "raw-button": 1,
+    "raw-textarea": 1,
+    "xs-outside-row": 4
+  },
+  "chat/ElicitationCard.tsx": {
+    "deprecated-variant": 2,
+    "raw-check": 3,
+    "raw-select": 1,
+    "title-on-control": 4
+  },
+  "chat/FindBar.tsx": {
+    "deprecated-variant": 3,
+    "hand-card": 1,
+    "kit-override": 1
+  },
+  "chat/FinishedAgents.tsx": {
+    "raw-button": 1
+  },
+  "chat/ForkToCli.tsx": {
+    "deprecated-variant": 1,
+    "raw-check": 1,
+    "raw-select": 1
+  },
+  "chat/HistoryButtons.tsx": {
+    "deprecated-variant": 1,
+    "kit-override": 1
+  },
+  "chat/HoldAllow.tsx": {
+    "raw-button": 1
+  },
+  "chat/ImageChip.tsx": {
+    "deprecated-variant": 2,
+    "hand-card": 2,
+    "raw-button": 2,
+    "title-on-control": 1
+  },
+  "chat/JumpToLatest.tsx": {
+    "raw-button": 1
+  },
+  "chat/LabelChips.tsx": {
+    "raw-button": 1,
+    "title-on-control": 1
+  },
+  "chat/LinkChips.tsx": {
+    "raw-button": 1,
+    "title-on-control": 1
+  },
+  "chat/LiveStatusLine.tsx": {
+    "deprecated-variant": 3,
+    "title-on-control": 3,
+    "xs-outside-row": 3
+  },
+  "chat/LongReplyFoldView.tsx": {
+    "raw-button": 1
+  },
+  "chat/ModeChip.tsx": {
+    "hand-chip": 1
+  },
+  "chat/OpenInTerminalConfirm.tsx": {
+    "deprecated-variant": 1,
+    "raw-check": 1
+  },
+  "chat/OutgoingRows.tsx": {
+    "deprecated-variant": 1,
+    "xs-outside-row": 2
+  },
+  "chat/PermissionCard.tsx": {
+    "deprecated-variant": 2,
+    "hand-chip": 1,
+    "raw-input": 3
+  },
+  "chat/PromptRail.tsx": {
+    "raw-button": 1
+  },
+  "chat/RecapCard.tsx": {
+    "deprecated-variant": 4,
+    "title-on-control": 3,
+    "xs-outside-row": 1
+  },
+  "chat/RestartedRow.tsx": {
+    "deprecated-variant": 2,
+    "xs-outside-row": 2
+  },
+  "chat/RulesDisclosure.tsx": {
+    "deprecated-variant": 1,
+    "raw-button": 1
+  },
+  "chat/RunShell.tsx": {
+    "deprecated-variant": 1,
+    "raw-button": 3,
+    "xs-outside-row": 2
+  },
+  "chat/ScheduledWork.tsx": {
+    "title-on-control": 1,
+    "xs-outside-row": 1
+  },
+  "chat/SentFiles.tsx": {
+    "hand-card": 1,
+    "raw-button": 2,
+    "title-on-control": 2
+  },
+  "chat/SentText.tsx": {
+    "deprecated-variant": 2,
+    "hand-card": 2,
+    "raw-button": 1,
+    "xs-outside-row": 2
+  },
+  "chat/SessionHeader.tsx": {
+    "deprecated-variant": 3,
+    "kit-override": 2,
+    "raw-button": 2,
+    "raw-input": 1,
+    "title-on-control": 1
+  },
+  "chat/ShellRunRow.tsx": {
+    "deprecated-variant": 2,
+    "raw-button": 1
+  },
+  "chat/SnoozePicker.tsx": {
+    "deprecated-variant": 1
+  },
+  "chat/StopErrorCard.tsx": {
+    "deprecated-variant": 1,
+    "title-on-control": 2
+  },
+  "chat/StoppedRow.tsx": {
+    "deprecated-variant": 1,
+    "kit-override": 1,
+    "title-on-control": 2,
+    "xs-outside-row": 2
+  },
+  "chat/TerminalAttention.tsx": {
+    "raw-button": 1,
+    "title-on-control": 1
+  },
+  "chat/ToolStep.tsx": {
+    "deprecated-variant": 5,
+    "raw-button": 2,
+    "xs-outside-row": 4
+  },
+  "chat/Transcript.tsx": {
+    "raw-button": 1
+  },
+  "chat/TranscriptRow.tsx": {
+    "deprecated-variant": 8,
+    "raw-button": 1,
+    "title-on-control": 1,
+    "xs-outside-row": 5
+  },
+  "chat/TurnEndCard.tsx": {
+    "deprecated-variant": 1,
+    "raw-button": 2,
+    "xs-outside-row": 4
+  },
+  "chat/TurnTag.tsx": {
+    "hand-chip": 1
+  },
+  "chat/WorkRow.tsx": {
+    "hand-chip": 1,
+    "raw-button": 3,
+    "title-on-control": 1
+  },
+  "chat/WorkflowRows.tsx": {
+    "deprecated-variant": 1,
+    "raw-button": 1
+  },
+  "chat/WorktreeDialogs.tsx": {
+    "raw-input": 1
+  },
+  "chat/branchBadge.tsx": {
+    "hand-chip": 1,
+    "raw-button": 1
+  },
+  "chat/stopChat.tsx": {
+    "deprecated-variant": 1
+  }
+}

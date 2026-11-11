@@ -1,0 +1,12 @@
+{
+  "browse/Browser.tsx": {
+    "deprecated-variant": 7,
+    "hand-card": 1,
+    "hand-menu": 2,
+    "raw-button": 4,
+    "xs-outside-row": 2
+  },
+  "browse/RowMenus.tsx": {
+    "deprecated-variant": 6
+  }
+}
