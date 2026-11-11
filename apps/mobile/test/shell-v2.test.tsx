@@ -5,7 +5,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { ActivityScreen } from '../src/screens/Activity';
 import { InboxV2 } from '../src/screens/InboxV2';
 import { TabBar } from '../src/tabs';
 import { allowFromInbox, laterFromInbox, loadLabs } from '../src/net';
@@ -215,7 +214,7 @@ describe('the switch', () => {
   });
 });
 
-describe('tabs and Activity', () => {
+describe('tabs', () => {
   it('shows Inbox and Projects, the same pair as the phone web', async () => {
     await render(wrap(<TabBar />));
     expect(screen.getByTestId('tab-inbox')).toBeTruthy();
@@ -225,10 +224,5 @@ describe('tabs and Activity', () => {
     await act(async () => { fireEvent.press(screen.getByTestId('tab-projects')); });
     expect(useApp.getState().tab).toBe('projects');
     expect(screen.getByTestId('tab-inbox-count')).toBeTruthy();
-  });
-  it('Activity lists the chats newest first', async () => {
-    await render(wrap(<ActivityScreen />));
-    expect(screen.getByTestId('activity-a')).toBeTruthy();
-    expect(screen.getByTestId('activity-r')).toBeTruthy();
   });
 });

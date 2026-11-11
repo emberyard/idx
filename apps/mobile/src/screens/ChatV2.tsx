@@ -201,8 +201,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               <View style={s.grow} />
               {working ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                  style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                  <Icon name="stop" color={c['error-foreground']} size={SPACE.xl} />
+                  style={({ pressed }) => [st.round, { backgroundColor: c['danger-surface'] }, pressed ? s.pressed : null]}>
+                  <Icon name="stop" color={c['danger-text']} size={SPACE.xl} />
                 </Pressable>
               ) : null}
               {!working || text.trim() !== '' ? (
@@ -261,7 +261,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
         if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
         if (p.kind === 'card') return <ToolCard key={p.key} card={p.card} />;
         if (p.kind === 'fold') return <FoldLine key={p.key} cards={p.cards} label={p.label} />;
-        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : c['muted-foreground'] }]}>{p.text}</T>;
+        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['danger-text'] : c['muted-foreground'] }]}>{p.text}</T>;
       })}
     </Pressable>
   );

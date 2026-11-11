@@ -59,8 +59,8 @@ function Swipe({ onLater, children }: { onLater: () => void; children: React.Rea
   const { c } = useTheme();
   return (
     <View>
-      <Animated.View style={[st.reveal, { backgroundColor: c['warning-surface'], opacity: x.interpolate({ inputRange: [0, SPACE.lg, SWIPE_PX], outputRange: [0, 0.6, 1], extrapolate: 'clamp' }) }]} pointerEvents="none">
-        <T style={[TYPE.headline, { color: c['warning-foreground'] }]}>{V.later}</T>
+      <Animated.View style={[st.reveal, { backgroundColor: c['attn-surface'], opacity: x.interpolate({ inputRange: [0, SPACE.lg, SWIPE_PX], outputRange: [0, 0.6, 1], extrapolate: 'clamp' }) }]} pointerEvents="none">
+        <T style={[TYPE.headline, { color: c['attn-text'] }]}>{V.later}</T>
       </Animated.View>
       <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
     </View>
@@ -97,7 +97,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const what = error ? (r.item.summary ?? ND.stopped) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
-  const dot = error || serious ? c.error : risk === 'medium' ? c['attn-needs'] : null;
+  const dot = error || serious ? c['danger-solid'] : risk === 'medium' ? c.attn : null;
   return (
     <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
@@ -108,12 +108,12 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
         <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
         <View style={st.what}>
           {dot ? <View style={[st.dot, { backgroundColor: dot }]} /> : null}
-          <T style={[TYPE.subhead, s.grow, { color: error ? c['error-foreground'] : c.foreground }]} numberOfLines={2}>{what}</T>
+          <T style={[TYPE.subhead, s.grow, { color: error ? c['danger-text'] : c.foreground }]} numberOfLines={2}>{what}</T>
         </View>
         {command && !error ? (
           <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={2} testID={`needs-command-${id}`}>{command}</T>
         ) : null}
-        {serious ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
+        {serious ? <T style={[TYPE.footnote, { color: c['danger-text'] }]}>{ND.seriousHint}</T> : null}
       </Pressable>
       <View style={[st.actions, { borderTopColor: c.separator }]}>
         <Btn kind="quiet" label={V.later} accessibilityLabel={`${V.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
@@ -205,7 +205,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   } else {
     body = (
       <>
-        {note ? <T style={[TYPE.subhead, st.note, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
+        {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <SectionTitle plain title={inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou} />
         {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>

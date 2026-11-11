@@ -1,16 +1,9 @@
 {
   "chat/Approval.tsx": {
-    "Pressable": 4,
-    "legacy-alias": 7
-  },
-  "chat/NextWaiting.tsx": {
-    "legacy-alias": 2
+    "Pressable": 4
   },
   "chat/RpcNote.tsx": {
     "Pressable": 1
-  },
-  "chat/SettingsSheet.tsx": {
-    "legacy-alias": 2
   },
   "chat/Sheet.tsx": {
     "Modal": 1,
@@ -33,15 +26,13 @@
   "screens/ChatV2.tsx": {
     "ActivityIndicator": 1,
     "Pressable": 9,
-    "TextInput": 1,
-    "legacy-alias": 3
+    "TextInput": 1
   },
   "screens/Inbox.tsx": {
     "Pressable": 1
   },
   "screens/InboxV2.tsx": {
-    "Pressable": 2,
-    "legacy-alias": 6
+    "Pressable": 2
   },
   "screens/NewChat.tsx": {
     "TextInput": 1

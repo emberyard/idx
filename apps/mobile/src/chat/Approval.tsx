@@ -89,9 +89,9 @@ export function HoldButton({ label, onDone, disabled, testID }: { label: string;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={P.holdHint} accessibilityState={{ disabled: !!disabled }} disabled={disabled}
       onPressIn={start} onPressOut={cancel} onAccessibilityTap={onDone} testID={testID}
-      style={[st.hold, { backgroundColor: c.error, opacity: disabled ? 0.38 : 1 }]}>
+      style={[st.hold, { backgroundColor: c['danger-solid'], opacity: disabled ? 0.38 : 1 }]}>
       <Animated.View style={[st.holdFill, { backgroundColor: c.scrim, width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
-      <T style={[TYPE.headline, { color: c['error-contrast'] }]} numberOfLines={1}>{holding ? P.holding : label}</T>
+      <T style={[TYPE.headline, { color: c['on-danger'] }]} numberOfLines={1}>{holding ? P.holding : label}</T>
     </Pressable>
   );
 }
@@ -136,13 +136,13 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = (
     <View style={st.headRow}>
-      <View style={[st.dot, { backgroundColor: serious ? c.error : c['attn-needs'] }]} />
-      <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: serious ? c['error-foreground'] : c['attn-needs-foreground'] }]}>{P.needsYou}</T>
+      <View style={[st.dot, { backgroundColor: serious ? c['danger-solid'] : c.attn }]} />
+      <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: serious ? c['danger-text'] : c['attn-text'] }]}>{P.needsYou}</T>
     </View>
   );
   // A title is a label, not the content: three lines at most here (the serious sheet shows it whole).
   const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={single ? undefined : 3}>{single ? single.question : title}</T>;
-  const err = error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert">{error}</T> : null;
+  const err = error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert">{error}</T> : null;
   const offline = online ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-more">{C.more(more)}</T> : null;
 
@@ -190,7 +190,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     body = (
       <>
         {serious && reason ? (
-          <T style={[TYPE.subhead, { color: c['error-foreground'] }]} testID="risk-reason">{reason}</T>
+          <T style={[TYPE.subhead, { color: c['danger-text'] }]} testID="risk-reason">{reason}</T>
         ) : null}
         {detail ? <CommandWell text={detail} /> : null}
         {!serious && reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
@@ -206,7 +206,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
         <Sheet visible={confirm === 'serious'} tall onClose={() => setConfirm(null)} testID="allow-serious">
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]} accessibilityRole="header">{P.seriousTitle}</T>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{title}</T>
-          {reason ? <T style={[TYPE.subhead, { color: c['error-foreground'] }]}>{reason}</T> : null}
+          {reason ? <T style={[TYPE.subhead, { color: c['danger-text'] }]}>{reason}</T> : null}
           <CommandWell text={command} full testID="allow-serious-command" />
           <HoldButton label={P.hold} disabled={off} onDone={sendAllow} testID="allow-serious-hold" />
           <T style={[TYPE.footnote, s.center, { color: c['muted-foreground'] }]}>{P.holdHint}</T>

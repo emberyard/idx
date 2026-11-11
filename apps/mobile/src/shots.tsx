@@ -10,13 +10,11 @@ import { Approval } from './chat/Approval';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
-import { ActivityScreen } from './screens/Activity';
 import { InboxV2 } from './screens/InboxV2';
 import { ChatScreen } from './screens/Chat';
 import { PairScreen } from './screens/Pair';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
-import { SearchScreen } from './screens/Search';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
@@ -293,8 +291,6 @@ export const SCENES: Record<string, SceneDef> = {
   new: { data: base, screen: () => <NewChatScreen conn={conn} /> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
-  search: { data: base, tab: 'search', screen: () => tabbed(<SearchScreen conn={conn} />) },
-  activity: { data: base, tab: 'activity', screen: () => tabbed(<ActivityScreen />) },
   results: { data: base, screen: () => <ResultsScreen conn={conn} /> },
   result: { data: base, screen: () => <ResultDetailScreen conn={conn} id="d1" /> },
   usage: { data: base, screen: () => <UsageScreen conn={conn} /> },

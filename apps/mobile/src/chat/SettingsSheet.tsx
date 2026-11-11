@@ -36,7 +36,7 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
       </View>
       {confirming ? (
         <View style={st.gap} testID="bypass-confirm">
-          <T style={[TYPE.headline, { color: c['error-foreground'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
+          <T style={[TYPE.headline, { color: c['danger-text'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{DANGER_DIALOGS.bypass.body}</T>
           <View style={st.row}>
             <Btn big label={DANGER_DIALOGS.cancel} onPress={() => setConfirming(false)} testID="bypass-cancel" style={s.grow} />
@@ -57,7 +57,7 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
             ))}
           </View>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.bypassNote}</T>
-          {error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
+          {error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
           <View style={st.row}>
             <Btn big label={C.stop} kind="danger" disabled={!working} onPress={onStop} testID="sheet-stop" style={s.grow} />
             <Btn big label={C.continue} disabled={working} onPress={onContinue} testID="sheet-continue" style={s.grow} />

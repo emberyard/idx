@@ -11,12 +11,10 @@ import { connect, loadHome, loadLabs } from './net';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { ChatScreen } from './screens/Chat';
-import { ActivityScreen } from './screens/Activity';
 import { InboxScreen } from './screens/Inbox';
 import { InboxV2 } from './screens/InboxV2';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
-import { SearchScreen } from './screens/Search';
 import { ShellFrame } from './tabs';
 import { NewChatScreen } from './screens/NewChat';
 import { PairScreen } from './screens/Pair';
@@ -80,12 +78,12 @@ function Root({ conn }: { conn: Connection }) {
   if (!v2) return <InboxScreen conn={conn} />;
   return (
     <Shell>
-      {tab === 'activity' ? <ActivityScreen /> : tab === 'inbox' ? <InboxV2 conn={conn} /> : tab === 'projects' ? <ProjectsScreen conn={conn} /> : <SearchScreen conn={conn} />}
+      {tab === 'inbox' ? <InboxV2 conn={conn} /> : <ProjectsScreen conn={conn} />}
     </Shell>
   );
 }
 
-/** The v2 frame: a screen above the tab bar. A project opened from Projects or Search keeps the bar. */
+/** The v2 frame: a screen above the tab bar. A project opened from Projects keeps the bar. */
 function Shell({ children }: { children: React.ReactNode }) {
   const v2 = useApp((x) => x.v2);
   if (!v2) return <>{children}</>;

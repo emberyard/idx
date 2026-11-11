@@ -6,9 +6,9 @@ import { goTab, useApp, type Tab } from './store';
 import { CHROME_SCALE, HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 import { Icon, T, type IconName } from './ui';
 
-const ICON: Readonly<Record<Tab, IconName>> = { inbox: 'inbox', projects: 'folder', search: 'search', activity: 'pulse' };
+const ICON: Readonly<Record<Tab, IconName>> = { inbox: 'inbox', projects: 'folder' };
 
-/** DECISION-one-triage: the phone shows Inbox and Projects, same as the phone web. Search and Activity stay in the app, not in the bar. */
+/** DECISION-one-triage: the phone shows Inbox and Projects, same as the phone web.  */
 const BAR: ReadonlyArray<(typeof PHONE_V2.tabs)[number]> = PHONE_V2.tabs.filter((t) => t.id === 'inbox' || t.id === 'projects');
 
 /**

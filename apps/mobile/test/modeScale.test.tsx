@@ -21,10 +21,10 @@ describe('native: every mode in every place (ticket 1171)', () => {
         const ink = modeInk(c, m.id);
         if (m.id === 'bypass') expect(ink).toMatchObject({ fg: c['danger-text'], bg: c['danger-surface'], border: c['danger-text'], danger: true });
         else expect(ink).toEqual({ fg: c.foreground, bg: undefined, border: undefined, danger: false });
-        for (const amber of [c['attn-needs'], c['attn-needs-foreground'], c['warning-foreground'], c['warning-surface'], c['attn-text'], c.attn])
+        for (const amber of [c['attn-surface'], c['attn-border'], c['attn-text'], c.attn])
           expect([ink.fg, ink.bg, ink.border]).not.toContain(amber); // never an amber or warning colour
       }
-      expect(c['danger-text']).not.toBe(c['warning-foreground']);
+      expect(c['danger-text']).not.toBe(c['attn-text']);
       expect(modeInk(c, undefined).danger).toBe(false);
     });
   }
