@@ -144,6 +144,18 @@ describe('describeCommand + commandHeadline', () => {
 });
 
 describe('Always allow scope', () => {
+  it('IDX-1183 UX-13: the button never says more than its hover text: a chat-only scope says "this chat" on the button, a project scope says so in its hover text', () => {
+    const bash = { tool: 'Bash', input: { command: 'git status' } };
+    const rule = { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git status:*' }], behavior: 'allow', destination: 'localSettings' };
+    for (const cli of ['claude', 'cursor', 'grok', 'gemini']) {
+      for (const extra of [{}, { suggestions: [rule] }]) {
+        const scope = alwaysScope(cli, { ...bash, ...extra });
+        const chatOnly = scope.hint.startsWith('For the rest of this chat');
+        expect(alwaysLabel(scope).startsWith('For this chat:'), `${cli} ${scope.kind}`).toBe(chatOnly);
+        if (!chatOnly) expect(scope.hint).toMatch(/project/);
+      }
+    }
+  });
   it('patterns per non-trivial part; echo is left out', () => {
     expect(alwaysPatterns(REAL)).toEqual(['aws ec2 describe-*', 'test']);
   });
@@ -156,14 +168,14 @@ describe('Always allow scope', () => {
   });
   it('labels say what is allowed, per CLI', () => {
     const bash = { tool: 'Bash', input: { command: REAL } };
-    expect(alwaysLabel(alwaysScope('grok', bash))).toBe('Always allow aws ec2 describe-* · test');
-    expect(alwaysLabel(alwaysScope('gemini', bash))).toBe('Always allow aws ec2 describe-* · test');
-    expect(alwaysLabel(alwaysScope('cursor', bash))).toBe('Always allow this exact command');
-    expect(alwaysLabel(alwaysScope('claude', bash))).toBe('Always allow this exact command');
+    expect(alwaysLabel(alwaysScope('grok', bash))).toBe('For this chat: allow aws ec2 describe-* · test');
+    expect(alwaysLabel(alwaysScope('gemini', bash))).toBe('For this chat: allow aws ec2 describe-* · test');
+    expect(alwaysLabel(alwaysScope('cursor', bash))).toBe('For this chat: allow this exact command');
+    expect(alwaysLabel(alwaysScope('claude', bash))).toBe('For this chat: allow this exact command');
     expect(alwaysLabel(alwaysScope('claude', { ...bash, suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'aws ec2 describe-key-pairs:*' }], behavior: 'allow', destination: 'localSettings' }] })))
       .toBe('Always allow aws ec2 describe-key-pairs *');
-    expect(alwaysLabel(alwaysScope('grok', { tool: 'Edit', displayName: 'Edit', input: { file_path: 'a.ts' } }))).toBe('Always allow Edit in this chat');
-    expect(alwaysLabel(alwaysScope('grok', { tool: 'Bash', input: { command: 'a; b; c; d' } }))).toBe('Always allow a · b +2 more');
+    expect(alwaysLabel(alwaysScope('grok', { tool: 'Edit', displayName: 'Edit', input: { file_path: 'a.ts' } }))).toBe('For this chat: allow Edit');
+    expect(alwaysLabel(alwaysScope('grok', { tool: 'Bash', input: { command: 'a; b; c; d' } }))).toBe('For this chat: allow a · b +2 more');
   });
 });
 
@@ -180,7 +192,7 @@ describe('ticket 838 always-allow patterns come from real commands', () => {
     const ps = alwaysPatterns(DAYTONA);
     expect(ps.some((p) => p.includes(')') || p.includes('apt-get') || p.includes('import'))).toBe(false);
     expect(ps).toEqual(['python3 heredoc']);
-    expect(alwaysLabel(alwaysScope('grok', { tool: 'Bash', input: { command: DAYTONA } }))).toBe('Always allow python3 heredoc');
+    expect(alwaysLabel(alwaysScope('grok', { tool: 'Bash', input: { command: DAYTONA } }))).toBe('For this chat: allow python3 heredoc');
   });
   it('held card -> Always allow -> the next command of the same shape needs no card', () => {
     const mem = new AlwaysAllowMemory();

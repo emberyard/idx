@@ -487,7 +487,7 @@ describe('IDX-660 command card', () => {
     await user.click(within(card).getByRole('button', { name: 'Show all 6' }));
     expect(card.querySelectorAll('[data-step]')).toHaveLength(6);
     expect(within(card).getByRole('button', { name: /Copy/ })).toBeInTheDocument();
-    const always = within(card).getByRole('button', { name: /Always allow aws ec2 describe-\* · test/ });
+    const always = within(card).getByRole('button', { name: /For this chat: allow aws ec2 describe-\* · test/ });
     await user.click(always);
     expect(decisions(client.calls)).toEqual(['always']);
   });
@@ -505,13 +505,13 @@ describe('IDX-660 command card', () => {
     const p = makePermission({ id: 'aw', sessionId: 'aw', tool: 'Bash', input: { command: 'git status' } });
     const label = (kind: 'claude' | 'gemini' | 'cursor', extra: object = {}) => {
       const r = renderWithIdx(<PermissionCard permission={{ ...p, ...extra }} active />, { state: { sessions: { aw: makeSession({ id: 'aw', kind }) } } });
-      const t = screen.getByRole('button', { name: /Always allow/ }).textContent;
+      const t = screen.getByTestId('approval-always').textContent;
       r.unmount();
       return t;
     };
-    expect(label('gemini')).toMatch(/^Always allow git status/);
-    expect(label('cursor')).toMatch(/^Always allow this exact command/);
-    expect(label('claude')).toMatch(/^Always allow this exact command/);
+    expect(label('gemini')).toMatch(/^For this chat: allow git status/);
+    expect(label('cursor')).toMatch(/^For this chat: allow this exact command/);
+    expect(label('claude')).toMatch(/^For this chat: allow this exact command/);
     expect(label('claude', { suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git status:*' }], behavior: 'allow', destination: 'localSettings' }] })).toMatch(/^Always allow git status \*/);
   });
 });

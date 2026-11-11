@@ -88,10 +88,14 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
   useEffect(() => {
     if (!active) return;
     root.current?.scrollIntoView({ block: 'nearest' });
-    // Focus goes to the row's container, never to an answer button, and only when nothing else has it.
-    if (focusIsIdle()) (root.current?.querySelector<HTMLElement>('[data-permission-card]') ?? root.current)?.focus({ preventScroll: true, focusVisible: false });
+    // Focus goes to the row's container, never to an answer button, and only when nothing else has it, or when it sits on another control of this page
+    // (a key press selected this card, so the 1 / 2 / 3 that follow must reach it, not the button that had focus).
+    const a = document.activeElement;
+    const onPage = a instanceof Element && a.closest('[data-home-page]') !== null && !isEditableTarget(a) && a.closest('[data-permission-card]') === null;
+    if (focusIsIdle() || onPage) (root.current?.querySelector<HTMLElement>('[data-permission-card]') ?? root.current)?.focus({ preventScroll: true, focusVisible: false });
   }, [active]);
   const note = useAnswered((s) => s.note);
+  const heldHeight = useAnswered((s) => s.by[sessionId]?.height ?? 0);
   const clear = useAnswered((s) => s.clear);
   const copy = (text: string): void => {
     if (!navigator.clipboard?.writeText) { onCopied(false); return; }
@@ -112,7 +116,8 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
     // The list just changed shape: a press aimed at the old row must not reach whatever moved under it.
     if (disarmed && (e.target as Element).closest?.('button')) { e.stopPropagation(); e.preventDefault(); return; }
     const d = decisionOfTarget(e.target);
-    if (d) note(sessionId, d);
+    // The row's height at the press: the answered row keeps it, so the card below stays where the pointer is.
+    if (d) note(sessionId, d, root.current?.offsetHeight ?? 0);
     else if ((e.target as Element).closest?.('[data-testid="approval-undo"]')) clear(sessionId);
   };
   /** "Not ready yet", not "disabled": the buttons keep their look and a thin bar fills under the row for the arming window. */
@@ -121,7 +126,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
   if ((kind === 'tool' || kind === 'edit') && request) {
     // Lane A's row form is the whole card (head, risk chip and consequence, command, answer slots, undo / confirm / review states).
     return (
-      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
+      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} style={heldHeight > 0 ? { minHeight: heldHeight } : undefined} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
         className={cn('group/row relative flex flex-col gap-1 rounded-lg outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
         <ApprovalCard permission={request} variant="row" active={active && !disarmed} showProject={showProject} primary={primary} />
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}

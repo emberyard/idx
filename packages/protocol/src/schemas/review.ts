@@ -135,6 +135,8 @@ export const CommitPlanFile = z.object({
   untracked: z.boolean(),
   /** Changes in it the owner has not accepted ("Not reviewed (2 changes)"); 0 = all reviewed. */
   unreviewed: z.number().int().nonnegative(),
+  /** Pieces of this file the owner accepted in the Changes view: 1 for a whole-file mark, else the number of accepted changes. Accept stages; the commit sheet starts from what was accepted. Absent from an older host. */
+  accepted: z.number().int().nonnegative().optional(),
 });
 export type CommitPlanFile = z.infer<typeof CommitPlanFile>;
 

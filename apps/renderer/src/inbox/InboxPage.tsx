@@ -81,25 +81,35 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
     prev.current = [...entries];
     if (left.length === 0) return;
     setGhosts((g) => [...g, ...left.filter(({ e }) => !g.some((x) => x.entry.sessionId === e.sessionId))
-      .map(({ e, index }): Ghost => ({ entry: e, index, decision: answered[e.sessionId]!.decision, height: heights.current.get(e.sessionId) ?? 0, since: Date.now() }))]);
+      .map(({ e, index }): Ghost => ({ entry: e, index, decision: answered[e.sessionId]!.decision, height: Math.max(heights.current.get(e.sessionId) ?? 0, answered[e.sessionId]!.height), since: Date.now() }))]);
   }, [entries, answered]);
+  // The pointer's place is read from the browser (`:hover`), not from enter / leave events: the listeners used to be added only after the first
+  // answer, by which time the pointer had already entered the column, so it was never "in" and the card left under it after the linger.
+  const inColumn = (): boolean => { const el = column.current; if (!el) return false; try { return el.matches(':hover') || pointerIn.current; } catch { return pointerIn.current; } };
+  useEffect(() => {
+    const el = column.current;
+    const enter = (): void => { pointerIn.current = true; };
+    const leave = (): void => { pointerIn.current = false; };
+    el?.addEventListener('pointerenter', enter); el?.addEventListener('pointerleave', leave);
+    return () => { el?.removeEventListener('pointerenter', enter); el?.removeEventListener('pointerleave', leave); };
+  }, [column]);
   useEffect(() => {
     if (ghosts.length === 0) return;
+    // An answered row keeps its place until the pointer is out of the column after the linger, or `answeredSettleMs` have passed (whichever is first),
+    // so a second click can never land on the card that slid up. Rows that do move are disarmed for `APPROVALS.armMs` (see NeedsColumn).
     const sweep = (): void => {
       const t = Date.now();
-      // First the row fades (it keeps its place, so nothing moves); only when the fade is over is it removed and the rows below close up (the list's FLIP).
       setGhosts((g) => {
-        const due = g.filter((x) => !x.leaving && t - x.since >= HOME_PAGE.answeredLingerMs && !pointerIn.current);
+        const due = g.filter((x) => !x.leaving && (t - x.since >= HOME_PAGE.answeredSettleMs || (t - x.since >= HOME_PAGE.answeredLingerMs && !inColumn())));
         if (due.length === 0) return g;
         return g.map((x) => (due.includes(x) ? { ...x, leaving: true } : x));
       });
     };
     const id = window.setInterval(sweep, HOME_PAGE.answeredLingerMs / 3);
     const el = column.current;
-    const enter = (): void => { pointerIn.current = true; };
-    const leave = (): void => { pointerIn.current = false; sweep(); };
-    el?.addEventListener('pointerenter', enter); el?.addEventListener('pointerleave', leave);
-    return () => { window.clearInterval(id); el?.removeEventListener('pointerenter', enter); el?.removeEventListener('pointerleave', leave); };
+    el?.addEventListener('pointerleave', sweep);
+    return () => { window.clearInterval(id); el?.removeEventListener('pointerleave', sweep); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ghosts.length, column]);
   const leavingKey = ghosts.filter((x) => x.leaving).map((x) => x.entry.sessionId).join(',');
   useEffect(() => {

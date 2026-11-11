@@ -483,6 +483,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     const first = screen.getAllByTestId('inbox-row')[0]!;
     await user.click(within(first).getByTestId('approval-deny'));
     act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
+    await user.unhover(screen.getByTestId('inbox-col-needs')); // the pointer is out of the column, so the row goes after the linger
     const ghost = await screen.findByTestId('inbox-row-answered');
     expect(ghost).not.toHaveAttribute('data-leaving');
     await waitFor(() => expect(screen.getByTestId('inbox-row-answered')).toHaveAttribute('data-leaving'), { timeout: HOME_PAGE.answeredLingerMs * 2 });
@@ -556,5 +557,62 @@ describe('the Board is the Inbox (IDX-1163)', () => {
     await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(1));
     const list = screen.getByTestId('inbox-done-row').closest('ul')!;
     expect(list.className).not.toMatch(/divide|border|bg-card/);
+  });
+});
+
+describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
+  const gone = (store: ReturnType<typeof seed>['store'], id: string) => act(() => { store.setState((s) => ({ permissions: { ...s.permissions, [id]: [] }, attention: s.attention.filter((x) => x.sessionId !== id), sessions: { ...s.sessions, [id]: { ...s.sessions[id]!, status: 'working' } } })); });
+
+  it('UX-09: while the pointer rests in the column the answered row stays past the linger, and leaves once it is out', async () => {
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
+    await arm();
+    const first = screen.getAllByTestId('inbox-row')[0]!;
+    await user.click(within(first).getByTestId('approval-deny'));
+    gone(store, 'a');
+    await screen.findByTestId('inbox-row-answered');
+    // The pointer is on the column from the click until it leaves: past the linger the row is still there (it used to be dropped under the pointer).
+    await act(() => new Promise((r) => setTimeout(r, HOME_PAGE.answeredLingerMs + 1700)));
+    expect(screen.getByTestId('inbox-row-answered')).not.toHaveAttribute('data-leaving');
+    await user.unhover(screen.getByTestId('inbox-col-needs'));
+    await waitFor(() => expect(screen.getByTestId('inbox-row-answered')).toHaveAttribute('data-leaving'), { timeout: 2500 });
+  }, 20000);
+
+  it('UX-09: the answered row keeps the height the card had when it was pressed, not the shorter one it shrank to', async () => {
+    const heights = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('[data-testid="inbox-row"]') ? (this.querySelector('[data-testid="approval-confirm"]') ? 190 : 120) : 0;
+    });
+    try {
+      const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5), ask('b', 2)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
+      await arm();
+      const first = screen.getAllByTestId('inbox-row')[0]!;
+      await user.click(within(first).getByTestId('approval-allow'));
+      await user.click(within(first).getByTestId('approval-allow'));
+      gone(store, 'a');
+      const ghost = await screen.findByTestId('inbox-row-answered');
+      expect(ghost.style.minHeight).toBe('190px');
+    } finally { heights.mockRestore(); }
+  });
+
+  it('UX-10/11: arrow keys move a visible selection to a card and 1 / 2 / 3 act on that card only, even when focus was on another control of the page', async () => {
+    const answered = vi.fn(() => ({}));
+    const safe = { risk: { level: 'safe' as const, reason: 'x' } };
+    const { user } = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5, safe), ask('b', 3, safe)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    const [a, b] = screen.getAllByTestId('inbox-row');
+    // Nothing is selected yet: a number acts on nothing.
+    await user.keyboard('3');
+    expect(answered).not.toHaveBeenCalled();
+    expect(a!.querySelector('[data-selected]')).toBeNull();
+    // Focus sits on a button of the page (the row's menu), then the arrow keys select the second card.
+    within(a!).getByRole('button', { name: HOME_PAGE.copy.menu }).focus();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(b).toHaveAttribute('data-active');
+    expect(b!.querySelector('[data-selected]')).not.toBeNull();
+    expect(a!.querySelector('[data-selected]')).toBeNull();
+    await arm();
+    await user.keyboard('3');
+    expect(answered).toHaveBeenCalledTimes(1);
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'deny' }));
   });
 });
