@@ -1,0 +1,6 @@
+{
+  "headline": "Small fixes.",
+  "behind": [
+    "Development and the release packaging scripts can load the shared settings file again. A relative import in that file had stopped plain Node from starting them."
+  ]
+}
