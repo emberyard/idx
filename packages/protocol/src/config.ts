@@ -3966,6 +3966,8 @@ export const LIST_CAPS = {
  * max, the newest models see at most a 2576 px long edge, and only PNG / JPEG / GIF / WebP are accepted.
  */
 export const COMPOSER = {
+  /** IDX-1183 (UX-37): after Esc Esc clears the draft, this line says how to get it back, for this long. */
+  draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
   placeholder: 'Message',
   placeholderNew: 'Start a chat',

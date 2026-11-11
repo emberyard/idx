@@ -160,6 +160,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   }, [client, projectId, sessionId]);
   /** Ticket 351: text cleared with Esc Esc or Ctrl+C (oldest first). The CLI saves it to history so Up brings it back. */
   const [cleared, setCleared] = useState<readonly string[]>([]);
+  // ticket 1183 (UX-37): Esc Esc clears the draft; for a few seconds one line says Up brings it back.
+  const [clearedNote, setClearedNote] = useState(false);
+  useEffect(() => {
+    if (!clearedNote) return;
+    const t = window.setTimeout(() => setClearedNote(false), COMPOSER.draftCleared.ms);
+    return () => window.clearTimeout(t);
+  }, [clearedNote]);
   const prompts = useMemo(() => {
     const messages = sessionId ? idxStoreForDraft.getState().messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES;
     return mergeHistory(projectPrompts, [...promptHistory(messages, tuned('promptHistory')), ...cleared], tuned('promptHistory'));
@@ -738,6 +745,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       lastEsc.current = twice ? 0 : now;
       if (twice) {
         e.preventDefault();
+        setClearedNote(true);
         setCleared((c) => [...c, encodeBox(shell, text)]);
         setText('');
         setHist(HISTORY_IDLE);
@@ -889,6 +897,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
           </div>
         ) : null}
+        {clearedNote && text === '' ? <p data-draft-cleared role="status" className="px-4 pt-2 text-xs text-muted-foreground">{COMPOSER.draftCleared.text}</p> : null}
         {shell && shellNote ? (
           <p data-shell-note role="status" className="flex flex-wrap items-center gap-2 px-4 pt-1 text-xs text-muted-foreground">
             <span className="min-w-0">{SHELL_MODE.copy.needsChat}</span>
@@ -947,6 +956,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
             if (!shell && !search && shellOn && text === '' && v.startsWith('!') && typed && hist.index === null) { enterShell(v.slice(1)); return; }
             if (shellNote) setShellNote(false);
+            if (clearedNote) setClearedNote(false);
             if (search) setSearch({ ...search, active: 0 });
             setText(v);
             setTrigger(shell ? null : detectTrigger(v, e.target.selectionStart));
