@@ -1,3 +1,4 @@
+import { cn } from '../lib/cn';
 import { ImageOff, RotateCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { REASONS } from '../composer/attachments';
@@ -77,11 +78,12 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
 
   const label = dims ? `${name} · ${dims.w} × ${dims.h}` : name;
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    // ticket 1183 (UX-34): a chip with a remove button is ONE chip, the × inside its edge (like a file chip), not a button floating beside it.
+    <div data-image-chip-frame={onRemove ? 'removable' : undefined} className={cn('flex min-w-0 items-center gap-1', onRemove && !mark && 'rounded-lg border border-border bg-card')}>
       <button type="button" aria-label={mark ? `Preview ${name}, ${mark}` : `Preview ${name}`} title={mark ? `${label} · ${mark}` : label} onClick={() => setOpen(true)}
         className={mark
           ? 'flex min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs text-muted-foreground outline-none transition-quick hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
-          : 'flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring'}>
+          : cn('flex min-w-0 items-center gap-2 rounded-lg p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring', !onRemove && 'border border-border bg-card')}>
         {mark ? null : <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={showName ? '' : name} data-image-chip=""
           onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           onError={() => setError(IMAGE_LOAD_FAILED)}

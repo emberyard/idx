@@ -73,3 +73,33 @@ describe('ticket 926: stop error card', () => {
     expect(screen.queryByTestId('session-stopped')).toBeNull();
   });
 });
+
+describe('IDX-1183 UX-55 / UX-56: one failure card', () => {
+  const GONE = 'Claude Code conversation prov-5 was not found on this Mac';
+  it('a conversation the CLI no longer has: Start fresh with notes is the primary action and Retry is gone', async () => {
+    const client = createFakeHost({
+      'session.recap': () => ({ sessionId: 's1', kind: 'claude', firstAsks: ['Run the tests'], lastAsks: ['Run the tests'], lastReply: null, files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null, contextTokens: null, compacted: false, transcriptPath: null, messageCount: 1 }),
+      'defaults.texts': () => ({}),
+    });
+    const { user } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: state(GONE) });
+    expect(screen.queryByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeNull();
+    await user.click(screen.getByRole('button', { name: STOP_ERROR.startFresh }));
+    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.recap')).toBe(true));
+  });
+  it('another failure keeps Retry as the primary action', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: STOP_ERROR.startFresh })).toBeNull();
+  });
+});
+
+describe('IDX-1183: the stopped card says it once', () => {
+  it('a reason that starts with the title shows once, not as a title and a repeat', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state('The agent stopped before it answered. The CLI exited with code 1.') });
+    expect(screen.getAllByText(/The agent stopped/)).toHaveLength(1);
+  });
+  it('another reason keeps the title above it', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    expect(screen.getByText(STOP_ERROR.title)).toBeInTheDocument();
+  });
+});

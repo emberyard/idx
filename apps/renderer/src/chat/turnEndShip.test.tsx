@@ -112,6 +112,16 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(within(row).getByTestId('ship-action-push-pr')).toHaveTextContent('Push and open PR…');
   });
 
+  it('IDX-1183: once the turn is committed there is exactly one Undo (Undo commit); the head\'s discard button is gone', async () => {
+    mount({ 'git.status': () => gitCommitted }, { files: [{ path: '/proj/a.ts', add: 4, del: 1 }] });
+    await ship();
+    const card = screen.getByTestId('turn-end-card');
+    expect(card).toHaveAttribute('data-state', 'committed');
+    expect(within(card).getAllByRole('button', { name: /undo/i })).toHaveLength(1);
+    expect(within(card).getByTestId('undo-commit')).toBeInTheDocument();
+    expect(screen.queryByTestId('turn-end-undo')).toBeNull();
+  });
+
   it('pushed, no PR: "Pushed to origin/<branch>" and [Open pull request…]', async () => {
     mount({ 'git.status': () => gitPushed });
     const row = await ship();

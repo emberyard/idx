@@ -376,7 +376,15 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     expect(card).toHaveAttribute('data-accent', 'needs');
     expect(card).not.toHaveTextContent('High risk');
     expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run 2 read-only checks on AWS');
-    expect([...card.querySelectorAll('[data-step-tag]')].map((e) => e.textContent)).toEqual(['AWS \u00b7 reads', 'AWS \u00b7 reads']);
+    // IDX-1183: no step tag chips; a read-only step carries no mark at all
+    expect(card.querySelector('[data-step-tag]')).toBeNull();
+    expect(card.querySelector('[data-step-risk]')).toBeNull();
+  });
+  it('IDX-1183: a multi-step command has no tag chips, and only the step that deletes carries one red risk mark', () => {
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'deletes files', 'ls -la; rm -rf build; echo done')} active />);
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(card.querySelector('[data-step-tag]')).toBeNull();
+    expect(card.querySelectorAll('[data-step-risk]')).toHaveLength(1);
   });
   it('a spend is red', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'can spend money', 'aws ec2 run-instances --count 1')} active />);
