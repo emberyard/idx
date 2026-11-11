@@ -44,6 +44,7 @@ button { cursor: pointer; }
 a { color: inherit; text-decoration: none; }
 :focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-ring); outline-offset: var(--idx-size-focus-offset); }
 .icon { width: calc(var(--s) * 6); height: calc(var(--s) * 6); flex: none; }
+[data-glyph] > .icon { width: 12px; height: 12px; }
 .icon-lg { width: calc(var(--s) * 10); height: calc(var(--s) * 10); color: var(--idx-muted-foreground); }
 
 .screen-host { display: contents; }
@@ -273,7 +274,7 @@ a { color: inherit; text-decoration: none; }
 .md-menu button { min-height: var(--touch); padding: 0 calc(var(--s) * 3); border: 0; background: none; font-weight: 600; }
 .rich p { margin: 0 0 calc(var(--s) * 2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rich p:last-child { margin-bottom: 0; }
-.rich a { color: var(--idx-phone-link); text-decoration: underline; text-underline-offset: 2px; }
+.rich a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .rich a, .rich code.inline { overflow-wrap: anywhere; }
 .rich code.inline { font-family: var(--idx-font-mono); font-size: var(--idx-ios-code); padding: 0 calc(var(--s) * 1); border-radius: var(--idx-radius-sm); background: var(--idx-muted); color: var(--idx-foreground); }
 .rich ul, .rich ol { margin: 0 0 calc(var(--s) * 2); padding-left: 1.25em; }
@@ -682,7 +683,7 @@ a { color: inherit; text-decoration: none; }
 [data-glyph='pass'] > .check-glyph, .check-glyph[data-glyph='pass'] { color: var(--idx-ok-text); }
 .check-glyph[data-glyph='fail'] { color: var(--idx-danger-text); }
 .check-glyph[data-glyph='pending'] { color: var(--idx-muted-foreground); }
-.pr-chip { display: inline-flex; align-items: center; gap: calc(var(--s) * 1.5); min-height: var(--touch); padding: 0 calc(var(--s) * 3); border-radius: var(--idx-size-phone-pill); background: var(--idx-secondary); color: var(--idx-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.pr-chip { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--s) * 1.5); min-height: var(--touch); min-width: var(--touch); padding: 0 calc(var(--s) * 3); border-radius: var(--idx-size-phone-pill); background: var(--idx-secondary); color: var(--idx-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .pr-chip[data-glyph='fail'] .pr-word { color: var(--idx-danger-text); }
 .pr-num { font-variant-numeric: tabular-nums; }
 .risk-line-medium { color: var(--idx-attn-text); font-weight: 600; }

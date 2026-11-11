@@ -6,7 +6,7 @@ import { usePhone } from '../store';
 import { Header, Section } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { setTheme, useV2, type ThemeChoice } from '../v2';
-import { Notice, RowItem, RowLink, RowMain, RowMeta, RowSummaryText, RowTitle, RowValue, Segmented } from '../kit';
+import { RowItem, RowLink, RowMain, RowMeta, RowSummaryText, RowTitle, RowValue, Segmented } from '../kit';
 
 const S = PHONE_REMOTE.v2.settings;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
@@ -36,19 +36,17 @@ export function SettingsScreen() {
             <RowMain>
               <RowTitle>{S.mac}</RowTitle>
               <RowSummaryText data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</RowSummaryText>
-              <RowMeta><span data-testid="mac-version">{host?.version ?? S.unknownValue}</span></RowMeta>
             </RowMain>
-            {/* IDX-922: the address and protocol number are for fixing a connection, not for every visit. */}
             <details className="fold" data-testid="mac-details">
-              <summary>{PHONE_WEB.copy.settings.details}</summary>
+              <summary>{S.about}</summary>
               <dl className="facts">
+                <dt>{S.version}</dt><dd data-testid="mac-version">{host?.version ?? S.unknownValue}</dd>
                 <dt>{S.address}</dt><dd data-testid="mac-address">{window.location.host}</dd>
                 <dt>{S.protocol}</dt><dd data-testid="mac-protocol">{host ? String(host.protocol) : S.unknownValue}</dd>
               </dl>
             </details>
           </RowItem>
         </ul>
-        <Notice>{S.pairAnotherNote}</Notice>
       </Section>
       <Section title={S.thisPhone}>
         <ul className="list">
@@ -59,7 +57,6 @@ export function SettingsScreen() {
             <Segmented value={theme} label={S.appearance} options={THEMES.map((t) => ({ id: t, label: PHONE_WEB.copy.themes[t] }))} testId={(t) => `theme-${t}`} onChange={setTheme} />
           </RowItem>
         </ul>
-        <Notice>{S.alertsFootnote}</Notice>
       </Section>
     </main>
   );

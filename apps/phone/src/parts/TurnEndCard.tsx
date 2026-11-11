@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk } from '@idx/phone-core';
+import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type PhoneShip } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { ChatResult } from '@idx/protocol/schemas';
@@ -14,6 +14,26 @@ const C = REVIEW.copy;
 const R = PHONE_REMOTE.v2.result;
 
 type Step = 'closed' | 'loading' | 'ask' | 'third' | 'sending';
+
+/** One checks line. The Result card's three sentences are not shown beside this card. */
+function failing(result: ChatResult, ship: PhoneShip | null): boolean {
+  const listed = result.detail?.checks ?? [];
+  if (listed.some((c) => !c.ok)) return true;
+  return ship?.kind === 'failing';
+}
+
+function checksLine(result: ChatResult, ship: PhoneShip | null): string | null {
+  if (ship?.text) return null;
+  const listed = result.detail?.checks ?? [];
+  if (listed.length > 0) {
+    const bad = listed.filter((c) => !c.ok);
+    if (bad.length === 0) return C.chip.passed;
+    return C.chip.failing(bad.length);
+  }
+  if (ship?.kind === 'failing') return ship.text;
+  if (ship?.kind === 'passing') return C.chip.passed;
+  return null;
+}
 
 /**
  * IDX-1166 (lane F): the turn-end card on the phone, read only. Head and file rows, Review (opens the changes of that turn), the pull request
@@ -58,12 +78,14 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
       ) : null}
       {fixing ? <p className="ship-fix" data-testid="fix-sent" role="status">{C.fixSent(sentAt === undefined ? 'now' : Date.now() - sentAt < 10_000 ? 'now' : ago(sentAt))}</p> : null}
       {note ? <Notice className="ship-mac" data-testid="from-the-mac">{note}</Notice> : null}
+      {checksLine(result, ship) ? <p className="ship-row" data-testid="checks-line">{checksLine(result, ship)}</p> : null}
       <div className="ship-actions">
         {card && result.summaryId && result.files.diff
           ? <ButtonLink start data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{C.review}</ButtonLink> : null}
+        {failing(result, ship) ? <Rerun sessionId={sessionId} disabled={!online || working} /> : null}
         {ship?.url && ship.kind !== 'failing' && ship.kind !== 'merged' && ship.kind !== 'closed'
           ? <ButtonLink data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</ButtonLink> : null}
-        {ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} /> : null}
+        {ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} primary={failing(result, ship)} /> : null}
       </div>
     </section>
   );
@@ -73,7 +95,18 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
  * "Send failure to agent": opens a sheet (Not now on the left, the send on the right) that shows what the agent gets. From the 3rd send for one
  * pull request the Mac asks first ("The agent has tried 3 times on this PR. Send again?", Medium risk) and the same sheet asks again.
  */
-function SendFailure({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
+function Rerun({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
+  const conn = useConn();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <Button data-testid="rerun-checks" disabled={disabled} onClick={() => { setError(null); void conn.call('pr.rerunFailed', { sessionId }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>{C.card.rerunFailed}</Button>
+      {error ? <p className="error-text" role="alert">{error}</p> : null}
+    </>
+  );
+}
+
+function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disabled: boolean; primary: boolean }) {
   const conn = useConn();
   const [step, setStep] = useState<Step>('closed');
   const [report, setReport] = useState<string | null>(null);
@@ -104,7 +137,7 @@ function SendFailure({ sessionId, disabled }: { sessionId: string; disabled: boo
   const ask = sendFailureAsk(third ?? 1);
   return (
     <>
-      <Button variant="primary" data-testid="send-failure" disabled={disabled} onClick={() => setStep('loading')}>{C.card.sendFailure}</Button>
+      <Button {...(primary ? { variant: 'primary' as const } : {})} data-testid="send-failure" disabled={disabled} onClick={() => setStep('loading')}>{C.card.sendFailure}</Button>
       {step !== 'closed' ? (
         <Sheet variant="tall" asks={false} onClose={close} {...(step === 'third' ? { edge: 'medium' as const } : {})} aria-label={SHIP_UI.sendFixHead} data-testid="send-failure-sheet">
             <h2>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</h2>

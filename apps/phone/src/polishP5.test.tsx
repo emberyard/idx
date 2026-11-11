@@ -137,7 +137,7 @@ describe('the live line', () => {
   ] as Message[];
   it('names the step, the elapsed time and (only after 30 s of quiet) how long it was quiet, joined with single " · "', () => {
     expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Ran pnpm test · 4m 07s');
-    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Ran pnpm test · 4m 07s · quiet 30s');
+    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Ran pnpm test · 4m 07s · quiet 1m 00s');
     expect(workingLine(msgs(now - 5_000), now)).not.toMatch(/ {2}/);
   });
   it('lists the turn\'s steps on demand', () => {
