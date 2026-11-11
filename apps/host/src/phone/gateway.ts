@@ -8,7 +8,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
 import { DESKTOP_BROWSER } from '@idx/protocol/config-desktop-browser';
 import { PHONE_COMPAT, featureOfMethod, isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
-import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeRequest } from '@idx/protocol/rpc';
+import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeNotification, encodeRequest, encodeResult, type DecodedFrame } from '@idx/protocol/rpc';
 import type { Log } from '../context.js';
 import { eventAllowed, type GuardResult } from './guard.js';
 import { desktopPage } from './desktop-page.js';
@@ -16,6 +16,7 @@ import { notBuiltPage, pairPage } from './pair-page.js';
 import { type PairingCodes, TokenBucket } from './pairing.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
 import { HOST_VERSION } from '../version.js';
+import { phoneKnowsCodex, shapeWireForPhone } from './old-phone-wire.js';
 
 export type Via = 'tailscale' | 'lan';
 
@@ -428,6 +429,20 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     let alive = true;
     /** Feature ids this socket advertised in host.hello. Empty until then, so alerts-fcm stays closed. */
     let advertised = new Set<string>();
+    /** What this socket's phone said it is. Until hello, the version stored at pairing. Unknown stays on the old-phone wire. */
+    let phoneVersion: string | undefined = device.app?.version;
+    const frameForPhone = (raw: string, decoded: DecodedFrame): string => {
+      if (surface !== 'phone' || phoneKnowsCodex(phoneVersion)) return raw;
+      if (decoded.kind === 'result') {
+        const result = shapeWireForPhone(decoded.frame.result, phoneVersion);
+        return result === decoded.frame.result ? raw : encodeResult(decoded.frame.id, result);
+      }
+      if (decoded.kind === 'notification') {
+        const params = shapeWireForPhone(decoded.frame.params, phoneVersion);
+        return params === decoded.frame.params ? raw : encodeNotification(decoded.frame.method, params);
+      }
+      return raw;
+    };
     const toPhone = (frame: string): void => { if (ws.readyState === WebSocket.OPEN) ws.send(frame); };
     const toHost = (frame: string): void => {
       if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
@@ -445,10 +460,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         const eventOk = surface === 'desktop'
           ? (DESKTOP_BROWSER.events as readonly string[]).includes(decoded.frame.method)
           : eventAllowed(decoded.frame.method);
-        if (eventOk) toPhone(raw);
+        if (eventOk) toPhone(frameForPhone(raw, decoded));
         return;
       }
-      if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(raw);
+      if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(decoded.kind === 'result' ? frameForPhone(raw, decoded) : raw);
     });
     ws.on('pong', () => { alive = true; });
     const beat = setInterval(() => {
@@ -485,6 +500,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           // IDX-746: the phone's own version, for Settings ▸ Phone (versions only; the hello itself is answered by the host).
           const a = g.params as { appVersion?: unknown; protocol?: unknown; features?: unknown } | null;
           const v = isVersionString(a?.appVersion) ? a.appVersion : undefined;
+          if (v) phoneVersion = v;
           const pr = protocolOf(a?.protocol) ?? undefined;
           if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
           advertised = new Set(Array.isArray(a?.features) ? a.features.filter((x): x is string => typeof x === 'string' && x.length <= PHONE_COMPAT.versionMaxChars) : []);
