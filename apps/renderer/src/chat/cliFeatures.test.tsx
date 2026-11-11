@@ -13,8 +13,9 @@ import { SessionHeader } from './SessionHeader';
  * enabled or dimmed with a reason (hover text and accessible description), and never absent.
  */
 type Cli = (typeof CLI_FEATURES.clis)[number];
-const SETUP: Record<Cli, { kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; profile: ReturnType<typeof makeProfile> }> = {
+const SETUP: Record<Cli, { kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; profile: ReturnType<typeof makeProfile> }> = {
   claude: { kind: 'claude', profile: makeProfile({ id: 'pf', label: 'Personal', kind: 'claude-default' }) },
+  codex: { kind: 'codex', profile: makeProfile({ id: 'pf', label: 'Codex', provider: 'codex', kind: 'codex-default' }) },
   gemini: { kind: 'gemini', profile: makeProfile({ id: 'pf', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }) },
   grok: { kind: 'grok', profile: makeProfile({ id: 'pf', label: 'Grok', provider: 'grok', kind: 'grok-default' }) },
   cursor: { kind: 'cursor', profile: makeProfile({ id: 'pf', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' }) },

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { open as openFile, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
@@ -47,6 +47,8 @@ export interface StoreHomes {
   cursorHome: string;
   /** `$KIMI_CODE_HOME`, else `<home>/.kimi-code`. */
   kimiHome: string;
+  /** IDX-1167: `$CODEX_HOME`, else `<home>/.codex`; the chats are `sessions/<y>/<m>/<d>/rollout-<time>-<thread id>.jsonl`. */
+  codexHome?: string | undefined;
   /** OpenCode's XDG data home (`$XDG_DATA_HOME`, else `<home>/.local/share`); the db is at `opencode/opencode.db` inside it. */
   opencodeHome: string;
   /** `$GEMINI_CLI_HOME`, else `<home>`. */
@@ -287,6 +289,84 @@ export async function parseKimi(file: string): Promise<Parsed> {
     }
   }
   flush();
+  return { messages };
+}
+
+// ---------------------------------------------------------------- Codex
+
+/**
+ * IDX-1167: Codex writes one rollout file per thread, `<codex home>/sessions/<y>/<m>/<d>/rollout-<time>-<thread id>.jsonl` (the thread id of
+ * `thread/start` is the id in the name: rollout/src/recorder.rs, rust-v0.167.1). Its first line is `session_meta` (payload.id, payload.cwd); the text is
+ * `event_msg` / `user_message` and `response_item` / `message` (assistant `output_text`), the shapes the Past chats reader already uses (recall/sources.ts).
+ * Read-only: the head of each file is read for the folder, newest files first.
+ */
+const CODEX_HEAD_BYTES = 64 * 1024;
+const CODEX_FILES_CHECKED = 600;
+const codexText = (content: unknown): string => (Array.isArray(content) ? content.flatMap((c) => (isObj(c) && typeof c.text === 'string' ? [c.text] : [])).join('\n') : '').trim();
+const codexNoise = (t: string): boolean => t.startsWith('<environment_context>') || t.startsWith('<user_instructions>') || t.startsWith('<system-reminder>');
+export async function listCodex(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
+  const forms = new Set(await cwdForms(cwd));
+  const files: Array<{ file: string; mtimeMs: number; size: number }> = [];
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    for (const n of await names(dir)) {
+      const p = join(dir, n);
+      if (n.endsWith('.jsonl') && n.startsWith('rollout-')) { const st = await statOf(p); if (st) files.push({ file: p, ...st }); }
+      else if (depth > 0 && !n.includes('.')) await walk(p, depth - 1);
+    }
+  };
+  await walk(join(h.codexHome ?? join(h.home, '.codex'), 'sessions'), 3);
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const out: Array<Found & { file: string }> = [];
+  for (const f of files.slice(0, CODEX_FILES_CHECKED)) {
+    let head = '';
+    try {
+      const fh = await openFile(f.file, 'r');
+      try { const buf = Buffer.alloc(CODEX_HEAD_BYTES); const { bytesRead } = await fh.read(buf, 0, CODEX_HEAD_BYTES, 0); head = buf.toString('utf8', 0, bytesRead); } finally { await fh.close(); }
+    } catch { continue; }
+    let id: string | undefined;
+    let folder: string | undefined;
+    let created: number | undefined;
+    let first: string | undefined;
+    for (const line of head.split('\n')) {
+      if (!line.startsWith('{')) continue;
+      let r: unknown;
+      try { r = JSON.parse(line); } catch { continue; }
+      if (!isObj(r) || !isObj(r.payload)) continue;
+      if (r.type === 'session_meta') {
+        if (r.payload.source === 'exec' || r.payload.originator === 'codex_exec') { id = undefined; break; } // a one-shot `codex exec` run is not a chat
+        id = typeof r.payload.id === 'string' ? r.payload.id : undefined;
+        folder = typeof r.payload.cwd === 'string' ? r.payload.cwd : undefined;
+        const t = typeof r.payload.timestamp === 'string' ? Date.parse(r.payload.timestamp) : NaN;
+        if (Number.isFinite(t)) created = t;
+      } else if (first === undefined && r.type === 'event_msg' && r.payload.type === 'user_message' && typeof r.payload.message === 'string' && !codexNoise(r.payload.message)) {
+        first = r.payload.message.trim().slice(0, 300);
+      }
+    }
+    if (id === undefined || folder === undefined || !forms.has(folder) || out.some((o) => o.nativeId === id)) continue;
+    out.push({ cli: 'codex', nativeId: id, lastModified: f.mtimeMs, ...(created !== undefined ? { createdAt: created } : {}), firstPrompt: first, countUnit: 'messages', readable: true, fingerprint: `${f.mtimeMs}:${f.size}`, size: f.size, file: f.file });
+  }
+  return newest(out);
+}
+
+/** A rollout -> messages: the person's prompts and the assistant's text. Tool calls and reasoning are not carried (Codex keeps them; the chat resumes with them). */
+export async function parseCodex(file: string): Promise<Parsed> {
+  const messages: DriverMessage[] = [];
+  const lines = (await readFile(file, 'utf8')).split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line.startsWith('{')) continue;
+    let r: unknown;
+    try { r = JSON.parse(line); } catch { continue; }
+    if (!isObj(r) || !isObj(r.payload)) continue;
+    const ts = typeof r.timestamp === 'string' && Number.isFinite(Date.parse(r.timestamp)) ? Date.parse(r.timestamp) : 0;
+    if (r.type === 'event_msg' && r.payload.type === 'user_message' && typeof r.payload.message === 'string') {
+      const text = r.payload.message.trim();
+      if (text && !codexNoise(text)) messages.push({ id: `codex-file:${i}`, sessionId: 'outside', role: 'user', ts, parts: [{ type: 'text', text }] });
+    } else if (r.type === 'response_item' && r.payload.type === 'message' && r.payload.role === 'assistant') {
+      const text = codexText(r.payload.content);
+      if (text) messages.push({ id: `codex-file:${i}`, sessionId: 'outside', role: 'assistant', ts, parts: [{ type: 'text', text }] });
+    }
+  }
   return { messages };
 }
 
