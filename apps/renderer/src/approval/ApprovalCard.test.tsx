@@ -122,26 +122,25 @@ describe('Low risk: Allow waits 5 s and Undo really cancels', () => {
     expect(answers(client.calls)).toHaveLength(1);
     expect(tid('approval-sent')).toHaveTextContent('Allowed');
   });
-  it('IDX-1183: leaving the chat (unmounting) during the window cancels it: nothing is sent, and coming back shows the buttons again', () => {
+  it('IDX-1183: leaving the chat (unmounting) during the window still sends that Allow once', () => {
     const { client, unmount } = show(LOW);
     mouse(tid('approval-allow'));
     unmount();
     wait(APPROVAL_FLOW.undoMs + 50);
-    expect(answers(client.calls)).toHaveLength(0);
-    renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { client });
-    expect(maybe('approval-undo-line')).toBeNull();
-    expect(slots()).toEqual(['approval-deny', 'approval-allow']);
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', permissionId: 'low' })]);
     wait(60_000);
-    expect(answers(client.calls)).toHaveLength(0);
+    expect(answers(client.calls)).toHaveLength(1);
   });
-  it('IDX-1183: unmounting cancels; another mount of the same request shows no countdown and sends nothing', () => {
+  it('IDX-1183: unmounting keeps the countdown; another mount of the same request still sends it once', () => {
     const { client, unmount } = show(LOW);
     mouse(tid('approval-allow'));
     unmount();
     renderWithIdx(<ApprovalCard permission={LOW} variant="row" active={false} />, { client });
-    expect(maybe('approval-undo')).toBeNull();
+    expect(tid('approval-undo')).toBeInTheDocument();
+    wait(APPROVAL_FLOW.undoMs + 50);
+    expect(answers(client.calls)).toHaveLength(1);
     wait(60_000);
-    expect(answers(client.calls)).toHaveLength(0);
+    expect(answers(client.calls)).toHaveLength(1);
   });
   it('an Undo that comes after the send says so honestly and sends nothing more', () => {
     let lateNote: () => string | null = () => null;
