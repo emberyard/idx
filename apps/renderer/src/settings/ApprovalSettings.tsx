@@ -7,7 +7,7 @@ import type { ApprovalEntry } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button } from '../ui';
+import { Button, Card as KitCard } from '../ui';
 import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
 
 const C = APPROVALS.copy;
@@ -57,7 +57,7 @@ export function ApprovalsLog() {
           </div>
           <div className="flex items-center gap-2">
             <span className="min-w-0 flex-1 text-xs text-muted-foreground">{e.reason} <span className="font-mono">({e.ruleId})</span></span>
-            <Button size="sm" variant="ghost-muted" disabled={asked.has(e.ruleId)} onClick={() => toggle(e.ruleId, true)}>
+            <Button size="sm" variant="quiet" disabled={asked.has(e.ruleId)} onClick={() => toggle(e.ruleId, true)}>
               {asked.has(e.ruleId) ? C.askedAlready : C.alwaysAsk}
             </Button>
           </div>
@@ -78,7 +78,7 @@ export function BypassLog() {
   const entries = log.data?.entries ?? [];
   if (log.status === 'ready' && entries.length === 0) return <p data-bypass-log-empty className="text-sm text-muted-foreground">{BYPASS_HELD.copy.logEmpty}</p>;
   return (
-    <ul data-bypass-log className="rounded-lg border border-border bg-card">
+    <KitCard padded={false}><ul data-bypass-log>
       {entries.slice(0, APPROVALS.logShown).map((e) => (
         <li key={e.id} data-bypass-log-row className="flex flex-col gap-1 border-b border-border px-4 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
@@ -89,7 +89,7 @@ export function BypassLog() {
           <span className="text-xs text-muted-foreground">{e.reasons[0]}{e.told.length > 0 ? ` · ${BYPASS_HELD.copy.logSent(e.told.join(', '))}` : ''}</span>
         </li>
       ))}
-    </ul>
+    </ul></KitCard>
   );
 }
 

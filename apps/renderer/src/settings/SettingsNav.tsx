@@ -1,10 +1,10 @@
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { ACTION_COPY, keysFor, SETTINGS_NAV } from '#config';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { foldMemory, useFoldMemory } from '../store/foldMemory';
 import { useActions, useIdx } from '../store/context';
-import { Kbd } from '../ui';
+import { FoldToggle, Kbd, Row } from '../ui';
 import { sessionLabel } from '../store/selectors';
 import { navIcon } from './navIcons';
 import { PAGE_LIST } from './settingsIndex';
@@ -45,11 +45,8 @@ export function SettingsNav() {
     const Icon = navIcon(icon);
     const on = id === current;
     return (
-      <button key={id} type="button" aria-current={on || undefined} data-testid={`settings-nav-${id}`} onClick={() => actions.openSettings(id as never)}
-        className={cn('flex h-control items-center gap-2 rounded-md px-2 type-ui transition-quick focus-ring-inset [&_svg]:size-icon', indent && 'ml-3',
-          on ? 'bg-sidebar-row-active font-medium text-sidebar-foreground [&_svg]:text-sidebar-foreground' : 'text-sidebar-muted-foreground state-fill hover:text-sidebar-foreground [&_svg]:text-sidebar-muted-foreground')}>
-        <Icon aria-hidden />{label}
-      </button>
+      <Row key={id} variant="nav" size="md" title={label} leading={<Icon aria-hidden />} selected={on} onClick={() => actions.openSettings(id as never)}
+        controlProps={{ 'data-testid': `settings-nav-${id}` }} className={cn(indent && 'ml-3')} />
     );
   };
   return (
@@ -59,18 +56,15 @@ export function SettingsNav() {
         <>
           {PAGE_LIST.filter((p) => !p.advanced).map((p) => row(p.id, p.label, p.icon, false))}
           <div role="separator" className="mx-2 my-1.5 border-t border-sidebar-border" />
-          <button type="button" aria-expanded={open} data-testid="settings-nav-advanced" onClick={() => foldMemory.set(FOLD_SCOPE, FOLD_ID, !open)}
-            className="flex h-7 items-center gap-1.5 rounded-md px-2 type-meta font-medium text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset">
-            <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />{SETTINGS_NAV.copy.advanced}
-          </button>
+          <FoldToggle open={open} data-testid="settings-nav-advanced" onToggle={() => foldMemory.set(FOLD_SCOPE, FOLD_ID, !open)} className="px-2 text-sidebar-muted-foreground hover:text-sidebar-foreground">
+            {SETTINGS_NAV.copy.advanced}
+          </FoldToggle>
           {open ? PAGE_LIST.filter((p) => p.advanced).map((p) => row(p.id, p.label, p.icon, true)) : null}
           <div className="flex-1" />
         </>
       )}
-      <button type="button" data-testid="settings-back" aria-label={back} onClick={() => actions.closeSettings()}
-        className="flex h-control items-center gap-2 rounded-md px-2 type-ui text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset">
-        <ArrowLeft aria-hidden className="size-icon" /><span className="min-w-0 flex-1 truncate text-left">{back}</span><Kbd keys="esc" />
-      </button>
+      <Row variant="nav" size="md" title={back} leading={<ArrowLeft aria-hidden />} meta={<Kbd keys="esc" />} onClick={() => actions.closeSettings()}
+        controlProps={{ 'data-testid': 'settings-back', 'aria-label': back }} />
     </nav>
   );
 }

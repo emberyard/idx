@@ -5,7 +5,7 @@ import { preload } from '../host/preload';
 import type { GeminiCheck } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button } from '../ui';
+import { Button, Card, TextLink } from '../ui';
 
 export const GEMINI_SIGNED_OUT_TITLE = 'Gemini CLI is not signed in yet — add an API key from Google AI Studio';
 /**
@@ -49,8 +49,7 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
   return (
     // ticket 88: a calm card (card surface, hairline border, ink title); amber is only the small glyph. A Gemini setup gap
     // is advice next to a working Claude, not an alarm, and the amber wash read loud on the light theme's ivory.
-    <div role="alert" data-testid="gemini-setup-notice" data-kind={kind}
-      className={cn('flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground', className)}>
+    <Card role="alert" size="sm" data-testid="gemini-setup-notice" data-kind={kind} className={cn('flex flex-col gap-2 type-ui', className)}>
       <p className="flex items-start gap-2 font-medium text-foreground">
         <TriangleAlert aria-hidden data-testid="gemini-setup-glyph" className="mt-0.5 size-icon-sm shrink-0 text-attn" />
         <span>{title}</span>
@@ -59,21 +58,21 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
       <div className="flex flex-wrap items-center gap-1.5">
         {kind === 'missing' ? (
           <>
-            <Button size="xs" variant="primary" onClick={() => void preload().openExternal(GEMINI_CLI.installDocsUrl)}>Install Gemini CLI</Button>
-            <Button size="xs" variant="outline" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
+            <Button size="sm" variant="primary" onClick={() => void preload().openExternal(GEMINI_CLI.installDocsUrl)}>Install Gemini CLI</Button>
+            <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : (
           <>
-            <Button size="xs" variant="primary" onClick={() => actions.openSettings('profiles')}>Add API key</Button>
-            {check?.path ? <Button size="xs" variant="outline" onClick={() => void actions.signInToGemini(check.path!)}>Sign in with Google (work or school)</Button> : null}
+            <Button size="sm" variant="primary" onClick={() => actions.openSettings('profiles')}>Add API key</Button>
+            {check?.path ? <Button size="sm" variant="secondary" onClick={() => void actions.signInToGemini(check.path!)}>Sign in with Google (work or school)</Button> : null}
           </>
         )}
-        {onRetry ? <Button size="xs" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
+        {onRetry ? <Button size="sm" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
         {kind === 'signed-out' ? (
-          <button type="button" className="px-1 text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground"
-            onClick={() => void preload().openExternal(GEMINI_CLI.apiKeyUrl)}>Get a free key</button>
+          <TextLink
+            onClick={() => void preload().openExternal(GEMINI_CLI.apiKeyUrl)}>Get a free key</TextLink>
         ) : null}
       </div>
-    </div>
+    </Card>
   );
 }

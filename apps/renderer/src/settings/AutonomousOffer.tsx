@@ -67,7 +67,7 @@ export function AutonomousOffer() {
         <p className="text-pretty text-muted-foreground">{C.offerBody}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1 pt-0.5">
-        <Button size="sm" variant="ghost-muted" data-autonomous-later disabled={busy} onClick={later}>{C.offerNo}</Button>
+        <Button size="sm" variant="quiet" data-autonomous-later disabled={busy} onClick={later}>{C.offerNo}</Button>
         <Button size="sm" variant="secondary" data-autonomous-yes disabled={busy} onClick={yes}>{C.offerYes}</Button>
       </div>
     </div>

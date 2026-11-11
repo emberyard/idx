@@ -31,21 +31,23 @@ export interface MeterProps {
   /** Spoken value ("91% used, resets 14:00"; for `unknown`, the words that say it was not reported). */
   valueText?: string;
   className?: string;
+  /** ticket 1164 (K3): a `data-testid` on the meter element (pages and live checks address their meters by it). */
+  testId?: string;
 }
-export function Meter({ variant = 'bar', value, label, valueText, className }: MeterProps) {
+export function Meter({ variant = 'bar', value, label, valueText, className, testId }: MeterProps) {
   const state = meterState(value);
   const v = value === null ? null : clamp(value);
   const aria = { role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': v ?? undefined, 'aria-valuetext': valueText ?? (v === null ? undefined : `${Math.round(v)}%`) } as const;
   if (variant === 'ring') {
     return (
-      <svg {...aria} viewBox="0 0 16 16" fill="none" data-kit="meter" data-variant="ring" data-state={state} className={cn('size-icon shrink-0 -rotate-90', className)}>
+      <svg {...aria} viewBox="0 0 16 16" fill="none" data-kit="meter" data-variant="ring" data-state={state} data-testid={testId} className={cn('size-icon shrink-0 -rotate-90', className)}>
         <circle cx="8" cy="8" r="6" pathLength={100} stroke="currentColor" strokeWidth="2" className="text-overlay-hover" />
         {v === null ? null : <circle cx="8" cy="8" r="6" pathLength={100} stroke="currentColor" strokeWidth="2" strokeLinecap="butt" strokeDasharray={`${v} 100`} className={stroke[state]} />}
       </svg>
     );
   }
   return (
-    <div {...aria} data-kit="meter" data-variant="bar" data-state={state} className={cn('h-1 w-full overflow-hidden rounded-full bg-overlay-hover', className)}>
+    <div {...aria} data-kit="meter" data-variant="bar" data-state={state} data-testid={testId} className={cn('h-1 w-full overflow-hidden rounded-full bg-overlay-hover', className)}>
       <div className={cn('h-full rounded-full', fill[state])} style={{ width: `${v ?? 0}%` }} />
     </div>
   );

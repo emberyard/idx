@@ -6,7 +6,7 @@ import { LAB_EXTRAS } from './labExtras';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 import { setLab, useLabsStore } from '../store/labs';
-import { Check, EmptyState, Segmented } from '../ui';
+import { Check, EmptyState, Segmented, TextLink } from '../ui';
 import { Section, Sections, SettingRow } from './row';
 
 /**
@@ -85,7 +85,7 @@ function LabText({ text }: { text: string }) {
     if (!hit) { nodes.push(rest); break; }
     if (hit.at > 0) nodes.push(rest.slice(0, hit.at));
     const { phrase, section } = hit;
-    nodes.push(<button key={n} type="button" className="underline" onClick={() => actions.openSettings(section)}>{phrase}</button>);
+    nodes.push(<TextLink key={n}  onClick={() => actions.openSettings(section)}>{phrase}</TextLink>);
     n += 1;
     rest = rest.slice(hit.at + phrase.length);
   }

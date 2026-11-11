@@ -31,6 +31,7 @@ import { TABS_SIZE_TOKENS, TABS_VARIANTS } from './Tabs';
 import { TEXTAREA_MIN_STEPS, TEXTAREA_VARIANTS } from './Textarea';
 import { TOAST_VARIANTS } from './Toast';
 import { TOOLTIP_VARIANTS } from './Tooltip';
+import { TEXT_LINK_VARIANTS } from './TextLink';
 import { TRUNCATE_VARIANTS } from './Truncate';
 import { VIRTUAL_LIST_VARIANTS } from './VirtualList';
 
@@ -76,6 +77,7 @@ export const KIT_IMPL: KitImpl = {
   Kbd: entry(KBD_VARIANTS, KBD_SIZE_TOKENS),
   Fold: entry(FOLD_VARIANTS),
   StatusGlyph: entry(STATUS_GLYPH_VARIANTS, STATUS_GLYPH_SIZE_TOKENS),
+  TextLink: entry(TEXT_LINK_VARIANTS),
   Truncate: entry(TRUNCATE_VARIANTS),
   VirtualList: entry(VIRTUAL_LIST_VARIANTS),
   ResizeHandle: entry(RESIZE_HANDLE_VARIANTS),

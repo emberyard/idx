@@ -5,7 +5,7 @@ import { COMPACT_TIME } from '#config';
 import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Dialog, DropdownMenu, IconButton, Segmented, toast, type MenuEntry } from '../ui';
+import { Dialog, DropdownMenu, IconButton, Input, Segmented, toast, type MenuEntry } from '../ui';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
 import { CostRegion } from './CostRegion';
@@ -97,17 +97,17 @@ export function ActivityPage() {
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         {custom ? (
           <span className="flex flex-wrap items-center gap-2" data-activity-custom>
-            <input type="date" aria-label={A.copy.from} value={filters.from} max={dayString(anchor)} onChange={(e) => set({ from: e.target.value })} className="h-control-sm rounded-control border border-border bg-background px-2 type-ui focus-ring" />
-            <input type="date" aria-label={A.copy.to} value={filters.to} max={dayString(anchor)} onChange={(e) => set({ to: e.target.value })} className="h-control-sm rounded-control border border-border bg-background px-2 type-ui focus-ring" />
+            <Input size="sm" type="date" aria-label={A.copy.from} value={filters.from} max={dayString(anchor)} onChange={(e) => set({ from: e.target.value })} />
+            <Input size="sm" type="date" aria-label={A.copy.to} value={filters.to} max={dayString(anchor)} onChange={(e) => set({ to: e.target.value })} />
           </span>
         ) : null}
         <span className="flex items-center gap-0.5">
-          <IconButton label={H.stepBack} size="sm" variant="ghost-muted" onClick={stepBack}><ChevronLeft /></IconButton>
+          <IconButton label={H.stepBack} size="sm" variant="quiet" onClick={stepBack}><ChevronLeft /></IconButton>
           <span className="min-w-20 text-center type-ui tabular-nums" data-testid="activity-period">{periodLabel(filters, anchor)}</span>
-          <IconButton label={H.stepForward} size="sm" variant="ghost-muted" disabled={atNow} onClick={stepForward}><ChevronRight /></IconButton>
+          <IconButton label={H.stepForward} size="sm" variant="quiet" disabled={atNow} onClick={stepForward}><ChevronRight /></IconButton>
         </span>
-        <IconButton label={H.refresh} size="sm" variant="ghost-muted" data-testid="activity-refresh" disabled={busy !== null} onClick={() => { void run().then(reload); reload(); }}><RefreshCw className={cn(busy !== null && 'animate-spin')} /></IconButton>
-        <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="ghost-muted" data-testid="activity-menu"><Ellipsis /></IconButton>} />
+        <IconButton label={H.refresh} size="sm" variant="quiet" data-testid="activity-refresh" disabled={busy !== null} onClick={() => { void run().then(reload); reload(); }}><RefreshCw className={cn(busy !== null && 'animate-spin')} /></IconButton>
+        <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
       <div data-testid="activity-column" style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex w-full flex-col gap-6 px-gutter pt-6 pb-12">
