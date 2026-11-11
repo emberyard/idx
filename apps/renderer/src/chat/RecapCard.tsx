@@ -14,7 +14,7 @@ import { isBlocker, type TurnInfo } from '../store/turn';
 import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
 import { parkWithUndo } from '../sidebar/park';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { InlineMarkdown } from './inlineMarkdown';
 import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldShowRecap } from './recap';
 
@@ -114,12 +114,12 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   });
   if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
   const fresh = (
-    <Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'secondary'} data-recap-action="fresh" title={C.freshHelp}
-      onClick={() => { setDismissed(true); void client.call('defaults.texts', textsParams(store.getState().sessions[sessionId]?.projectId)).catch(() => ({})).then((texts) => startHandoff(actions, store, sessionId, facts, texts)); }}>{C.fresh}</Button>
+    <Tooltip label={C.freshHelp}><Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'secondary'} data-recap-action="fresh" 
+ onClick={() => { setDismissed(true); void client.call('defaults.texts', textsParams(store.getState().sessions[sessionId]?.projectId)).catch(() => ({})).then((texts) => startHandoff(actions, store, sessionId, facts, texts)); }}>{C.fresh}</Button></Tooltip>
   );
   const cont = (
-    <Button key="continue" size="sm" variant={freshFirst ? 'secondary' : 'primary'} data-recap-action="continue" title={C.continueHelp}
-      onClick={() => { setDismissed(true); actions.focusComposer(); }}>{C.continue}</Button>
+    <Tooltip label={C.continueHelp}><Button key="continue" size="sm" variant={freshFirst ? 'secondary' : 'primary'} data-recap-action="continue" 
+ onClick={() => { setDismissed(true); actions.focusComposer(); }}>{C.continue}</Button></Tooltip>
   );
   return (
     <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card border-border bg-card">

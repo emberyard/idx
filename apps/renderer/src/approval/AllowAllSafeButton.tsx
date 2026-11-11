@@ -7,7 +7,7 @@ import { clearAnswerDraft } from '../store/answerDrafts';
 import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxStore } from '../store/store';
-import { Button, Check } from '../ui';
+import { Button, Card, Check, Tooltip } from '../ui';
 import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
 
@@ -167,17 +167,17 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
   return (
     <div data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
-        <Button data-testid="allow-all-safe" variant="secondary" size="sm" title={C.buttonHint} aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
+        <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
           {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">{count}</span>
-        </Button>
+        </Button></Tooltip>
       ) : null}
       {phase === 'confirm' ? (
-        <div
+        <Card variant="raised" size="sm"
           data-testid="allow-all-safe-confirm"
           role="group"
           aria-label={C.confirmTitle(chosen.length)}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeFlow(); } }}
-          className="absolute right-0 top-full z-30 mt-2 w-xl max-w-[90vw] rounded-lg border border-border bg-popover p-3 text-sm shadow-lg"
+          className="absolute right-0 top-full z-30 mt-2 w-xl max-w-[90vw] text-sm shadow-menu"
         >
           <p className="font-medium text-foreground">{C.confirmTitle(chosen.length)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{C.confirmNote}</p>
@@ -203,7 +203,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
             <Button data-testid="allow-all-safe-cancel" variant="secondary" size="sm" onClick={closeFlow}>{C.confirmCancel}</Button>
             <Button data-testid="allow-all-safe-go" size="sm" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
           </div>
-        </div>
+        </Card>
       ) : null}
       {phase === 'undo' ? (
         <div data-testid="allow-all-safe-undo" role="status" className="flex items-center gap-2 text-sm text-foreground">

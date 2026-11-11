@@ -6,7 +6,7 @@ import { copyText } from '../lib/clipboard';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useSessionActions } from '../store/sessionActions';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 /**
  * ticket 926: the end of a chat that stopped with an error. Desktop critique: the reason was a grey 12 px line ("This chat stopped:
@@ -55,7 +55,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
               <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
             </Button>
             {message.trim() !== '' ? <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button> : null}
-            <Button size="sm" variant="ghost" title={STOP_ERROR.logHint} onClick={() => actions.openSettings('diagnostics')}><LifeBuoy aria-hidden />{STOP_ERROR.log}</Button>
+            <Tooltip label={STOP_ERROR.logHint}><Button size="sm" variant="ghost" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy aria-hidden />{STOP_ERROR.log}</Button></Tooltip>
             {excerpt?.clipped ? (
               <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
             ) : null}

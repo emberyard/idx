@@ -8,7 +8,7 @@ import { useEditor } from '../lib/editor';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, Meter, StopConfirm, useStopConfirm } from '../ui';
+import { Button, IconButton, Meter, StopConfirm, Tooltip, useStopConfirm } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
@@ -113,7 +113,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         {silent && silentMs !== null ? (
           <span data-bg-silent className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground">
             <span className="tabular-nums">{BACKGROUND_WORK.silent(formatDuration(silentMs))}</span>
-            <Button size="sm" variant="quiet" data-bg-keep-waiting title={BACKGROUND_WORK.keepWaitingTitle} onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button>
+            <Tooltip label={BACKGROUND_WORK.keepWaitingTitle}><Button size="sm" variant="quiet" data-bg-keep-waiting onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button></Tooltip>
           </span>
         ) : null}
         {percent !== null ? (

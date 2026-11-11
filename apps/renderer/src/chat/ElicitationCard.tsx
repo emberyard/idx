@@ -6,7 +6,7 @@ import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button, Check, Input, Select } from '../ui';
+import { Button, Check, Input, Select, Tooltip } from '../ui';
 import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
 import { CardShell, StoppedNote } from './PermissionCard';
 
@@ -76,8 +76,8 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
         {total > fields.length ? <p className="text-xs text-muted-foreground">{copy.tooMany(fields.length, total)}</p> : null}
         <Footer>
           <Button type="submit" size="sm" disabled={tried && !valid}>{copy.submit}</Button>
-          <Button type="button" size="sm" variant="ghost" title={copy.declineHint} onClick={() => reply('decline')}>{copy.decline}</Button>
-          <Button type="button" size="sm" variant="quiet" title={copy.cancelHint} onClick={() => reply('cancel')}>{copy.cancel}</Button>
+          <Tooltip label={copy.declineHint}><Button type="button" size="sm" variant="ghost" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+          <Tooltip label={copy.cancelHint}><Button type="button" size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.cancel}</Button></Tooltip>
         </Footer>
       </form>
     </CardShell>
@@ -179,8 +179,8 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
       <p className="mt-2 text-xs text-muted-foreground">{copy.urlConsent}</p>
       <Footer>
         <Button ref={open} size="sm" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
-        <Button size="sm" variant="ghost" title={copy.declineHint} onClick={() => reply('decline')}>{copy.decline}</Button>
-        <Button size="sm" variant="quiet" title={copy.cancelHint} onClick={() => reply('cancel')}>{copy.cancel}</Button>
+        <Tooltip label={copy.declineHint}><Button size="sm" variant="ghost" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+        <Tooltip label={copy.cancelHint}><Button size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.cancel}</Button></Tooltip>
       </Footer>
     </CardShell>
   );
