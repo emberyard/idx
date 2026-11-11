@@ -260,6 +260,7 @@ describe('secrets never printed', () => {
 });
 
 describe('resource limits', () => {
+  // 10k failed handshakes are the measurement. On a loaded CI runner that loop crosses the 5s default (run 43009335296).
   it('10,000 failed handshakes (junk, unknown ids, a known id with a wrong key) leave no session behind; heap growth is measured', async () => {
     const r = await rig();
     const d = addDevice(r);
@@ -275,7 +276,7 @@ describe('resource limits', () => {
     const grownMb = (process.memoryUsage().heapUsed - before) / 1024 / 1024;
     console.log(`heap after 10,000 failed handshakes: +${grownMb.toFixed(1)} MB (no forced GC)`);
     expect(grownMb).toBeLessThan(64);
-  });
+  }, 30_000);
 
   it('keys rebuilt from the sealed secrets equal the generated ones (node Ed25519 = noble Ed25519; same macId)', () => {
     for (let i = 0; i < 20; i++) {
