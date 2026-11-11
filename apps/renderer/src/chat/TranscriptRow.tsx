@@ -181,20 +181,20 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
                 <GripVertical aria-hidden className="size-icon-sm" />
               </button>
             </Tooltip>
-            <IconButton label={SENDING.queue.moveEarlier} size="xs" variant="ghost-muted" disabled={busy || !earlier} onClick={() => move('earlier')}><ArrowUp /></IconButton>
-            <IconButton label={SENDING.queue.moveLater} size="xs" variant="ghost-muted" disabled={busy || !later} onClick={() => move('later')}><ArrowDown /></IconButton>
+            <IconButton label={SENDING.queue.moveEarlier} size="xs" variant="quiet" disabled={busy || !earlier} onClick={() => move('earlier')}><ArrowUp /></IconButton>
+            <IconButton label={SENDING.queue.moveLater} size="xs" variant="quiet" disabled={busy || !later} onClick={() => move('later')}><ArrowDown /></IconButton>
           </span>
         ) : null}
         {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
         <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         {nowOffered ? (
-          <Button size="xs" variant="ghost-muted" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
+          <Button size="sm" variant="quiet" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
           <span className="inline-flex items-center gap-1 opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
+            <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
+            <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </span>
         ) : null}
       </div>
@@ -258,7 +258,7 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
         <div data-synced-fork className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground">
           <span><span className="font-medium text-foreground">{CHAT_SYNC.forkTitle}.</span> {CHAT_SYNC.forkDetail}</span>
           {item.branchable ? (
-            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => { setBusy(true); void actions.keepChatBranch(sessionId, item.id).finally(() => setBusy(false)); }}>
+            <Button size="sm" variant="quiet" disabled={busy} onClick={() => { setBusy(true); void actions.keepChatBranch(sessionId, item.id).finally(() => setBusy(false)); }}>
               {CHAT_SYNC.forkKeepChat}
             </Button>
           ) : null}
@@ -281,7 +281,7 @@ function RepairedDivider({ item, sessionId }: { item: Extract<TimelineItem, { ki
       <div role="separator" aria-label={label} className="flex items-center gap-3 text-xs text-muted-foreground">
         <span aria-hidden className="h-hairline flex-1 bg-border" />
         <span>{label}</span>
-        <Button size="xs" variant="ghost-muted" onClick={() => toggle(sessionId)}>{item.raw ? c.hideRepeats : c.showRaw}</Button>
+        <Button size="sm" variant="quiet" onClick={() => toggle(sessionId)}>{item.raw ? c.hideRepeats : c.showRaw}</Button>
         <span aria-hidden className="h-hairline flex-1 bg-border" />
       </div>
       {item.raw ? null : <p data-repaired-note className="text-center text-xs text-muted-foreground">{c.detail}</p>}
@@ -294,7 +294,7 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
   return (
     // ticket 326: the Tooltip's own wrapper is what is placed beside the bubble (absolute), so the tooltip anchors to the button, not to a zero-size span.
     <Tooltip label={SHIP_UI.restoreHereTip} className="absolute right-full top-1/2 mr-1 -translate-y-1/2">
-      <IconButton label={SHIP_UI.restoreHere} size="sm" variant="ghost-muted" data-testid="rewind-here"
+      <IconButton label={SHIP_UI.restoreHere} size="sm" variant="quiet" data-testid="rewind-here"
         className="opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
         onClick={() => useRewind.getState().open(sessionId, promptId)}>
         <Rewind aria-hidden className="size-icon-sm" />

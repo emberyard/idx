@@ -7,7 +7,7 @@ import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 const C = SCHEDULED_WORK.copy;
 
@@ -49,7 +49,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
               <p className="truncate text-muted-foreground">{jobLine(j, now)}</p>
               <p className="truncate" title={j.prompt}>{j.prompt.slice(0, SCHEDULED_WORK.promptChars)}</p>
             </div>
-            <Button size="xs" variant="ghost" title={C.cancelHint} onClick={() => cancel(j)}>{C.cancel}</Button>
+            <Tooltip label={C.cancelHint}><Button size="sm" variant="ghost" onClick={() => cancel(j)}>{C.cancel}</Button></Tooltip>
           </li>
         ))}
       </ul>

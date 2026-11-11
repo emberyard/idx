@@ -436,7 +436,7 @@ describe('polish (IDX-1179)', () => {
     mouse(tid('approval-review'));
     expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
     expect(document.querySelector('[data-risk-reason]')!.className).toMatch(/text-error-foreground/);
-    expect(tid('approval-hold').className).toMatch(/bg-error/);
+    expect(tid('approval-hold').className).toMatch(/bg-danger-solid/); // ticket 1164: the hold button is the kit's danger Button (the same solid red)
     expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
     expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
   });

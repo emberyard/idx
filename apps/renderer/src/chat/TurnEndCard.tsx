@@ -56,10 +56,10 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
     <li ref={menu.ref} data-changed-file={rel} data-reverted={reverted || undefined} className="group/row flex items-center gap-1" onContextMenu={menu.onContextMenu}>
       <div className="min-w-0 flex-1">
         {diffAvailable ? (
-          <button type="button" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
-            className={`${row} rounded-md px-2 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+          <Button variant="quiet" size="sm" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
+            className="w-full justify-start gap-2 font-normal type-code text-foreground">
             {body}
-          </button>
+          </Button>
         ) : <div className={`${row} px-2`}>{body}</div>}
       </div>
       <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)} className="w-control-xs px-0 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><PanelRight aria-hidden /></OpenChip>
@@ -168,15 +168,15 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           {!unknown && !undone ? <Counts add={add} del={del} /> : null}
           {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the turn's changes. */}
           {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (
-            <Button size="xs" variant="ghost-muted" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
+            <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
               onClick={() => setUndoOpen((v) => !v)}>{C.undo}</Button>
           ) : null}
           {unknown ? (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
           ) : undone ? (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
           ) : (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
           )}
         </span>
       </header>
@@ -187,10 +187,10 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           {shownOutside.map(row)}
           {files.length > cap ? (
             <li role="presentation">
-              <button {...all.buttonProps} data-files-more className={cn(FOLD_HEADER, 'h-control-xs px-2 text-xs text-muted-foreground hover:text-foreground')}>
+              <Button variant="quiet" size="sm" {...all.buttonProps} data-files-more className="w-full justify-start gap-1.5 font-normal">
                 <FoldChevron open={all.open} />
                 <span>{all.open ? CHANGED_FILES.less : CHANGED_FILES.more(files.length - cap)}</span>
-              </button>
+              </Button>
             </li>
           ) : null}
         </ul>

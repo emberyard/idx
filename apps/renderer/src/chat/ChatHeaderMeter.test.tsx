@@ -49,7 +49,8 @@ describe('ticket 798: meter beside the chat title', () => {
     expect(tip.indexOf('Weekly')).toBeLessThan(tip.indexOf('5-hour'));
     expect(tip.indexOf('5-hour')).toBeLessThan(tip.indexOf(CHAT_HEADER_METER.context));
     expect(meter).not.toHaveTextContent(/credit/i);
-    expect(meter.className).not.toMatch(/animate|transition/);
+    // ticket 1164: the button is the kit Button (it eases its hover colour); the numbers themselves never animate.
+    for (const seg of meter.querySelectorAll('[role="meter"]')) expect(seg.className).not.toMatch(/animate|transition/);
   });
 
   it('stays hidden when nothing was reported', () => {

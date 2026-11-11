@@ -3,7 +3,7 @@ import type { NoticePart } from '@idx/protocol/schemas';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { cn } from '../lib/cn';
-import { FOLD_HEADER, FoldChevron, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, useFold } from '../ui';
 
 const C = APPROVALS.copy;
 const firstLine = (s: string): string => s.split('\n', 1)[0] ?? '';
@@ -21,15 +21,14 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
   const Icon = ran ? ShieldAlert : ShieldCheck;
   return (
     <div data-approval-row data-level={a.level} data-bypass-ran={ran ? ran.kinds.join(' ') : undefined} className="text-xs text-muted-foreground">
-      <button {...fold.buttonProps} aria-expanded={more ? fold.open : undefined} disabled={!more} title={more ? (fold.open ? C.hideCommand : C.showCommand) : undefined}
-        className={cn(FOLD_HEADER, 'min-h-control-xs rounded-md px-1 text-xs enabled:hover:bg-hover enabled:hover:text-foreground')}>
+      <Button variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={more ? fold.open : undefined} disabled={!more} className="w-full justify-start gap-1.5 font-normal disabled:opacity-100">
         {more ? <FoldChevron open={fold.open} /> : <span aria-hidden className="size-icon shrink-0" />}
         <Icon aria-hidden className={cn('size-icon-sm shrink-0', ran && 'text-error-foreground')} />
         <span className={cn('shrink-0', ran && 'font-medium text-foreground')}>{part.title}</span>
         {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}
         <span data-approval-level className="shrink-0">{C.levelWords[a.level]}</span>
         <span data-approval-reason className="min-w-0 truncate">· {a.reason}</span>
-      </button>
+      </Button>
       {fold.open ? null : <p data-approval-command className="ml-6 min-w-0 truncate type-code-inline">{firstLine(a.command)}{a.command.includes('\n') ? C.moreLines(a.command.split('\n').length - 1) : ''}</p>}
       {ran?.undo ? <p data-bypass-undo className="ml-6 min-w-0">{BYPASS_HELD.copy.undoLabel}: {ran.undo}</p> : null}
       {fold.open ? (

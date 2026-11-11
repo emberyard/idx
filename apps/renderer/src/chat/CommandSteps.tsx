@@ -28,7 +28,7 @@ function TagChip({ step }: { step: CommandStep }) {
 function CopyButton({ copied, onCopy, className }: { copied: boolean; onCopy: () => void; className?: string }) {
   return (
     <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} {...(className ? { className } : {})}>
-      <IconButton size="xs" variant="ghost-muted" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={onCopy}>
+      <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={onCopy}>
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
       </IconButton>
     </Tooltip>
@@ -97,7 +97,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
       {foldable ? (
       <div className="flex items-center gap-1 border-t border-well-border px-2 py-1">
         {!expanded ? (
-          <Button size="xs" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? APPROVAL_CARD.copy.showLess : many ? APPROVAL_CARD.copy.showAll(d.steps.length) : APPROVAL_CARD.copy.showAllLines}
           </Button>
         ) : null}

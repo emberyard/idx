@@ -99,7 +99,7 @@ describe('Send failure to agent (iPhone app)', () => {
     sendFailure = (p) => { if (p.confirmThird !== true) throw new Error('The agent has tried 3 times on this PR. Send again?'); return { messageId: 'm' }; };
     await open();
     await act(async () => { fireEvent.press(screen.getByTestId('send-failure-go')); });
-    await screen.findByText('The agent has tried 3 times on this PR. Send again?');
+    await screen.findByText('The agent has already tried 3 times on this PR. This would be try 4. Send again?');
     expect(screen.getByTestId('risk-word').props.children).toBe('Medium risk');
     expect(calls.filter((c) => c[0] === 'pr.sendFailure')).toHaveLength(1);
     await act(async () => { fireEvent.press(screen.getByTestId('send-failure-go')); });

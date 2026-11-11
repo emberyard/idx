@@ -72,7 +72,7 @@ export function StopChatDialogs() {
     <>
       <Dialog open={pending !== null} onOpenChange={(o) => { if (!o) close(); }} title={c.confirmTitle} description={pending ? `\u201c${shortChatName(title)}\u201d\n${c.confirmWhy(pending.reason)}` : ''} initialFocusRef={stopBtn}>
         <DialogFooter data-testid="stop-chat-confirm">
-          <Button variant="outline" onClick={close}>{c.confirmKeep}</Button>
+          <Button variant="secondary" onClick={close}>{c.confirmKeep}</Button>
           <Button ref={stopBtn} onClick={() => void stop()}>{c.confirmStop}</Button>
         </DialogFooter>
       </Dialog>

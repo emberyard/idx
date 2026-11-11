@@ -33,7 +33,7 @@ import { shipMenuEntries } from '../ship/shipMenu';
 import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
-import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
@@ -66,12 +66,10 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
   const tip = phone.status === 'error' ? `Phone access failed${phone.error ? `: ${phone.error}` : ''}`
     : phone.status === 'connecting' ? 'Connecting phone access…' : 'Open this chat on your phone or in the Claude app';
   return (
-    <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
-      disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
-      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-foreground', className)}>
+    <Button variant="quiet" size="sm" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
+      disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }} className={cn('shrink-0', phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-foreground', className)}>
       <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
-    </button>
+    </Button>
   );
 }
 
@@ -102,9 +100,9 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
   };
   return (
-    <input ref={ref} aria-label="Chat title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
+    <Input size="sm" ref={ref} aria-label="Chat title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
       onBlur={() => finish(value)}
-      className={cn('h-control-xs min-w-0 flex-1 rounded-md border border-field-border bg-background px-1.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)} />
+      className={cn('min-w-0 flex-1 font-medium', className)} />
   );
 }
 
@@ -113,7 +111,7 @@ function CloseColumn({ column, className }: { column: number; className?: string
   const actions = useActions();
   return (
     <Tooltip label="Close column" keys={keysFor('close.focused')} side="bottom">
-      <IconButton label="Close column" size="xs" variant="ghost-muted" className={className} onClick={() => actions.closeColumn(column)}><X /></IconButton>
+      <IconButton label="Close column" size="xs" variant="quiet" className={className} onClick={() => actions.closeColumn(column)}><X /></IconButton>
     </Tooltip>
   );
 }
@@ -401,7 +399,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         inBar ? (
           // ticket 1160: a small icon toggle in the bar (Chat <-> the CLI); the words and the reason a disabled switch gives are its hover text.
           <Tooltip label={toggle.state === 'disabled' && !chatTerm ? toggle.reason : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
-            <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="ghost-muted" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
+            <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
               disabled={toggle.state === 'disabled' && !chatTerm} className={cn('shrink-0', noDrag)} onClick={() => switchSurface(chatTerm ? 'chat' : 'terminal')}>
               {chatTerm ? <MessageSquare /> : <SquareTerminal />}
             </IconButton>
@@ -432,7 +430,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <span ref={moreRef} className="inline-flex shrink-0">
         <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && inBar) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
-          trigger={(p) => <Button {...p} aria-label="More chat actions" size="sm" variant="ghost-muted" className={cn('size-control-sm px-0', noDrag)}><Ellipsis /></Button>} />
+          trigger={(p) => <IconButton {...p} label="More chat actions" size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
       </span>
       {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}

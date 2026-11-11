@@ -1,0 +1,6 @@
+{
+  "headline": "The phone app tests are fixed and now run when shared wording changes.",
+  "fixed": [
+    "The iPhone app's \"Send again?\" test now expects the current wording, so it no longer fails for everyone."
+  ]
+}
