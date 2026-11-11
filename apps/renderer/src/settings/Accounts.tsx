@@ -571,7 +571,8 @@ function AntigravityTypeField({ values, saved, onChange }: { values: Record<stri
 
 /** ticket 1183: a chip says whether its account is signed in: a check and "Signed in" (ok), a ring and the plain state otherwise, never colour alone. */
 function GlanceState({ status }: { status: AccountStatus | undefined }) {
-  if (!status) return null;
+  // A CLI that is not installed has a "problem" status; the CLI card says so, so the chip stays silent rather than name the wrong CLI.
+  if (!status || status.problem) return null;
   const ok = status.state === 'signed-in' || status.state === 'configured';
   return (
     <span data-testid="glance-state" data-state={status.state} className={cn('flex items-center gap-1', ok ? 'text-ok-text' : 'text-muted-foreground')}>
