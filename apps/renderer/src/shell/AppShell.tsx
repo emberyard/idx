@@ -152,7 +152,7 @@ function SidebarBody({ children }: { children: ReactNode }) {
 }
 function OverlaySidebar({ closing, children }: { closing: boolean; children: ReactNode }) {
   const enter = useEnterMotion('animate-sidebar-in');
-  return <div data-closing={closing || undefined} inert={closing || undefined} className={cn('absolute inset-y-0 left-0 z-40 flex w-sidebar shadow-dialog', closing ? 'animate-sidebar-out' : enter)}>{children}</div>;
+  return <div data-closing={closing || undefined} inert={closing || undefined} className={cn('absolute inset-y-0 left-0 z-40 flex w-72 shadow-dialog', closing ? 'animate-sidebar-out' : enter)}>{children}</div>;
 }
 /** The right panel: its width snaps once (one layout) and the whole panel slides in from the right edge by transform (240 drawer; out: 180 standard). Under the split width it fills the column instead. */
 function PanelAside({ placement, maximized, width, closing, children }: { placement: 'dock' | 'replace'; maximized: boolean; width: number; closing: boolean; children: ReactNode }) {

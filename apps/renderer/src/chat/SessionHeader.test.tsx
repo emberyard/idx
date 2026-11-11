@@ -331,6 +331,24 @@ describe('ticket 925: an errored chat names its state in the header', () => {
   });
 });
 
+describe('IDX-1183 (R2A2): a long title ends in an ellipsis and carries its full text on hover', () => {
+  it('the title cell truncates (one line, ellipsis) and, once cut, its hover title is the whole title; the CLI and pill never shrink', () => {
+    const long = 'Review the checkout flow end to end and list every place the cart total is computed twice across the whole application';
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => 900 });
+    try {
+      renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: long, titleFull: long, status: 'needs_you' }) } } });
+      const header = screen.getByRole('banner', { name: 'Chat' });
+      const cell = within(header).getByRole('button', { name: /^Rename chat/ }).querySelector('[data-kit="truncate"]')!;
+      expect(cell).toHaveClass('truncate');
+      expect(cell).toHaveAttribute('title', long);
+      expect(within(header).getByTestId('chat-status-pill')).toHaveClass('shrink-0');
+    } finally {
+      if (scroll) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', scroll); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+    }
+  });
+});
+
 describe('IDX-1183: the header says little after the title, and rename gives focus back', () => {
   it('UX-25: after a rename (click the title, type, Enter) focus goes to the message box, not the page body', async () => {
     const { user, store } = setup();

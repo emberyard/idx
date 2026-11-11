@@ -1,7 +1,6 @@
 import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { Gauge, Inbox, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
-import { PlaceIcon } from '../shell/PlaceIcon';
 import { useNeedsYouCount } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, thisProjectId } from '../store/selectors';
@@ -53,7 +52,8 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
           return (
             <li key={id}>
               <RailButton label={projectLabel(p)} selected={inFront === id && view === 'chat'} testId={`rail-project-${id}`} onClick={() => void actions.openProject(id)}>
-                <PlaceIcon project={p} className={icon} />
+                {/* A project is told apart by its first letter (three folder icons read as one): the name is the tooltip and the button's label. */}
+                <span aria-hidden data-project-mark className="grid size-6 place-items-center rounded-md bg-overlay-hover text-xs font-medium text-sidebar-foreground">{projectLabel(p).trim().charAt(0).toUpperCase()}</span>
               </RailButton>
             </li>
           );
