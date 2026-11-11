@@ -47,7 +47,22 @@ try {
   await openProject(M, project.id);
 
   const state = () => run.main.eval('__idxKeepAwake.state()');
-  const note = () => M.eval(`(() => { const n = document.querySelector('[data-keep-awake]'); return n ? { text: n.innerText.trim(), chats: n.dataset.chats, jobs: n.dataset.jobs, label: n.getAttribute('aria-label') } : null; })()`);
+  // The coffee chip left the bar. The same sentence is a row of the visible … menu (the top bar's, or the chat's when the chat owns the row).
+  const note = async () => {
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    const opened = await M.eval(`(() => { const b = document.querySelector('[data-testid=topbar-more], button[aria-label="More chat actions"]'); if (!b) return false; b.click(); return true; })()`);
+    if (!opened) return null;
+    const row = await until('awake menu', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /Keeping this Mac awake|Keeping the Mac awake/.test((x.innerText || '') + ' ' + (x.title || ''))); return e ? { text: e.innerText.replace(/\\s+/g, ' ').trim(), label: ((e.title || '') + ' ' + e.innerText).replace(/\\s+/g, ' ').trim() } : null; })()`), 1500, 50).catch(() => null);
+    // The chat menu tucks the row under More.
+    if (!row) {
+      await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+      const nested = await until('awake nested', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /Keeping this Mac awake/.test(x.innerText)); return e ? { text: e.innerText.replace(/\\s+/g, ' ').trim(), label: ((e.title || '') + ' ' + e.innerText).replace(/\\s+/g, ' ').trim() } : null; })()`), 1500, 50).catch(() => null);
+      await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+      return nested;
+    }
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    return row;
+  };
   const chat = () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
   const stop = (s) => host.call('session.interrupt', { id: s.id });
@@ -70,7 +85,7 @@ try {
   st = await waitState('held', (s) => s.holding && s.started);
   check('2 a working chat: main holds one blocker and Electron says it is started', st.holding && st.started && Number.isInteger(st.blockerId) && st.chats === 1 && st.starts === 1, st);
   const n1 = await until('note shown', () => note(), 20000, 300);
-  check('2 the top bar shows the awake icon only, and why (1 chat working)', !/Keeping the Mac awake/.test(n1.text) && n1.chats === '1' && /1 chat working/.test(n1.label ?? '') && /You can still sleep the Mac yourself/.test(n1.label ?? ''), n1);
+  check('2 the … menu says why the Mac stays awake (1 chat working), and the bar has no coffee chip', !!n1 && /1 chat working/.test(n1.label ?? '') && /You can still sleep the Mac yourself/.test(n1.label ?? '') && (await M.eval(`!document.querySelector('[data-keep-awake]')`)), n1);
   await M.shot(join(OUT, 'note.png'));
 
   // ---------- 6. two chats, one blocker ----------

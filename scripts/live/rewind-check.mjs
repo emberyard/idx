@@ -14,7 +14,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, revealChatRow, livePorts } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-rewind-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -41,17 +41,29 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await openProject(C, alpha.id);
-  await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await until('chat row', () => C.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 8000);
-  await C.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
+  await revealChatRow(C, s.id);
   await until('prompt rows', () => C.eval(`document.querySelectorAll('[data-prompt-id]').length === 2`), 10000);
   const target = users[1].id;
   const q = (sel) => C.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
 
-  // 1. Rewind to here on the second prompt
-  check('every prompt row has Rewind to here', await C.eval(`document.querySelectorAll('[data-prompt-id] [data-testid=rewind-here]').length === 2`));
-  await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=rewind-here]').click()`);
+  // 1. Restore to here lives in each prompt's Message actions menu (the old rewind-here button left the row).
+  check('every prompt row has Message actions', await C.eval(`document.querySelectorAll('[data-prompt-id] [data-testid=prompt-menu]').length === 2`));
+  const menusHaveRestore = await C.eval(`(async () => {
+    const rows = [...document.querySelectorAll('[data-prompt-id]')];
+    for (const row of rows) {
+      row.querySelector('[data-testid=prompt-menu]')?.click();
+      await new Promise((r) => setTimeout(r, 50));
+      const item = [...document.querySelectorAll('[role=menuitem]')].find((e) => /Restore to here/.test(e.innerText));
+      if (!item) return false;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return true;
+  })()`);
+  check('every prompt row has Restore to here', menusHaveRestore === true);
+  await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=prompt-menu]').click()`);
+  await until('restore item', () => C.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Restore to here/.test(e.innerText))`), 5000);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Restore to here/.test(e.innerText)).click()`);
   await until('panel', () => C.eval(`!!document.querySelector('[data-testid=rewind-panel] [data-testid=rewind-preview]')`), 10000);
   const panel = await q('[data-testid=rewind-panel]');
   check('panel lists the file the dry run would restore', /notes\.txt/.test(panel ?? ''), panel);
@@ -59,7 +71,7 @@ try {
   const geo = await C.eval(`(() => { const p = document.querySelector('[data-testid=rewind-panel]').getBoundingClientRect(); const r = document.querySelector('[data-prompt-id="${target}"]').getBoundingClientRect(); return { top: p.top, bottom: p.bottom, left: p.left, right: p.right, rowTop: r.top, rowBottom: r.bottom, w: innerWidth, h: innerHeight }; })()`);
   check('panel is inside the window', geo.top >= 0 && geo.bottom <= geo.h && geo.left >= 0 && geo.right <= geo.w, geo);
   check('panel sits next to the prompt (under or above it, never over it)', geo.top >= geo.rowBottom - 1 || geo.bottom <= geo.rowTop + 1, geo);
-  const def = await C.eval(`[...document.querySelectorAll('[data-testid=rewind-panel] [role=radio]')].map((r) => ({ m: r.dataset.mode, on: r.getAttribute('aria-checked') === 'true' }))`);
+  const def = await C.eval(`[...document.querySelectorAll('[data-testid=rewind-panel] [data-mode]')].map((r) => ({ m: r.dataset.mode, on: r.checked === true }))`);
   check('safe default only: conversation is selected, code and both are not', def.find((d) => d.on)?.m === 'conversation' && def.filter((d) => d.on).length === 1, def);
 
   // 2. Restore code only -> the original bytes come back

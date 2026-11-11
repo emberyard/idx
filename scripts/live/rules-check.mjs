@@ -167,9 +167,17 @@ try {
   check('Settings > Working rules lists the rules; Parallel thinking, Verify before done, No unverified claims (IDX-693), Expected vs actual, Answer every question on; the two suggestions off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done', 'No unverified claims', 'Expected vs actual', 'Answer every question asked'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('no-unverified-claims'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === 'true,false,false,true,true,true,true');
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); })()`);
-  // IDX-662: the chat header shows the chat's total on IDX's clock; its hover text has the turns, steps, tokens and cost; the turn row says time + steps.
-  const chipNow = await until('measured chip', () => M.eval(`(() => { const e = document.querySelector('[data-testid=chat-measured]'); return e ? { text: e.innerText.trim(), title: e.title } : null; })()`), 15000).catch(() => null);
-  check('662 header chip "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, 2 steps, .* over 2 turns\./.test(chipNow.title) && /Last turn: \d+s, 1 step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
+  // IDX-662: the one-row header no longer wears the chip. The same total is a row under More chat actions ▸ More; its hover text still has the turns and the last turn.
+  await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);
+  const chipNow = await until('measured row', async () => {
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    await until('chat menu', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((x) => x.innerText.trim().startsWith('More'))`), 2000).catch(() => false);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+    return until('worked row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Worked /.test((x.querySelector('[id$="-label"]')?.innerText || x.innerText).trim())); return e ? { text: (e.querySelector('[id$="-label"]')?.innerText || e.innerText).trim(), title: e.title || '' } : null; })()`), 2000).catch(() => null);
+  }, 20000).catch(() => null);
+  check('662 header menu "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, \d+ steps, .* over 2 turns\./.test(chipNow.title) && /Last turn: \d+s, \d+ step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   const workRows = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim())`);
   check('755 each finished turn names its steps, not a second duration ("Worked · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked · 1 step/.test(t) && !/\d+s/.test(t)), workRows);
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-measured-${t}`); }

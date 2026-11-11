@@ -4,7 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProject } from '../test/fixtures';
+import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre class="shiki">${c}</pre>` }));
@@ -33,6 +33,24 @@ describe('FilesView', () => {
     for (const name of ['Reveal in Finder', 'Open in Cursor', 'Copy path']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy path' }));
     expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md');
+  });
+  it('a file this chat wrote shows Changes beside Preview and Raw', async () => {
+    const abs = '/work/idx/README.md';
+    const messages = [
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('write')], ts: 1 }),
+      makeMessage({ id: 'a1', role: 'assistant', parts: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: abs, content: '# Hi' } }], ts: 2 }),
+    ];
+    const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => ({ kind: 'text', text: '# Hi\n' }) });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state: {
+      ...state,
+      activeProjectId: 'p1',
+      activeSessionByProject: { p1: 's1' },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) },
+      messages: { s1: messages },
+    } });
+    await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
+    const view = await screen.findByTestId('file-view');
+    expect(within(view).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Preview', 'Raw', 'Changes']);
   });
   it('loading → error → retry', async () => {
     let fail = true;

@@ -1,0 +1,7 @@
+{
+  "headline": "The chat menu shows how long a chat worked and when this Mac is staying awake, and a file this chat wrote still has Changes.",
+  "behind": [
+    "Worked time and the keep-awake reason are rows of the chat's More menu. They stay readable while the menu is open.",
+    "Opening a file this chat wrote from the Files tab shows Preview, Raw and Changes."
+  ]
+}

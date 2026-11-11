@@ -43,6 +43,8 @@ import { quietModelName } from '../composer/models';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
+import { chatClockLabel, measuredTitle } from '@idx/protocol/measured';
+import { useKeepAwake } from '../shell/KeepAwakeNote';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
 import { ChatStatusPill, usePillState } from './ChatStatusPill';
@@ -236,6 +238,19 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
   const messagesHere = useIdx((st) => (sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const checklist = useMemo(() => chatChecklist(messagesHere), [messagesHere]);
+  // The one-row header no longer wears a Worked chip. The same total (this app's clock, steps, last turn) is a row of the … menu.
+  const [measuredRow, setMeasuredRow] = useState<{ label: string; title: string } | null>(null);
+  const awake = useKeepAwake();
+  useEffect(() => {
+    if (!sessionId) { setMeasuredRow(null); return; }
+    let live = true;
+    client.call('session.measured', { sessionId }).then((m) => {
+      if (!live) return;
+      if (!m || m.turns === 0) { setMeasuredRow(null); return; }
+      setMeasuredRow({ label: chatClockLabel(m.ms, false), title: measuredTitle(m, undefined, { metered }) });
+    }, () => { if (live) setMeasuredRow(null); });
+    return () => { live = false; };
+  }, [client, sessionId, messagesHere, metered]);
   // R3-03: the same string the selected sidebar row shows. Called before the draft return so the hook order stays fixed.
   const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
@@ -323,6 +338,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
         ...(project ? openIn(project.path) : []),
         ...(branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(sessionId) } satisfies MenuEntry] : []),
+        // A fact, not an action that cannot run: tidyMenu drops disabled rows, and this total has to stay readable.
+        ...(measuredRow ? [{ kind: 'item', id: 'measured', label: measuredRow.label, tooltip: measuredRow.title, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
+        ...(awake ? [{ kind: 'item', id: 'keep-awake', label: 'Keeping this Mac awake', tooltip: awake.why, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
       ],
     });
     // ticket 1183 (R2A2, R2-67): the header's one ⋯ menu holds CHAT actions only. Search, open a project, tiles, the window menu and keep-awake left it (the palette, ⌘K, and their own keys have them).

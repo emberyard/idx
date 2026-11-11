@@ -13,7 +13,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, revealChatRow, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-snapshots-'));
 mkdirSync(OUT, { recursive: true });
@@ -78,16 +78,17 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await openProject(C, alpha.id);
-  await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await until('chat row', () => C.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 8000);
-  await C.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
+  await C.eval(`window.__idxTest.setState({ view: 'chat' })`);
+  await revealChatRow(C, s.id);
   await until('prompt rows', () => C.eval(`document.querySelectorAll('[data-prompt-id]').length === 2`), 10000);
   const users = (await host.call('session.messages', { id: s.id, limit: 200 })).messages.filter((m) => m.role === 'user');
   const target = users[1].id;
   const q = (sel) => C.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
+  // R3-37: Rewind left the prompt row. The message's … menu is "Restore to here".
   const openPanel = async () => {
-    await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=rewind-here]').click()`);
+    await C.eval(`document.querySelector('[data-prompt-id="${target}"] [aria-label="Message actions"]').click()`);
+    await until('message actions', () => C.eval(`!!document.querySelector('[role=menu]')`), 5000);
+    await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((el) => el.innerText.replace(/\\s+/g, ' ').trim().startsWith('Restore to here')).click()`);
     await until('panel', () => C.eval(`!!document.querySelector('[data-testid=rewind-panel]')`), 10000);
   };
 

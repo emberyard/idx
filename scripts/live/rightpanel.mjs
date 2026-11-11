@@ -118,7 +118,7 @@ try {
   await click('[data-sent-file$="README.md"]');
   let panel = await panelState();
   const inDetails = await viewer();
-  check('1 a click on a sent file opens it in Details with the one file viewer', panel.open && panel.tab === 'details' && inDetails?.title === 'README.md' && inDetails.kind === 'markdown', { panel, inDetails });
+  check('1 a click on a sent file opens it in the file viewer', panel.open && panel.tab === 'files' && inDetails?.title === 'README.md' && inDetails.kind === 'markdown', { panel, inDetails });
   await tabClick('Files');
   await until('files tree', () => M.eval(`!!document.querySelector('[role=treeitem][data-path="notes"]')`), 8000);
   await M.eval(`document.querySelector('[role=treeitem][data-path="notes"]')?.click()`);
@@ -134,7 +134,7 @@ try {
   step('one rule');
   await click('[data-sent-file$="README.md"]');
   panel = await panelState();
-  check('2 after the Files tab was in front, a file click still opens in Details (same place every time)', panel.tab === 'details', panel);
+  check('2 after the Files tab was in front, a file click still opens in the file viewer (same place every time)', panel.tab === 'files', panel);
   await click('[data-sent-file$="page.html"]');
   panel = await panelState();
   check('2 a web page opens in Browser', panel.tab === 'browser', panel);
@@ -152,7 +152,7 @@ try {
   await openChat();
   await click('[data-sent-file$="README.md"]');
   panel = await panelState();
-  check('2 unpinned: back in Details', panel.tab === 'details', panel);
+  check('2 unpinned: back in the file viewer', panel.tab === 'files', panel);
 
   // 3. menus
   step('menus');
