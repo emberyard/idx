@@ -23,6 +23,15 @@ export const LINK_HOST = {
   burst: 60,
   /** Same close code the gateway uses when a device is removed. */
   closeRevoked: 4401,
+  /** One relay message the Mac reads: a Noise frame (65,535 B, D2) as base64url plus the envelope. */
+  relayMaxMessageBytes: 96 * 1024,
+  /** Base64url length of the largest Noise frame (flag + 65,535 B). */
+  frameB64Max: 87_382,
+  /** Relay sessions (pairing and paired) the Mac holds at once. */
+  maxSessions: 32,
+  dialTimeoutMs: 15_000,
+  /** Same cap as the RPC schema's `phoneName`. */
+  maxDeviceName: 60,
   closeFailed: 4000,
   /**
    * Guest (borrowed browser) may only read. Writes, answers and Bypass are refused.
@@ -47,10 +56,13 @@ export const LINK_HOST = {
     pairingExpired: 'That pairing code has expired. Show a new QR code.',
     pairingReused: 'That pairing code was already used.',
     pairingMismatch: 'The phone that answered is not the one in the QR handshake.',
-    pairSheet: (name: string, words: readonly string[]): string => `Pair '${name}'? ${words.join(' ')}`,
+    pairSheet: (name: string, kind: string, words: readonly string[]): string => `Pair '${name}' as ${kind}? ${words.join(' ')}`,
     pathRelay: 'the relay',
     faceId: 'Face ID',
     passkey: 'passkey',
+    /** The relay path is not wired to the host's handlers yet: nothing is applied, and the phone is told so. */
+    notWired: 'Use anywhere cannot do this yet. Use the Mac.',
+    kind: { native: 'iPhone app', browser: 'browser', guest: 'guest (view only, 12 h)' } as const,
   },
 } as const;
 
@@ -63,7 +75,7 @@ export const RelayToMac = z.discriminatedUnion('type', [
     type: z.literal('frame'),
     from: z.string().min(1).max(128),
     kind: z.enum(['pair', 'device']),
-    body: b64url,
+    body: b64url.max(LINK_HOST.frameB64Max),
     ip: z.string().max(64).optional(),
   }),
   z.object({ type: z.literal('bye'), from: z.string().min(1).max(128) }),

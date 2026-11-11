@@ -1,9 +1,9 @@
 import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { concat, utf8 } from './bytes.js';
-import { fail } from './errors.js';
-import { MAC_ID_RE } from './id.js';
-import { randomBytes, type RandomBytes } from './keys.js';
+import { concat, utf8 } from './bytes.ts';
+import { fail } from './errors.ts';
+import { MAC_ID_RE } from './id.ts';
+import { randomBytes, type RandomBytes } from './keys.ts';
 
 /**
  * Step-up challenge, v2 (review decision D6). The Mac issues it; the phone shows the action,

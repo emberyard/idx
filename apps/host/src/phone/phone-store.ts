@@ -160,6 +160,18 @@ export class PhoneStore {
     return true;
   }
 
+  /**
+   * Last seen through the relay. `lastVia` is left as it was: an older build parses `lastVia` as Wi-Fi or Tailscale only,
+   * and one unreadable row would make it see no phones at all (IDX-1185 review).
+   */
+  touchLink(id: string, now: number): void {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return;
+    devices[i] = { ...devices[i]!, lastSeenAt: now };
+    this.write(DEVICES_KEY, devices);
+  }
+
   /** A paired relay device, found by its Noise static public key (base64url). Unknown keys are not devices. */
   findByStaticPub(pub: string): StoredDevice | null {
     return this.devices().find((d) => d.staticPub === pub) ?? null;

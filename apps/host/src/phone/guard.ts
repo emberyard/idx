@@ -1,7 +1,8 @@
 import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 import { LINK_HOST } from '@idx/protocol';
 
-export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
+/** `stepUp` is true only when the guard itself verified a Face ID step-up for this call (the audit line may then say so). */
+export type GuardResult = { ok: true; params: unknown; stepUp?: true } | { ok: false; message: string };
 
 const ALLOWED = new Set<string>(PHONE_REMOTE.methods);
 const DEVICE_SCOPED = new Set<string>(PHONE_REMOTE.deviceScoped);
@@ -53,7 +54,7 @@ export interface GuardContext {
     now: () => number;
     risk: (permissionId: string) => 'low' | 'medium' | 'high' | 'held' | null;
     actionText: (permissionId: string) => string | null;
-    verify: (input: { deviceId: string; permissionId: string; decision: 'allow' | 'always' | 'bypass'; signatureB64: string }) => 'ok' | 'bad' | 'locked';
+    verify: (input: { deviceId: string; permissionId: string; decision: 'allow' | 'always' | 'bypass'; signatureB64: string; actionText: string }) => 'ok' | 'bad' | 'locked';
   } | undefined;
 }
 
@@ -107,44 +108,48 @@ function requireRelayStepUp(decision: StepDecision, permissionId: string, p: Rec
   if (!ctx.stepUp) return refuse(GUARD_COPY.stepUpRequired);
   const sig = p.stepUp;
   if (typeof sig !== 'string' || sig.length === 0) return refuse(GUARD_COPY.stepUpRequired);
-  const verdict = ctx.stepUp.verify({ deviceId: caller.deviceId, permissionId, decision, signatureB64: sig });
+  // The host's own record of what will run, read now. A command that changed since the challenge no longer matches.
+  const actionText = permissionId ? ctx.stepUp.actionText(permissionId) : null;
+  if (actionText === null) return refuse(GUARD_COPY.stepUpRequired);
+  const verdict = ctx.stepUp.verify({ deviceId: caller.deviceId, permissionId, decision, signatureB64: sig, actionText });
   if (verdict === 'locked') return refuse(GUARD_COPY.stepUpLocked);
   if (verdict !== 'ok') return refuse(GUARD_COPY.stepUpFailed);
   return { ok: true };
 }
 
-function relayAnswer(p: Record<string, unknown>, ctx: GuardContext): GuardResult | null {
+/** Null: not a relay caller. `{ ok: true, stepUp }`: allowed so far, and whether a step-up was verified. */
+function relayAnswer(p: Record<string, unknown>, ctx: GuardContext): GuardResult | { ok: true; stepUp: boolean } | null {
   const caller = ctx.caller;
   if (!caller || caller.channel !== 'relay') return null;
   const decision = p.decision;
   const permissionId = typeof p.permissionId === 'string' ? p.permissionId : '';
-  if (decision === 'deny') return null;
+  if (decision === 'deny') return caller.kind === 'guest' ? refuse(GUARD_COPY.guestWrite) : { ok: true, stepUp: false };
   if (decision === 'always') {
     const step = requireRelayStepUp('always', permissionId, p, ctx);
-    return step.ok ? null : step;
+    return step.ok ? { ok: true, stepUp: true } : step;
   }
   if (decision !== 'allow') return refuse(GUARD_COPY.method);
   const risk = ctx.stepUp?.risk(permissionId) ?? null;
   if (risk === null) return refuse(GUARD_COPY.stepUpRequired);
   if (risk === 'high' || risk === 'held') {
     const step = requireRelayStepUp('allow', permissionId, p, ctx);
-    return step.ok ? null : step;
+    return step.ok ? { ok: true, stepUp: true } : step;
   }
   if (caller.kind === 'browser') {
     const at = caller.passkeyAt;
     if (caller.assurance !== 'passkey' || at === undefined || !ctx.stepUp || ctx.stepUp.now() - at > LINK_HOST.passkeyFreshMs) return refuse(GUARD_COPY.passkeyStale);
   }
-  if (caller.kind === 'guest') return refuse(GUARD_COPY.guestWrite);
-  return null;
+  if (caller.kind !== 'native' && caller.kind !== 'browser') return refuse(GUARD_COPY.guestWrite);
+  return { ok: true, stepUp: false };
 }
 
-function bypassGate(mode: unknown, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
+function bypassGate(mode: unknown, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext): { ok: true; rest: Record<string, unknown>; stepUp?: true } | { ok: false; message: string } {
   const rest = stripCallerFields(p);
   if (mode !== 'bypass') return { ok: true, rest };
   if (ctx.caller?.channel === 'relay') {
     const id = typeof p.permissionId === 'string' ? p.permissionId : typeof p.id === 'string' ? p.id : '';
     const step = requireRelayStepUp('bypass', id, p, ctx);
-    return step.ok ? { ok: true, rest } : { ok: false, message: step.message };
+    return step.ok ? { ok: true, rest, stepUp: true } : { ok: false, message: step.message };
   }
   // IDX-1185: one constant. 'mac-only' refuses moving into Bypass and records nothing. 'face-id' is the later lane.
   if (PHONE_REMOTE.bypassFromPhone === 'mac-only') return { ok: false, message: GUARD_COPY.bypassOnMac };
@@ -203,7 +208,9 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       const answered = relayAnswer(p, ctx);
       if (answered && !answered.ok) return answered;
       const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
-      return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
+      if (!gate.ok) return refuse(gate.message);
+      const verified = (answered !== null && 'stepUp' in answered && answered.stepUp === true) || gate.stepUp === true;
+      return verified ? { ok: true, params: gate.rest, stepUp: true } : { ok: true, params: gate.rest };
     }
     case 'session.setMode': {
       if (typeof p.mode !== 'string' || !MODES.has(p.mode)) return refuse(GUARD_COPY.mode);

@@ -1,6 +1,7 @@
-import { b64urlDecode } from '@idx/link';
 import {
+  actionDigest,
   createNonceLedger,
+  equalBytes,
   issueStepUp,
   verifyStepUp,
   type NonceLedger,
@@ -8,6 +9,7 @@ import {
   type StepUpDecision,
 } from '@idx/link';
 import { LINK_HOST } from '@idx/protocol';
+import { b64urlDecode } from '../phone/b64url.js';
 
 /** Compact signatures are 64 bytes. Secure Enclave DER varies by a few bytes. Lengths come from `@idx/link`. */
 function decodeSignature(s: string): Uint8Array {
@@ -29,9 +31,11 @@ function decodeSignature(s: string): Uint8Array {
 export interface StepUpBook {
   issue(input: { deviceId: string; permissionId: string; decision: StepUpDecision; actionText: string }): StepUpChallenge;
   /**
-   * `signatureB64` is the only byte string taken from the phone. The action text, ids and nonce come from `issue`.
+   * `signatureB64` is the only byte string taken from the phone. The ids and nonce come from `issue`.
+   * `actionText` is the host's CURRENT record of the action (command or Bypass line), read at verify time: when it no longer
+   * hashes to what the challenge carried, the answer is refused (IDX-1185 review: a command changed after the challenge).
    */
-  verify(input: { deviceId: string; permissionId: string; decision: StepUpDecision; signatureB64: string; publicKey: Uint8Array }): 'ok' | 'bad' | 'locked';
+  verify(input: { deviceId: string; permissionId: string; decision: StepUpDecision; signatureB64: string; publicKey: Uint8Array; actionText: string }): 'ok' | 'bad' | 'locked';
   locked(deviceId: string): boolean;
   unlock(deviceId: string): void;
 }
@@ -62,6 +66,7 @@ export function createStepUpBook(opts: { macId: string; now: () => number; onLoc
       const issued = pending.get(id);
       pending.delete(id);
       if (!issued) return 'bad';
+      if (!equalBytes(actionDigest(input.actionText), issued.actionSha256)) return noteFail();
       let signature: Uint8Array;
       try {
         signature = decodeSignature(input.signatureB64);

@@ -1,6 +1,6 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
-import { copyBytes, wipe } from './bytes.js';
-import { fail } from './errors.js';
+import { copyBytes, wipe } from './bytes.ts';
+import { fail } from './errors.ts';
 
 /** 2^64 - 1. Reserved by Noise for REKEY, never used as a message nonce. */
 export const MAX_NONCE = (1n << 64n) - 1n;

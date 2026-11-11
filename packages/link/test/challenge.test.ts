@@ -1,8 +1,8 @@
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { p256 } from '@noble/curves/nist.js';
 import { describe, expect, it } from 'vitest';
-import { actionDigest, createNonceLedger, issueStepUp, readStepUpMessage, signStepUp, verifyStepUp } from '../src/index.js';
-import { LinkError } from '../src/errors.js';
+import { actionDigest, createNonceLedger, issueStepUp, readStepUpMessage, signStepUp, verifyStepUp } from '../src/index.ts';
+import { LinkError } from '../src/errors.ts';
 
 const NOW = 1_700_000_000_000;
 const MAC = 'abcdefghijklmnopqrstuvwxyz234567';

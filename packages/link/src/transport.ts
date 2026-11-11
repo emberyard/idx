@@ -1,7 +1,7 @@
-import { concat, copyBytes, wipe } from './bytes.js';
-import { CipherState } from './cipher.js';
-import { fail } from './errors.js';
-import { fingerprintWords } from './words.js';
+import { concat, copyBytes, wipe } from './bytes.ts';
+import { CipherState } from './cipher.ts';
+import { fail } from './errors.ts';
+import { fingerprintWords } from './words.ts';
 
 /**
  * Transport frame. The spec requires a frame codec, counters and rekey, and does not give bytes.

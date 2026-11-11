@@ -1,7 +1,7 @@
-import { b64urlDecode, b64urlEncode, equalBytes } from './bytes.js';
-import { fail } from './errors.js';
-import { macId, MAC_ID_RE } from './id.js';
-import { derivePsk, randomBytes, type RandomBytes } from './keys.js';
+import { b64urlDecode, b64urlEncode, equalBytes } from './bytes.ts';
+import { fail } from './errors.ts';
+import { macId, MAC_ID_RE } from './id.ts';
+import { derivePsk, randomBytes, type RandomBytes } from './keys.ts';
 
 /** QR lifetime from the spec: 5 minutes. `e` is an absolute expiry in Unix seconds. */
 export const QR_TTL_SEC = 5 * 60;

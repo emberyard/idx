@@ -1,5 +1,5 @@
-import { BIP39_ENGLISH } from './bip39-english.js';
-import { fail } from './errors.js';
+import { BIP39_ENGLISH } from './bip39-english.ts';
+import { fail } from './errors.ts';
 
 /**
  * Four words from the handshake hash.

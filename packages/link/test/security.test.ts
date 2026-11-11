@@ -10,8 +10,8 @@ import {
   PAIRING_MAX_ATTEMPTS,
   startHandshake,
   type KeyPair,
-} from '../src/index.js';
-import { startHandshakeForTests } from '../src/noise.js';
+} from '../src/index.ts';
+import { startHandshakeForTests } from '../src/noise.ts';
 
 const NOW = 1_700_000_000_000;
 

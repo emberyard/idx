@@ -1,10 +1,10 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { hmac } from '@noble/hashes/hmac.js';
-import { concat, copyBytes, utf8, wipe } from './bytes.js';
-import { CipherState } from './cipher.js';
-import { fail } from './errors.js';
-import { dh, generateX25519, type KeyPair, type RandomBytes, randomBytes } from './keys.js';
-import { Transport } from './transport.js';
+import { concat, copyBytes, utf8, wipe } from './bytes.ts';
+import { CipherState } from './cipher.ts';
+import { fail } from './errors.ts';
+import { dh, generateX25519, type KeyPair, type RandomBytes, randomBytes } from './keys.ts';
+import { Transport } from './transport.ts';
 
 const HASHLEN = 32;
 const DHLEN = 32;

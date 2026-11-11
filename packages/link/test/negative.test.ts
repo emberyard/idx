@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { equalBytes } from '../src/bytes.js';
-import { LinkError, createPairingQr, createQrSlot, decodePairingQr, derivePsk, fingerprintWords, generateX25519, macId, pairingTicket, startHandshake, ticketsEqual, x25519Public } from '../src/index.js';
-import { transportTestHooks } from '../src/transport.js';
-import { REKEY_EVERY_MESSAGES, REKEY_EVERY_MS } from '../src/index.js';
+import { equalBytes } from '../src/bytes.ts';
+import { LinkError, createPairingQr, createQrSlot, decodePairingQr, derivePsk, fingerprintWords, generateX25519, macId, pairingTicket, startHandshake, ticketsEqual, x25519Public } from '../src/index.ts';
+import { transportTestHooks } from '../src/transport.ts';
+import { REKEY_EVERY_MESSAGES, REKEY_EVERY_MS } from '../src/index.ts';
 
 const NOW = 1_700_000_000_000;
 
@@ -131,7 +131,7 @@ describe('comparison and purity', () => {
 
   it('imports no node builtin, file system, network or clock', () => {
     const dir = new URL('../src/', import.meta.url);
-    const files = readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'bip39-english.js');
+    const files = readdirSync(dir).filter((f) => f.endsWith('.ts') && f !== 'bip39-english.ts');
     for (const f of files) {
       const text = readFileSync(new URL(f, dir), 'utf8');
       expect(text).not.toMatch(/from ['"]node:/);

@@ -3,8 +3,8 @@ import { randomBytes as nobleRandom } from '@noble/ciphers/utils.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { concat, equalBytes, utf8 } from './bytes.js';
-import { fail } from './errors.js';
+import { concat, equalBytes, utf8 } from './bytes.ts';
+import { fail } from './errors.ts';
 
 export interface KeyPair {
   publicKey: Uint8Array;

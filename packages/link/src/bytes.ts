@@ -1,5 +1,5 @@
 import { equalBytes as nobleEqual } from '@noble/ciphers/utils.js';
-import { fail } from './errors.js';
+import { fail } from './errors.ts';
 
 export function utf8(s: string): Uint8Array {
   return new TextEncoder().encode(s);

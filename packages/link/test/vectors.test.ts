@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { hexToBytes } from '../src/bytes.js';
-import { x25519Public, type PatternName } from '../src/index.js';
-import { startHandshakeForTests as startHandshake } from '../src/noise.js';
+import { hexToBytes } from '../src/bytes.ts';
+import { x25519Public, type PatternName } from '../src/index.ts';
+import { startHandshakeForTests as startHandshake } from '../src/noise.ts';
 
 interface VectorMessage { payload: string; ciphertext: string }
 interface Vector {

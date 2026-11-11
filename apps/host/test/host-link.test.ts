@@ -3,8 +3,6 @@ import { p256 } from '../../../packages/link/node_modules/@noble/curves/nist.js'
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  b64urlDecode,
-  b64urlEncode,
   derivePsk,
   decodePairingQr,
   generateX25519,
@@ -17,6 +15,7 @@ import {
 import { LINK_HOST } from '@idx/protocol';
 import { encodeRequest } from '@idx/protocol/rpc';
 import { createStepUpBook } from '../src/approvals/step-up.js';
+import { b64urlDecode, b64urlEncode } from '../src/phone/b64url.js';
 import { migrate, migrations, openDatabase } from '../src/db/database.js';
 import { guardCall, type GuardContext } from '../src/phone/guard.js';
 import { HostLink, type LinkSocket } from '../src/phone/link.js';
@@ -151,7 +150,7 @@ describe('IDX-1185 host link', () => {
     const now = () => 1_700_000_000_000;
     const relay = new FakeRelay();
     const database = db();
-    link = new HostLink({ db: database, now, useAnywhere: () => true, relayUrl: () => 'wss://r.example/v1', dial: () => relay.socket });
+    link = new HostLink({ db: database, now, useAnywhere: () => true, relayUrl: () => 'wss://r.example/v1', dial: () => relay.socket, apply: () => {} });
     const phone = generateX25519();
     link.store.addLinked({
       id: 'dev-1', name: "Rahul's iPhone", pairedAt: now(), schema: 2, kind: 'native',
@@ -241,14 +240,15 @@ describe('IDX-1185 host link', () => {
     const url = desk.showQr().url;
     const secret = decodePairingQr(url).secret;
     expect(derivePsk(secret).length).toBe(32);
-    const sheet = desk.desk.stage({
+    const sheet = desk.desk.stage('pair-1', {
       name: "Rahul's iPhone", words: ['apple', 'banana', 'cherry', 'date'],
       deviceStaticPub: 'abc', approvalPub: 'def', kind: 'native',
     });
-    expect(sheet.line).toContain("Rahul's iPhone");
-    expect(sheet.line).toContain('apple');
+    expect(sheet!.line).toContain("Rahul's iPhone");
+    expect(sheet!.line).toContain('apple');
     expect(desk.store.devices()).toHaveLength(0);
-    desk.desk.confirm();
+    expect(() => desk.desk.confirm('pair-2')).toThrow(/reused/);
+    desk.desk.confirm('pair-1');
     expect(desk.store.devices()).toHaveLength(0);
     expect(() => desk.desk.beginAttempt()).toThrow(/reused/);
   });
@@ -261,19 +261,19 @@ describe('IDX-1185 host link', () => {
     const book2 = createStepUpBook({ macId, now: () => now.t });
     const issued = book2.issue({ deviceId: 'dev-1', permissionId: 'perm-1', decision: 'allow', actionText: 'rm -rf build' });
     const good = b64urlEncode(signStepUp(sk, issued.message));
-    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-1', decision: 'allow', signatureB64: good, publicKey: pk })).toBe('ok');
+    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-1', decision: 'allow', signatureB64: good, publicKey: pk, actionText: 'rm -rf build' })).toBe('ok');
     const other = book2.issue({ deviceId: 'dev-1', permissionId: 'perm-2', decision: 'allow', actionText: 'echo safe' });
     const wrongCommand = book2.issue({ deviceId: 'dev-1', permissionId: 'perm-1', decision: 'allow', actionText: 'rm -rf build' });
     const sigForOther = b64urlEncode(signStepUp(sk, other.message));
-    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-1', decision: 'allow', signatureB64: sigForOther, publicKey: pk })).toBe('bad');
-    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-1', decision: 'allow', signatureB64: b64urlEncode(signStepUp(sk, wrongCommand.message)), publicKey: pk })).toBe('bad');
+    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-1', decision: 'allow', signatureB64: sigForOther, publicKey: pk, actionText: 'rm -rf build' })).toBe('bad');
+    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-1', decision: 'allow', signatureB64: b64urlEncode(signStepUp(sk, wrongCommand.message)), publicKey: pk, actionText: 'rm -rf build' })).toBe('bad');
     const again = book2.issue({ deviceId: 'dev-1', permissionId: 'perm-3', decision: 'allow', actionText: 'ls' });
-    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-3', decision: 'allow', signatureB64: b64urlEncode(randomBytes(64)), publicKey: pk })).toBe('bad');
-    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-3', decision: 'allow', signatureB64: b64urlEncode(signStepUp(sk, again.message)), publicKey: pk })).toBe('bad');
+    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-3', decision: 'allow', signatureB64: b64urlEncode(randomBytes(64)), publicKey: pk, actionText: 'ls' })).toBe('bad');
+    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-3', decision: 'allow', signatureB64: b64urlEncode(signStepUp(sk, again.message)), publicKey: pk, actionText: 'ls' })).toBe('bad');
     const derIssued = book2.issue({ deviceId: 'dev-1', permissionId: 'perm-4', decision: 'allow', actionText: 'ls' });
     const der = p256.sign(derIssued.message, sk, { prehash: true, format: 'der' });
     expect(der[0]).toBe(0x30);
-    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-4', decision: 'allow', signatureB64: b64urlEncode(der), publicKey: pk })).toBe('ok');
+    expect(book2.verify({ deviceId: 'dev-1', permissionId: 'perm-4', decision: 'allow', signatureB64: b64urlEncode(der), publicKey: pk, actionText: 'ls' })).toBe('ok');
   });
 
   it('limits a remote caller by the permissions matrix', async () => {
@@ -316,13 +316,13 @@ describe('IDX-1185 host link', () => {
     const book = createStepUpBook({ macId: 'abcdefghijklmnopqrstuvwxyz234567', now: () => now.t });
     for (let i = 0; i < 5; i++) {
       book.issue({ deviceId: 'dev-1', permissionId: `p${i}`, decision: 'allow', actionText: 'ls' });
-      expect(book.verify({ deviceId: 'dev-1', permissionId: `p${i}`, decision: 'allow', signatureB64: b64urlEncode(randomBytes(64)), publicKey: pk })).toBe(i === 4 ? 'locked' : 'bad');
+      expect(book.verify({ deviceId: 'dev-1', permissionId: `p${i}`, decision: 'allow', signatureB64: b64urlEncode(randomBytes(64)), publicKey: pk, actionText: 'ls' })).toBe(i === 4 ? 'locked' : 'bad');
     }
     const issued = book.issue({ deviceId: 'dev-1', permissionId: 'later', decision: 'allow', actionText: 'ls' });
-    expect(book.verify({ deviceId: 'dev-1', permissionId: 'later', decision: 'allow', signatureB64: b64urlEncode(signStepUp(sk, issued.message)), publicKey: pk })).toBe('locked');
+    expect(book.verify({ deviceId: 'dev-1', permissionId: 'later', decision: 'allow', signatureB64: b64urlEncode(signStepUp(sk, issued.message)), publicKey: pk, actionText: 'ls' })).toBe('locked');
     book.unlock('dev-1');
     const fresh = book.issue({ deviceId: 'dev-1', permissionId: 'later', decision: 'allow', actionText: 'ls' });
-    expect(book.verify({ deviceId: 'dev-1', permissionId: 'later', decision: 'allow', signatureB64: b64urlEncode(signStepUp(sk, fresh.message)), publicKey: pk })).toBe('ok');
+    expect(book.verify({ deviceId: 'dev-1', permissionId: 'later', decision: 'allow', signatureB64: b64urlEncode(signStepUp(sk, fresh.message)), publicKey: pk, actionText: 'ls' })).toBe('ok');
   });
 
   it('drops a pressed Allow when the link drops before it is applied', async () => {
@@ -362,19 +362,20 @@ describe('IDX-1185 host link', () => {
     }
   });
 
-  it('upgrades a database of paired phones to schema v2 and the old rows still match their token', () => {
+  it('reads a database of phones paired before the relay unchanged, with no migration (no schema bump, so rollback stays open)', () => {
     const legacy = new Database(':memory:');
     legacy.pragma('foreign_keys = OFF');
-    for (let v = 0; v < migrations.length - 1; v++) legacy.exec(migrations[v]!);
-    legacy.pragma(`user_version = ${migrations.length - 1}`);
+    for (let v = 0; v < migrations.length; v++) legacy.exec(migrations[v]!);
+    legacy.pragma(`user_version = ${migrations.length}`);
     const token = randomBytes(32).toString('hex');
     const tokenHash = createHash('sha256').update(token, 'utf8').digest('hex');
     const row = [{ id: 'old-phone', name: 'Kitchen iPad', tokenHash, pairedAt: 10, lastVia: 'lan' }];
     legacy.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('phone:devices', JSON.stringify(row));
-    migrate(legacy);
+    expect(migrate(legacy)).toBe(migrations.length);
     const store = new PhoneStore(legacy);
-    expect(store.devices()[0]?.schema).toBe(2);
+    expect(store.devices()).toHaveLength(1);
     expect(store.devices()[0]?.name).toBe('Kitchen iPad');
+    expect(store.devices()[0]?.lastVia).toBe('lan');
     expect(store.find(token)?.id).toBe('old-phone');
     legacy.close();
   });
@@ -404,7 +405,7 @@ describe('IDX-1185 host link', () => {
     const payload = hs.readMessage(macHs!);
     expect(payload).toHaveLength(0);
     const transport = hs.transport!;
-    const approval = b64urlEncode(randomBytes(33));
+    const approval = b64urlEncode(p256.getPublicKey(p256.utils.randomSecretKey(), false));
     const pair = new TextEncoder().encode(JSON.stringify({
       type: 'pair', name: "Rahul's iPhone", deviceStaticPub: b64urlEncode(phone.publicKey), approvalPub: approval, kind: 'native',
     }));
