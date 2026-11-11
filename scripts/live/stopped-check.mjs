@@ -48,9 +48,15 @@ const openChat = async (id) => {
   await sleep(900);
 };
 const openQuick = async (projectId) => {
-  if (!(await M.eval(`!!document.querySelector('[data-quick-chat="${projectId}"] button')`))) { await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`); await sleep(500); }
-  await until('quick chat row', () => M.eval(`!!document.querySelector('[data-quick-chat="${projectId}"] button')`), 10000);
-  await M.eval(`document.querySelector('[data-quick-chat="${projectId}"] button').click()`);
+  // Quick chats are ordinary chat rows in the Quick chats group (data-chat-row), not the old data-quick-chat list.
+  const sid = await M.eval(`(() => { const st = window.__idxTest.getState(); return Object.values(st.sessions).find((s) => s.projectId === ${JSON.stringify(projectId)})?.id ?? null; })()`);
+  if (!(await M.eval(`!!document.querySelector('[data-chat-row="${sid}"] button')`))) {
+    await M.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+    await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded="false"]')?.click()`);
+    await sleep(300);
+  }
+  await until('quick chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${sid}"] button')`), 10000);
+  await M.eval(`document.querySelector('[data-chat-row="${sid}"] button').click()`);
   await sleep(900);
 };
 const btn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); return b ? { text: b.innerText.trim(), disabled: b.disabled } : null; })()`);

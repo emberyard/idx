@@ -169,7 +169,7 @@ try {
     log(`shots in ${OUT}`);
   } else {
     // 1. sections
-    check('sections in order: This project, Chats, Open projects (IDX-564; no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'quick-chats', 'other-projects']), await sections(C));
+    check('sections in order: Needs you (the seeded waiting chat), This project, Chats, Open projects', JSON.stringify(await sections(C)) === JSON.stringify(['needs-you', 'this-project', 'quick-chats', 'other-projects']), await sections(C));
     check('This project lists the front project\'s chats, the pinned one first', JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:pinned`)) === '["00000000-0000-4000-8000-000000000002"]' && (await chatsOf(C, `chats:${ids.alpha}:recent`))[0] === '00000000-0000-4000-8000-000000000001', await chatsOf(C, `chats:${ids.alpha}:recent`));
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Open projects: the open projects but the one in front, the pinned one first, all collapsed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
@@ -209,19 +209,21 @@ try {
     // 2. A waiting chat stays in its project list (the Board is the triage list; the sidebar does not mount a Needs you region).
     const waitId = '00000000-0000-4000-8000-000000000005';
     await T(C, `s.setState({ attention: [{ sessionId: ${JSON.stringify(waitId)}, projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
-    check('a waiting chat in another project is counted on that project line, with no Needs you inbox', await until('counted', async () => {
-      const badge = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="needs you"]')?.innerText ?? ''`);
-      const inbox = (await sections(C)).includes('needs-you');
-      return badge === '1' && !inbox ? true : null;
+    check('a waiting chat is a row in Needs you and stays listed in its project', await until('counted', async () => {
+      const inGroup = await C.eval(`!!document.querySelector('[data-sidebar-section=needs-you] [data-needs-row="${waitId}"]')`);
+      const inboxCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? ''`);
+      const onProject = await C.eval(`!!document.querySelector('[data-project-row="${ids.beta}"]')`);
+      return inGroup && inboxCount === '1' && onProject ? true : null;
     }, 5000).catch(() => false));
     await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] button[aria-expanded="false"]')?.click()`);
     check('expanding that project shows the waiting chat', await until('row', () => C.eval(`!!document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"]')`), 4000).catch(() => false));
     await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"] button')?.click()`);
     check('opening that chat brings its project to the front', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
-    await T(C, `s.setState({ attention: [] }); return 1`);
+    await T(C, `const st = s.getState(); const x = st.sessions[${JSON.stringify(waitId)}]; s.setState({ attention: [], sessions: { ...st.sessions, [${JSON.stringify(waitId)}]: { ...x, status: 'idle' } } }); return 1`);
     check('the count goes away when nothing waits', await until('gone', async () => {
-      const badge = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="needs you"]')`);
-      return badge == null && !(await sections(C)).includes('needs-you') ? true : null;
+      const row = await C.eval(`document.querySelector('[data-needs-row="${waitId}"]')`);
+      const inboxCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')`);
+      return row == null && inboxCount == null && !(await sections(C)).includes('needs-you') ? true : null;
     }, 5000).catch(() => false));
     await T(C, `return s.actions.openProject(${JSON.stringify(ids.alpha)})`);
     await until('alpha again', () => C.eval(`!!document.querySelector('[data-this-project="${ids.alpha}"]')`), 8000);

@@ -143,7 +143,8 @@ try {
 
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
-  const cb = await C.eval(`(() => { const b = document.querySelector('${closeBtn(ids.website)}'); const t = b?.parentElement?.querySelector('[role=tab]'); const rb = b?.getBoundingClientRect(); const rt = b?.parentElement?.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return b ? { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: rb.left - ic.right } : null; })()`);
+  // Close is in the reserved end slot and hidden at rest. Hover the tab, then measure data-strip-close.
+  const cb = await C.eval(`(() => { const item = document.querySelector('[data-strip-item="${ids.website}"]'); const b = item?.querySelector('[data-strip-close="${ids.website}"]'); const t = item?.querySelector('[role=tab]'); if (!item || !b) return null; item.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const rb = b.getBoundingClientRect(); const rt = item.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: ic ? rb.left - ic.right : null }; })()`);
   // IDX-611: every tab reserves the same end slot; the x sits at the item's far right end (hit target kept at 24 px, far from the icon).
   check('2 the close button has a 24 px hit target at the tab\'s far right end, far from the icon', !!cb && cb.w >= 24 && cb.h >= 24 && cb.end >= -1 && cb.end <= 6 && cb.fromIcon >= 24, cb);
   const posBefore = (await winIds(C)).indexOf(ids.website);

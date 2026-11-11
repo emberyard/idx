@@ -76,7 +76,7 @@ try {
   await until('project row', () => page.eval("[...document.querySelectorAll('button')].some((b) => /^alpha/.test(b.innerText.trim()))"), 10_000);
   await page.eval("[...document.querySelectorAll('button')].find((b) => /^alpha/.test(b.innerText.trim())).click()");
   const rowInfo = (id) => `(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const t = r.querySelector('.truncate, .line-clamp-2'); const b = r.querySelector('button');
-    return { text: (t?.textContent ?? '').trim(), tip: t?.getAttribute('title') || b?.getAttribute('title') || '', lines: Math.round(r.getBoundingClientRect().height), overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null }; })()`;
+    return { text: (t?.textContent ?? '').trim(), tip: b?.getAttribute('aria-description') || t?.getAttribute('title') || b?.getAttribute('title') || '', lines: Math.round(r.getBoundingClientRect().height), overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null }; })()`;
   const row = await until('sidebar row', () => page.eval(rowInfo(a.id)), 15_000);
   // IDX-608: a window under the wide threshold (LAYOUT.wide.minWidth, 2200 CSS px) keeps one-line rows, so the about line is not shown: the short title and the full first message in the tooltip.
   check('sidebar row in a window under the wide threshold shows the short title on one line, full text in the tooltip', row.text === SHORT && row.tip.startsWith('Please refactor the authentication middleware') && row.tip.length > SHORT.length && row.lines <= 56 && row.overflowX === false, row);
@@ -84,7 +84,8 @@ try {
   await main.eval(`__idxWindows.setBounds(${JSON.stringify(win)}, {x:0,y:0,width:2400,height:1300})`);
   await sleep(600);
   const rowWide = await until('row, wide window', () => page.eval(rowInfo(a.id)), 10_000).catch(() => null);
-  check('sidebar row in a wide window (Simpler IDX) keeps the short title, with the first ask in the tooltip', !!rowWide && rowWide.text === SHORT && rowWide.tip.startsWith('Please refactor the authentication middleware') && rowWide.tip.length > SHORT.length, rowWide);
+  // Ticket 1183: a wide one-line row gives line 1 to what was asked. The short name is the hover text.
+  check('sidebar row in a wide window shows the ask, with the short title in the hover text', !!rowWide && rowWide.text.startsWith('Please refactor the authentication middleware') && rowWide.tip.includes(SHORT), rowWide);
   // IDX-599 Settings > Sidebar chats > about line Off = the row as before: the short title on one line, the full first message in the tooltip.
   await page.eval(`window.__idxTest.prefs.getState().update({ chatAboutLine: false })`);
   const rowOff = await until('row, about line off', async () => { const r = await page.eval(rowInfo(a.id)); return r?.text === SHORT ? r : null; }, 10_000).catch(() => null);

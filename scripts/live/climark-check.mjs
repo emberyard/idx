@@ -104,7 +104,12 @@ try {
   // 1. sidebar rows
   for (const c of CHATS) {
     const m = await marksIn(C, `[data-chat-row="${c.sid}"] [data-cli-mark]`);
-    check(`sidebar: the ${c.agent} chat row carries its company mark, named "${c.product}"`, m.length === 1 && m[0].agent === c.agent && m[0].brand === c.agent && m[0].name.startsWith(`Runs on ${c.product}`), m);
+    const hover = await C.eval(`document.querySelector('[data-chat-row="${c.sid}"] button')?.getAttribute('aria-description') ?? ''`);
+    // The default CLI (Claude) has no glyph on a list row; its name is the hover text. Every other CLI keeps the company mark.
+    const ok = c.agent === 'claude'
+      ? m.length === 0 && hover.includes(`Runs on ${c.product}`)
+      : m.length === 1 && m[0].agent === c.agent && m[0].brand === c.agent && m[0].name.startsWith(`Runs on ${c.product}`);
+    check(`sidebar: the ${c.agent} chat row names "${c.product}" (company mark, or the hover text for the default CLI)`, ok, { m, hover });
   }
 
   // 2. chat header, every chat
@@ -129,7 +134,7 @@ try {
   await sleep(400);
   const pk = await marksIn(C, '[role=dialog] [role=group][aria-label^=Chats] [data-cli-mark]');
   // Every CLI is choosable, so Claude carries its mark in ⌘K the same way the others do.
-  check('⌘K: each CLI chat carries its own company mark, Claude included', pk.length === 5 && ['claude', 'gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)), pk);
+  check('⌘K: each non-default CLI chat carries its company mark; Claude is the unmarked default', pk.length === 4 && ['gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)) && !pk.some((m) => m.agent === 'claude'), pk);
   if (SHOTS) for (const t of ['dark', 'light']) { await theme(C, t); await shot(C, `palette-1440-${t}`); }
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await T(C, 'return s.actions.setPaletteOpen(false)');
@@ -138,11 +143,12 @@ try {
   // 4. colour
   // IDX-955: #722 made vendor colour the default (Settings > Appearance > CLI marks > Monochrome keeps the old look), so the two states swap
   const before = await marksIn(C, '[data-this-project] [data-cli-mark]');
-  check('colour by default: every list mark is in colour and keeps its company mark', before.length === 5 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === 'colour'), before);
+  const claudeHover = await C.eval(`document.querySelector('[data-chat-row="${CHATS[0].sid}"] button')?.getAttribute('aria-description') ?? ''`);
+  check('colour by default: every non-default list mark is in colour and keeps its company mark; Claude is named in the hover text', before.length === 4 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === 'colour') && claudeHover.includes('Runs on Claude'), { before, claudeHover });
   for (const t of ['dark', 'light']) {
     await theme(C, t);
     const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
-    check(`${t}: Colour keeps the company mark on all five CLIs, in colour`, after.length === 5 && after.every((m) => m.tone === 'colour' && m.brand && m.brandTone === 'colour'), { after });
+    check(`${t}: Colour keeps the company mark on the four non-default CLIs, in colour`, after.length === 4 && after.every((m) => m.tone === 'colour' && m.brand && m.brandTone === 'colour'), { after });
   }
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: false })');
   await sleep(400);
@@ -151,7 +157,7 @@ try {
     await theme(C, t);
     const mono = await marksIn(C, '[data-this-project] [data-cli-mark]');
     const needs = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-    check(`${t}: Monochrome makes every list mark mono, one shared ink, none is the Needs you amber`, mono.length === 5 && mono.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono') && new Set(mono.map((m) => m.colour)).size === 1 && mono.every((m) => m.colour !== needs), { mono, needs, amber });
+    check(`${t}: Monochrome makes every list mark mono, one shared ink, none is the Needs you amber`, mono.length === 4 && mono.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono') && new Set(mono.map((m) => m.colour)).size === 1 && mono.every((m) => m.colour !== needs), { mono, needs, amber });
   }
   await theme(C, 'dark');
 

@@ -155,7 +155,11 @@ try {
   await contextMenu(C, CHATS.fresh);
   await until('menu', async () => (await menuItems(C)).length > 3, 4000);
   const items = await menuItems(C);
-  check('the row menu offers Put away, and not Come back or Mark as handled', items.includes('Put away') && !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
+  check('the row menu keeps the old lifecycle verbs off the top', !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
+  await clickItem(C, '^More$');
+  await until('more menu', async () => (await menuItems(C)).includes('Put away'), 4000);
+  const more = await menuItems(C);
+  check('the row menu offers Put away under More, and not Come back or Mark as handled', more.includes('Put away') && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
   await clickItem(C, '^Put away');
   await until('put away choices', async () => (await menuItems(C)).includes('Until it replies'), 4000);
   await clickItem(C, '^Until it replies');

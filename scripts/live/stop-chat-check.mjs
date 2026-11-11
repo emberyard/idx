@@ -85,7 +85,10 @@ try {
   const rowMenu = async (id) => {
     await M.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"] button'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 30, clientY: b.top + 8 })); })()`);
     await sleep(350);
-    return M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label="Chat actions"]'); const i = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].find((x) => /^Stop chat/.test(x.innerText.trim())); return i ? { disabled: i.getAttribute('aria-disabled') === 'true', text: i.innerText.replace(/\\s+/g, ' ').trim() } : null; })()`);
+    // Ticket 1183: Stop chat sits under More, not on the short top of the row menu.
+    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+    await sleep(300);
+    return M.eval(`(() => { const i = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Stop chat/.test(x.innerText.trim())); return i ? { disabled: i.getAttribute('aria-disabled') === 'true', text: i.innerText.replace(/\\s+/g, ' ').trim() } : null; })()`);
   };
   const clickMenuItem = (re) => M.eval(`(() => { const i = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); i?.click(); return !!i; })()`);
   const closeMenu = async () => { await key('Escape'); await sleep(250); };
@@ -149,7 +152,7 @@ try {
   // ticket 639: What closing means… left the chat menu for Help (menu bar); Stop chat stays at the end of the top level while the chat runs.
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
   const more = await M.eval(`[...(document.querySelector('[role=menu][aria-label=Chat]')?.querySelectorAll('[role=menuitem]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim())`);
-  check('chat menu: has Stop chat (top level); What closing means is not in it (Help has it)', hdr.items.some((t) => t.startsWith('Stop chat')) && !more.some((t) => t.startsWith('What closing means')), { hdr, more });
+  check('chat menu: Stop chat is under More; What closing means is not in it (Help has it)', more.some((t) => t.startsWith('Stop chat')) && !hdr.items.some((t) => t.startsWith('What closing means')) && !more.some((t) => t.startsWith('What closing means')), { hdr, more });
   await key('Escape'); await sleep(300);
   const helpItem = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const help = Menu.getApplicationMenu().items.find((i) => i.role === 'help' || i.label === 'Help'); const it = help.submenu.items.find((i) => /^What Closing Means/.test(i.label)); if (it) it.click(); return it ? it.label : null; })()`).catch((e) => String(e));
   check('Help ▸ What Closing Means… is in the menu bar', helpItem === 'What Closing Means…', helpItem);

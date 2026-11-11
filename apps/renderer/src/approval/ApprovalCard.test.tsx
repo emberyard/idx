@@ -415,6 +415,8 @@ describe('the row form', () => {
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
     expect(screen.queryByText('Because rowlong')).toBeNull();
+    // Show all lives with the command; the risk chip is on the next line so the two cannot share pixels.
+    expect(tid('approval-command').closest('[data-command]')?.parentElement).not.toBe(tid('approval-risk').parentElement);
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
     expect(tid('approval-command')).toHaveAttribute('title', long);
     // The start and the end of the line are both there; the middle gives way when the row is too narrow.
