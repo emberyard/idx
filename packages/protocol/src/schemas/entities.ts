@@ -547,6 +547,8 @@ export const PhoneTailscale = z.object({
   running: z.boolean(),
   /** This Mac's MagicDNS name without the trailing dot, e.g. `mac.tail1234.ts.net`. */
   dnsName: z.string().optional(),
+  /** This Mac's Tailscale login (`User[Self.UserID].LoginName` from `status --json`). Absent when Tailscale did not say. */
+  selfLogin: z.string().optional(),
   /** `tailscale serve` already forwards HTTPS to the phone port (unknown = absent). */
   serving: z.boolean().optional(),
   serveCommand: z.string(),

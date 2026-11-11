@@ -153,6 +153,7 @@ export class PhoneService {
           guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, caller }),
           onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
+          macLogin: () => this.tailscaleCache?.value.selfLogin,
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
           onSessionCall: this.deps.onSessionCall,

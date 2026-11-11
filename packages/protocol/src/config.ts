@@ -1079,6 +1079,16 @@ export const PHONE_REMOTE = {
   cookieName: 'idx_phone',
   /** 400 days (the longest a browser keeps a cookie); revoking in Settings ends it at once. */
   cookieMaxAgeSec: 400 * 24 * 60 * 60,
+  /**
+   * IDX-1185: the web cookie is idle for 30 days. The browser may still send it; the gateway refuses it and changes nothing.
+   * The native bearer token is not covered here (no expiry until the Face ID lane).
+   */
+  cookieIdleMs: 30 * 24 * 60 * 60 * 1000,
+  /**
+   * IDX-1185: until the Face ID lane replaces this one constant, a phone cannot move a chat into Bypass.
+   * `'face-id'` restores the earlier confirm-on-the-phone rule for that lane to build on.
+   */
+  bypassFromPhone: 'mac-only' as 'mac-only' | 'face-id',
   pairing: {
     /** One-time code: shown as a QR (in the URL fragment, never sent in a request line) and as text to type. */
     codeLength: 8,
@@ -1209,7 +1219,7 @@ export const PHONE_REMOTE = {
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
-  /** Modes a phone may start a chat in or switch to. IDX-679 (Rahul, 28 Oct): Bypass is allowed, with the desktop's one confirmation; Don't ask and Auto stay on the Mac. */
+  /** Modes a phone may name. IDX-1185: Bypass stays in the list so a switch back is a mode the guard understands, but `bypassFromPhone` refuses moving into it until Face ID. Don't ask and Auto stay on the Mac. */
   modes: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
   defaultMode: 'ask',
   /** New project from a folder: the subfolders of the folders that hold the user's projects (never the whole disk). */
@@ -1370,6 +1380,10 @@ export const PHONE_REMOTE = {
     listeningLan: (port: number): string => `Listening on every network (port ${port}).`,
     notListening: 'Not listening.',
     portBusy: (port: number): string => `Port ${port} is in use by another app.`,
+    /** IDX-1185: a phone asked to move a chat into Bypass. Switching to a stricter mode is still allowed. */
+    bypassOnMac: 'Change to Bypass on the Mac',
+    /** IDX-1185: the path named on the decision line. */
+    phonePath: { tailscale: 'Tailscale', lan: 'Wi-Fi' } as const,
     tailscaleTitle: 'Tailscale (recommended)',
     tailscaleWhy: 'Tailscale links your phone and this Mac privately, from anywhere, with HTTPS. It is free for personal use.',
     tailscaleMissing: 'Tailscale is not installed on this Mac.',
