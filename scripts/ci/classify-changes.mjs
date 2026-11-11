@@ -59,6 +59,7 @@ export const LIGHT_PACKAGES = [
   ['packages/phone-core/', '@idx/phone-core'],
   ['packages/protocol/', '@idx/protocol'],
   ['packages/tokens/', '@idx/tokens'],
+  ['packages/link/', '@idx/link'],
 ];
 
 /**
