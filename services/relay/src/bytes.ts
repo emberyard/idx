@@ -36,7 +36,17 @@ export function ctEqual(a: string, b: string): boolean {
   return d === 0;
 }
 
+/**
+ * WebCrypto's BufferSource is an ArrayBuffer view. A Uint8Array may sit on a
+ * SharedArrayBuffer, which those overloads reject. Copy into a fresh ArrayBuffer.
+ */
+export function webBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(bytes.byteLength);
+  out.set(bytes);
+  return out;
+}
+
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const digest = await crypto.subtle.digest('SHA-256', webBytes(bytes));
   return hex(digest);
 }

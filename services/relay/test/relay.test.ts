@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers';
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { b64e, sha256Hex, utf8 } from '../src/bytes.js';
+import { b64e, sha256Hex, utf8, webBytes } from '../src/bytes.js';
 import { controlMessage, macAuthMessage } from '../src/control-format.js';
 import {
   CONNECT_WINDOW_MS,
@@ -34,7 +34,7 @@ async function pairKey(): Promise<{ priv: CryptoKey; pub: string }> {
 }
 
 async function sign(priv: CryptoKey, message: Uint8Array): Promise<string> {
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, priv, message));
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, priv, webBytes(message)));
   return b64e(sig);
 }
 
