@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { inboxV2Of, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
+import { inboxV2Of, phoneShip, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -13,6 +13,8 @@ import { MacCard, clock } from '../parts/MacCard';
 import { ToolActions } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
+import { PrChip } from '../parts/PrChip';
+import { usePr } from '../ship';
 import { useV2 } from '../v2';
 import { CliMark, Loader, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
 
@@ -103,6 +105,12 @@ function SearchResults({ query, now }: { query: string; now: number }) {
       ) : null}
     </>
   );
+}
+
+/** IDX-1166: a Done row's pull request, in the chip's words ("#894 ✕ Checks failing"), only when the Mac has already said there is one. Plain text: the row itself is the link. */
+function PrWord({ id }: { id: string }) {
+  const { pr, checks } = usePr(null, id, false);
+  return pr ? <span className="row-pr"><PrChip ship={phoneShip(pr, checks)} plain /></span> : null;
 }
 
 /** The one-line summary of a finished answer: its own first sentence, else Finished / Stopped with an error. */
@@ -255,6 +263,7 @@ export function Home() {
                           <span className="row-main">
                             <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                             <span dir="auto" className={`row-summary${failed ? ' word-danger' : ''}`}>{doneLine(session, r, failed)}</span>
+                            <PrWord id={session.id} />
                             <span className="row-meta row-meta-wrap">
                               {unread ? <span className="word word-new" data-testid="chat-unread">{W.newReply}</span> : null}
                               {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}

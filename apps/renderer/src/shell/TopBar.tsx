@@ -108,10 +108,10 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {sidebarShown ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
       {sidebarShown ? null : <SidebarToggle />}
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
-      {sidebarShown ? null : <HeaderNewChat ownName={ownName} compact={compact} />}
+      {sidebarShown ? null : <span className="mr-2 flex"><HeaderNewChat ownName={ownName} compact={compact} /></span>}
       {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
       {/* Two or more open projects: the tab strip. One project: its name (a click opens the project switcher). */}
-      {strip ? <div className="min-w-0 max-w-2/5 shrink">{strip}</div> : crumb ? (
+      {strip ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : crumb ? (
         <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))} title={crumb.path}
           onClick={() => actions.setPaletteOpen(true, 'projects')}
           className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">

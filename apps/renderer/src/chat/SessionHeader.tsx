@@ -368,14 +368,15 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {sessionId && !isBlocker(turn) && session.status !== 'working' && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
       </div>
       {sessionId && !isBlocker(turn) ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
-      {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={cn('shrink-0', noDrag)} /> : null}
+      {sessionId && (rowW === null || rowW >= LAYOUT.headerBranchMinWidth) ? <BranchBadge sessionId={sessionId} className={cn('shrink-0', noDrag)} /> : null}
       {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
       {/* ticket 798: weekly, 5-hour and context left, after the title and its CLI. Hidden until a report exists. Ticket 954: its own item in the
           wrapping header, never inside the one-line title row (ticket 817), where a narrow window squeezed it until its segments spilled out. */}
       {/* While a chat is blocked on you the header has one status. A finished reply keeps the meter. Context stays on the composer ring and in the chat menu. */}
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
-      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} checks={links.checks} sessionId={sessionId ?? undefined} className={cn('max-w-1/3', noDrag)} /> : null}
-      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} className={cn('max-w-1/3', noDrag)} /> : null}
+      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} checks={links.checks} sessionId={sessionId ?? undefined} short={rowW === null || rowW >= LAYOUT.headerChipWordsMinWidth} className={cn('max-w-1/3', noDrag)} /> : null}
+      {/* ticket 1183: each fact once. The branch is the badge before this (a label that only repeats it is skipped) and the pull request is the chip above (the label's own PR chip is not passed). */}
+      {rowW === null || rowW >= LAYOUT.headerAreaChipsMinWidth ? <LabelChips sessionId={sessionId} {...(branch ? { branch: branch.branch } : {})} className={cn('max-w-1/3', noDrag)} /> : null}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')} title="This chat is waiting on you">

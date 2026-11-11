@@ -1,0 +1,185 @@
+import { useEffect, useState } from 'react';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type Connection, type PhoneShip, type PrGlyph } from '@idx/phone-core';
+import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
+import type { ChatResult } from '@idx/protocol/schemas';
+import { go, useApp } from '../store';
+import { loadPr, markFixSent, usePr, usePrs } from '../ship';
+import { HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { Btn, T, s } from '../ui';
+import { Sheet } from './Sheet';
+
+const C = REVIEW.copy;
+/** A check's state by shape (a ring, a tick, a cross) and always beside its word; colour only backs it up. */
+const GLYPH: Record<PrGlyph, string> = { pending: '◌', pass: '✓', fail: '✕' };
+
+/** The pull request chip: "#894 ✕ Checks failing". The accessible name carries the long word. Header and Done rows use it. */
+export function PrChip({ ship, short = true }: { ship: PhoneShip; short?: boolean }) {
+  const { c } = useTheme();
+  const tone = ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['muted-foreground'];
+  const label = `PR #${ship.number}: ${ship.hover}`;
+  return (
+    <Pressable accessibilityRole={ship.url ? 'link' : 'text'} accessibilityLabel={label} testID="pr-chip" disabled={!ship.url} hitSlop={SPACE.sm}
+      onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} style={[st.chip, { backgroundColor: c.muted }]}>
+      <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, { color: c['foreground-strong'] }]}>#{ship.number}</T>
+      {ship.glyph ? <T style={[TYPE.footnote, SEMIBOLD, { color: tone }]} testID="check-glyph" accessibilityElementsHidden importantForAccessibility="no">{GLYPH[ship.glyph]}</T> : null}
+      {short ? <T style={[TYPE.footnote, { color: ship.glyph === 'fail' ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={1}>{ship.short}</T> : null}
+    </Pressable>
+  );
+}
+
+/** The chip as one line of text for a list row: "#894 ✕ Checks failing". */
+export const prLine = (ship: PhoneShip): string => `#${ship.number}${ship.glyph ? ` ${GLYPH[ship.glyph]}` : ''} ${ship.short}`;
+
+/** The chat's chip for a bar: nothing until the Mac says there is a pull request. */
+export function BarPrChip({ id }: { id: string }) {
+  const { pr, checks } = usePr(id);
+  return pr ? <PrChip ship={phoneShip(pr, checks)} short={false} /> : null;
+}
+
+/** Reads the chat's pull request once when it opens and again when a turn ends; after that the Mac's `pr` event moves it. */
+export function useChatPr(conn: Connection, id: string, working: boolean): void {
+  const online = useApp((x) => x.conn === 'online');
+  useEffect(() => { if (online && !working) void loadPr(conn, id); }, [conn, id, online, working]);
+}
+
+type Step = 'closed' | 'loading' | 'ask' | 'third' | 'sending';
+
+/**
+ * IDX-1166 (lane F): the turn-end card on the iPhone app, read only. Head and file rows, Review (opens the changes of that turn), the pull
+ * request state with its glyph and word, and the one thing a phone may do about it: send the failing checks to the agent (a message).
+ * Commit, push, open pull request, revert, accept and undo stay on the Mac and the card says so. Same words as the Mac and the web phone app.
+ */
+export function ShipCard({ id, conn, working }: { id: string; conn: Connection; working: boolean }) {
+  const { c } = useTheme();
+  const online = useApp((x) => x.conn === 'online');
+  const [result, setResult] = useState<ChatResult | null>(null);
+  const { pr, checks } = usePr(id);
+  const sentAt = usePrs((x) => x.fixSentAt[id]);
+  useEffect(() => {
+    if (!online || working) return undefined;
+    let live = true;
+    void conn.call('session.result', { id }).then((r) => { if (live) setResult(r); }, () => { if (live) setResult(null); });
+    return () => { live = false; };
+  }, [conn, id, online, working]);
+  const card = result ? phoneCard(result) : null;
+  const ship = pr ? phoneShip(pr, checks) : null;
+  if (working || (!card && !ship)) return null;
+  const note = fromTheMac(ship);
+  const fixing = sentAt !== undefined && Date.now() - sentAt < SHIP_UI.fixTickMs;
+  return (
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.separator }]} testID="turn-end-card" accessibilityLabel={card?.head ?? C.tabLabel}>
+      {card ? (
+        <>
+          <View style={st.head}>
+            <T style={[TYPE.headline, { color: c['foreground-strong'] }]} testID="ship-head">{card.head}</T>
+            <T style={[TYPE.footnote, TYPE.num, { color: c['ok-text'] }]} testID="ship-counts">+{card.add} <T style={[TYPE.footnote, TYPE.num, { color: c['danger-text'] }]}>−{card.del}</T></T>
+            {card.large ? <T style={[TYPE.footnote, st.large, { color: c['muted-foreground'] }]}>{C.card.large}</T> : null}
+          </View>
+          <View testID="result-files">
+            {card.files.map((f, i) => (
+              <View key={f.path} style={[st.file, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
+                <View style={s.grow}>
+                  <T style={[TYPE.subhead, MEDIUM, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle">{f.name}</T>
+                  {f.dir ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} ellipsizeMode="middle">{f.dir}</T> : null}
+                </View>
+                <T style={[TYPE.footnote, TYPE.num, { color: c['ok-text'] }]}>+{f.add}</T>
+                <T style={[TYPE.footnote, TYPE.num, { color: c['danger-text'] }]}>−{f.del}</T>
+              </View>
+            ))}
+          </View>
+          {card.more > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="ship-more">{card.more} {C.card.moreFiles}</T> : null}
+        </>
+      ) : null}
+      {ship ? (
+        <View style={[st.row, { borderTopColor: c.separator }]} testID="ship-row">
+          {ship.glyph ? <T style={[TYPE.subhead, SEMIBOLD, { color: ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['muted-foreground'] }]} testID="ship-glyph" accessibilityElementsHidden>{GLYPH[ship.glyph]}</T> : null}
+          <T style={[TYPE.subhead, s.grow, { color: ship.kind === 'failing' ? c['danger-text'] : c.foreground }]}>{ship.text}</T>
+        </View>
+      ) : null}
+      {fixing ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="fix-sent">{C.fixSent('now')}</T> : null}
+      {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="from-the-mac">{note}</T> : null}
+      <View style={st.actions}>
+        {card && result?.summaryId && result.files.diff
+          ? <Btn big kind="secondary" label={C.review} testID="see-changes" style={st.action} onPress={() => go({ name: 'changes', id, summaryId: result.summaryId! })} /> : null}
+        {ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')
+          ? <Btn big kind="secondary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
+        {ship?.canSendFailure ? <SendFailure id={id} conn={conn} disabled={!online} /> : null}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * "Send failure to agent": a sheet with Not now left of the send and the text the agent gets behind a fold. From the 3rd send for one pull
+ * request the Mac refuses until asked ("The agent has tried 3 times on this PR. Send again?", Medium risk) and the sheet asks again.
+ */
+function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; disabled: boolean }) {
+  const { c } = useTheme();
+  const [step, setStep] = useState<Step>('closed');
+  const [report, setReport] = useState<string | null>(null);
+  const [folded, setFolded] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [third, setThird] = useState<number | null>(null);
+  useEffect(() => {
+    if (step !== 'loading') return undefined;
+    let live = true;
+    conn.call('pr.failureReport', { sessionId: id }).then((r) => { if (live) { setReport(r.text); setStep('ask'); } }, (e: unknown) => { if (live) { setError(e instanceof Error ? e.message : String(e)); setStep('ask'); } });
+    return () => { live = false; };
+  }, [conn, id, step]);
+  const close = () => { setStep('closed'); setError(null); setThird(null); setReport(null); setFolded(true); };
+  const send = async (confirmThird: boolean) => {
+    setStep('sending');
+    setError(null);
+    try {
+      await conn.call('pr.sendFailure', { sessionId: id, ...(confirmThird ? { confirmThird: true } : {}) });
+      markFixSent(id);
+      close();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const n = thirdSendAsk(msg);
+      if (n !== null) { setThird(n); setStep('third'); return; }
+      setError(msg);
+      setStep('ask');
+    }
+  };
+  const ask = sendFailureAsk(third ?? 1);
+  return (
+    <>
+      <Btn big kind="primary" label={C.card.sendFailure} testID="send-failure" disabled={disabled} style={st.primary} onPress={() => setStep('loading')} />
+      <Sheet visible={step !== 'closed'} onClose={close} testID="send-failure-sheet">
+        <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</T>
+        {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
+        <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{SHIP_UI.sendFixWhat}</T>
+        {step === 'loading' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{SHIP_UI.loading}</T> : null}
+        {report ? (
+          <View>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: !folded }} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" style={st.fold}>
+              <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{C.whatAgentGets}</T>
+            </Pressable>
+            {folded ? null : <View style={[st.report, { backgroundColor: c.well, borderColor: c['well-border'] }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} testID="failure-report" selectable>{report}</T></View>}
+          </View>
+        ) : null}
+        {error ? <T style={[TYPE.subhead, { color: c['danger-text'] }]} testID="send-failure-error">{error}</T> : null}
+        <View style={st.actions}>
+          <Btn big kind="secondary" label={C.notNow} testID="send-failure-cancel" style={st.action} onPress={close} />
+          <Btn big kind="primary" label={C.card.sendFailure} testID="send-failure-go" style={st.primary} disabled={step === 'loading' || step === 'sending' || report === null} onPress={() => void send(step === 'third')} />
+        </View>
+      </Sheet>
+    </>
+  );
+}
+
+const st = StyleSheet.create({
+  chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl - SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, maxWidth: '100%' },
+  card: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, padding: SPACE.lg, gap: SPACE.md },
+  head: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: SPACE.sm },
+  large: { marginLeft: 'auto' },
+  file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, borderTopWidth: HAIRLINE, paddingTop: SPACE.md },
+  actions: { flexDirection: 'row', gap: SPACE.md },
+  action: { flex: 1 },
+  primary: { flex: 2 },
+  fold: { minHeight: SPACE.xxl + SPACE.xs, justifyContent: 'center' },
+  report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
+});

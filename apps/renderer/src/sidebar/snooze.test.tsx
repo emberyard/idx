@@ -164,7 +164,7 @@ describe('snooze in the sidebar', () => {
     expect(document.querySelector('[data-glyph="unread"]')).toBeNull(); // the fold is closed and the other chat has no reply
     act(() => store.setState({ snoozes: {} })); // the host woke it
     expect(rows()).toEqual(['a', 'b']);
-    expect(document.querySelector('[data-chat-row="b"] [data-glyph="unread"]')).not.toBeNull(); // it came back with the New reply dot
+    expect(document.querySelector('[data-chat-row="b"] [data-glyph="done"]')).not.toBeNull(); // it came back with the New reply dot
   });
 
   it('a put-away chat offers Bring back (not Put away) in its menu', async () => {

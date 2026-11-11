@@ -49,26 +49,23 @@ function Item({ a, now, compact = false }: { a: StripAccount; now: number; compa
   if (!w) {
     if (absent !== undefined) {
       return (
-        <span data-bar-account={a.id} data-testid="usage-bar-absent" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span className="max-w-24 truncate text-foreground">{a.label}</span>
-          <span>{USAGE_ABSENT.notReported}</span>
+        <span data-bar-account={a.id} data-testid="usage-bar-absent" title={`${a.label}: ${USAGE_ABSENT.notReported}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
+          {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {USAGE_ABSENT.notReported}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{USAGE_ABSENT.notReported}</span></>}
         </span>
       );
     }
     if (!failed && a.planWindows) {
       return (
-        <span data-bar-account={a.id} data-testid="usage-bar-waiting" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span className="max-w-24 truncate text-foreground">{a.label}</span>
-          <span>{C.notChecked}</span>
+        <span data-bar-account={a.id} data-testid="usage-bar-waiting" title={`${a.label}: ${C.notChecked}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
+          {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {C.notChecked}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{C.notChecked}</span></>}
         </span>
       );
     }
     if (!failed) return null;
     return (
-      <span data-bar-account={a.id} data-testid="usage-bar-unavailable" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-        <span className="max-w-24 truncate text-foreground">{a.label}</span>
-        <span>{C.unavailableShort}</span>
-      </span>
+      <span data-bar-account={a.id} data-testid="usage-bar-unavailable" title={`${a.label}: ${C.unavailableShort}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
+          {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {C.unavailableShort}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{C.unavailableShort}</span></>}
+        </span>
     );
   }
   const reset = resetText(w.resetsAt, now);
@@ -150,7 +147,8 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
-      {checksFailed ? <button type="button" className="shrink-0 rounded-sm underline focus-ring" onClick={openAccounts}>{C.openAccounts}</button> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {/* ticket 1183: the sidebar footer has no room for an underlined link beside the name (it clipped the name to one letter); "Accounts" is in the panel's failure row. */}
+      {checksFailed && place !== 'sidebar' ? <button type="button" className="shrink-0 rounded-sm underline focus-ring" onClick={openAccounts}>{C.openAccounts}</button> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">

@@ -1,0 +1,9 @@
+{
+  "headline": "Phone: see what a turn changed and where its pull request stands, and send failing checks to the agent",
+  "new": [
+    "On the phone, a finished turn ends with a card: how many files changed, the files, and Review to read the changes. Commit and push stay on the Mac and the card says so.",
+    "A chat that has a pull request shows its number, a tick, ring or cross, and the words Checks running, passed or failing, in the chat header and in the Inbox Done rows.",
+    "When checks fail you can send the failure to the agent from the phone. You see what it gets first, Not now sits left of the send, and from the third time on it asks again. The agent is told not to push.",
+    "Line comments sent from the Mac show as a Review comments bubble, and the note the agent gets after a revert shows as a muted Told the agent line."
+  ]
+}
