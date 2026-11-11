@@ -141,8 +141,11 @@ describe('every mode in every place (ticket 1171)', () => {
         expect(badge, 'sidebar chat row badge').not.toBeNull();
         expectTone(badge!, id, 'sidebar chat row');
         expectIcon(badge!, id, 'sidebar chat row');
-        if (info(id).step >= 3) expectBars(badge!, id, 'sidebar chat row');
-        expect(badge).toHaveTextContent(GLOSSARY.chip.mode(info(id).label, id));
+        // Ticket 1183: the row shows one glyph. The word is the tooltip and the accessible name, not a pill and not the signal bars.
+        expect(badge).not.toHaveTextContent(GLOSSARY.chip.mode(info(id).label, id));
+        expect(badge).toHaveAttribute('title', GLOSSARY.chip.mode(info(id).label, id));
+        expect(badge).toHaveAttribute('aria-label', `Permission mode: ${info(id).label}. ${info(id).description}`);
+        expect(badge!.querySelector('[data-mode-bars]')).toBeNull();
       }
       unmount();
       // Project row: badged when the project starts chats in a mode other than New chat does (Bypass always).
@@ -154,7 +157,9 @@ describe('every mode in every place (ticket 1171)', () => {
       else {
         expectTone(pbadge!, id, 'sidebar project row');
         expectIcon(pbadge!, id, 'sidebar project row');
-        if (info(id).step >= 3) expectBars(pbadge!, id, 'sidebar project row');
+        expect(pbadge).toHaveAttribute('title', GLOSSARY.chip.mode(info(id).label, id));
+        expect(pbadge).toHaveAttribute('aria-label', `Permission mode: ${info(id).label}. ${info(id).description}`);
+        expect(pbadge!.querySelector('[data-mode-bars]')).toBeNull();
       }
       second.unmount();
       // Header chip (mounted by the header lane): quiet modes draw nothing, Auto is ink, Bypass is red.
