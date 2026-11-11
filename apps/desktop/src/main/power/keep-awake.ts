@@ -19,7 +19,7 @@ export interface KeepAwakeDeps {
   clearTimeout?: ((t: unknown) => void) | undefined;
 }
 
-export interface KeepAwakeSnapshot { holding: boolean; blockerId: number | null; mode: KeepAwakeWork['mode']; chats: number; jobs: number; onBattery: boolean; starts: number; stops: number }
+export interface KeepAwakeSnapshot { holding: boolean; blockerId: number | null; mode: KeepAwakeWork['mode']; chats: number; jobs: number; onBattery: boolean; starts: number; stops: number; useAnywhere: boolean }
 
 /**
  * IDX-699: applies the host's answer. Hold ONE `prevent-app-suspension` blocker while the host reports work (a chat of any CLI Working,
@@ -32,6 +32,8 @@ export interface KeepAwakeSnapshot { holding: boolean; blockerId: number | null;
  */
 export class KeepAwakeController {
   private work: KeepAwakeWork = { chats: 0, jobs: 0, mode: KEEP_AWAKE.defaultMode };
+  /** IDX-1185 L8: Use anywhere. Holds only on the power adapter, and never for the display. */
+  private useAnywhere = false;
   private id: number | null = null;
   private graceTimer: unknown = null;
   private leaseTimer: unknown = null;
@@ -49,11 +51,20 @@ export class KeepAwakeController {
     this.work = work;
     if (this.leaseTimer !== null) { this.clear(this.leaseTimer); this.leaseTimer = null; }
     if (work.chats + work.jobs > 0) this.leaseTimer = this.set(() => { this.leaseTimer = null; this.d.log('info', 'keep-awake: nothing heard from the host; letting go'); this.hostGone(); }, KEEP_AWAKE.leaseMs);
-    this.evaluate();
+    this.evaluate(false, true);
   }
 
   /** The Mac went onto, or off, the power adapter. */
   powerSourceChanged(): void { this.evaluate(); }
+
+  /**
+   * IDX-1185 L8: Use anywhere. Hold the idle-sleep blocker while this is on and the Mac is on the adapter.
+   * Off, battery, or quit (dispose) lets go. It never changes the work hold's own rules.
+   */
+  setUseAnywhere(on: boolean): void {
+    this.useAnywhere = on;
+    this.evaluate();
+  }
 
   /** The host is gone (socket closed, process exited): nothing is running that needs the Mac awake. */
   hostGone(): void {
@@ -71,7 +82,7 @@ export class KeepAwakeController {
   }
 
   snapshot(): KeepAwakeSnapshot {
-    return { holding: this.id !== null, blockerId: this.id, mode: this.work.mode, chats: this.work.chats, jobs: this.work.jobs, onBattery: this.d.onBattery(), starts: this.starts, stops: this.stops };
+    return { holding: this.id !== null, blockerId: this.id, mode: this.work.mode, chats: this.work.chats, jobs: this.work.jobs, onBattery: this.d.onBattery(), starts: this.starts, stops: this.stops, useAnywhere: this.useAnywhere };
   }
 
   private allowed(): boolean {
@@ -80,14 +91,22 @@ export class KeepAwakeController {
     return mode === 'always' || !this.d.onBattery();
   }
 
-  /** `now`: no grace (the host is gone, so the idle report that would start one will never come). */
-  private evaluate(now = false): void {
+  /** Use anywhere holds only on the adapter. It never uses `prevent-display-sleep`. */
+  private reachWants(): boolean { return this.useAnywhere && !this.d.onBattery(); }
+
+  /**
+   * `now`: no grace (the host is gone, so the idle report that would start one will never come).
+   * `fromWork`: the grace applies only when work just went idle. Turning Use anywhere off lets go at once.
+   */
+  private evaluate(now = false, fromWork = false): void {
     const working = this.work.chats + this.work.jobs > 0;
-    if (working && this.allowed()) {
+    const wantWork = working && this.allowed();
+    const wantReach = this.reachWants();
+    if (wantWork || wantReach) {
       if (this.graceTimer !== null) { this.clear(this.graceTimer); this.graceTimer = null; }
       this.acquire();
     } else if (this.id !== null) {
-      if (!working && this.allowed() && !now) {
+      if (!working && this.allowed() && !now && fromWork) {
         // Idle: wait the grace out (one timer; a later idle report does not extend it).
         if (this.graceTimer === null) this.graceTimer = this.set(() => { this.graceTimer = null; this.release(); this.emit(); }, KEEP_AWAKE.graceMs);
       } else {
@@ -118,7 +137,10 @@ export class KeepAwakeController {
   }
 
   private emit(): void {
-    const note: KeepAwakeNote = { holding: this.id !== null, chats: this.work.chats, jobs: this.work.jobs };
+    // A hold that exists only for Use anywhere is not the work indicator. A grace timer still is.
+    const workingHold = (this.work.chats + this.work.jobs > 0) && this.allowed();
+    const onlyReach = this.id !== null && this.reachWants() && !workingHold && this.graceTimer === null;
+    const note: KeepAwakeNote = { holding: this.id !== null && !onlyReach, chats: this.work.chats, jobs: this.work.jobs };
     const l = this.lastNote;
     const changed = l.holding !== note.holding || l.chats !== note.chats || l.jobs !== note.jobs;
     this.lastNote = note;

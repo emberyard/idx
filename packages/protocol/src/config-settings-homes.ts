@@ -66,6 +66,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   readGrokUsage: set('profiles', 'Grok', 'Read plan usage', 'Reads Grok plan usage from your saved sign-in.'),
   readCursorUsage: set('profiles', 'Cursor', 'Read plan usage', 'Reads Cursor plan usage from your saved sign-in.'),
   phoneAccessDefault: set('phone', 'New chats', 'Phone access for new chats', 'Off by default. Turn it on for one chat from its header.'),
+  // IDX-1185 L8: stored now, off by default. No row yet (UNCONVERTED). The Phone page (lane L7) draws the control.
+  useAnywhere: set('phone', 'Use anywhere', 'Use anywhere', 'Off until the Phone page offers it. Keeps this Mac awake while charging.'),
   chatIdleStopMinutes: set('general', 'This Mac', 'Stop idle chats after', 'Frees memory. Automatic follows how much is free.'),
   approvalTimeoutSec: set('permissions', 'When I’m away', 'If I don’t answer', 'Seconds before a safe request is answered for you.'),
   approvalAwayMinutes: set('permissions', 'When I’m away', 'Answer for me', 'Minutes a question waits before it is answered for you.'),

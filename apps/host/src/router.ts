@@ -131,6 +131,8 @@ export interface HostServices {
   lessons?: LessonsService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
   keepAwake?: KeepAwakeService | undefined;
+  /** IDX-1185 L8: sleep for phones, and Use anywhere for desktop main. */
+  reach?: import('./phone/host-presence.js').HostPresence | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
   /** IDX-520 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -199,6 +201,10 @@ export function registerCoreHandlers(
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
   // IDX-699: what keeps the Mac awake now; main asks once after it connects, then follows `power.keepAwake`.
   server.handle('power.keepAwake', () => s.keepAwake?.snapshot() ?? { chats: 0, jobs: 0, mode: 'never' as const });
+  const awake = { asleep: false, offlineSince: null, text: null } as const;
+  server.handle('power.reach', () => ({ useAnywhere: s.settings.get().useAnywhere === true }));
+  server.handle('phone.reach', () => s.reach?.snapshot() ?? awake);
+  server.handle('phone.sleep', (p) => { s.reach?.note(p); return s.reach?.snapshot() ?? awake; });
   server.handle('safety.get', () => ({ ...safety().get(), bypassHeld: s.settings.get().approvalBypassHeld ?? [] }));
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
@@ -293,7 +299,7 @@ export function registerCoreHandlers(
   });
   server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); return ok; });
   server.handle('time.session', (p) => s.time?.session(p.sessionId) ?? { focus: 0, review: 0, agent: 0, wait: 0, waits: 0, since: null });
-  server.handle('time.presence', (p) => { s.time?.presence(p); s.presence?.report(p); try { s.onPresence?.(p); } catch { /* a convenience */ } return ok; });
+  server.handle('time.presence', (p) => { s.time?.presence(p); s.presence?.report(p); s.reach?.note(p); try { s.onPresence?.(p); } catch { /* a convenience */ } return ok; });
   server.handle('time.reset', () => ({ deleted: s.time?.reset() ?? 0 }));
   server.handle('time.export', (p) => {
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
@@ -706,6 +712,7 @@ export function registerCoreHandlers(
     if (has('dshPath')) s.dshCli?.invalidate();
     if (has('dshEnabled')) s.profiles.ensureDshDefault();
     if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
+    if (has('useAnywhere')) s.reach?.publishSetting(); // IDX-1185 L8
   };
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);

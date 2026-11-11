@@ -78,6 +78,7 @@ import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
 import { MacPresence } from './phone/mac-presence.js';
+import { HostPresence } from './phone/host-presence.js';
 import { DiagHistory } from './time/history.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
 import { FoundFoldersService } from './found/found-service.js';
@@ -788,6 +789,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   attention.onDismiss = (id) => { time.noteDismiss(id); };
   // IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then), from the same presence samples as the time ledger.
   const macPresence = new MacPresence(now);
+  const hostPresence = new HostPresence({
+    now,
+    useAnywhere: () => settings.get().useAnywhere,
+    broadcast: (note) => deps.broadcast('phone.reach', note),
+    tellMain: (useAnywhere) => deps.broadcast('power.reach', { useAnywhere }),
+  });
   // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
@@ -839,7 +846,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: createResumeAtReset({ now, log: (m) => log(m), send: (sessionId, text) => sessions.send(sessionId, { text }) }), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
+  }, keepAwake, reach: hostPresence, snooze, resumeAt: createResumeAtReset({ now, log: (m) => log(m), send: (sessionId, text) => sessions.send(sessionId, { text }) }), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });

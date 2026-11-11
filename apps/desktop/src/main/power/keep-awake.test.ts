@@ -191,6 +191,58 @@ describe('KeepAwakeController (IDX-699)', () => {
     expect(t.notes.at(-1)).toEqual({ holding: false, chats: 0, jobs: 0 });
   });
 
+  describe('IDX-1185 Use anywhere (idle sleep, adapter only)', () => {
+    it('holds on the adapter while the setting is on, and not a second blocker', () => {
+      const t = make();
+      t.ctl.setUseAnywhere(true);
+      t.ctl.setUseAnywhere(true);
+      expect(t.blocker.start).toHaveBeenCalledTimes(1);
+      expect(t.blocker.start).toHaveBeenCalledWith('prevent-app-suspension');
+      expect(t.started.size).toBe(1);
+      expect(t.notes).toEqual([]);
+      expect(t.ctl.snapshot().useAnywhere).toBe(true);
+    });
+
+    it('off, battery, and quit each let go; the adapter takes it again', () => {
+      const t = make();
+      t.ctl.setUseAnywhere(true);
+      t.ctl.setUseAnywhere(false);
+      expect(t.started.size).toBe(0);
+      t.ctl.setUseAnywhere(true);
+      t.setBattery(true);
+      expect(t.started.size).toBe(0);
+      expect(t.blocker.start).toHaveBeenCalledTimes(2);
+      t.setBattery(false);
+      expect(t.started.size).toBe(1);
+      t.ctl.dispose();
+      expect(t.started.size).toBe(0);
+      expect(t.timers.size).toBe(0);
+    });
+
+    it('stays off on battery, and a work hold in Always is the only reason it stays', () => {
+      const t = make({ battery: true });
+      t.ctl.setUseAnywhere(true);
+      expect(t.blocker.start).not.toHaveBeenCalled();
+      t.ctl.update(w(1, 0, 'always'));
+      expect(t.started.size).toBe(1);
+      t.ctl.setUseAnywhere(false);
+      expect(t.started.size).toBe(1);
+      t.ctl.update(w(0, 0, 'always'));
+      t.advance(KEEP_AWAKE.graceMs);
+      expect(t.started.size).toBe(0);
+    });
+
+    it('the host going away does not drop a Use anywhere hold on the adapter', () => {
+      const t = make();
+      t.ctl.setUseAnywhere(true);
+      t.ctl.update(w(1, 0));
+      t.ctl.hostGone();
+      expect(t.started.size).toBe(1);
+      t.ctl.setUseAnywhere(false);
+      expect(t.started.size).toBe(0);
+    });
+  });
+
   it('uses the type that lets the screen sleep, not prevent-display-sleep', () => {
     expect(KEEP_AWAKE.blockerType).toBe('prevent-app-suspension');
     expect(KEEP_AWAKE.defaultMode).toBe('ac');

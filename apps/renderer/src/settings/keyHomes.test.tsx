@@ -26,6 +26,8 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40
 const UNCONVERTED: readonly string[] = [
   // Wave 6 lane C1 draws the Codex card (its path) and deletes this line. `codexEnabled` is retired: the one switch is Settings > Labs > Codex as an agent (IDX-1167).
   'codexPath',
+  // IDX-1185 L8: Use anywhere is stored and off. The Phone page (lane L7) draws the row and deletes this line.
+  'useAnywhere',
 ];
 
 /** The verdict of each of the 253 options of the wave 4 spec, section 2 (S stays, M moves, O moves out to a place, R removed), by row number. */

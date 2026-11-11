@@ -13,7 +13,7 @@ import {
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
-import { KeepAwakeWorkSchema } from './events.js';
+import { KeepAwakeWorkSchema, ReachNoteSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
 import { SharedPreview, SharedScopeParams, SharedScopeView, SharedCliId } from './shared-instructions.js';
@@ -1055,6 +1055,12 @@ export const methods = {
   'frecency.forget': { params: Empty, result: z.object({ removed: z.number().int() }) },
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
+  /** IDX-1185 L8: whether Use anywhere is on (main asks once after it connects; `power.reach` keeps it current). */
+  'power.reach': { params: Empty, result: z.object({ useAnywhere: z.boolean() }) },
+  /** IDX-1185 L8: the Mac asleep or awake, and since when. A phone asks after it reconnects; `phone.reach` pushes the change. */
+  'phone.reach': { params: Empty, result: ReachNoteSchema },
+  /** IDX-1185 L8: desktop main, from powerMonitor suspend and resume. Not a phone call. */
+  'phone.sleep': { params: z.object({ asleep: z.boolean() }), result: ReachNoteSchema },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
   /** IDX-708: Settings ▸ Labs: every registered switch with its position (host-owned, stored in the settings table). */
   'labs.get': { params: Empty, result: LabsSnapshot },

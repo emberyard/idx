@@ -1415,6 +1415,8 @@ export const HostSettings = z.object({
   notifyFinished: z.boolean().optional(),
   /** IDX-699: keep the Mac awake while chats work. Absent = KEEP_AWAKE.defaultMode (On power adapter only). */
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
+  /** IDX-1185 L8: Use anywhere. Absent or false = off. No control yet (the Phone page adds it). */
+  useAnywhere: z.boolean().optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
   /** IDX-739: per project, the held kinds (learn keys) the person told Bypass to stop asking for. Never secrets, spending or deletes outside. */

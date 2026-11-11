@@ -183,6 +183,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
   notifyFinished: { access: 'change', default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
   keepAwake: { access: 'change', default: KEEP_AWAKE.defaultMode, help: 'Keep the Mac awake while chats work: always, ac (on power adapter only) or never.' },
+  useAnywhere: { access: 'change', default: false, help: 'Use anywhere: keep this Mac awake for phone access while it is charging. Off by default.' },
   approvalAlwaysAsk: { access: 'dangerous', default: [], help: 'Kinds of request you are always asked about.' },
   approvalBypassAllowed: { access: 'dangerous', default: null, help: 'Per project, the held kinds Bypass stopped asking about.' },
   approvalBypassOffered: { access: 'hidden', default: null, help: '' },

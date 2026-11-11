@@ -43,6 +43,13 @@ export type SessionEvent = z.infer<typeof SessionEvent>;
 /** IDX-699 */
 export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), mode: z.enum(KEEP_AWAKE.modes) });
 
+/** IDX-1185 L8: the Mac went to sleep, or woke. `text` is REACH.copy (null while awake). */
+export const ReachNoteSchema = z.object({
+  asleep: z.boolean(),
+  offlineSince: z.number().int().nullable(),
+  text: z.string().nullable(),
+});
+
 export const events = {
   'session.event': z.object({ sessionId: Id, event: SessionEvent }),
   /** `offset` = absolute stream offset of `data`, so a reattaching window drops what its replay already showed. */
@@ -67,6 +74,10 @@ export const events = {
   'lessons.changed': z.object({ lesson: Lesson }),
   /** IDX-699: how much work is running (chats Working, tracked background jobs) and the keep-awake choice. Sent on change, and every KEEP_AWAKE.pollMs while work runs. */
   'power.keepAwake': KeepAwakeWorkSchema,
+  /** IDX-1185 L8: Use anywhere changed. Desktop main holds or drops the idle-sleep blocker. */
+  'power.reach': z.object({ useAnywhere: z.boolean() }),
+  /** IDX-1185 L8: the Mac suspended or resumed. Phones show `text` ("offline since HH:MM" or "Mac went to sleep" is in `text` while asleep). */
+  'phone.reach': ReachNoteSchema,
   'project.changed': z.object({ project: Project }),
   /** IDX-108: an archived project was deleted for good (Settings ▸ Archive ▸ Delete…). */
   'project.removed': z.object({ id: z.string().min(1) }),

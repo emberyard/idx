@@ -1473,11 +1473,13 @@ export const PHONE_REMOTE = {
     'project.cards', 'session.search', 'search.status',
     // IDX-1166: read-only PR and review state, and the one write the phone gets: sending the failing checks to the agent (a message; the same 3rd-send confirm and ship hold). Commit, push, revert and accept stay on the Mac.
     'pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure',
+    // IDX-1185 L8: read-only. The Mac's sleep: asleep, and since when, so a phone can say "offline since".
+    'phone.reach',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
   /** Host events a phone receives. */
-  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'pr'] as const,
+  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'pr', 'phone.reach'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
   /** Modes a phone may name. IDX-1185: Bypass stays in the list so a switch back is a mode the guard understands, but `bypassFromPhone` refuses moving into it until Face ID. Don't ask and Auto stay on the Mac. */
@@ -13453,6 +13455,22 @@ export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
 export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode }
 export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
+
+/**
+ * IDX-1185 L8: "Use anywhere" is stored now and off by default. The Phone page adds the control later.
+ * While it is on and the Mac is on its power adapter, desktop main holds the same idle-sleep blocker as KEEP_AWAKE
+ * (`prevent-app-suspension`: the display may sleep; lid close and Apple-menu Sleep are not blocked). On battery it holds nothing.
+ * Words the host sends phones when the Mac sleeps (`phone.reach`).
+ */
+export const REACH = {
+  /** Host setting `useAnywhere`. Absent is off. */
+  defaultOn: false,
+  copy: {
+    /** Local clock on the Mac, `HH:MM`. */
+    offlineSince: (hhmm: string): string => `offline since ${hhmm}`,
+    wentToSleep: 'Mac went to sleep',
+  },
+} as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // IDX-708 "Don't break my main tool": Settings ▸ Labs and the rollback kit.

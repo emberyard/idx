@@ -57,6 +57,7 @@ import { issueProviderToken, readProviderToken } from './secrets/provider-token'
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
 import { mayQuit, noteQuitAnswer } from './quit-guard';
 import { wireSleepWake } from './power/sleep-wake';
+import { bindSleepNotice } from './power/reach';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
 import { createShutdown, startApp } from './startup';
@@ -281,8 +282,15 @@ async function main(): Promise<void> {
     log: createLogger('keep-awake'),
   });
   host.onKeepAwake((w) => keepAwake.update(w));
+  host.onUseAnywhere((on) => keepAwake.setUseAnywhere(on));
   host.onDisconnected(() => keepAwake.hostGone());
-  host.onConnected(() => { void host.keepAwakeNow().then((w) => { if (w) keepAwake.update(w); }, () => { /* the event follows */ }); });
+  host.onConnected(() => {
+    void host.keepAwakeNow().then((w) => { if (w) keepAwake.update(w); }, () => { /* the event follows */ });
+    void host.useAnywhereNow().then((on) => keepAwake.setUseAnywhere(on), () => { /* the event follows */ });
+  });
+  // IDX-1185 L8: suspend and resume. Electron powerMonitor: https://www.electronjs.org/docs/latest/api/power-monitor
+  // The idle blocker is powerSaveBlocker.start('prevent-app-suspension'): https://www.electronjs.org/docs/latest/api/power-save-blocker
+  bindSleepNotice(powerMonitor, (asleep) => { void host.reachSleep(asleep).catch(() => { /* presence sample also carries asleep */ }); });
   // IDX-732: idle time, screen lock, sleep and app focus for the time ledger (only what main can read; no app names, no titles).
   const presence = new PresenceReporter({
     power: powerMonitor,

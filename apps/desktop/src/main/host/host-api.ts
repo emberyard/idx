@@ -1,7 +1,7 @@
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
 import type { KeepAwakeWork } from '@idx/protocol/config';
-import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
+import { KeepAwakeWorkSchema, ReachNoteSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
 import type { HostEndpoint } from './supervisor';
@@ -163,6 +163,7 @@ export class HostConnection implements HostApi {
   private readonly connectedListeners = new Set<() => void>();
   private readonly secretsListeners = new Set<(s: SecretsStatus) => void>();
   private readonly keepAwakeListeners = new Set<(w: KeepAwakeWork) => void>();
+  private readonly reachListeners = new Set<(on: boolean) => void>();
   private readonly disconnectListeners = new Set<() => void>();
   private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined }) => void>();
   readonly secrets: SecretsHost = {
@@ -192,6 +193,12 @@ export class HostConnection implements HostApi {
       if (!parsed.success) return;
       for (const cb of this.keepAwakeListeners) {
         try { cb(parsed.data); } catch { /* a listener must not break the others */ }
+      }
+    }));
+    this.unsubs.push(client.on('power.reach', (raw) => {
+      const on = typeof raw === 'object' && raw !== null && (raw as { useAnywhere?: unknown }).useAnywhere === true;
+      for (const cb of this.reachListeners) {
+        try { cb(on); } catch { /* a listener must not break the others */ }
       }
     }));
     // IDX-932: a CLI asked (through the CLI server) to show a chat or project; main opens it like a notification click.
@@ -225,6 +232,24 @@ export class HostConnection implements HostApi {
   onKeepAwake(cb: (w: KeepAwakeWork) => void): () => void {
     this.keepAwakeListeners.add(cb);
     return () => { this.keepAwakeListeners.delete(cb); };
+  }
+
+  /** IDX-1185 L8: Use anywhere flipped. */
+  onUseAnywhere(cb: (on: boolean) => void): () => void {
+    this.reachListeners.add(cb);
+    return () => { this.reachListeners.delete(cb); };
+  }
+
+  /** IDX-1185 L8: asks once after connecting. Absent or a bad answer is off. */
+  async useAnywhereNow(): Promise<boolean> {
+    const r = await this.call('power.reach', {});
+    return typeof r === 'object' && r !== null && (r as { useAnywhere?: unknown }).useAnywhere === true;
+  }
+
+  /** IDX-1185 L8: powerMonitor suspend (`true`) or resume (`false`). */
+  async reachSleep(asleep: boolean): Promise<void> {
+    const parsed = ReachNoteSchema.safeParse(await this.call('phone.sleep', { asleep }));
+    if (!parsed.success) throw new Error('phone.sleep: bad result');
   }
 
   /** IDX-732: desktop main's presence sample for the time ledger (idle time, lock, sleep, an IDX window in front). */
