@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { inboxV2Of, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { inboxV2Of, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
+import { prLine } from '../chat/ShipCard';
+import { usePr } from '../ship';
 import { CommandWell } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { tapHaptic } from '../haptic';
@@ -16,6 +18,20 @@ import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 
 const A = PHONE_REMOTE.app;
+
+/** IDX-1166: a Done row. When the Mac has said the chat has a pull request, its chip's words follow the state ("#894 ✕ Checks failing"); nothing is read for the row. */
+function DoneRow({ r, word, first, projectName }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string }) {
+  const { pr, checks } = usePr(r.session.id);
+  const ship = pr ? phoneShip(pr, checks) : null;
+  const state = r.unread ? A.newReply : word ?? undefined;
+  const detail = [state, ship ? prLine(ship) : null].filter(Boolean).join(' · ') || undefined;
+  return (
+    <Row testID={`chat-${r.session.id}`} first={first} kind={r.session.kind} strong={r.unread}
+      eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)} title={r.session.title || GLOSSARY.newChat}
+      detail={detail} detailTone={r.unread ? 'new' : r.failed || ship?.kind === 'failing' ? 'error' : undefined}
+      onPress={() => go({ name: 'chat', id: r.session.id })} />
+  );
+}
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
 const I = PHONE_NATIVE.inbox;
@@ -228,12 +244,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <Group testID="inbox-done">
             {done.map((r, i) => {
               const word = statusWord(r.session.status);
-              return (
-                <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} strong={r.unread}
-                  eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)} title={r.session.title || GLOSSARY.newChat}
-                  detail={r.unread ? A.newReply : word ?? undefined} detailTone={r.unread ? 'new' : r.failed ? 'error' : undefined}
-                  onPress={() => go({ name: 'chat', id: r.session.id })} />
-              );
+              return <DoneRow key={r.session.id} r={r} word={word} first={i === 0} projectName={projectName} />;
             })}
           </Group>
         )}

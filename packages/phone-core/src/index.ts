@@ -13,3 +13,5 @@ export * from './v2.ts';
 export * from './v2-search.ts';
 export * from './compat.ts';
 export * from './markdown.ts';
+export * from './ship.ts';
+export * from './diff.ts';

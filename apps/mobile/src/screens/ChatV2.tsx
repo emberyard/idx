@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
+import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
@@ -78,6 +80,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   // A request was waiting in this chat while it was open: once it is answered, "next waiting" may show.
   const answeredHere = useRef(false);
   if (first) answeredHere.current = true;
+  useChatPr(conn, id, !!working);
   const offline = !online;
   const label = modelLabel(session?.model, names, CN.modelFallback);
 
@@ -139,11 +142,12 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
-        onBack={back} />
+        onBack={back} action={<BarPrChip id={id} />} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
+            ListFooterComponent={<ShipCard id={id} conn={conn} working={!!working} />}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -222,7 +226,19 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
 function ThreadRow({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
-  if (item.kind === 'user') return <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={item.text} color={c['foreground-strong']} /></View>;
+  if (item.kind === 'user') {
+    // IDX-1166: line comments sent from the Mac are one "Review comments (n)" bubble; the note put in front of a message after a revert is a muted line.
+    return (
+      <View style={st.userWrap}>
+        {item.agentNote ? <AgentNote label={item.agentNote.label} note={item.agentNote.note} /> : null}
+        {item.text ? (
+          <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
+            {item.comments ? <ReviewBubble comments={item.comments} text={item.text} /> : <Prose text={item.text} color={c['foreground-strong']} />}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
   if (item.kind === 'stream') return <View style={st.agent}><Prose text={item.text} /></View>;
   if (item.kind === 'working') {
     return (
@@ -251,6 +267,39 @@ function ThreadRow({ item }: { item: ThreadItem }) {
   );
 }
 
+function AgentNote({ label, note }: { label: string; note: string }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={st.noteWrap} testID="agent-note">
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={st.noteTap} testID="agent-note-toggle">
+        <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{label}</T>
+      </Pressable>
+      {open ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{note}</T> : null}
+    </View>
+  );
+}
+
+function ReviewBubble({ comments, text }: { comments: { label: string; items: readonly { id: string; path: string; line: number; text: string }[] }; text: string }) {
+  const { c } = useTheme();
+  const [full, setFull] = useState(false);
+  return (
+    <View style={{ gap: SPACE.xs }} testID="review-comments-bubble">
+      <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{comments.label}</T>
+      {comments.items.map((x) => (
+        <View key={x.id} style={st.commentRow}>
+          <T style={[TYPE.code, { color: c['muted-foreground'] }]}>{commentRef(x)}</T>
+          <T style={[TYPE.subhead, s.shrink, { color: c['foreground-strong'] }]} numberOfLines={2}>{x.text}</T>
+        </View>
+      ))}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: full }} onPress={() => setFull((f) => !f)} style={st.noteTap} testID="review-full-toggle">
+        <T style={[TYPE.footnote, { color: c.link }]}>{PHONE_WEB.copy.changes.showFullMessage}</T>
+      </Pressable>
+      {full ? <Prose text={text} color={c['foreground-strong']} /> : null}
+    </View>
+  );
+}
+
 function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: string }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
@@ -271,6 +320,10 @@ const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
+  userWrap: { alignItems: 'flex-end', gap: SPACE.xs },
+  noteWrap: { maxWidth: '85%', gap: SPACE.xs, alignItems: 'flex-end' },
+  noteTap: { minHeight: HIT, justifyContent: 'center' },
+  commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
