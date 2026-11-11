@@ -1,6 +1,5 @@
 import { useOverlayStore } from './overlay';
-import { useIdx } from '../store/context';
-import { selectActiveSessionId } from '../store/selectors';
+import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
@@ -138,8 +137,9 @@ function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: num
 }
 
 export function ToastViewport() {
-  const activeId = useIdx(selectActiveSessionId);
-  const items = useToasts((s) => s.items).filter((t) => t.sessionId === undefined || t.sessionId === activeId);
+  // Outside IdxProvider (the crash notice) there is no open chat, so every toast shows. Inside, a toast stays with its chat.
+  const scope = useToastSession();
+  const items = useToasts((s) => s.items).filter((t) => !scope.present || t.sessionId === undefined || t.sessionId === scope.id);
   const dismiss = useToasts((s) => s.dismiss);
   const hold = useToasts((s) => s.hold);
   const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));
