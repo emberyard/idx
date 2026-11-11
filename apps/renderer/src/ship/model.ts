@@ -1,4 +1,4 @@
-import { REVIEW, shipDecision, type ShipActionId, type ShipContext, type ShipDecision } from '@idx/protocol/config-review';
+import { REVIEW, SHIP_UI, shipDecision, type ShipActionId, type ShipContext, type ShipDecision } from '@idx/protocol/config-review';
 import type { GitStatus, PrCheck, PrInfo } from '@idx/protocol/schemas';
 import type { RiskTier } from '../approval/riskWord';
 
@@ -8,6 +8,13 @@ import type { RiskTier } from '../approval/riskWord';
  */
 
 const C = REVIEW.copy;
+
+/** A branch name that is too long gives up its middle, never its end ("feat/ABC-12-…-helper"). Used by the branch chip and by the status words, so a sentence never loses its tail. */
+export function middle(text: string, max: number = SHIP_UI.branchChipChars): string {
+  if (text.length <= max) return text;
+  const tail = Math.ceil((max - 1) / 2.5);
+  return `${text.slice(0, max - 1 - tail)}…${text.slice(-tail)}`;
+}
 
 /** The confirmation of an action in a situation: the tier the approval flow runs at (a `none` action asks for nothing and is a Low press). */
 export function confirmFor(action: ShipActionId, ctx: ShipContext = {}): { tier: RiskTier; decision: ShipDecision } {
@@ -78,7 +85,7 @@ export function deriveShip(i: ShipInput): ShipState | null {
   const mine = last !== null && i.committedHere !== null && last.sha.startsWith(i.committedHere.sha.slice(0, 7));
   if (mine && last) {
     if (last.pushed && g.upstream) return { kind: 'pushed', text: C.card.pushed(g.upstream), glyph: null, action: 'open-pr-sheet', sha: last.sha, branch: g.branch };
-    if (!last.pushed) return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), g.branch), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
+    if (!last.pushed) return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), middle(g.branch)), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
   }
   if (g.dirty === 0 && last) {
     if (last.pushed) {
@@ -87,12 +94,12 @@ export function deriveShip(i: ShipInput): ShipState | null {
       return null;
     }
     if (g.ahead > 0 || (i.committedHere !== null && last.sha.startsWith(i.committedHere.sha.slice(0, 7)))) {
-      return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), g.branch), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
+      return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), middle(g.branch)), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
     }
     return null;
   }
   if (g.dirty === 0) return null;
-  return { kind: 'changed', text: C.card.uncommitted(g.branch), glyph: null, action: 'commit', branch: g.branch };
+  return { kind: 'changed', text: C.card.uncommitted(middle(g.branch)), glyph: null, action: 'commit', branch: g.branch };
 }
 
 /** The words of the PR chip on the header, sidebar, Inbox and phone. */

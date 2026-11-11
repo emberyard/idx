@@ -2,21 +2,17 @@ import { SHIP_UI } from '@idx/protocol/config-review';
 import { GitBranch } from 'lucide-react';
 import { useEffect } from 'react';
 import { shortBranch } from '../chat/branchBadge';
+import { middle } from './model';
 import { PrChip } from './PrChip';
 import { failingRunIds, RerunLink, ShipAction, ShipSheets, FixStatus, useShipState } from './ShipParts';
 import { ChecksList } from './ChecksList';
 import { registerShipBar, setChecksOpen } from './shipStore';
 
-/** A branch name that is too long gives up its middle, never its end ("feat/ABC-12-…-helper"). */
-export function middle(text: string, max: number = SHIP_UI.branchChipChars): string {
-  if (text.length <= max) return text;
-  const tail = Math.ceil((max - 1) / 2.5);
-  return `${text.slice(0, max - 1 - tail)}…${text.slice(-tail)}`;
-}
+export { middle };
 
 export function BranchChip({ branch, className }: { branch: string; className?: string }) {
   return (
-    <span data-testid="branch-chip" title={branch} className={`inline-flex h-badge min-w-0 max-w-56 shrink items-center gap-1 rounded-xs bg-overlay-hover px-1.5 text-xs text-muted-foreground ${className ?? ''}`}>
+    <span data-testid="branch-chip" title={branch} className={`inline-flex h-badge min-w-0 max-w-56 shrink items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption text-muted-foreground ${className ?? ''}`}>
       <GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{middle(shortBranch(branch))}</span>
     </span>
   );
@@ -40,13 +36,13 @@ export function ShipBar({ sessionId }: { sessionId: string }) {
         {git ? <BranchChip branch={git.branch} /> : null}
         {git && git.ahead > 0 ? <span data-testid="ship-ahead" className="shrink-0 type-meta tabular-nums text-muted-foreground">{SHIP_UI.ahead(git.ahead)}</span> : null}
         {pr ? <PrChip sessionId={sessionId} pr={pr} checks={checks} onPress={() => setChecksOpen(sessionId, !ui.checksOpen)} expanded={ui.checksOpen} /> : null}
-        <span className="ml-auto flex shrink-0 items-center gap-3">
+        <span className="ml-auto flex shrink-0 items-center gap-2">
           {state?.kind === 'pr-failing' ? <RerunLink sessionId={sessionId} /> : null}
           {state ? <ShipAction sessionId={sessionId} state={state} fixSends={fixSends} /> : null}
         </span>
       </div>
       {ui.checksOpen && pr ? <div data-testid="ship-checks" className="px-3 pb-2"><ChecksList checks={checks} /></div> : null}
-      <FixStatus sessionId={sessionId} sentAt={ui.fixSentAt} held={review?.shipHold === true} />
+      <FixStatus sessionId={sessionId} sentAt={ui.fixSentAt} held={review?.shipHold === true} tries={fixSends} />
       <div className="px-3 pb-3 empty:hidden"><ShipSheets sessionId={sessionId} fixSends={fixSends} runIds={runIds} /></div>
     </div>
   );

@@ -22,6 +22,7 @@ import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
+import { FixRequestText, isFixRequest } from '../ship/FixRequest';
 import { AgentNoteLine, ReviewCommentsBubble } from '../review/ReviewBubbles';
 import { CorrectionChip } from './CorrectionChip';
 import { SummaryRow } from './TurnSummaryCard';
@@ -331,7 +332,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
         <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl bg-message px-4 py-2 text-prose">
           <RewindButton sessionId={sessionId} promptId={item.id} />
           {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
-          {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : <SentText text={item.text} />}
+          {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={item.text} />}
           <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
         </div>
         {item.via === 'phone' ? (

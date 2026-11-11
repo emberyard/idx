@@ -23,7 +23,7 @@ const expandAll = async (user: ReturnType<typeof view>['user']) => {
 const lacks = (text: string) => expect(screen.queryAllByText(text)).toHaveLength(0);
 const calls = (client: { calls: { method: string; params: unknown }[] }, m: string) => client.calls.filter((c) => c.method === m);
 
-afterEach(() => { useToasts.setState({ items: [] }); resetScopeMemory(); });
+afterEach(() => { useToasts.setState({ items: [] }); resetScopeMemory(); window.localStorage.clear(); });
 
 describe('changes-view', () => {
   it('shows every changed file with its counts and the diff', async () => {
@@ -236,7 +236,7 @@ describe('hunk-revert and file-revert', () => {
     expect(client.disk['src/sort.py']).toBe('new');
     await waitFor(() => expect(document.querySelector('[data-testid="hunk-header"][data-hunk="h2"]')).not.toHaveAttribute('data-reverted'));
   });
-  it('the toast Undo restores too, and an undo after a later edit is refused without writing', async () => {
+  it('the row Undo restores too, and an undo after a later edit is refused without writing', async () => {
     const client = reviewHost();
     const { user } = view(client);
     await ready();
@@ -244,8 +244,9 @@ describe('hunk-revert and file-revert', () => {
     await waitFor(() => expect(client.disk['src/sort.py']).toBe('old'));
     expect(calls(client, 'session.revert')[0]!.params).toEqual({ sessionId: 's1', messageId: 'a1', path: 'src/sort.py' });
     client.disk['src/sort.py'] = 'edited by the agent';
-    const toast = useToasts.getState().items.find((t) => t.action?.label === 'Undo')!;
-    await act(async () => { toast.action!.onClick(); });
+    // One undo control for one action: the row's "Undo revert" (the toast only confirms).
+    expect(useToasts.getState().items.some((t) => t.action?.label === 'Undo')).toBe(false);
+    await user.click(screen.getByTestId('file-undo-revert'));
     await waitFor(() => expect(useToasts.getState().items.some((t) => t.tone === 'error')).toBe(true));
     expect(client.disk['src/sort.py']).toBe('edited by the agent');
   });
@@ -330,6 +331,25 @@ describe('layout', () => {
 });
 
 describe('placeholders and folds', () => {
+  it('a binary or too-large file shows its size when the host sends it (IDX-1183)', async () => {
+    const client = reviewHost({ files: [file('logo.png', { kind: 'binary', patch: '', add: 0, del: 0, size: 4096 } as never), file('big.bin', { kind: 'too_large', patch: '', add: 0, del: 0, size: 3 * 1024 * 1024 } as never)] });
+    view(client);
+    await ready();
+    await waitFor(() => expect(screen.getByTestId('note-binary')).toHaveTextContent('Binary file · 4 KB'));
+    expect(screen.getByTestId('note-large')).toHaveTextContent(C.tooLarge('3 MB'));
+  });
+  it('folded files are remembered per chat across a reload (IDX-1183)', async () => {
+    window.localStorage.clear();
+    const { user, unmount } = view();
+    await ready();
+    await waitFor(() => expect(screen.getAllByTestId('file-header').length).toBeGreaterThan(0));
+    await user.click(within(screen.getAllByTestId('file-header')[0]!).getByRole('button', { name: /^Fold / }));
+    await waitFor(() => expect(window.localStorage.getItem('idx.changes.folded.s1')).toContain('src/sort.py'));
+    unmount();
+    view();
+    await ready();
+    await waitFor(() => expect(screen.getAllByTestId('file-header')[0]!.querySelector('[aria-expanded="false"]')).not.toBeNull());
+  });
   it('binary, too large, generated and a very long file', async () => {
     view(reviewHost({ files: [
       file('logo.png', { kind: 'binary', patch: '24 KB → 31 KB', add: 0, del: 0 }),

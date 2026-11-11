@@ -1263,6 +1263,8 @@ export const FileDiff = z.object({
   patch: z.string(),
   /** `binary` / `too_large`: no patch, the view says so. Absent = text. */
   kind: z.enum(['text', 'binary', 'too_large']).optional(),
+  /** IDX-1183: bytes of a `binary` / `too_large` file as it is now (before it, for a deleted one), when the host had them at hand. */
+  size: z.number().int().nonnegative().optional(),
   add: z.number().int().nonnegative(),
   del: z.number().int().nonnegative(),
   /** IDX-1166: the status letter of the file (A, M, D, R); absent from an older host. */

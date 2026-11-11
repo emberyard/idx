@@ -422,6 +422,10 @@ export const REVIEW = {
       notGit: 'This folder is not a git repository.',
       nothingToRevert: 'There is nothing to revert in that file.',
       cannotRevert: (path: string): string => `${path} cannot be reverted here.`,
+      /** IDX-1183: the same refusals with their reason and the way on, so the owner is never left guessing. */
+      untrackedWhole: (path: string): string => `${path} is not in git, so a single change cannot be put back. Revert the whole file to delete it.`,
+      tooLarge: (path: string): string => `${path} is too large to put back from here. Restore it with git.`,
+      notText: (path: string): string => `${path} is not plain text, so one change cannot be put back. Revert the whole file instead.`,
     },
     showInSinceLastCommit: 'Show in Since last commit',
     untrackedRevert: 'This file is not in git; it will be deleted',
@@ -533,8 +537,10 @@ export const REVIEW = {
     checksList: { open: 'Open', failingFirst: 'Failing first', unavailable: (reason: string): string => `Checks unavailable: ${reason}` },
     notify: (n: number, failing: number): string => `PR #${n}: ${failing} ${failing === 1 ? 'check' : 'checks'} failing`,
     rerun: { confirm: (id: string): string => `gh run rerun ${id} --failed`, cost: 'This uses GitHub Actions minutes' },
-    thirdSend: (n: number): string => `The agent has tried ${n} times on this PR. Send again?`,
-    fixSent: (ago: string): string => `Fix sent ${ago === 'now' ? 'just now' : `${ago} ago`} · waiting for the agent`,
+    /** `n` = sends already made. The one being asked about is the next, so both numbers are said (IDX-1183: "tried 2 times" on the 3rd send read as the 2nd try). */
+    thirdSend: (n: number): string => `The agent has already tried ${n} times on this PR. This would be try ${n + 1}. Send again?`,
+    /** `tries` = sends made for this PR, this one included, so the count is visible after the press too. */
+    fixSent: (ago: string, tries?: number): string => `Fix sent ${ago === 'now' ? 'just now' : `${ago} ago`}${tries !== undefined && tries > 0 ? ` · try ${tries}` : ''} · waiting for the agent`,
     whatAgentGets: 'What the agent gets',
     /** 6.4: exactly what the agent is told. `logs` = the last lines of each failing check's log (already capped by the host). */
     failureReport: (r: { number: number; title: string; branch: string; sha: string; total: number; failed: readonly { name: string; state: string; link: string; log?: string }[] }): string => {
@@ -678,7 +684,7 @@ export const SHIP_HOST = {
     publicNeeded: 'This repository is public. Review it, then confirm.',
     noPr: 'This chat has no open pull request.',
     noFailing: 'No checks are failing.',
-    thirdSendNeeded: (n: number): string => `The agent has tried ${n} times on this PR. Send again?`,
+    thirdSendNeeded: (n: number): string => `The agent has already tried ${n - 1} times on this PR. This would be try ${n}. Send again?`,
     nothingToRerun: 'No failed check has a GitHub Actions run to re-run.',
     pushRejected: 'The remote branch has commits this one does not. Pull and merge by hand, then push again.',
     prExists: 'This branch already has a pull request.',

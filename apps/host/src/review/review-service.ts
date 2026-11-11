@@ -183,16 +183,17 @@ export class ReviewService {
     const inside: Array<{ e: (typeof entries)[number]; rel: string }> = [];
     for (const e of entries) { const rel = relativeToFolder(info.top, s.cwd, e.path); if (rel !== null) inside.push({ e, rel }); }
     const truncated = inside.length > DIFFS.maxFilesPerTurn;
-    const rows: Array<{ rel: string; top: string; kind: string; before: Buffer | null; after: Buffer | null; big: boolean }> = [];
+    const rows: Array<{ rel: string; top: string; kind: string; before: Buffer | null; after: Buffer | null; big: boolean; bigSize?: number }> = [];
     for (const { e, rel } of inside.slice(0, DIFFS.maxFilesPerTurn)) {
       const abs = join(realFolder(s.cwd), rel);
       let after: Buffer | null = null;
       let big = false;
+      let bigSize: number | undefined;
       if (e.kind !== 'deleted') {
         try {
           const st = lstatSync(abs);
           if (!st.isFile()) continue; // a link or a folder: not a file the owner reviews here
-          if (st.size > DIFFS.maxFileBytes) big = true; else after = readFileSync(abs);
+          if (st.size > DIFFS.maxFileBytes) { big = true; bigSize = st.size; } else after = readFileSync(abs);
         } catch { continue; }
       }
       let before: Buffer | null = null;
@@ -200,7 +201,7 @@ export class ReviewService {
         const h = info.head === null ? 'missing' : await headBlob(info.top, e.path);
         if (h === 'too_large') big = true; else if (h !== 'missing') before = h.bytes;
       }
-      rows.push({ rel, top: e.path, kind: e.kind, before, after, big });
+      rows.push({ rel, top: e.path, kind: e.kind, before, after, big, ...(bigSize === undefined ? {} : { bigSize }) });
     }
     // A rename: a file gone from git and a new file with the same bytes (never a guess on content that differs).
     const gone = rows.filter((r) => r.kind === 'deleted' && r.before !== null && r.before.length > 0);
@@ -218,8 +219,12 @@ export class ReviewService {
       const status = renamed.has(r.rel) ? 'renamed' as const : r.kind === 'deleted' ? 'deleted' as const : r.kind === 'modified' ? 'modified' as const : 'added' as const;
       let diff: FileDiff;
       if (status === 'renamed') diff = { path: r.rel, patch: '', add: 0, del: 0, status, oldPath: renamed.get(r.rel)! };
-      else if (r.big) diff = { path: r.rel, patch: '', add: 0, del: 0, kind: 'too_large', status };
-      else diff = { ...(await this.deps.snapshots.diffBytes(r.rel, r.before, r.after, { ignoreWhitespace: ws })), status };
+      else if (r.big) diff = { path: r.rel, patch: '', add: 0, del: 0, kind: 'too_large', status, ...(r.bigSize === undefined ? {} : { size: r.bigSize }) };
+      else {
+        diff = { ...(await this.deps.snapshots.diffBytes(r.rel, r.before, r.after, { ignoreWhitespace: ws })), status };
+        const bytes = r.after ?? r.before;
+        if (diff.kind === 'binary' && bytes) diff.size = bytes.length;
+      }
       const d = describeDiff(diff, { whitespaceHidden: ws });
       if (generated.has(r.top)) d.generated = true;
       files.push(d);
@@ -265,7 +270,7 @@ export class ReviewService {
     let ops: FileOp[];
     let detail: RevertDetail;
     if (entry.kind === 'untracked' || entry.kind === 'added') {
-      if (hunkWanted) throw invalid(E.cannotRevert(rel));
+      if (hunkWanted) throw invalid(E.untrackedWhole(rel));
       if (entry.kind === 'added') throw conflict(E.stagedInGit);
       // A rename is two files: the new one goes away (its bytes are git's own, so nothing of the owner's is lost) and the old one comes back.
       const old = await this.renameSource(info.top, folder, entry.path, readNow(abs));
@@ -279,7 +284,7 @@ export class ReviewService {
       if (old) { ops.push({ path: join(folder, old.rel), expect: { kind: 'absent' }, target: { kind: 'file', bytes: old.bytes, mode: old.mode } }); detail = { ...detail, paths: [rel, old.rel] }; }
     } else {
       const head = await headBlob(info.top, entry.path);
-      if (head === 'too_large') throw invalid(E.cannotRevert(rel));
+      if (head === 'too_large') throw invalid(E.tooLarge(rel));
       const now = readNow(abs);
       if (now === null) throw conflict(REVIEW.copy.revertRefused);
       if (!hunkWanted) {
@@ -287,7 +292,7 @@ export class ReviewService {
         ops = [{ path: abs, expect: 'any', target: { kind: 'file', bytes: head.bytes, mode: head.mode } }];
         detail = { whole: true, change: 1, of: 1, from: 1, to: 1, paths: [rel] };
       } else {
-        if (head === 'missing' || now.kind !== 'file') throw invalid(E.cannotRevert(rel));
+        if (head === 'missing' || now.kind !== 'file') throw invalid(E.untrackedWhole(rel));
         const diff = await this.deps.snapshots.diffBytes(rel, head.bytes, now.bytes);
         const hunks = parseHunks(diff.patch);
         const hashes = hunkHashes(diff.patch);
@@ -299,7 +304,7 @@ export class ReviewService {
         }
         if (index === undefined || !hunks[index]) throw notFound('hunk in this file', `${rel}#${hunk ?? hunkHash ?? ''}`);
         const text = now.bytes.toString('utf8');
-        if (Buffer.from(text, 'utf8').equals(now.bytes) === false || Buffer.from(head.bytes.toString('utf8'), 'utf8').equals(head.bytes) === false) throw invalid(E.cannotRevert(rel));
+        if (Buffer.from(text, 'utf8').equals(now.bytes) === false || Buffer.from(head.bytes.toString('utf8'), 'utf8').equals(head.bytes) === false) throw invalid(E.notText(rel));
         // The diff was made from these very bytes, so every other hunk is intact: only this one is swapped back.
         const next = revertHunk(text, text, hunks, index);
         if (next === null) throw conflict(REVIEW.copy.revertRefused);

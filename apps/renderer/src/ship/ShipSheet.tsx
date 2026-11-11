@@ -1,5 +1,6 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { PrPlan } from '@idx/protocol/schemas';
+import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -13,6 +14,7 @@ import { isPlanRefusal } from './planRefusal';
 import { closeSheet, refreshShip, replan, useShipUi } from './shipStore';
 import { once, useReleaseOnce } from './useOnce';
 import { setPr } from './usePr';
+import { AutoText } from './AutoText';
 
 const S = REVIEW.copy.ship;
 
@@ -91,7 +93,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
     <SheetShell testid="ship-sheet" label={SHIP_UI.shipSheet}>
       <div className="flex min-w-0 items-baseline justify-between gap-2">
         <h3 className="card-title">{SHIP_UI.shipSheet}</h3>
-        <span data-testid="ship-repo" className="min-w-0 truncate text-sm text-muted-foreground">
+        <span data-testid="ship-repo" className="min-w-0 truncate type-meta text-muted-foreground">
           {plan.repo} · <span data-testid="ship-visibility" data-visibility={visibility} className={cn(isPublic && 'font-medium text-error-foreground')}>{isPublic ? S.public : visibility === 'private' ? S.private : SHIP_UI.internalRepo}</span>
         </span>
       </div>
@@ -102,23 +104,24 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         <dd className="flex min-w-0 items-center gap-2">
           {plan.pushed ? <span data-testid="ship-head" className="min-w-0 truncate type-code">{head}</span> : (
             <>
-              <Input size="sm" data-testid="ship-head" aria-label={SHIP_UI.head} value={head} className="min-w-0 flex-1 type-code" onChange={(e) => setHead(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+              <Input data-testid="ship-head" aria-label={SHIP_UI.head} value={head} className="min-w-0 flex-1 type-code" onChange={(e) => setHead(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
               {renamed ? <Button size="sm" variant="secondary" data-testid="ship-rename" onClick={() => void rename()}>{REVIEW.copy.sheet.renameBranch}</Button> : null}
             </>
           )}
         </dd>
         <dt className="text-muted-foreground">{SHIP_UI.base}</dt>
-        <dd>
+        <dd className="relative w-fit min-w-40">
           <select data-testid="ship-base" aria-label={SHIP_UI.base} value={base} onChange={(e) => setBase(e.target.value)}
-            className="h-input-sm rounded-control border border-field-border bg-transparent px-2 type-code text-foreground focus-ring">
+            className="h-input w-full cursor-pointer appearance-none rounded-control border border-field-border bg-transparent pr-8 pl-3 type-code text-foreground transition-quick hover:border-foreground/40 focus-ring">
             {(plan.bases.includes(base) ? plan.bases : [base, ...plan.bases]).map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
+          <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
         </dd>
       </dl>
       {renameError ? <p role="alert" className="text-sm text-error-foreground">{renameError}</p> : null}
 
       <div className="flex flex-col gap-1">
-        <span className="type-caption text-muted-foreground">{SHIP_UI.commits}</span>
+        <span className="type-meta text-muted-foreground">{SHIP_UI.commits}</span>
         {plan.commits.length === 0 ? <p data-testid="ship-no-commits" className="text-sm text-muted-foreground">{SHIP_UI.commitsNone}</p> : (
           <ul data-testid="ship-commits" className="flex max-h-40 flex-col overflow-y-auto type-code">
             {plan.commits.map((c) => <li key={c.sha} data-testid="ship-commit" className="flex h-row-slim min-w-0 gap-2"><span className="shrink-0 text-muted-foreground">{c.sha.slice(0, 7)}</span><span className="min-w-0 truncate">{c.subject}</span></li>)}
@@ -127,24 +130,23 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
       </div>
 
       <div className="flex flex-col gap-1">
-        <label htmlFor={`pr-title-${sessionId}`} className="flex items-center justify-between type-caption text-muted-foreground">
+        <label htmlFor={`pr-title-${sessionId}`} className="flex items-center justify-between type-meta text-muted-foreground">
           <span>{SHIP_UI.title}</span>
           {needKey ? <span data-testid="ship-no-key" className="font-medium text-error-foreground">{S.noKey}</span> : null}
         </label>
         <Input id={`pr-title-${sessionId}`} data-testid="ship-title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
         {!keyFound ? (
           <>
-            <p data-testid="ship-key-hint" className="type-caption text-muted-foreground">{S.keyHint}</p>
+            <p data-testid="ship-key-hint" className="type-meta text-muted-foreground">{S.keyHint}</p>
             <label className="flex items-center gap-2 text-sm"><Check checked={noKey} onChange={(e) => setNoKey(e.target.checked)} data-testid="ship-allow-no-key" aria-label={S.openWithoutKey} /><span>{S.openWithoutKey}</span></label>
           </>
         ) : null}
-        <label htmlFor={`pr-body-${sessionId}`} className="mt-1 type-caption text-muted-foreground">{SHIP_UI.body}</label>
-        <textarea id={`pr-body-${sessionId}`} data-testid="ship-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)}
-          className="w-full resize-y rounded-control border border-field-border bg-transparent px-3 py-2 type-code text-foreground focus-ring" />
+        <label htmlFor={`pr-body-${sessionId}`} className="mt-1 type-meta text-muted-foreground">{SHIP_UI.body}</label>
+        <AutoText id={`pr-body-${sessionId}`} data-testid="ship-body" value={body} onChange={(e) => setBody(e.target.value)} />
         <label className="mt-1 flex items-center gap-2 text-sm"><Check checked={draft} onChange={(e) => setDraft(e.target.checked)} data-testid="ship-draft" aria-label={S.draft} /><span>{S.draft}</span></label>
       </div>
 
-      {blocked ? <p data-testid="ship-blocked" role="status" className="text-sm text-muted-foreground">{blocked}</p> : null}
+      {blocked && blocked !== SHIP_UI_KEY ? <p data-testid="ship-blocked" role="status" className="type-meta text-muted-foreground">{blocked}</p> : null}
 
       <ShipConfirm id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
         label={plan.pushed ? S.openPr : S.push} disabled={blocked !== null || renamed} describeError={describeShipError}

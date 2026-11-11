@@ -13,7 +13,8 @@ export function PrMeta({ sessionId }: { sessionId: string }) {
   const label = `PR #${pr.number}: ${w.hover}`;
   return (
     <span data-testid="row-pr" data-glyph={w.glyph ?? 'none'} title={label} aria-label={label} role="img" className="inline-flex shrink-0 items-center gap-1 type-caption tabular-nums">
-      #{pr.number}{w.glyph ? <CheckGlyph kind={w.glyph} /> : null}
+      {/* The glyph alone when there is one (the number and the word are on hover): a long chat title keeps its room. */}
+      {w.glyph ? <CheckGlyph kind={w.glyph} /> : <>#{pr.number}</>}
     </span>
   );
 }

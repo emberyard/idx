@@ -242,7 +242,7 @@ describe('failing checks come back into the chat (spec 6)', () => {
     await user.click(await screen.findByTestId('ship-action-send-failure'));
     expect(send).toHaveBeenCalledTimes(1);
     expect(calls(client, 'pr.sendFailure')).toEqual([{ sessionId: 's1' }]);
-    await waitFor(() => expect(screen.getByTestId('fix-sent')).toHaveTextContent('Fix sent just now · waiting for the agent'));
+    await waitFor(() => expect(screen.getByTestId('fix-sent')).toHaveTextContent(/Fix sent just now( · try \d+)? · waiting for the agent/));
     expect(screen.getByTestId('fix-sent')).toHaveTextContent('waiting for the agent');
   });
 
