@@ -18,15 +18,16 @@ import { DialogFooter } from './DialogFooter';
 import { DropdownMenu } from './DropdownMenu';
 import { EmptyState } from './EmptyState';
 import { Field } from './Field';
-import { Fold } from './Fold';
+import { Fold, FoldHeader, FoldToggle, useFold } from './Fold';
 import { Input } from './Input';
 import { Kbd } from './Kbd';
-import { KIT_IMPL } from './kitImpl';
+import { KIT_IMPL, KIT_PROPS } from './kitImpl';
 import { Listbox } from './Listbox';
 import { Loader } from './Loader';
 import { Meter, SegmentedMeter } from './Meter';
 import { Notice } from './Notice';
 import { Popover } from './Popover';
+import { Radio, RadioGroup } from './Radio';
 import { ResizeHandle } from './ResizeHandle';
 import { Row } from './Row';
 import { SearchField } from './SearchField';
@@ -57,6 +58,7 @@ const heightClasses = (n: number): string[] => [
   `h-${n / Number.parseFloat(size.spacing)}`, `min-h-${n / Number.parseFloat(size.spacing)}`, `size-${n / Number.parseFloat(size.spacing)}`,
 ];
 const noop = () => {};
+function FoldHeaderScene() { const fold = useFold(null, false); return <FoldHeader fold={fold}>Header</FoldHeader>; }
 const opts = [{ id: 'a', label: 'Alpha' }, { id: 'b', label: 'Beta' }];
 
 function Anchored({ children }: { children: (anchor: React.RefObject<HTMLButtonElement | null>) => ReactElement }) {
@@ -99,6 +101,10 @@ const SCENES: Record<KitName, (variant: string, sz?: string) => ReactElement | n
   Fold: () => <Fold id="f" label="Fold">x</Fold>,
   StatusGlyph: (v) => <StatusGlyph kind={({ attn: 'approval', danger: 'error', ok: 'done', neutral: 'idle' } as const)[v as 'attn']} label="Status" />,
   TextLink: () => <TextLink>Link</TextLink>,
+  FoldToggle: () => <FoldToggle open={false} onToggle={noop}>More</FoldToggle>,
+  FoldHeader: () => <FoldHeaderScene />,
+  Radio: () => <Radio aria-label="Pick" name="r" />,
+  RadioGroup: (v) => <RadioGroup label="Pick one" orientation={v as 'vertical'}><Radio aria-label="A" /></RadioGroup>,
   Truncate: (v) => <Truncate text="text" lines={v === 'multi-line' ? 2 : 1} />,
   VirtualList: () => <VirtualList label="List" items={['a']} rowPx={28} getKey={(i) => i} renderRow={(i) => <span>{i}</span>} />,
   ResizeHandle: (v) => <ResizeHandle orientation={v as 'vertical'} label="Resize" value={5} min={0} max={9} defaultValue={5} direction={1} onChange={noop} />,
@@ -170,7 +176,7 @@ describe('focus by keyboard is the one 2 px steel-blue ring', () => {
     }
   });
   const FOCUSABLE: Array<[KitName, string, string]> = [
-    ['Button', '', ''], ['IconButton', '', ''], ['Input', '', ''], ['Textarea', '', ''], ['Select', '', ''], ['Chip', '', ''], ['Row', ' > button', ''], ['Segmented', ' [role=radio]', ''],
+    ['Button', '', ''], ['IconButton', '', ''], ['Input', '', ''], ['Textarea', '', ''], ['Select', '', ''], ['Chip', '', ''], ['Row', ' > button', ''], ['Segmented', ' [role=radio]', ''], ['Radio', '', 'focus-ring-within'],
     ['Tabs', ' [role=tab]', ''], ['SearchField', '', 'focus-ring-within'], ['Check', '', 'focus-ring-within'], ['Switch', ' span', 'peer-focus-visible'], ['Fold', ' button', 'focus-ring-inset'],
   ];
   for (const [name, inner, want] of FOCUSABLE) {
@@ -202,5 +208,40 @@ describe('shared widgets agree with the protocol', () => {
     render(SCENES.Toast('undo')!);
     expect(document.querySelector('[data-kit="toast"]')).toHaveAttribute('data-variant', 'undo');
     expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+});
+
+describe('the contract props (IDX-1164 K6): every prop the contract names is exported by the component, listed in KIT, and does what it says', () => {
+  it('KIT_PROPS equals the props the contract lists, for exactly the components that list some', () => {
+    const want = Object.fromEntries(KIT_NAMES.filter((n) => KIT[n].props?.length).map((n) => [n, KIT[n].props]));
+    expect(KIT_PROPS).toEqual(want);
+  });
+  it('Row: rootProps and rootRef reach the outer element, children sit on their own line under the control, titleFull is the hover text of a cut title, titleData reaches the title', () => {
+    const ref = { current: null as HTMLDivElement | null };
+    render(<Row title="Release…" titleFull="Release notes for November" titleData={{ 'data-chat-title': 'x' }} rootRef={ref} rootProps={{ 'data-chat-row': 'c1', draggable: true }} onClick={noop}><span data-below>sub</span></Row>);
+    const root = document.querySelector<HTMLElement>('[data-kit="row"]')!;
+    expect(ref.current).toBe(root);
+    expect(root).toHaveAttribute('data-chat-row', 'c1');
+    expect(root).toHaveAttribute('draggable', 'true');
+    expect(root.querySelector('[data-row-below] [data-below]')).not.toBeNull();
+    expect(root.querySelector('button [data-row-below]')).toBeNull();
+    const title = root.querySelector<HTMLElement>('[data-row-title]')!;
+    expect(title).toHaveAttribute('data-chat-title', 'x');
+    expect(title).toHaveAttribute('title', 'Release notes for November');
+  });
+  it('Chip: ariaLabel names the chip, removeLabel names its x button', () => {
+    render(<><Chip variant="value" label="All tabs 5" ariaLabel="All browser tabs" /><Chip variant="removable" label="src/app" removeLabel="Remove folder src/app" onRemove={noop} /></>);
+    expect(screen.getByRole('button', { name: 'All browser tabs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove folder src/app' })).toBeInTheDocument();
+  });
+  it('Tabs, Meter and Select: testId is the data-testid of the tab button, the meter and the select trigger', () => {
+    render(<>
+      <Tabs label="View" value="a" onValueChange={noop} items={[{ value: 'a', label: 'One', testId: 'tab-one' }]} />
+      <Meter value={5} label="Used" testId="meter-x" />
+      <Select label="Pick" value="a" onValueChange={noop} options={opts} emptyText="none" testId="select-x" />
+    </>);
+    expect(screen.getByTestId('tab-one')).toHaveAttribute('role', 'tab');
+    expect(screen.getByTestId('meter-x')).toHaveAttribute('role', 'meter');
+    expect(screen.getByTestId('select-x')).toHaveAttribute('role', 'combobox');
   });
 });
