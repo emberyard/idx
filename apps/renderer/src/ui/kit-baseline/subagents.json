@@ -1,0 +1,12 @@
+{
+  "subagents/SubagentBoard.tsx": {
+    "deprecated-variant": 2,
+    "xs-outside-row": 2
+  },
+  "subagents/SubagentLine.tsx": {
+    "raw-button": 1
+  },
+  "subagents/SubagentTree.tsx": {
+    "raw-button": 2
+  }
+}

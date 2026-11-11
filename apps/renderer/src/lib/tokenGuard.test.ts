@@ -155,7 +155,10 @@ describe('meaning-map guard: deprecated status classes only where a lane still h
 describe('meaning-map guard: amber means Needs you, red means stop and read', () => {
   /** Files whose job is "this waits on you" (or a meter that reaches its warn line). `attn*` classes may appear only here. Add a file, with a reason in the PR, if it does too. */
   const ATTN_FILES = [
-    /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/, /^chat\/(ChatStatusPill|PermissionCard|risk|SessionHeader|ChatStatus|BackgroundWork|ContextMapView|TerminalAttention|QuestionCard|PlanCard)\.tsx?$/,
+    /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/,
+    // Ticket 1164 (wave 3 kit): the generic parts that draw the Needs-you meaning when they are told to: a Card's `alert` rail, a Chip's `attn` tone (the status and risk chips),
+    // a Meter at its near-limit line, a Notice that waits on the person.
+    /^ui\/(Card|Chip|Meter|Notice)\.tsx$/, /^chat\/(ChatStatusPill|PermissionCard|risk|SessionHeader|ChatStatus|BackgroundWork|ContextMapView|TerminalAttention|QuestionCard|PlanCard)\.tsx?$/,
     /^approval\//, /^inbox\//, /^home\//, /^cockpit\//, /^accounts\//, /^sidebar\/(Sidebar|NeedsYouRail|WatchList|marks|rowDetail)\.tsx?$/, /^app\/ApprovalsRail\.tsx$/,
     /^shell\/(TopBar|TilesView)\.tsx$/, /^composer\/(ContextRing|ChatSettings)\.tsx$/, /^details\/ItemViews\.tsx$/, /^activity\/(TimeRegion|LimitsRegion|InboxLimitsLine)\.tsx$/, // ticket 1165: the time-waiting lane; a limit meter at the warn line and its "Near limit" word (colour spec 3.1: Limits and meters)
     // Ticket 1172: a CLI setup notice that blocks the CLI until you act, a row or count that waits on you, a held command, a start that failed and needs a retry,
@@ -174,6 +177,14 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     'chat/WorkRow.tsx': 'the red run is the words "N failed" (WORK_ROW.failed)',
     'ui/CliMark.tsx': 'the error surface is a CLI mark inside an error card; the card carries the glyph and the word',
     'ui/attentionVisual.ts': 'maps the error reason to the X glyph of StatusGlyph and red text beside it',
+    // Ticket 1164 (wave 3 kit): generic parts. Each paints red only when told to (a variant, a state or an error prop) and its caller supplies the word or glyph.
+    'ui/Button.tsx': 'the danger variant is the destructive action; its label (Delete, Remove, Stop) is the word',
+    'ui/Card.tsx': 'the alert variant with the danger tone is a failure card; its title and body say what failed',
+    'ui/Field.tsx': 'the error line is the words; the control beside it is marked aria-invalid',
+    'ui/Input.tsx': 'the invalid edge only shows beside the Field error text',
+    'ui/Meter.tsx': 'the reached state (100%) is read out in aria-valuetext and shown beside the meter as its words',
+    'ui/Select.tsx': 'the invalid edge only shows beside the Field error text',
+    'ui/Textarea.tsx': 'the invalid edge only shows beside the Field error text',
   };
   it('detects the new classes (self-test)', () => {
     expect(ATTN.test('<p className="text-attn-text">')).toBe(true);
@@ -204,7 +215,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
 
 describe('surface guard: a floating surface is lifted by a border and a shadow, not only by its fill', () => {
   // A light popover is the same white as a card (told apart only by its border and the `menu` shadow); in dark the step is 1.13. Inline hints that never float are exempt.
-  const INLINE = new Set(['panel/LineWhy.tsx', 'newchat/ChatSuggestions.tsx', 'shell/UpdatePill.tsx']);
+  const INLINE = new Set(['panel/LineWhy.tsx', 'newchat/ChatSuggestions.tsx', 'shell/UpdatePill.tsx', 'ui/Card.tsx' /* ticket 1164: a raised card is a card on a card, told apart by fill and hairline; it never floats */]);
   for (const [path, src] of Object.entries(files)) {
     const rel = path.replace(/^\.\.\//, '');
     if (!/\.tsx$/.test(rel) || !/(?:^|[\s'"`:])bg-popover(?![\w-])/.test(src) || INLINE.has(rel)) continue;

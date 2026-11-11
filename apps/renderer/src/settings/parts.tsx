@@ -2,6 +2,7 @@ import { SIMPLER } from '#config';
 import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { cn } from '../lib/cn';
+import { Card as KitCard } from '../ui/Card';
 import { StackContext } from './row/context';
 import { SettingRow } from './row/rows';
 import { useFoldWanted } from './reveal';
@@ -21,7 +22,8 @@ export function Row({ label, description, compact = false, wide = false, childre
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section data-settings-section={title} className="flex flex-col gap-2"><h2 className="group-label text-muted-foreground">{title}</h2>{children}</section>;
 }
-export const Card = ({ children }: { children: ReactNode }) => <div className="rounded-lg border border-border bg-card">{children}</div>;
+/** ticket 1164: a thin wrapper over the kit's card (the same fill, hairline and radius as before; the rows inside pad themselves). */
+export const Card = ({ children }: { children: ReactNode }) => <KitCard padded={false}>{children}</KitCard>;
 
 /**
  * ticket 737 (Simpler layout): the rows whose default suits most days, folded at the end of a card. Closed by default; a search result inside the fold opens it.

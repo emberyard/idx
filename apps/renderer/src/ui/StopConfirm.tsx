@@ -15,6 +15,7 @@ export function useStopConfirm<T extends HTMLElement = HTMLButtonElement>() {
   return { asking, ask, close, trigger };
 }
 
+export const STOP_CONFIRM_VARIANTS = ['confirm', 'destructive'] as const;
 export function StopConfirm({ question, onConfirm, onCancel, className, initialFocus = 'confirm', destructive = false }: {
   question: string; onConfirm: () => void; onCancel: () => void; className?: string | undefined;
   /** ticket 756: a background job focuses Cancel, so Enter does not stop it. Other questions still open on Stop. */
@@ -38,7 +39,7 @@ export function StopConfirm({ question, onConfirm, onCancel, className, initialF
     }
   };
   return (
-    <div role="group" aria-label={question} data-stop-confirm onKeyDown={onKeyDown} className={`flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground ${className ?? ''}`}>
+    <div role="group" aria-label={question} data-stop-confirm data-kit="stop-confirm" data-variant={destructive ? 'destructive' : 'confirm'} onKeyDown={onKeyDown} className={`flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground ${className ?? ''}`}>
       <span>{question}</span>
       <Button ref={stop} size="xs" variant={destructive ? 'destructive' : 'outline'} onClick={onConfirm}>{STOP_CONFIRM.stop}</Button>
       <Button ref={cancel} size="xs" variant="ghost-muted" onClick={onCancel}>{STOP_CONFIRM.cancel}</Button>

@@ -139,6 +139,24 @@
         "apps/",
         "packages/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/ui/kitGuard.test.ts",
+      "scans": [
+        "scripts/lint/"
+      ]
+    },
+    {
+      "test": "apps/phone/src/kit/kitGuard.test.ts",
+      "scans": [
+        "scripts/lint/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/ui/kitContract.test.tsx",
+      "scans": [
+        "packages/tokens/src/"
+      ]
     }
   ],
   "notGuards": {

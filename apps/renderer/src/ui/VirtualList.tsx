@@ -36,6 +36,7 @@ export interface VirtualListProps<T> {
  * ticket 76: a fixed-row-height windowed list. Only the rows in (and `LISTS.overscanRows` around) the viewport are in the
  * DOM, so 500 projects or 300 chats scroll at frame rate; total height is reserved up front so nothing jumps.
  */
+export const VIRTUAL_LIST_VARIANTS = ['list'] as const;
 export function VirtualList<T>({ items, rowPx, getKey, renderRow, className, role = 'list', label, virtualizeOver = LISTS.virtualizeOver, handle, id, activeId }: VirtualListProps<T>) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -83,7 +84,7 @@ export function VirtualList<T>({ items, rowPx, getKey, renderRow, className, rol
     rows.push(<div key={getKey(item, i)} style={style} data-row-index={i}>{renderRow(item, i)}</div>);
   }
   return (
-    <div ref={scroller} onScroll={onScroll} id={id} role={role} aria-label={label} aria-activedescendant={activeId}
+    <div ref={scroller} onScroll={onScroll} id={id} role={role} data-kit="virtual-list" data-variant="list" aria-label={label} aria-activedescendant={activeId}
       data-virtual={windowed || undefined} data-rendered={end - start} data-total={items.length}
       className={cn('min-h-0 overflow-y-auto overscroll-contain', className)}>
       <div style={windowed ? { position: 'relative', height: items.length * rowPx } : undefined}>{rows}</div>

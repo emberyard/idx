@@ -1,0 +1,23 @@
+{
+  "approval/AllowAllSafeButton.tsx": {
+    "hand-card": 1,
+    "title-on-control": 1,
+    "xs-outside-row": 1
+  },
+  "approval/ApprovalCard.tsx": {
+    "deprecated-variant": 5,
+    "kit-override": 1,
+    "title-on-control": 1,
+    "xs-outside-row": 1
+  },
+  "approval/CardFrame.tsx": {
+    "deprecated-variant": 1,
+    "kit-override": 1
+  },
+  "approval/NextWaitingRow.tsx": {
+    "hand-card": 1
+  },
+  "approval/parts.tsx": {
+    "raw-textarea": 1
+  }
+}

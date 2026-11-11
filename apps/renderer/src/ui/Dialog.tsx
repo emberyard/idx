@@ -20,6 +20,9 @@ export interface DialogProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** ticket 586: `danger` = a confirm that loses something (shield, a 4 px bar, Cancel focused first). */
   severity?: DialogSeverity;
+  /** ticket 1164: `md` is the 480 dialog, `wide` the 720 one (the guide, a long form). `variant` says what the dialog is for; a `danger` severity is always `danger`. */
+  size?: 'md' | 'wide';
+  variant?: 'confirm' | 'form';
   /** A labelled close control, focused first when `closeRef` is also `initialFocusRef`. */
   closeLabel?: string;
   closeRef?: RefObject<HTMLButtonElement | null>;
@@ -47,7 +50,10 @@ function subscribeFront(fn: () => void) {
   return () => { frontSubs.delete(fn); };
 }
 
-export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, closeLabel, closeRef, children }: DialogProps) {
+/** ticket 1164: the contract's variants and widths (`size.dialog` 480, `size.dialog-wide` 720). */
+export const DIALOG_VARIANTS = ['confirm', 'form', 'danger'] as const;
+export const DIALOG_SIZE_TOKENS = { md: 'dialog', wide: 'dialog-wide' } as const;
+export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, size = 'md', variant = 'form', closeLabel, closeRef, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const level = DIALOG_SEVERITY.levels[severity];
   const danger = severity === 'danger';
@@ -107,7 +113,8 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           aria-describedby={description ? descId : undefined}
           tabIndex={-1}
           data-severity={severity}
-          className={cn('relative flex max-h-full w-full max-w-dialog flex-col overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
+          data-kit="dialog" data-variant={danger ? 'danger' : variant} data-size={size}
+          className={cn('relative flex max-h-full w-full flex-col', size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', ' overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
           {level.token ? <span aria-hidden data-dialog-bar className={cn('absolute inset-y-0 left-0 w-1', BAR[level.token])} /> : null}
           <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('section-title shrink-0 px-4 pt-4', closeLabel && 'pr-12', level.icon && 'flex items-center gap-2')}>

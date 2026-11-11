@@ -1,0 +1,69 @@
+{
+  "chat/Approval.tsx": {
+    "Pressable": 4,
+    "legacy-alias": 7
+  },
+  "chat/NextWaiting.tsx": {
+    "legacy-alias": 2
+  },
+  "chat/RpcNote.tsx": {
+    "Pressable": 1
+  },
+  "chat/SettingsSheet.tsx": {
+    "legacy-alias": 2
+  },
+  "chat/Sheet.tsx": {
+    "Modal": 1,
+    "Pressable": 1
+  },
+  "chat/ShipCard.tsx": {
+    "Pressable": 2
+  },
+  "chat/ToolCard.tsx": {
+    "Pressable": 3
+  },
+  "screens/Chat.tsx": {
+    "ActivityIndicator": 1,
+    "Pressable": 3,
+    "TextInput": 1
+  },
+  "screens/ChatParts.tsx": {
+    "Pressable": 4
+  },
+  "screens/ChatV2.tsx": {
+    "ActivityIndicator": 1,
+    "Pressable": 9,
+    "TextInput": 1,
+    "legacy-alias": 3
+  },
+  "screens/Inbox.tsx": {
+    "Pressable": 1
+  },
+  "screens/InboxV2.tsx": {
+    "Pressable": 2,
+    "legacy-alias": 6
+  },
+  "screens/NewChat.tsx": {
+    "TextInput": 1
+  },
+  "screens/Pair.tsx": {
+    "ActivityIndicator": 1,
+    "Pressable": 1,
+    "TextInput": 2
+  },
+  "screens/ResultDetail.tsx": {
+    "Pressable": 1
+  },
+  "screens/Settings.tsx": {
+    "Pressable": 2
+  },
+  "tabs.tsx": {
+    "Pressable": 1
+  },
+  "ui.tsx": {
+    "ActivityIndicator": 3,
+    "Pressable": 9,
+    "Switch": 1,
+    "TextInput": 1
+  }
+}

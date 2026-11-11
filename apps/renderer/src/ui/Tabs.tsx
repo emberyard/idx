@@ -22,6 +22,9 @@ export interface TabsProps<V extends string> {
   iconOnly?: boolean | 'inactive';
 }
 
+/** ticket 1164: `segmented` tabs are 24 high, `underline` tabs 28 (the control tokens); an icon-only strip is the `iconOnly` prop of either. */
+export const TABS_VARIANTS = ['segmented', 'underline'] as const;
+export const TABS_SIZE_TOKENS = { xs: 'control-xs', sm: 'control-sm' } as const;
 export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, iconOnly = false }: TabsProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
@@ -36,7 +39,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
     refs.current[next.value]?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} onKeyDown={onKeyDown}
+    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} data-kit="tabs" data-variant={variant} data-size={variant === 'segmented' ? 'xs' : 'sm'}
       className={variant === 'segmented' ? 'inline-flex items-center gap-0.5 rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-center gap-1 overflow-x-auto'}>
       {items.map((t) => {
         const selected = t.value === value;

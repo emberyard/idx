@@ -19,6 +19,10 @@ const tones: Record<BadgeTone, string> = {
   warning: 'bg-attn-surface text-attn-text',
   error: 'bg-danger-surface text-danger-text',
 };
+/** ticket 1164: the four contract variants; the deprecated tones map onto them (`success` = ok, `warning` = attn, `error` = danger; `primary` has no contract twin). */
+export const BADGE_VARIANTS = ['neutral', 'ok', 'attn', 'danger'] as const;
+export const BADGE_SIZE_TOKENS = { md: 'badge' } as const;
+const canonicalTone: Record<BadgeTone, string> = { neutral: 'neutral', primary: 'primary', ok: 'ok', attn: 'attn', danger: 'danger', success: 'ok', warning: 'attn', error: 'danger' };
 export function Badge({ tone = 'neutral', className, children, ...rest }: { tone?: BadgeTone; children: ReactNode } & Omit<HTMLAttributes<HTMLSpanElement>, 'children'>) {
-  return <span data-badge data-badge-tone={tone} {...rest} className={cn('inline-flex h-badge items-center rounded-xs px-1.5 text-caption font-medium', tones[tone], className)}>{children}</span>;
+  return <span data-badge data-badge-tone={tone} data-kit="badge" data-variant={canonicalTone[tone]} data-size="md" {...rest} className={cn('inline-flex h-badge items-center rounded-xs px-1.5 text-caption font-medium', tones[tone], className)}>{children}</span>;
 }
