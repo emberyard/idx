@@ -57,7 +57,7 @@ export function ApprovalsLog() {
           </div>
           <div className="flex items-center gap-2">
             <span className="min-w-0 flex-1 text-xs text-muted-foreground">{e.reason} <span className="font-mono">({e.ruleId})</span></span>
-            <Button size="sm" variant="ghost-muted" disabled={asked.has(e.ruleId)} onClick={() => toggle(e.ruleId, true)}>
+            <Button size="sm" variant="quiet" disabled={asked.has(e.ruleId)} onClick={() => toggle(e.ruleId, true)}>
               {asked.has(e.ruleId) ? C.askedAlready : C.alwaysAsk}
             </Button>
           </div>

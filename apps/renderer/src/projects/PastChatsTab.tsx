@@ -59,14 +59,14 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead }: {
             <span data-testid="past-chat-readonly" className="px-1 text-xs text-muted-foreground">{P.readOnly}</span>
           </Tooltip>
         ) : plan.kind === 'none' ? null : (
-          <Button size="sm" variant={plan.kind === 'open-held' ? 'outline' : 'primary'} data-testid="past-chat-resume" data-plan={plan.kind} onClick={() => onResume(hit)}
+          <Button size="sm" variant={plan.kind === 'open-held' ? 'secondary' : 'primary'} data-testid="past-chat-resume" data-plan={plan.kind} onClick={() => onResume(hit)}
             aria-label={`${plan.kind === 'open-held' ? P.open : plan.kind === 'add-and-import' ? P.addAndResume : P.resume}: ${hit.title}`}>
             {plan.kind === 'open-held' ? P.open : plan.kind === 'add-and-import' ? P.addAndResume : P.resume}
           </Button>
         )}
         <Button size="sm" variant="ghost" data-testid="past-chat-read" aria-label={`${P.read}: ${hit.title}`} onClick={() => onRead(hit)}>{P.read}</Button>
         {menu.length > 0 ? (
-          <DropdownMenu label={P.more} align="end" entries={menu} trigger={(p) => <IconButton {...p} label={`${P.more}: ${hit.title}`} size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
+          <DropdownMenu label={P.more} align="end" entries={menu} trigger={(p) => <IconButton {...p} label={`${P.more}: ${hit.title}`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
         ) : <span aria-hidden className="size-control-sm shrink-0" />}
       </div>
     </div>
@@ -168,7 +168,7 @@ export function PastChatsTab() {
   } else if (phase === 'loading' && rows.length === 0) {
     body = state === 'building' ? <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{P.building(status?.chats ?? 0)}</p> : <SkeletonList rows={3} rowClassName="h-session-card" label="Loading past chats" />;
   } else if (phase === 'error') {
-    body = <EmptyState variant="page" icon={History} title={P.failed} action={<Button size="sm" variant="outline" onClick={() => { setPhase('loading'); void load(false, []); }}>{P.retry}</Button>} />;
+    body = <EmptyState variant="page" icon={History} title={P.failed} action={<Button size="sm" variant="secondary" onClick={() => { setPhase('loading'); void load(false, []); }}>{P.retry}</Button>} />;
   } else if (rows.length === 0) {
     body = <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{state === 'building' ? P.building(status?.chats ?? 0) : query ? P.noMatch(query) : P.empty}</p>;
   } else {
@@ -187,7 +187,7 @@ export function PastChatsTab() {
             className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:border-[var(--idx-focus)] focus-visible:shadow-[0_0_0_1px_var(--idx-focus)] focus-visible:outline-none" />
         </label>
         <DropdownMenu label={P.projectFilter} align="end" entries={projectEntries} search={{ label: P.projectFilter, placeholder: P.projectFilter, empty: P.allProjects }}
-          trigger={(p) => <Button {...p} size="xs" variant="outline" data-testid="past-chats-project">{folder?.name ?? P.allProjects}<ChevronDown aria-hidden /></Button>} />
+          trigger={(p) => <Button {...p} size="xs" variant="secondary" data-testid="past-chats-project">{folder?.name ?? P.allProjects}<ChevronDown aria-hidden /></Button>} />
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Switch aria-label={P.hideAgent} checked={ownOnly} onChange={(e) => setOwnOnly(e.target.checked)} />{P.hideAgent}
         </label>

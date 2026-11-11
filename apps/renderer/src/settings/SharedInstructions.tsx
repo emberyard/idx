@@ -25,7 +25,7 @@ export function SharedInstructions() {
   const picker = projects.length === 0 ? null : (
     <DropdownMenu label={C.projectLabel} align="end"
       entries={projects.map((p) => ({ kind: 'item' as const, id: p.id, label: p.name, checked: p.id === projectId, onSelect: () => setPicked(p.id) }))}
-      trigger={(p) => <Button {...p} variant="outline" size="xs" aria-label={`${C.projectLabel}: ${name}`}><span className="max-w-48 truncate">{name}</span><ChevronDown /></Button>} />
+      trigger={(p) => <Button {...p} variant="secondary" size="xs" aria-label={`${C.projectLabel}: ${name}`}><span className="max-w-48 truncate">{name}</span><ChevronDown /></Button>} />
   );
   return (
     <Section name={S.section} title={S.section} bare
@@ -123,11 +123,11 @@ function Cell({ sc, cli }: { sc: Scope; cli: string }) {
     <div className="flex flex-col gap-1" data-cli={row.cli} data-scope-cell={sc.scope}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={TONE[row.status]} data-status={row.status}>{S.status[row.status]}</Badge>
-        {row.canApply ? <Button size="sm" variant="outline" disabled={sc.busy} aria-label={`${verb}: ${row.name} (${COLUMN[sc.scope]})`} onClick={() => void sc.open(row)}>{verb}</Button> : null}
+        {row.canApply ? <Button size="sm" variant="secondary" disabled={sc.busy} aria-label={`${verb}: ${row.name} (${COLUMN[sc.scope]})`} onClick={() => void sc.open(row)}>{verb}</Button> : null}
         {row.undoId ? (
           <DropdownMenu label={`${row.name} ${COLUMN[sc.scope]} menu`} align="end"
             entries={[{ kind: 'item', id: 'undo', label: C.undoButton, disabled: sc.busy, onSelect: () => void sc.undo(row) }]}
-            trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
         ) : null}
       </div>
       <p className="type-meta text-muted-foreground"><RowText row={row} /></p>

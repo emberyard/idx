@@ -65,7 +65,7 @@ export function WorkingRules({ scope: scopeProp, onScope }: { scope?: string; on
     <DropdownMenu label={C.scopeLabel} align="end"
       entries={[{ kind: 'item', id: USER, label: C.scopeUser, checked: scope === USER, onSelect: () => setScope(USER) },
         ...projects.map((p) => ({ kind: 'item' as const, id: p.id, label: p.name, checked: scope === p.id, onSelect: () => setScope(p.id) }))]}
-      trigger={(p) => <Button {...p} variant="outline" size="xs" aria-label={`${C.scopeLabel}: ${scopeName}`}><span className="max-w-48 truncate">{scopeName}</span><ChevronDown /></Button>} />
+      trigger={(p) => <Button {...p} variant="secondary" size="xs" aria-label={`${C.scopeLabel}: ${scopeName}`}><span className="max-w-48 truncate">{scopeName}</span><ChevronDown /></Button>} />
   );
   return (
     <>
@@ -115,7 +115,7 @@ function RuleRow({ rule, disabled, onToggle, onText, onReset }: { rule: WorkingR
         <Switch aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
         <DropdownMenu label={`${rule.title} menu`} align="end"
           entries={[{ kind: 'item', id: 'edit', label: `${C.editLabel}…`, onSelect: () => setOpen(!open) }]}
-          trigger={(p) => <IconButton {...p} label={`${rule.title}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`${rule.title}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
       </SettingRow>
     </div>
   );

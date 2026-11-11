@@ -66,12 +66,12 @@ export function BackupsSection({ status }: { status: BackupStatus }) {
   return (
     <Section name={P.sections.backups} menu={menu} more={more}>
       <SettingRow k="action:backupNow" label={C.backupNow} help={s ? (newest ? C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : undefined} more={C.cardIntro}>
-        <Button size="sm" variant="outline" loading={busy} disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{C.backupNow}</Button>
+        <Button size="sm" variant="secondary" loading={busy} disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{C.backupNow}</Button>
       </SettingRow>
       {s && all.length === 0 ? <SettingRow label={C.none} help={C.emptyCopies} /> : null}
       {all.filter((b) => !blocked(b, s?.appSchema)).map((b) => (
         <SettingRow key={b.name} label={new Date(b.createdAt).toLocaleString()} help={facts(b)}>
-          <Button size="sm" variant="outline" data-testid="backup-restore" onClick={() => setPicked(b.name)}>{C.restoreOne}</Button>
+          <Button size="sm" variant="secondary" data-testid="backup-restore" onClick={() => setPicked(b.name)}>{C.restoreOne}</Button>
         </SettingRow>
       ))}
       {all.filter((b) => blocked(b, s?.appSchema)).map((b) => (
@@ -82,7 +82,7 @@ export function BackupsSection({ status }: { status: BackupStatus }) {
       <Dialog open={picked !== null} onOpenChange={(o) => { if (!o) setPicked(null); }} title={C.restoreTitle} description={chosen ? C.restoreBody(new Date(chosen.createdAt).toLocaleString()) : ''} initialFocusRef={cancel}>
         <DialogFooter>
           <Button ref={cancel} variant="primary" onClick={() => setPicked(null)}>{C.restoreCancel}</Button>
-          <Button variant="outline" disabled={!picked} data-testid="backup-restore-confirm" onClick={() => void restore()}>{C.restoreButton}</Button>
+          <Button variant="secondary" disabled={!picked} data-testid="backup-restore-confirm" onClick={() => void restore()}>{C.restoreButton}</Button>
         </DialogFooter>
       </Dialog>
     </Section>

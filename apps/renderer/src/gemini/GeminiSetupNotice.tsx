@@ -60,12 +60,12 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
         {kind === 'missing' ? (
           <>
             <Button size="xs" variant="primary" onClick={() => void preload().openExternal(GEMINI_CLI.installDocsUrl)}>Install Gemini CLI</Button>
-            <Button size="xs" variant="outline" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
+            <Button size="xs" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : (
           <>
             <Button size="xs" variant="primary" onClick={() => actions.openSettings('profiles')}>Add API key</Button>
-            {check?.path ? <Button size="xs" variant="outline" onClick={() => void actions.signInToGemini(check.path!)}>Sign in with Google (work or school)</Button> : null}
+            {check?.path ? <Button size="xs" variant="secondary" onClick={() => void actions.signInToGemini(check.path!)}>Sign in with Google (work or school)</Button> : null}
           </>
         )}
         {onRetry ? <Button size="xs" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}

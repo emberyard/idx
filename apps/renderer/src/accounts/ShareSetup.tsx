@@ -50,7 +50,7 @@ export function ShareSetup({ account, onChanged }: { account: Profile; onChanged
                 <code className="min-w-0 max-w-full truncate font-mono text-muted-foreground" title={r.source}>{r.source}</code>
                 {r.state === 'broken' ? <Button size="xs" variant="ghost" aria-label={`${C.relink}: ${r.label}`} onClick={() => void apply(client.call('account.relinkShare', { id: account.id, item: r.id }))}>{C.relink}</Button> : null}
                 {r.state === 'own' && r.id !== 'settings' && r.id !== 'settingsLayer' && mode !== 'clean'
-                  ? <Button size="xs" variant="ghost-muted" aria-label={`${C.replaceWithLink}: ${r.label}`} onClick={() => void apply(client.call('account.relinkShare', { id: account.id, item: r.id, replace: true }))}>{C.replaceWithLink}</Button> : null}
+                  ? <Button size="xs" variant="quiet" aria-label={`${C.replaceWithLink}: ${r.label}`} onClick={() => void apply(client.call('account.relinkShare', { id: account.id, item: r.id, replace: true }))}>{C.replaceWithLink}</Button> : null}
                 <span className="basis-full text-muted-foreground">{r.detail ?? C.stateHint[r.state]}</span>
               </li>
             ))}

@@ -142,7 +142,7 @@ export function MeteredConfirm({ account, open, onCancel, onConfirm }: { account
         <p>{kindInfo(account).label}. {ACCOUNTS.copy.meteredBody}</p>
       </div>
       <div className="flex justify-end gap-2 p-4">
-        <Button ref={cancel} variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button ref={cancel} variant="secondary" onClick={onCancel}>Cancel</Button>
         <Button onClick={onConfirm}>{ACCOUNTS.copy.meteredConfirm}</Button>
       </div>
     </Dialog>

@@ -80,7 +80,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
           <p className="text-sm font-medium text-foreground">Antigravity is not running</p>
           <p className="text-xs text-muted-foreground">{resumable ? ANTIGRAVITY.copy.resumeHint : 'No conversation was recorded for this chat, so this starts a new one.'}</p>
           {lastError ? <p className="text-xs text-danger-text">{lastError}</p> : null}
-          <Button size="sm" variant="outline" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity in the terminal'}</Button>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity in the terminal'}</Button>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">

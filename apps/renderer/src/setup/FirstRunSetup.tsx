@@ -75,7 +75,7 @@ export function FirstRunSetup() {
             </ul>
           )}
           {list !== null && ready.length === 0 ? <p data-none-ready className="text-xs text-muted-foreground">{C.noneReady}</p> : null}
-          <div className="pt-2"><Button size="xs" variant="outline" onClick={check}>{C.checkAgain}</Button></div>
+          <div className="pt-2"><Button size="xs" variant="secondary" onClick={check}>{C.checkAgain}</Button></div>
         </section>
         {ready.length > 0 ? (
           <section aria-label={C.defaultHeading} className="flex flex-col gap-1">
@@ -88,7 +88,7 @@ export function FirstRunSetup() {
         {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); Done and Skip did the same. The row stays
             in view on a short window. The theme line went: it follows the Mac and changing it is not a first-run step. */}
         <div className="sticky bottom-0 -mx-4 -mb-4 flex justify-end gap-2 border-t border-border bg-card px-4 py-3">
-          <Button ref={skip} variant="outline" onClick={close}>{C.skip}</Button>
+          <Button ref={skip} variant="secondary" onClick={close}>{C.skip}</Button>
           <Button data-first-run-open-folder onClick={() => { close(); void actions.addFolder(); }}>{C.openFolder}</Button>
         </div>
       </div>

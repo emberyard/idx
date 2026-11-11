@@ -54,7 +54,7 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
       {asking ? (
         <span className="absolute inset-y-0 right-0 flex items-center gap-1 bg-card pl-3 pr-2" data-testid="activity-scheduled-confirm">
           <span className="type-meta">{C.cancelAsk}</span>
-          <Button size="sm" variant="outline" onClick={() => { setAsking(false); onCancel(item); }}>{C.cancelYes}</Button>
+          <Button size="sm" variant="secondary" onClick={() => { setAsking(false); onCancel(item); }}>{C.cancelYes}</Button>
           <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>{C.cancelKeep}</Button>
         </span>
       ) : (

@@ -19,7 +19,7 @@ export function ConfirmChange({ open, onOpenChange, title, body, confirm, onConf
     <Dialog open={open} onOpenChange={onOpenChange} title={title} initialFocusRef={cancel}>
       <div data-testid={testId} className="flex flex-col gap-3 p-4 type-ui">{body}</div>
       <DialogFooter>
-        <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+        <Button ref={cancel} variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button data-testid={testId ? `${testId}-confirm` : 'confirm-change'} onClick={() => { onOpenChange(false); onConfirm(); }}>{confirm}</Button>
       </DialogFooter>
     </Dialog>
@@ -102,7 +102,7 @@ export function BypassKinds() {
               <div className="rounded-lg border border-border bg-card">
                 {rows.map(({ projectId, key }) => (
                   <SettingRow key={`${projectId}|${key}`} label={heldKeyLabel(key)} help={sentence(projects[projectId]?.name ?? projectId)} attrs={{ 'data-bypass-learned': key, 'data-setting-item': `${projectId}|${key}` }}>
-                    <Button size="sm" variant="outline" onClick={() => drop(projectId, key)}>{C.remove}</Button>
+                    <Button size="sm" variant="secondary" onClick={() => drop(projectId, key)}>{C.remove}</Button>
                   </SettingRow>
                 ))}
               </div>
@@ -122,6 +122,6 @@ export function BypassKinds() {
 function ForgetMenu({ onReset }: { onReset(): void }) {
   return (
     <DropdownMenu label={C.learnedTitle} align="end" entries={[{ kind: 'item', id: 'reset-stop', label: C.reset, onSelect: onReset }]}
-      trigger={(p) => <IconButton {...p} label={`${C.learnedTitle}: more`} size="xs" variant="ghost-muted" data-testid="bypass-reset-stop-open"><EllipsisVertical aria-hidden /></IconButton>} />
+      trigger={(p) => <IconButton {...p} label={`${C.learnedTitle}: more`} size="xs" variant="quiet" data-testid="bypass-reset-stop-open"><EllipsisVertical aria-hidden /></IconButton>} />
   );
 }

@@ -25,7 +25,7 @@ export function ResetSlot({ changed, label, onReset }: { changed: boolean; label
     <span data-reset-slot className="flex size-control-xs shrink-0 items-center justify-center">
       {changed ? (
         <Tooltip label={C.reset} side="top">
-          <IconButton label={`${C.reset}: ${label}`} size="xs" variant="ghost-muted" data-testid="setting-reset" onClick={onReset}
+          <IconButton label={`${C.reset}: ${label}`} size="xs" variant="quiet" data-testid="setting-reset" onClick={onReset}
             className="opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 [&_svg]:size-icon-sm">
             <RotateCcw aria-hidden />
           </IconButton>
@@ -181,7 +181,7 @@ export function SelectRow<V extends string>({ k, label, help, more, enc, model, 
       <DropdownMenu label={w.label} align="end"
         entries={options.map((o) => ({ kind: 'item', id: o.value, label: o.label, checked: o.value === m.value, onSelect: () => { if (o.value !== m.value) (onChange ?? m.set)(o.value); } }))}
         trigger={(p) => (
-          <Button {...p} {...(testId ? { 'data-testid': testId } : {})} variant="outline" size="sm" disabled={disabled || !m.ready} aria-label={`${w.label}: ${current?.label ?? ''}`} className={cn('justify-between', width)}>
+          <Button {...p} {...(testId ? { 'data-testid': testId } : {})} variant="secondary" size="sm" disabled={disabled || !m.ready} aria-label={`${w.label}: ${current?.label ?? ''}`} className={cn('justify-between', width)}>
             <span className="min-w-0 truncate">{current?.label ?? String(m.value ?? '')}</span><ChevronDown />
           </Button>
         )} />
@@ -274,14 +274,14 @@ export function ListRow({ k, label, help, more, items, onAdd, onRemove, placehol
               {items.map((it) => (
                 <li key={it} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
                   <span className="min-w-0 truncate">{it}</span>
-                  <IconButton label={`Remove ${it}`} size="xs" variant="ghost-muted" onClick={() => onRemove(it)} className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100"><X aria-hidden /></IconButton>
+                  <IconButton label={`Remove ${it}`} size="xs" variant="quiet" onClick={() => onRemove(it)} className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100"><X aria-hidden /></IconButton>
                 </li>
               ))}
             </ul>
           )}
           <div className="flex items-center gap-2 pt-1">
             <Input size="sm" aria-label={`Add to ${w.label}`} value={draft} placeholder={placeholder ?? ''} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
-            <Button size="sm" variant="outline" onClick={add}>{C.add}</Button>
+            <Button size="sm" variant="secondary" onClick={add}>{C.add}</Button>
           </div>
         </div>
       )} />
@@ -295,12 +295,12 @@ export function DangerRow({ k, label, help, more, action, title, body, confirm, 
   const cancel = useRef<HTMLButtonElement>(null);
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more}>
-      <Button size="sm" variant="outline" disabled={disabled} className="text-danger-text" onClick={() => setOpen(true)}>{action}</Button>
+      <Button size="sm" variant="secondary" disabled={disabled} className="text-danger-text" onClick={() => setOpen(true)}>{action}</Button>
       <Dialog open={open} onOpenChange={setOpen} title={title} severity="danger" initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4 type-ui">{body}</div>
         <DialogFooter>
-          <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button variant="destructive" data-testid="danger-confirm" onClick={() => { setOpen(false); void run(); }}>{confirm}</Button>
+          <Button ref={cancel} variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="danger" data-testid="danger-confirm" onClick={() => { setOpen(false); void run(); }}>{confirm}</Button>
         </DialogFooter>
       </Dialog>
     </SettingRow>
@@ -312,7 +312,7 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
   const w = wordsOf(k, label, help);
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more}>
-      <Button size="sm" variant="outline" loading={busy} disabled={disabled} onClick={onClick}>{action}</Button>
+      <Button size="sm" variant="secondary" loading={busy} disabled={disabled} onClick={onClick}>{action}</Button>
     </SettingRow>
   );
 }
@@ -328,7 +328,7 @@ export function Section({ name, title, menu, menuKey, more, bare = false, childr
         <h2 className="group-label text-muted-foreground">{title ?? name}</h2>
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
-            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{more}</p> : null}

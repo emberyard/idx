@@ -40,7 +40,7 @@ export function ChatCopies() {
             {c.idle && c.bytes > 0 && freed[c.sessionId] === undefined ? (
               <>
                 <span data-reclaim-size={c.sessionId} className="type-meta text-muted-foreground">{C.reclaimWould(byteText(c.bytes))}</span>
-                <Button size="sm" variant="outline" data-reclaim={c.sessionId} onClick={() => { setError(''); setAsk({ sessionId: c.sessionId, paths: c.paths, bytes: c.bytes }); }}>{C.reclaim}</Button>
+                <Button size="sm" variant="secondary" data-reclaim={c.sessionId} onClick={() => { setError(''); setAsk({ sessionId: c.sessionId, paths: c.paths, bytes: c.bytes }); }}>{C.reclaim}</Button>
               </>
             ) : freed[c.sessionId] === undefined ? <span className="type-meta text-muted-foreground">{C.copiesRecent}</span> : null}
           </div>

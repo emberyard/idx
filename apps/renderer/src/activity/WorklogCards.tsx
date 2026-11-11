@@ -42,7 +42,7 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
         <span className="flex-1" />
         <span className="min-w-0 truncate type-meta text-muted-foreground" title={base}>{C.trackerLabel}: <span className="text-foreground">{base || C.trackerNotSet}</span></span>
         <DropdownMenu label={C.worklogTitle} align="end" entries={[{ kind: 'item', id: 'address', label: `${USAGE_ACTIVITY.page.copy.time.ticketAddress}…`, onSelect: () => setAsking({ open: null }) }]}
-          trigger={(p) => <IconButton {...p} label={`${C.worklogTitle}: ${USAGE_ACTIVITY.page.copy.time.ticketAddress}`} size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`${C.worklogTitle}: ${USAGE_ACTIVITY.page.copy.time.ticketAddress}`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
       </div>
       {asking ? <TrackerPrompt initial={base} onSave={(a) => save(a, asking.open)} onCancel={() => setAsking(null)} /> : null}
       {cards.length === 0 ? <div data-worklog-none><EmptyState compact icon={ClipboardList} title={C.worklogNone} /></div> : (
@@ -63,8 +63,8 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
                 <p className="text-xs text-muted-foreground">{C.worklogSuggest}: <span className="font-mono text-foreground">{c.spent}</span></p>
                 <p className="line-clamp-2 text-xs" title={c.comment} data-worklog-comment>{c.comment}</p>
                 <div className="flex flex-wrap gap-2 pt-0.5">
-                  <Button size="sm" variant="outline" onClick={() => copy(c.copyText)}>{C.copy}</Button>
-                  <Button size="sm" variant="outline" onClick={() => { if (ticketUrl(base, c.ticketKey)) open(c.ticketKey, base); else setAsking({ open: c.ticketKey }); }}>{C.openTicket}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => copy(c.copyText)}>{C.copy}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => { if (ticketUrl(base, c.ticketKey)) open(c.ticketKey, base); else setAsking({ open: c.ticketKey }); }}>{C.openTicket}</Button>
                 </div>
               </div>
             </Card>

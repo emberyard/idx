@@ -1,10 +1,8 @@
 {
   "gemini/GeminiPreflight.tsx": {
-    "deprecated-variant": 1,
     "xs-outside-row": 1
   },
   "gemini/GeminiSetupNotice.tsx": {
-    "deprecated-variant": 2,
     "hand-card": 1,
     "raw-button": 1,
     "xs-outside-row": 5

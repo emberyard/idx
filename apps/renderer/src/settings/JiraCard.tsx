@@ -59,15 +59,15 @@ export function JiraCard() {
         </SettingRow>
         {configured ? (
           <SettingRow label={c.remove}>
-            <Button size="sm" variant="outline" disabled={busy} className="text-danger-text" onClick={() => setConfirm(true)}>{c.remove}</Button>
+            <Button size="sm" variant="secondary" disabled={busy} className="text-danger-text" onClick={() => setConfirm(true)}>{c.remove}</Button>
           </SettingRow>
         ) : null}
       </Section>
       <Dialog open={confirm} onOpenChange={setConfirm} title={c.remove} severity="danger" initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4 type-ui">{status?.site && status.email ? c.connected(status.site, status.email) : c.notConnected}</div>
         <DialogFooter>
-          <Button ref={cancel} variant="outline" onClick={() => setConfirm(false)}>Cancel</Button>
-          <Button variant="destructive" data-testid="danger-confirm" onClick={() => { setConfirm(false); void run(() => client.call('jira.clear', {}), () => { setSite(''); setEmail(''); setToken(''); }); }}>{c.remove}</Button>
+          <Button ref={cancel} variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
+          <Button variant="danger" data-testid="danger-confirm" onClick={() => { setConfirm(false); void run(() => client.call('jira.clear', {}), () => { setSite(''); setEmail(''); setToken(''); }); }}>{c.remove}</Button>
         </DialogFooter>
       </Dialog>
       {lab.state === 'off' ? <p data-jira-off className="text-xs text-muted-foreground">{c.switchOff}</p> : null}

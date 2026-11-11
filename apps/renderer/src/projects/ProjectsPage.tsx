@@ -71,7 +71,7 @@ export function ProjectsPage() {
           <Button size="xs" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
         </Tooltip>
         <Tooltip label={PROJECTS_PAGE.addProjectHint} keys={keysFor('project.open')}>
-          <Button size="xs" variant="outline" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
+          <Button size="xs" variant="secondary" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
         </Tooltip>
       </header>
       <div role="tablist" aria-label={PROJECTS_PAGE.tablist} className="flex items-center gap-1"
@@ -92,7 +92,7 @@ export function ProjectsPage() {
               <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-chats-drill" data-drill={drill ?? 'none'}>
                 <div className="flex items-center gap-2 border-b border-border px-3 py-2">
                   <Tooltip label={PROJECTS_PAGE.backToProjects}>
-                    <IconButton label={PROJECTS_PAGE.backToProjects} size="sm" variant="ghost-muted" data-testid="projects-chats-back" onClick={() => setDrill(undefined)}><ArrowLeft /></IconButton>
+                    <IconButton label={PROJECTS_PAGE.backToProjects} size="sm" variant="quiet" data-testid="projects-chats-back" onClick={() => setDrill(undefined)}><ArrowLeft /></IconButton>
                   </Tooltip>
                   <h2 className="flex min-w-0 items-center gap-2 card-title text-foreground">
                     {drillProject ? <PlaceIcon project={drillProject} className="size-icon shrink-0 text-muted-foreground" /> : null}

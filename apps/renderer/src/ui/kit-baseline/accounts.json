@@ -1,12 +1,10 @@
 {
   "accounts/AccountFolder.tsx": {
-    "deprecated-variant": 4,
     "raw-button": 1,
     "raw-check": 1,
     "xs-outside-row": 6
   },
   "accounts/AccountInfoPanel.tsx": {
-    "deprecated-variant": 1,
     "xs-outside-row": 2
   },
   "accounts/AddAccountWizard.tsx": {
@@ -16,19 +14,14 @@
   "accounts/ContinueWithAccount.tsx": {
     "xs-outside-row": 1
   },
-  "accounts/ExistingFolder.tsx": {
-    "deprecated-variant": 1
-  },
   "accounts/HomeAccounts.tsx": {
     "raw-button": 1
   },
   "accounts/LimitReached.tsx": {
-    "deprecated-variant": 3,
     "title-on-control": 2,
     "xs-outside-row": 5
   },
   "accounts/LimitStopped.tsx": {
-    "deprecated-variant": 1,
     "xs-outside-row": 1
   },
   "accounts/PlanUsageChip.tsx": {
@@ -37,27 +30,21 @@
     "title-on-control": 1
   },
   "accounts/ShareSetup.tsx": {
-    "deprecated-variant": 1,
     "raw-button": 1,
     "raw-check": 1,
     "xs-outside-row": 2
   },
   "accounts/SignInPanel.tsx": {
-    "deprecated-variant": 4,
     "raw-button": 1,
     "xs-outside-row": 7
   },
   "accounts/SpendBanner.tsx": {
     "raw-button": 1
   },
-  "accounts/SwitchAccount.tsx": {
-    "deprecated-variant": 1
-  },
   "accounts/capabilities.tsx": {
     "raw-button": 2
   },
   "accounts/parts.tsx": {
-    "deprecated-variant": 1,
     "hand-meter": 1
   }
 }

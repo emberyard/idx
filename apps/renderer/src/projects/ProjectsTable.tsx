@@ -91,9 +91,9 @@ function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
       {/* ticket 1183: the ⋯ menu is on every row at rest (quiet); Open and Pin join it on hover, focus or the selected row. */}
       <div className="absolute right-2 flex items-center gap-1 rounded-md pl-2" data-row-actions>
         <span className="flex items-center gap-1 rounded-md bg-card pl-1 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100">
-          <Button size="xs" variant="outline" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
+          <Button size="xs" variant="secondary" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
           <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
-            <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
+            <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="quiet" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
               <Pin />
             </IconButton>
           </Tooltip>

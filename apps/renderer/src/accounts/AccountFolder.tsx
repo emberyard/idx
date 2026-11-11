@@ -90,8 +90,8 @@ export function RetiredFolders({ refreshKey }: { refreshKey: unknown }) {
                   onClick={() => void client.call('account.revealRetired', { path: f.path }).catch((e: unknown) => toast({ title: "Couldn't open the folder", description: errText(e), tone: 'error' }))}>{C.reveal}</Button>
                 <Button size="xs" variant="ghost" aria-label={`${C.copyPath}: ${f.label}`} onClick={() => copyText(f.path)}>{C.copyPath}</Button>
                 {f.exists
-                  ? <Button size="xs" variant="ghost-muted" aria-label={`${C.alsoDelete} ${f.label}`} onClick={() => setTarget(f)}>{C.alsoDelete}</Button>
-                  : <Button size="xs" variant="ghost-muted" aria-label={`${C.dismiss}: ${f.label}`} onClick={() => void client.call('account.dismissFolder', { path: f.path }).then(load)}>{C.dismiss}</Button>}
+                  ? <Button size="xs" variant="quiet" aria-label={`${C.alsoDelete} ${f.label}`} onClick={() => setTarget(f)}>{C.alsoDelete}</Button>
+                  : <Button size="xs" variant="quiet" aria-label={`${C.dismiss}: ${f.label}`} onClick={() => void client.call('account.dismissFolder', { path: f.path }).then(load)}>{C.dismiss}</Button>}
               </div>
             </div>
           ))}
@@ -135,8 +135,8 @@ function DeleteFilesDialog({ target, onClose, onDone }: { target: RetiredFolder 
         ) : null}
         {error ? <p role="alert" className="text-xs text-danger-text">{error}</p> : null}
         <div className="flex justify-end gap-2">
-          <Button ref={cancel} variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={!ready} onClick={go}>{C.deleteConfirm}</Button>
+          <Button ref={cancel} variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" disabled={!ready} onClick={go}>{C.deleteConfirm}</Button>
         </div>
       </div>
     </Dialog>

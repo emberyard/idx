@@ -3,30 +3,25 @@
     "hand-card": 1
   },
   "projects/ArchivedTab.tsx": {
-    "deprecated-variant": 4,
     "hand-card": 1,
     "raw-button": 2,
     "raw-check": 2,
     "raw-input": 1
   },
   "projects/FoundFolders.tsx": {
-    "deprecated-variant": 5,
     "raw-button": 1
   },
   "projects/PastChatsTab.tsx": {
-    "deprecated-variant": 4,
     "hand-chip": 1,
     "raw-input": 1
   },
   "projects/ProjectsPage.tsx": {
-    "deprecated-variant": 2,
     "hand-card": 1,
     "hand-tablist": 1,
     "raw-button": 1,
     "xs-outside-row": 2
   },
   "projects/ProjectsTable.tsx": {
-    "deprecated-variant": 2,
     "raw-button": 3,
     "raw-input": 1,
     "title-on-control": 1

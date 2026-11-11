@@ -1,10 +1,8 @@
 {
   "activity/ActivityPage.tsx": {
-    "deprecated-variant": 4,
     "raw-input": 2
   },
   "activity/CostRegion.tsx": {
-    "deprecated-variant": 3,
     "raw-button": 3,
     "title-on-control": 2
   },
@@ -12,7 +10,6 @@
     "raw-table": 4
   },
   "activity/FilterPopover.tsx": {
-    "deprecated-variant": 1,
     "raw-button": 1,
     "raw-input": 2,
     "raw-select": 5
@@ -21,13 +18,11 @@
     "raw-button": 1
   },
   "activity/LimitsRegion.tsx": {
-    "deprecated-variant": 2,
     "hand-card": 1,
     "hand-meter": 1,
     "raw-input": 1
   },
   "activity/ScheduledRegion.tsx": {
-    "deprecated-variant": 1,
     "raw-button": 1,
     "title-on-control": 1
   },
@@ -35,7 +30,6 @@
     "hand-card": 1
   },
   "activity/WorklogCards.tsx": {
-    "deprecated-variant": 3,
     "hand-card": 1
   },
   "activity/parts.tsx": {

@@ -83,7 +83,7 @@ function ItemRow({ item, onSave }: { item: LayeredItemView; onSave: (text: strin
             { kind: 'item', id: 'edit', label: `${C.edit}…`, onSelect: () => setEditing(!editing) },
             { kind: 'item', id: 'diff', label: C.diff, checked: showDiff, onSelect: () => setShowDiff(!showDiff) },
           ]}
-          trigger={(p) => <IconButton {...p} label={`${item.title}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`${item.title}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
       </SettingRow>
     </div>
   );

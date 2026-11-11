@@ -269,7 +269,7 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
           options={CUSTOM.copy.headers.map(([value, label, hint]) => ({ value, label, hint }))} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="xs" variant="outline" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
+        <Button type="button" size="xs" variant="secondary" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
         {check.text ? (
           <span role="status" data-testid="endpoint-check" data-ok={check.ok || undefined} className={cn('text-xs', check.ok ? 'text-ok-text' : 'text-muted-foreground')}>{check.text}</span>
         ) : null}
@@ -375,7 +375,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
           {kind === 'antigravity-google' ? <AntigravityTypeField values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
           {FIELDS[kind].some((f) => f.secret) ? <SecretsNote status={secrets} /> : null}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === '' || (useExisting && !folderOk)}>Add</Button>
           </div>
         </form>
@@ -441,7 +441,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const problem = !checking && status?.problem ? (
     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-problem">
       <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status)}</span>
-      <Button size="xs" variant="outline" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
+      <Button size="xs" variant="secondary" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
       {info.signIn ? null : <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
     </span>
   ) : null;
@@ -487,7 +487,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {!checking && status?.state === 'not-signed-in' && info.signIn && !signIn ? (
             <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-signed-out-hint">
               <span>Sign in to use this account.</span>
-              <Button size="xs" variant="outline" aria-label={`Sign in ${account.label} (from status)`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
+              <Button size="xs" variant="secondary" aria-label={`Sign in ${account.label} (from status)`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
             </span>
           ) : null}
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
@@ -495,7 +495,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {sameNameAs && !renaming ? (
             <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{ACCOUNTS.copy.duplicateNameExisting(sameNameAs)}</span>
-              <Button size="xs" variant="outline" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
+              <Button size="xs" variant="secondary" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
             </span>
           ) : null}
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
@@ -505,10 +505,10 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {info.signIn && !signedIn ? (
-            <Button size="sm" variant="outline" aria-label={`Sign in ${account.label}`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
+            <Button size="sm" variant="secondary" aria-label={`Sign in ${account.label}`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
           ) : null}
           <DropdownMenu label={`${account.label} menu`} align="end" entries={entries}
-            trigger={(p) => <IconButton {...p} label={`${account.label}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={`${account.label}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
         </div>
       </div>
       <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
@@ -529,7 +529,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             </div>
           </Fold>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
             <Button onClick={() => void save()}>Save</Button>
           </div>
         </div>
@@ -537,8 +537,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
       <Dialog open={removing} onOpenChange={setRemoving} severity="danger" title={ACCOUNTS.folder.copy.removeTitle(account.label)} initialFocusRef={cancelRemove}
         description={ACCOUNTS.folder.copy.removeBody}>
         <div className="flex justify-end gap-2 p-4">
-          <Button ref={cancelRemove} variant="outline" onClick={() => setRemoving(false)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => void remove()}>Remove from {PRODUCT_NAME}</Button>
+          <Button ref={cancelRemove} variant="secondary" onClick={() => setRemoving(false)}>Cancel</Button>
+          <Button variant="danger" onClick={() => void remove()}>Remove from {PRODUCT_NAME}</Button>
         </div>
       </Dialog>
     </div>
@@ -664,7 +664,7 @@ export function AddAccountButton({ provider, foot = false }: { provider?: 'claud
   const { openAdd } = useAccountsCtx();
   const name = provider ? AGENT_CHOICE_LABEL[provider] : null;
   return (
-    <Button size="sm" variant="outline" {...(name ? { 'aria-label': `Add account to ${name}` } : {})} data-testid={foot ? 'cli-card-add-account' : 'accounts-add-account'}
+    <Button size="sm" variant="secondary" {...(name ? { 'aria-label': `Add account to ${name}` } : {})} data-testid={foot ? 'cli-card-add-account' : 'accounts-add-account'}
       onClick={() => openAdd(provider ? FOOT_KIND[provider] : undefined)}><Plus />Add account</Button>
   );
 }
@@ -832,10 +832,10 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
                         <p>{C.repairAsk(f.repair.willDo)}</p>
                         <div className="flex gap-2">
                           <Button size="sm" onClick={() => repair(d.id, f.repair!.id)}>{C.repairConfirm}</Button>
-                          <Button size="sm" variant="outline" onClick={() => setAsking(null)}>{C.repairCancel}</Button>
+                          <Button size="sm" variant="secondary" onClick={() => setAsking(null)}>{C.repairCancel}</Button>
                         </div>
                       </div>
-                    ) : <Button size="sm" variant="outline" className="mt-2" disabled={report.busy} onClick={() => setAsking(f.repair!.id)}>{f.repair.label}</Button>) : null}
+                    ) : <Button size="sm" variant="secondary" className="mt-2" disabled={report.busy} onClick={() => setAsking(f.repair!.id)}>{f.repair.label}</Button>) : null}
                   </li>
                 ))}
               </ol>
@@ -848,8 +848,8 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
           </>
         ) : null}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={!text} onClick={() => { void navigator.clipboard?.writeText(text ?? '').then(() => toast({ title: 'Copied' }), () => toast({ title: "Couldn't copy", tone: 'error' })); }}>Copy</Button>
-          <Button variant="outline" disabled={report.busy || !target} onClick={() => target && run(target.id)}>Run again</Button>
+          <Button variant="secondary" disabled={!text} onClick={() => { void navigator.clipboard?.writeText(text ?? '').then(() => toast({ title: 'Copied' }), () => toast({ title: "Couldn't copy", tone: 'error' })); }}>Copy</Button>
+          <Button variant="secondary" disabled={report.busy || !target} onClick={() => target && run(target.id)}>Run again</Button>
           <Button ref={close} onClick={onClose}>Close</Button>
         </div>
       </div>

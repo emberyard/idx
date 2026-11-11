@@ -107,7 +107,7 @@ function BalanceEditor({ id, onDone }: { id: string; onDone: () => void }) {
         <input aria-label={L.balanceInput} inputMode="decimal" placeholder={L.balanceInput} value={text} autoFocus onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') set(); if (e.key === 'Escape') onDone(); }}
           className="h-control-sm w-44 rounded-md border border-border bg-background px-2 type-ui tabular-nums focus-ring" />
-        <Button size="sm" variant="outline" disabled={!ok} onClick={set}>{L.balanceSet}</Button>
+        <Button size="sm" variant="secondary" disabled={!ok} onClick={set}>{L.balanceSet}</Button>
       </div>
     </div>
   );
@@ -142,7 +142,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
         <span className="shrink-0 type-meta text-muted-foreground" data-testid="activity-limit-cli">{a.cli}</span>
         <span className="flex-1" />
         {entries.length > 0 ? <span className="opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100">
-          <DropdownMenu label={`${a.label} actions`} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={`${a.label} actions`} size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
+          <DropdownMenu label={`${a.label} actions`} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={`${a.label} actions`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
         </span> : null}
       </header>
       {c.kind === 'plan' ? <ul className="flex flex-col gap-3">{a.windows.map((w) => <WindowBlock key={w.id} w={w} now={now} />)}</ul> : null}

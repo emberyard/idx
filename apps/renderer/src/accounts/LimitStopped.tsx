@@ -21,7 +21,7 @@ export function LimitResume({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState(false);
   if (working) return null;
   if (reach?.resetsAt !== undefined) return <span data-testid="limit-resume-after" className="text-xs text-muted-foreground">{C.resumeAfter(whenText(reach.resetsAt, now))}</span>;
-  return <Button size="xs" variant="ghost-muted" data-action="resume" disabled={busy} onClick={() => { setBusy(true); void sa.continueTurn(sessionId).finally(() => setBusy(false)); }}>{C.resume}</Button>;
+  return <Button size="xs" variant="quiet" data-action="resume" disabled={busy} onClick={() => { setBusy(true); void sa.continueTurn(sessionId).finally(() => setBusy(false)); }}>{C.resume}</Button>;
 }
 
 /**

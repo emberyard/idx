@@ -65,7 +65,7 @@ async function openRuntimeLicences() {
 function LinkRow({ label, button, aria, url }: { label: string; button: string; aria: string; url: string }) {
   return (
     <SettingRow label={label}>
-      <Button size="sm" variant="outline" aria-label={aria} onClick={() => void preload().openExternal(url)}>{button}<ExternalLink aria-hidden /></Button>
+      <Button size="sm" variant="secondary" aria-label={aria} onClick={() => void preload().openExternal(url)}>{button}<ExternalLink aria-hidden /></Button>
     </SettingRow>
   );
 }
@@ -106,7 +106,7 @@ export function About() {
       <Section name={P.sections.links} more={<><span className="block">{ABOUT.bringYourOwn}</span><span className="mt-1 block">{ABOUT.gemini}</span><span className="mt-1 block">{ABOUT.independence}</span></>}>
         {guideOn ? (
           <SettingRow label={GUIDE.settingsRow} help={GUIDE.settingsHint}>
-            <Button size="sm" variant="outline" aria-label={GUIDE.settingsRow} onClick={() => openInAppGuide()}>{GUIDE.title}</Button>
+            <Button size="sm" variant="secondary" aria-label={GUIDE.settingsRow} onClick={() => openInAppGuide()}>{GUIDE.title}</Button>
           </SettingRow>
         ) : null}
         <LinkRow label={P.website} button="Open" aria="Open website" url={ABOUT.siteUrl} />
@@ -117,10 +117,10 @@ export function About() {
       <Section name={P.sections.licence}><AppLicence /></Section>
       <Section name={P.sections.notices}>
         <SettingRow label={P.noticesLabel} help={P.noticesHelp}>
-          <Button size="sm" variant="outline" aria-label="View third-party notices" onClick={() => actions.openSettings('notices')}>View</Button>
+          <Button size="sm" variant="secondary" aria-label="View third-party notices" onClick={() => actions.openSettings('notices')}>View</Button>
         </SettingRow>
         <SettingRow label={P.runtimeLabel} help={P.runtimeHelp}>
-          <Button size="sm" variant="outline" aria-label="Open Chromium and Node.js licences" onClick={() => void openRuntimeLicences()}>Open</Button>
+          <Button size="sm" variant="secondary" aria-label="Open Chromium and Node.js licences" onClick={() => void openRuntimeLicences()}>Open</Button>
         </SettingRow>
       </Section>
     </Sections>
@@ -198,8 +198,8 @@ function UpdateCheckNote({ failure, onDismiss }: { failure: NonNullable<ReturnTy
   return (
     <div data-testid="update-check-note" role="status" className="flex items-center gap-2 border-t border-border px-4 py-2 text-xs text-muted-foreground">
       <p className="min-w-0 flex-1">{failure.text}{failure.at ? ` ${failure.at}` : ''}</p>
-      <Button size="sm" variant="outline" onClick={() => void preload().update.check()}>{UPDATE_UI.retry}</Button>
-      <IconButton label={UPDATE_UI.dismissNote} size="xs" shape="round" variant="ghost-muted" onClick={onDismiss}><X /></IconButton>
+      <Button size="sm" variant="secondary" onClick={() => void preload().update.check()}>{UPDATE_UI.retry}</Button>
+      <IconButton label={UPDATE_UI.dismissNote} size="xs" shape="round" variant="quiet" onClick={onDismiss}><X /></IconButton>
     </div>
   );
 }

@@ -58,7 +58,7 @@ function AutoParkConfirm({ row, next, onDone }: { row: LabRow; next: LabState; o
           </ul>
         ) : null}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => onDone(false)}>{C.cancel}</Button>
+          <Button variant="secondary" onClick={() => onDone(false)}>{C.cancel}</Button>
           <Button ref={go} data-auto-park-go disabled={loaded === null} onClick={() => { usePrefs.getState().update({ autoParkConfirmed: true }); onDone(true); }}>{C.confirm}</Button>
         </div>
       </div>
@@ -108,7 +108,7 @@ export function FoundFoldersDetail() {
         </label>
         <span className="flex-1" />
         <Button size="xs" variant="ghost" data-found-reset disabled={!loaded || isDefault} onClick={() => void save(true)}>{C.settingsReset}</Button>
-        <Button size="xs" variant="outline" data-found-save disabled={!loaded} onClick={() => void save(false)}>{C.settingsSave}</Button>
+        <Button size="xs" variant="secondary" data-found-save disabled={!loaded} onClick={() => void save(false)}>{C.settingsSave}</Button>
       </div>
     </div>
   );

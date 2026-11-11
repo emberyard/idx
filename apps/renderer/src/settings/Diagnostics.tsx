@@ -62,9 +62,9 @@ export function Diagnostics() {
   return (
     <Sections>
       <PageActions>
-        <Button size="sm" variant="outline" onClick={data.retry}><RefreshCw aria-hidden />Refresh</Button>
-        <Button size="sm" variant="outline" onClick={() => void preload().obs.revealLogs()}><FolderOpen aria-hidden />Show logs</Button>
-        <Button size="sm" variant="outline" onClick={openReport}>Report an issue…</Button>
+        <Button size="sm" variant="secondary" onClick={data.retry}><RefreshCw aria-hidden />Refresh</Button>
+        <Button size="sm" variant="secondary" onClick={() => void preload().obs.revealLogs()}><FolderOpen aria-hidden />Show logs</Button>
+        <Button size="sm" variant="secondary" onClick={openReport}>Report an issue…</Button>
       </PageActions>
       <p className="flex items-center gap-1.5 type-meta text-muted-foreground"><ShieldCheck aria-hidden className="size-icon" />Stays on this Mac. No chats, prompts or file contents are recorded.</p>
       <AsyncBoundary status={data.status} error={data.error} isEmpty={!d} onRetry={data.retry} errorTitle="Diagnostics didn't load" empty={null}

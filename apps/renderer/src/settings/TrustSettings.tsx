@@ -93,7 +93,7 @@ export function ProjectTrustDialog() {
         </div>
         <div className="flex justify-between gap-2 p-4">
           <Button variant="ghost" disabled={!own} onClick={() => setProjectTrust(projectId, null)}>Follow Settings</Button>
-          <Button ref={done} variant="outline" onClick={close}>Done</Button>
+          <Button ref={done} variant="secondary" onClick={close}>Done</Button>
         </div>
       </Dialog>
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setProjectTrust(projectId, 'full'); }} />
@@ -141,7 +141,7 @@ export function AllowRules() {
       {rules.status === 'error' ? note('Could not read the rules.', 'allow-rules-error') : null}
       {list.map((r) => (
         <SettingRow key={`${r.projectId}\u0000${r.rule}`} label={r.rule} help={`${r.projectName}.`} attrs={{ 'data-allow-rule': r.rule, 'data-setting-item': `${r.projectId}|${r.rule}` }}>
-          <IconButton size="xs" variant="ghost-muted" label={`Remove rule ${r.rule} in ${r.projectName}`} onClick={() => remove(r.projectId, r.rule)}><X /></IconButton>
+          <IconButton size="xs" variant="quiet" label={`Remove rule ${r.rule} in ${r.projectName}`} onClick={() => remove(r.projectId, r.rule)}><X /></IconButton>
         </SettingRow>
       ))}
     </Section>

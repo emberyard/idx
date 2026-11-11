@@ -56,7 +56,7 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
           <dt className="text-muted-foreground"><label htmlFor="account-note">{I.rows.note}</label></dt>
           <dd><Input id="account-note" aria-label={I.rows.note} value={note} maxLength={I.noteMax} placeholder="for example: work, 20x" onChange={(e) => setNote(e.target.value)} onBlur={saveNote} /></dd>
         </dl>
-        <div className="flex justify-end"><Button ref={close} variant="outline" onClick={() => { saveNote(); onClose(); }}>Close</Button></div>
+        <div className="flex justify-end"><Button ref={close} variant="secondary" onClick={() => { saveNote(); onClose(); }}>Close</Button></div>
       </div>
     </Dialog>
   );

@@ -88,7 +88,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
                 {off ? null : (
                   <DropdownMenu label={`${s.name} menu`} align="end"
                     entries={[{ kind: 'item', id: 'reconnect', label: MCP.copy.reconnect, icon: RefreshCw, disabled: pending, onSelect: () => void act(s, 'reconnect') }]}
-                    trigger={(p) => <IconButton {...p} label={`${s.name}: more`} size="xs" variant="ghost-muted"><EllipsisVertical aria-hidden /></IconButton>} />
+                    trigger={(p) => <IconButton {...p} label={`${s.name}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
                 )}
               </SettingRow>
             </li>
@@ -112,7 +112,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
               </div>
               <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
               <div className="flex shrink-0 items-center gap-1">
-                {off ? null : <Button size="xs" variant="outline" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}>{pending ? <Loader /> : <RefreshCw aria-hidden />}{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
+                {off ? null : <Button size="xs" variant="secondary" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}>{pending ? <Loader /> : <RefreshCw aria-hidden />}{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
                 <Button size="xs" variant="ghost" disabled={pending} aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} onClick={() => void act(s, off ? 'on' : 'off')}><Power aria-hidden />{off ? MCP.copy.enable : MCP.copy.disable}</Button>
               </div>
             </div>

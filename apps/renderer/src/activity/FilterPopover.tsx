@@ -24,7 +24,7 @@ export function FilterButton({ filters, set, options, profiles, onClear }: { fil
   const clis = [...new Set([...(options?.cli ?? []), ...filters.cli])];
   return (
     <>
-      <Button ref={anchor} size="sm" variant="outline" aria-haspopup="dialog" aria-expanded={open} data-testid="activity-filter-button" onClick={() => setOpen(!open)}>
+      <Button ref={anchor} size="sm" variant="secondary" aria-haspopup="dialog" aria-expanded={open} data-testid="activity-filter-button" onClick={() => setOpen(!open)}>
         <ListFilter aria-hidden className="size-icon-sm" />{USAGE_ACTIVITY.page.copy.cost.filter}{on ? <span className="size-1.5 rounded-full bg-foreground/70" aria-label={USAGE_ACTIVITY.page.copy.cost.filterOn} /> : null}
       </Button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={USAGE_ACTIVITY.page.copy.cost.filter}>

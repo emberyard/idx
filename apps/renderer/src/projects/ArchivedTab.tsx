@@ -147,10 +147,10 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
       <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)} title={dateOf(e)}>{compactTime(e.archivedAt ?? e.lastAt, now)}</span>
       <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span>
       <span role="cell" className="flex items-center justify-end gap-1">
-        <Button size="sm" variant="outline" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
+        <Button size="sm" variant="secondary" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
         {deletable ? (
           <DropdownMenu label={label} align="end" entries={entries}
-            trigger={(p) => <IconButton {...p} label={label} size="sm" variant="ghost-muted"><Ellipsis /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={label} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
         ) : <span aria-hidden className="size-control-sm shrink-0" />}
       </span>
     </div>
@@ -168,8 +168,8 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
     <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
       description={description} initialFocusRef={cancel}>
       <DialogFooter>
-        <Button ref={cancel} variant="outline" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
-        <Button variant="destructive" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
+        <Button ref={cancel} variant="secondary" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
+        <Button variant="danger" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
       </DialogFooter>
     </Dialog>
   );

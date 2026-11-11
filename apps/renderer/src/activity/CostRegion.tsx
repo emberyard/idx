@@ -197,9 +197,9 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
     <Region id="activity-cost" title={C.title}
       actions={<FilterButton filters={filters} set={set} options={cliRes?.options} profiles={profiles} onClear={clear} />}>
       {enabled === false ? (
-        <p className="flex flex-wrap items-center gap-3 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="outline" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>
+        <p className="flex flex-wrap items-center gap-3 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="secondary" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>
       ) : byCli.status === 'error' ? (
-        <p role="alert" data-testid="activity-cost-error" className="flex flex-wrap items-center gap-2 type-ui text-danger-text">{A.copy.failed(byCli.error ?? '')}<Button size="sm" variant="outline" onClick={byCli.retry}>{A.copy.retry}</Button></p>
+        <p role="alert" data-testid="activity-cost-error" className="flex flex-wrap items-center gap-2 type-ui text-danger-text">{A.copy.failed(byCli.error ?? '')}<Button size="sm" variant="secondary" onClick={byCli.retry}>{A.copy.retry}</Button></p>
       ) : !cliRes ? (
         <p className="type-ui text-muted-foreground" aria-busy>{A.copy.loading}</p>
       ) : nothingEver || t!.turns === 0 && !hasFilters(filters) ? (
@@ -234,7 +234,7 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
                     <Segmented label={C.breakdown} value={group} onValueChange={(g) => set({ group: g })} options={A.groups.map((g) => ({ value: g.id, label: g.label }))} />
                   </div>
                 </div>
-                {groupState.status === 'error' ? <p role="alert" className="flex flex-wrap items-center gap-2 type-ui text-danger-text">{A.copy.failed(groupState.error ?? '')}<Button size="sm" variant="outline" onClick={groupState.retry}>{A.copy.retry}</Button></p>
+                {groupState.status === 'error' ? <p role="alert" className="flex flex-wrap items-center gap-2 type-ui text-danger-text">{A.copy.failed(groupState.error ?? '')}<Button size="sm" variant="secondary" onClick={groupState.retry}>{A.copy.retry}</Button></p>
                   : !groupRes ? <p className="type-ui text-muted-foreground" aria-busy>{A.copy.loading}</p>
                     : <Breakdown res={groupRes} group={group} filters={filters} now={now} onRow={filterBy} onOpen={open} />}
               </div>

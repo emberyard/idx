@@ -71,8 +71,8 @@ function PhoneAlertsRows({ device, onChange }: { device: PhoneDevice; onChange: 
     <div className="flex flex-col pl-4" data-testid="phone-alerts" data-device={device.id}>
       <Row compact label={AL.enabled} description={alertLine(device)}>
         <div className="flex items-center gap-2">
-          {a.custom ? <Button size="xs" variant="outline" disabled={busy} data-testid="phone-alerts-reset" onClick={() => void set({ reset: true })}>{AL.reset}</Button> : null}
-          {a.subscribed ? <Button size="xs" variant="outline" disabled={busy} data-testid="phone-alerts-test" onClick={() => void test()}>{PHONE_REMOTE.app.alertsTest}</Button> : null}
+          {a.custom ? <Button size="xs" variant="secondary" disabled={busy} data-testid="phone-alerts-reset" onClick={() => void set({ reset: true })}>{AL.reset}</Button> : null}
+          {a.subscribed ? <Button size="xs" variant="secondary" disabled={busy} data-testid="phone-alerts-test" onClick={() => void test()}>{PHONE_REMOTE.app.alertsTest}</Button> : null}
           <Switch aria-label={`${AL.enabled}: ${device.name}`} checked={a.enabled} disabled={busy} onChange={(e) => void set({ enabled: e.target.checked })} />
         </div>
       </Row>
@@ -173,12 +173,12 @@ export function PhoneSettings() {
       <Section name="Phone access" title={C.enable} {...(s.enabled ? { more: listeningLine } : {})}>
         {!s.enabled ? (
           <SettingRow label={C.pairTitle} help={C.pairWhenOff}>
-            <Button size="sm" variant="outline" data-testid="phone-pair-off" disabled={busy} onClick={() => void pairOff()}>{C.pairButton}</Button>
+            <Button size="sm" variant="secondary" data-testid="phone-pair-off" disabled={busy} onClick={() => void pairOff()}>{C.pairButton}</Button>
           </SettingRow>
         ) : (
           <>
             <SettingRow label={C.enable}>
-              <Button size="sm" variant="outline" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
+              <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
             </SettingRow>
             <SettingRow label={C.lan} help={C.lanHelp}>
               <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
@@ -227,7 +227,7 @@ export function PhoneSettings() {
               {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-ok" /> : null}
               <DropdownMenu label={`${d.name} menu`} align="end"
                 entries={[{ kind: 'item', id: 'revoke', label: C.revoke, destructive: true, onSelect: () => setRemoving({ id: d.id, name: d.name }) }]}
-                trigger={(p) => <IconButton {...p} label={`${d.name}: more`} size="xs" variant="ghost-muted" data-testid="phone-device-menu"><EllipsisVertical aria-hidden /></IconButton>} />
+                trigger={(p) => <IconButton {...p} label={`${d.name}: more`} size="xs" variant="quiet" data-testid="phone-device-menu"><EllipsisVertical aria-hidden /></IconButton>} />
             </SettingRow>
           </div>
         ))}
@@ -241,7 +241,7 @@ export function PhoneSettings() {
         <AdvancedFold count={2}>
           <Section name="Tailscale setup" title={C.tailscaleTitle}>
             <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
-              {!s.tailscale.installed ? <Button size="sm" variant="outline" title={PHONE_REMOTE.tailscale.downloadUrl} onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button> : null}
+              {!s.tailscale.installed ? <Button size="sm" variant="secondary" title={PHONE_REMOTE.tailscale.downloadUrl} onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button> : null}
             </SettingRow>
             {s.tailscale.serving ? null : (
               <SettingRow label={C.copyCommand}
@@ -253,7 +253,7 @@ export function PhoneSettings() {
                     </ol>
                   </div>
                 )}>
-                <Button size="sm" variant="outline" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
+                <Button size="sm" variant="secondary" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
               </SettingRow>
             )}
           </Section>
@@ -263,7 +263,7 @@ export function PhoneSettings() {
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
         <DialogFooter>
           <Button variant="primary" data-dialog-cancel onClick={() => setRemoving(null)}>{C.keep}</Button>
-          <Button variant="outline" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
+          <Button variant="secondary" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
         </DialogFooter>
       </Dialog>
     </div>

@@ -80,7 +80,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
             {armed && reach.resetsAt !== undefined ? (
               <span data-testid="limit-resume-armed" className="flex items-center gap-1">
                 {L.resumeArmed(whenText(reach.resetsAt, now))}
-                <Button size="xs" variant="ghost-muted" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
+                <Button size="xs" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
               </span>
             ) : (
               <span className="flex items-center gap-1.5">
@@ -102,7 +102,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
             waiting ? (
               <span data-testid="limit-waiting" className="flex items-center gap-1 text-xs text-muted-foreground" title={C.waitingNote}>
                 <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
-                <Button size="xs" variant="ghost-muted" onClick={cancel}>{C.cancelWait}</Button>
+                <Button size="xs" variant="quiet" onClick={cancel}>{C.cancelWait}</Button>
               </span>
             ) : (
               <Button size="xs" variant="ghost" data-testid="limit-wait" title={C.waitingNote} onClick={wait}><BellRing />{C.wait}</Button>
@@ -111,7 +111,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
           {caps.usageStyle === 'plan-windows' ? (
             <Button size="xs" variant="ghost" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
           ) : null}
-          <IconButton label={C.dismiss} size="xs" variant="ghost-muted" onClick={() => setDismissed(key)}><X /></IconButton>
+          <IconButton label={C.dismiss} size="xs" variant="quiet" onClick={() => setDismissed(key)}><X /></IconButton>
         </span>
       </div>
     </div>

@@ -24,7 +24,7 @@ function ForgetConfirm({ cli, name, onDone }: { cli: AgentChoice; name: string; 
     <div data-testid="cli-memory-confirm" className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/40 px-4 py-3">
       <p className="min-w-0 flex-1 type-meta text-muted-foreground"><span className="text-foreground">{LAST_USED.confirm(name)}</span> {LAST_USED.resetHint}</p>
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={onDone}>{LAST_USED.cancel}</Button>
+        <Button variant="secondary" size="sm" onClick={onDone}>{LAST_USED.cancel}</Button>
         <Button size="sm" aria-label={`${LAST_USED.reset}: ${name}`} onClick={() => { resetCliMemory(agentOf(cli)); onDone(); }}>{LAST_USED.resetOne(name)}</Button>
       </div>
     </div>
@@ -95,7 +95,7 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
           {entries.length > 0 ? (
             <DropdownMenu label={`${title} CLI menu`} align="end" entries={entries}
               trigger={(p) => (
-                <IconButton {...p} label={`${title} CLI: more`} size="xs" variant="ghost-muted" {...(forget ? { 'data-setting-action': 'action:forgetCliMemory' } : {})}
+                <IconButton {...p} label={`${title} CLI: more`} size="xs" variant="quiet" {...(forget ? { 'data-setting-action': 'action:forgetCliMemory' } : {})}
                   /* the home key of this action stands for the menu item on every card; the first card carries it so the search finds one place */
                   {...(forget && id === 'claude' ? { 'data-setting-key': 'action:forgetCliMemory' } : {})}>
                   <EllipsisVertical aria-hidden />

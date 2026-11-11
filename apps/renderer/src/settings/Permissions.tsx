@@ -81,7 +81,7 @@ function PermRow({ def }: { def: PermissionDef }) {
       <p className="text-xs break-words text-muted-foreground"><span className="font-medium">Risk: </span>{def.risk}</p>
       <div className="flex flex-wrap gap-2 pt-1">
         {canGrant(def, status) ? <Button size="sm" data-perm-grant={def.id} aria-label={`${B.grant}: ${def.name}`} onClick={() => { void grant(def.id); }}>{B.grant}</Button> : null}
-        {def.pane !== null ? <Button size="sm" variant="outline" data-perm-pane={def.id} aria-label={`${B.openSettings}: ${def.name}`} onClick={() => { void openPane(def.id); }}>{B.openSettings}</Button> : null}
+        {def.pane !== null ? <Button size="sm" variant="secondary" data-perm-pane={def.id} aria-label={`${B.openSettings}: ${def.name}`} onClick={() => { void openPane(def.id); }}>{B.openSettings}</Button> : null}
       </div>
     </li>
   );
@@ -198,7 +198,7 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
       <div className="flex flex-wrap justify-between gap-2 p-4">
         <Button variant="ghost" onClick={finish}>{S.stop}</Button>
         <div className="flex gap-2">
-          {!acted ? <Button variant="outline" onClick={advance}>{S.skipStep}</Button> : null}
+          {!acted ? <Button variant="secondary" onClick={advance}>{S.skipStep}</Button> : null}
           {acted
             ? <Button ref={first} data-setup-next onClick={advance}>{S.next}</Button>
             : <Button ref={first} data-setup-go onClick={() => { setActed(true); void (prompt ? grant(def.id) : openPane(def.id)); }}>{prompt ? PERMISSIONS.buttons.grant : PERMISSIONS.buttons.openSettings}</Button>}
@@ -224,7 +224,7 @@ export function PermissionsIntro() {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) usePrefs.getState().update({ permissionsIntroSeen: true }); }} title={S.title} description={S.intro} initialFocusRef={skip}>
       <div className="flex justify-end gap-2 p-4" data-perm-intro>
-        <Button ref={skip} variant="outline" onClick={() => usePrefs.getState().update({ permissionsIntroSeen: true })}>Skip for now</Button>
+        <Button ref={skip} variant="secondary" onClick={() => usePrefs.getState().update({ permissionsIntroSeen: true })}>Skip for now</Button>
         <Button onClick={() => setWalking(true)}>{S.start}</Button>
       </div>
     </Dialog>
@@ -252,7 +252,7 @@ export function DriftBanner() {
         {drift.map((d) => (
           <li key={d.id} className="flex items-center gap-2" data-drift-id={d.id}>
             <span className="min-w-0 flex-1 truncate">{d.name}</span>
-            <Button size="sm" variant="outline" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
+            <Button size="sm" variant="secondary" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
               onClick={() => { void (fixFor(d, statusOf(states, d.id)) === 'grant' ? grant(d.id) : openPane(d.id)); }}>{D.fix}</Button>
           </li>
         ))}

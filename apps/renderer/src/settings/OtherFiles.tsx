@@ -83,7 +83,7 @@ function AskAnswers({ ask, answer }: { ask: OtherFileAsk; answer: (a: OtherFileA
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
       <Button size="sm" variant="ghost" data-other-file-choice="never" onClick={() => answer(ask, 'never')}>{C.never}</Button>
-      {isImport(ask) ? null : <Button size="sm" variant="outline" data-other-file-choice="always" onClick={() => answer(ask, 'always')}>{C.always}</Button>}
+      {isImport(ask) ? null : <Button size="sm" variant="secondary" data-other-file-choice="always" onClick={() => answer(ask, 'always')}>{C.always}</Button>}
       <Button size="sm" data-other-file-choice="once" onClick={() => answer(ask, 'once')}>{isImport(ask) ? C.importAdd : C.once}</Button>
     </div>
   );
@@ -193,7 +193,7 @@ export function FilesChanged() {
             )}>
             {e.undoneAt !== null
               ? <span className="shrink-0 type-meta text-muted-foreground">{C.undone}</span>
-              : <Button size="sm" variant="outline" aria-label={`${C.undo}: ${labelOf(e)}`} onClick={() => undo(e.id)}>{C.undo}</Button>}
+              : <Button size="sm" variant="secondary" aria-label={`${C.undo}: ${labelOf(e)}`} onClick={() => undo(e.id)}>{C.undo}</Button>}
           </SettingRow>
         ))}
       </div>

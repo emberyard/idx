@@ -65,8 +65,8 @@ export function CliBridge() {
               <div role="alertdialog" aria-label={C.resetSwitches} data-testid="reset-switches-confirm" className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 type-ui">
                 <span className="min-w-0 flex-1">{C.resetSwitchesHelp} <span className="text-muted-foreground">{namesChange}</span></span>
                 <span className="flex items-center gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setConfirm(false)}>Cancel</Button>
-                  <Button size="sm" variant="destructive" onClick={() => { setConfirm(false); void resetSwitches(groups); }}>{C.resetSwitches}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
+                  <Button size="sm" variant="danger" onClick={() => { setConfirm(false); void resetSwitches(groups); }}>{C.resetSwitches}</Button>
                 </span>
               </div>
             ) : null}
@@ -79,7 +79,7 @@ export function CliBridge() {
             ))}
             <SettingRow label={C.command} help={C.commandHelp}
               below={<code data-cli-bridge-command className="block break-all type-code">{st.command}</code>}>
-              <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
+              <Button size="sm" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
             </SettingRow>
             <div className="border-b border-border/70 px-4 py-2 last:border-b-0">
               <button type="button" aria-expanded={toolsOpen} aria-controls={toolsId} onClick={() => setToolsOpen(!toolsOpen)}
@@ -108,7 +108,7 @@ export function CliBridge() {
           {st.changes.length === 0 ? <SettingRow label={C.noChanges} /> : st.changes.map((c) => (
             <SettingRow key={c.id} label={changeLabel(c)} legacyHelp={c.caller ? `${relativeAge(Date.now() - c.at)} · ${C.fromChat}` : relativeAge(Date.now() - c.at)}>
               {c.undoneAt !== undefined ? <span className="type-meta text-muted-foreground">{C.undone}</span>
-                : undoable(c) ? <Button size="sm" variant="outline" onClick={() => undo(c.id)}>{C.undo}</Button> : null}
+                : undoable(c) ? <Button size="sm" variant="secondary" onClick={() => undo(c.id)}>{C.undo}</Button> : null}
             </SettingRow>
           ))}
         </Section>

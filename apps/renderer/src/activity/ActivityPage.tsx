@@ -102,12 +102,12 @@ export function ActivityPage() {
           </span>
         ) : null}
         <span className="flex items-center gap-0.5">
-          <IconButton label={H.stepBack} size="sm" variant="ghost-muted" onClick={stepBack}><ChevronLeft /></IconButton>
+          <IconButton label={H.stepBack} size="sm" variant="quiet" onClick={stepBack}><ChevronLeft /></IconButton>
           <span className="min-w-20 text-center type-ui tabular-nums" data-testid="activity-period">{periodLabel(filters, anchor)}</span>
-          <IconButton label={H.stepForward} size="sm" variant="ghost-muted" disabled={atNow} onClick={stepForward}><ChevronRight /></IconButton>
+          <IconButton label={H.stepForward} size="sm" variant="quiet" disabled={atNow} onClick={stepForward}><ChevronRight /></IconButton>
         </span>
-        <IconButton label={H.refresh} size="sm" variant="ghost-muted" data-testid="activity-refresh" disabled={busy !== null} onClick={() => { void run().then(reload); reload(); }}><RefreshCw className={cn(busy !== null && 'animate-spin')} /></IconButton>
-        <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="ghost-muted" data-testid="activity-menu"><Ellipsis /></IconButton>} />
+        <IconButton label={H.refresh} size="sm" variant="quiet" data-testid="activity-refresh" disabled={busy !== null} onClick={() => { void run().then(reload); reload(); }}><RefreshCw className={cn(busy !== null && 'animate-spin')} /></IconButton>
+        <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
       <div data-testid="activity-column" style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex w-full flex-col gap-6 px-gutter pt-6 pb-12">
