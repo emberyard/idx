@@ -11,7 +11,7 @@ export type RowVariant = (typeof ROW_VARIANTS)[number];
 export const ROW_SIZES = { md: 56, lg: 64 } as const;
 export type RowSize = keyof typeof ROW_SIZES;
 
-interface RowLook { variant?: RowVariant; size?: RowSize; /** The row is a card (a tappable action: New sandbox, a folder). */ action?: boolean; /** The row holds a switch. */ toggle?: boolean; /** A snoozed chat's row. */ snoozed?: boolean }
+interface RowLook { variant?: RowVariant | undefined; size?: RowSize | undefined; /** The row is a card (a tappable action: New sandbox, a folder). */ action?: boolean | undefined; /** The row holds a switch. */ toggle?: boolean | undefined; /** A snoozed chat's row. */ snoozed?: boolean | undefined }
 const rowClass = ({ variant = 'list', size = 'md', action, toggle, snoozed }: RowLook, extra?: string): string =>
   variant === 'selectable' ? cx('choice', extra) : cx('row', size === 'lg' && 'row-two', variant === 'setting' && 'row-column', action && 'row-action', toggle && 'toggle', snoozed && 'row-snoozed', extra);
 const marks = ({ variant = 'list', size = 'md' }: RowLook) => ({ 'data-kit': 'row', 'data-variant': variant, 'data-size': size }) as const;
@@ -39,13 +39,15 @@ export function RowSummary({ className, ...rest }: HTMLAttributes<HTMLElement>) 
 
 type Part = { as?: 'span' | 'div' | 'p' | 'b' | 'small' };
 const part = (cls: string, tag: 'span' | 'div' = 'span') => {
-  const Comp = ({ as, className, ...rest }: Part & HTMLAttributes<HTMLElement> & { dir?: string }) => {
+  const Comp = ({ as, className, ...rest }: Part & HTMLAttributes<HTMLElement>) => {
     const El = (as ?? tag) as 'span';
     return <El {...rest} className={cx(cls, className)} />;
   };
   return Comp;
 };
 export const RowMain = part('row-main');
+/** The main column of a row that is itself a link (a snoozed chat's title and when it returns). */
+export function RowMainLink({ className, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement>) { return <a {...rest} className={cx('row-main', className)} />; }
 export const RowTitle = part('row-title');
 export const RowSub = part('row-sub');
 export const RowDetail = part('row-detail');
@@ -58,7 +60,7 @@ export function RowMeta({ wrap, className, ...rest }: { wrap?: boolean } & HTMLA
   return <META {...rest} className={cx(wrap && 'row-meta-wrap', className)} />;
 }
 /** The first sentence of a finished answer; `danger` when the chat stopped with an error. */
-export function RowSummaryText({ danger, className, ...rest }: { danger?: boolean } & HTMLAttributes<HTMLElement> & { dir?: string }) {
+export function RowSummaryText({ danger, className, ...rest }: { danger?: boolean } & HTMLAttributes<HTMLElement>) {
   return <span {...rest} className={cx('row-summary', danger && 'word-danger', className)} />;
 }
 export const RowPr = part('row-pr');

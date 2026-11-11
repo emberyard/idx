@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 // Raw `<button>`, `<input>`, `<select>`, `<textarea>`, a hand-made `role="dialog"` and the class words of the kit's components (`btn`, `chip`, `pill`, `tag`,
 // `row`, `card`, `sheet`, `notice`, `banner`, `empty`, `meter`, `seg`, `switch`) may be used outside `src/kit/` only in the files, and only as many times, as
 // `kit-baseline.json` lists. A listed file with fewer shows STALE in its test name (lower it: `node scripts/lint/kit-baseline.mjs phone`); an unlisted file
-// must have none; nothing may grow. Lane K4 is the only one that lowers this file. The reader is `scripts/lint/kit-scan.cjs`.
+// must have none; nothing may grow. Lane K4 lowered it to empty (the exit target): a new hand-built control now fails here at once. The reader is `scripts/lint/kit-scan.cjs`.
 // ---------------------------------------------------------------------------------------------------------------------------------
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../../..');
@@ -42,15 +42,16 @@ describe('kit guard: phone web', () => {
     });
   });
   it('scans the phone app and the kit folder is out of the count', () => {
-    expect(Object.keys(actual).length).toBeGreaterThan(10);
     expect(Object.keys(actual).some((f) => f.startsWith('kit/'))).toBe(false);
+    expect(scan.scanPhone('<button className="btn">x</button>')).toEqual({ 'raw-button': 1, 'class:btn': 1 });
     expect(existsSync(join(HERE, 'index.ts'))).toBe(true);
   });
   it('prints the totals for the PR body', () => {
     const t: Record<string, number> = {};
     for (const c of Object.values(actual)) for (const [r, n] of Object.entries(c)) t[r] = (t[r] ?? 0) + n;
     console.info(`kit guard (phone web) totals: ${Object.entries(t).sort().map(([r, n]) => `${r} ${n}`).join(', ')}`);
-    expect(Object.keys(t).length).toBeGreaterThan(5);
+    // IDX-1164 K4: the phone web app is at the wave 3 exit target: no raw control and no class-string component outside src/kit.
+    expect(t).toEqual({});
   });
   it('every listed file still exists', () => {
     for (const file of Object.keys(baseline)) expect(existsSync(join(ROOT, 'apps/phone/src', file)), `${file} is listed but gone: delete its baseline entry`).toBe(true);

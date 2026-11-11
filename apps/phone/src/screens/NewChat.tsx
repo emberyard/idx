@@ -10,6 +10,7 @@ import { NewChatSheet } from './NewChatSheet';
 import { useListsKnown } from './Home';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { takeShareDraft } from '../share';
+import { Button, Chip, EmptyState, Notice, Textarea } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const KINDS = new Set<string>(PHONE_REMOTE.kinds);
@@ -78,29 +79,29 @@ function NewChatV1({ projectId }: { projectId: string }) {
     <main className="screen screen-form">
       <Header back title={GLOSSARY.newChat} subtitle={project?.name} />
       <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
-        <textarea className="field field-tall field-prompt" aria-label={A.firstMessagePlaceholder} placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
+        <Textarea prompt aria-label={A.firstMessagePlaceholder} placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
           onChange={(e) => setText(e.target.value)} autoFocus />
-        {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : <p className="empty">{PHONE_WEB.copy.newChatEmpty.unknownYet}</p>) : (
+        {agents.length === 0 ? (known ? <EmptyState>{A.noAgents}</EmptyState> : <EmptyState>{PHONE_WEB.copy.newChatEmpty.unknownYet}</EmptyState>) : (
           <fieldset className="pick pick-row-chips">
             <legend>{A.agent}</legend>
             {agents.map((k) => (
-              <button key={k} type="button" className="chip chip-big" aria-pressed={agent === k} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</button>
+              <Chip key={k} variant="filter" big aria-pressed={agent === k} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</Chip>
             ))}
           </fieldset>
         )}
         <fieldset className="pick pick-row-chips">
           <legend>{A.mode}</legend>
           {PHONE_REMOTE.modes.map((m) => (
-            <button key={m} type="button" className={`chip chip-big${permissionModeInfo(m).dangerous ? ' chip-danger' : ''}`} aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
+            <Chip key={m} variant="filter" big danger={permissionModeInfo(m).dangerous} aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
               <ModeMark mode={m} />
-            </button>
+            </Chip>
           ))}
-          <small className="notice pick-note">{permissionModeInfo(mode).description}</small>
+          <Notice as="small" className="pick-note">{permissionModeInfo(mode).description}</Notice>
         </fieldset>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
       <div className="dock">
-        <button type="button" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={busy || !agent || !text.trim()} onClick={() => void start()}>{busy ? A.starting : A.start}</button>
+        <Button variant="primary" size="big" wide data-testid="start-chat" disabled={busy || !agent || !text.trim()} onClick={() => void start()}>{busy ? A.starting : A.start}</Button>
       </div>
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setConfirmed(true); setMode('bypass'); }} /> : null}
     </main>

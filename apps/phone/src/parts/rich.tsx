@@ -1,6 +1,7 @@
 import { ANSWER_MARKUP, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { parseInline } from '@idx/phone-core';
+import { BareButton, Check } from '../kit';
 
 /** One bundled renderer, loaded only when a diagram fence is on screen. */
 let mermaidReady: Promise<typeof import('mermaid').default> | null = null;
@@ -141,7 +142,7 @@ function Items({ items, ordered }: { items: Item[]; ordered: boolean }) {
     <Tag>
       {items.map((item, i) => (
         <li key={i} className={item.task ? 'task' : undefined}>
-          {item.task ? <input type="checkbox" disabled checked={item.task === 'done'} /> : null}
+          {item.task ? <Check bare label="" disabled checked={item.task === 'done'} onChange={() => undefined} /> : null}
           {inline(item.text)}
           {item.children.length > 0 ? <Items items={item.children} ordered={false} /> : null}
         </li>
@@ -169,15 +170,15 @@ function CodeFence({ lang, text }: { lang: string; text: string }) {
     <div className="md-code" data-testid="code-block">
       <div className="md-code-bar">
         <span data-testid="code-lang">{lang || 'text'}</span>
-        <button type="button" className="md-copy" aria-live="polite" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>
+        <BareButton className="md-copy" aria-live="polite" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>
           {copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode}
-        </button>
+        </BareButton>
       </div>
       <pre><code>{cut ? lines.slice(0, max).join('\n') : text}</code></pre>
       {lines.length > max ? (
-        <button type="button" className="md-more" data-testid="code-more" onClick={() => setAll((v) => !v)}>
+        <BareButton className="md-more" data-testid="code-more" onClick={() => setAll((v) => !v)}>
           {all ? PHONE_CHAT_V2.copy.showLess : PHONE_CHAT_V2.copy.showMore(lines.length - max)}
-        </button>
+        </BareButton>
       ) : null}
     </div>
   );

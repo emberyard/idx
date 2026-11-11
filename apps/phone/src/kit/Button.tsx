@@ -19,19 +19,19 @@ export const ICON_BUTTON_SIZES = { regular: 44 } as const;
 const VARIANT_CLASS: Record<ButtonVariant, string> = { primary: 'btn btn-primary', secondary: 'btn', ghost: 'btn btn-quiet', quiet: 'btn btn-quiet', danger: 'btn btn-danger' };
 
 interface Look {
-  variant?: ButtonVariant;
-  size?: ButtonSize;
+  variant?: ButtonVariant | undefined;
+  size?: ButtonSize | undefined;
   /** Tighter side padding and the subhead size; the height stays 44. */
-  small?: boolean;
+  small?: boolean | undefined;
   /** Full width of its container. */
-  wide?: boolean;
+  wide?: boolean | undefined;
   /** The Inbox card's Later: pushed to the left edge of the action row, outlined. */
-  later?: boolean;
+  later?: boolean | undefined;
   /** Does not stretch across a column (sits at its content width, at the start). */
-  start?: boolean;
+  start?: boolean | undefined;
   /** The press-and-hold button (a fill runs while held); `holding` while the finger is down. */
-  hold?: boolean;
-  holding?: boolean;
+  hold?: boolean | undefined;
+  holding?: boolean | undefined;
 }
 const look = ({ variant = 'secondary', size = 'regular', small, wide, later, start, hold, holding }: Look, extra?: string): string =>
   cx(VARIANT_CLASS[variant], size === 'big' && 'btn-big', small && 'btn-small', wide && 'btn-wide', later && 'btn-later', start && 'btn-secondary', hold && 'btn-hold', holding && 'is-holding', extra);

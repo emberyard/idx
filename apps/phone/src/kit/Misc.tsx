@@ -14,11 +14,11 @@ export const SHEET_VARIANTS = ['action', 'confirm', 'review', 'tall'] as const;
 export type SheetVariant = (typeof SHEET_VARIANTS)[number];
 export const SHEET_SIZES = { max: 90 } as const;
 const SHEET_CLASS: Record<SheetVariant, string> = { action: 'sheet pick mode-pick', confirm: 'sheet sheet-confirm', review: 'sheet sheet-confirm sheet-high', tall: 'sheet' };
-export function Sheet({ variant = 'confirm', onClose, role = 'alertdialog', serious, as = 'section', className, children, ...rest }: { variant?: SheetVariant; onClose(): void; role?: 'alertdialog' | 'dialog'; /** The red edge of the Bypass confirmation. */ serious?: boolean; as?: 'section' | 'fieldset'; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'role' | 'onClick'>) {
+export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge, as = 'section', className, children, ...rest }: { variant?: SheetVariant; onClose(): void; asks?: boolean; /** The red edge of the Bypass confirmation. */ serious?: boolean; /** A coloured top edge (the ship sheet's third step is amber). */ edge?: 'medium'; as?: 'section' | 'fieldset'; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'role' | 'onClick'>) {
   const El = as as 'section';
   return (
     <div className="sheet-back" role="presentation" onClick={onClose} data-kit="sheet-backdrop">
-      <El {...rest} role={as === 'fieldset' ? undefined : role} aria-modal={as === 'fieldset' ? undefined : true} className={cx(SHEET_CLASS[variant], serious && 'card-serious', className)} data-kit="sheet" data-variant={variant} data-size="max" onClick={(e) => e.stopPropagation()}>{children}</El>
+      <El {...rest} role={as === 'fieldset' ? undefined : asks ? 'alertdialog' : 'dialog'} aria-modal={as === 'fieldset' ? undefined : true} className={cx(SHEET_CLASS[variant], serious && 'card-serious', edge === 'medium' && 'sheet-medium', className)} data-kit="sheet" data-variant={variant} data-size="max" onClick={(e) => e.stopPropagation()}>{children}</El>
     </div>
   );
 }
@@ -42,7 +42,7 @@ export function Toast({ variant = 'info', actionLabel, onAction, actionTestId, c
 /** Tabs: the labelled bottom bar (an icon above a word, the current one in ink). `segmented` is the bar; `underline` is the same bar with an underline under the current tab. */
 export const TABS_VARIANTS = ['segmented', 'underline'] as const;
 export const TABS_SIZES = { regular: 49 } as const;
-export function TabBar({ label, variant = 'segmented', children, ...rest }: { label: string; variant?: 'segmented' | 'underline'; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'children'>) {
+export function Tabs({ label, variant = 'segmented', children, ...rest }: { label: string; variant?: 'segmented' | 'underline'; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'children'>) {
   return <nav {...rest} className="tabbar" aria-label={label} data-kit="tabs" data-variant={variant} data-size="regular"><div className="tabbar-row">{children}</div></nav>;
 }
 export function Tab({ href, current, label, name, icon, count, ...rest }: { href: string; current: boolean; label: string; name: string; icon: ReactNode; count?: number } & Omit<HTMLAttributes<HTMLAnchorElement>, 'children'>) {
@@ -58,11 +58,12 @@ export function Tab({ href, current, label, name, icon, count, ...rest }: { href
 export const METER_VARIANTS = ['bar', 'ring', 'segmented'] as const;
 export const METER_SIZES = { bar: 6 } as const;
 export type MeterState = 'ok' | 'near' | 'reached';
-export function Meter({ percent, state, label, valueText, children }: { percent: number; state: MeterState; label: string; valueText?: string; children?: ReactNode }) {
+export function Meter({ percent, state, label, valueText, head, children, ...rest }: { percent: number; state: MeterState; label: string; valueText?: string; /** The label and value line above the bar (`MeterLine`). */ head?: ReactNode; /** What goes under the bar (when it resets). */ children?: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
   return (
-    <div className="meter-row" data-kit="meter" data-variant="bar" data-size="bar" data-state={state} data-testid="usage-meter">
+    <div {...rest} className="meter-row" data-kit="meter" data-variant="bar" data-size="bar" data-state={state}>
+      {head}
+      <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} {...(valueText ? { 'aria-valuetext': valueText } : {})} aria-label={label}><i style={{ width: `${percent}%` }} /></div>
       {children}
-      <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={valueText} aria-label={label}><i style={{ width: `${percent}%` }} /></div>
     </div>
   );
 }

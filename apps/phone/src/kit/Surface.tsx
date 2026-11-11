@@ -64,5 +64,5 @@ export function Badge({ variant, status, className, ...rest }: { variant?: Badge
 export type RiskLevel = 'low' | 'medium' | 'high' | 'quiet';
 const RISK_VARIANT: Record<RiskLevel, BadgeVariant> = { low: 'neutral', medium: 'attn', high: 'danger', quiet: 'neutral' };
 export function RiskChip({ risk, children, ...rest }: { risk: RiskLevel; children: ReactNode } & HTMLAttributes<HTMLSpanElement>) {
-  return <span data-testid="risk-pill" {...rest} className={cx('pill', `pill-${risk}`)} data-kit="badge" data-variant={RISK_VARIANT[risk]} data-size="md" data-widget="risk-chip" data-risk={risk}>{children}</span>;
+  return <span {...rest} className={cx('pill', `pill-${risk}`)} data-kit="badge" data-variant={RISK_VARIANT[risk]} data-size="md" data-widget="risk-chip" data-risk={risk}>{children}</span>;
 }

@@ -16,7 +16,9 @@ import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
 import { usePr } from '../ship';
 import { useV2 } from '../v2';
-import { CliMark, Loader, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
+import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
+import { Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, IconButton, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows, Textarea } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -35,21 +37,14 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading, lis
   const conn = useConn();
   if (failed !== null) {
     return (
-      <div className="quiet-cta" role="alert" data-testid="lists-failed">
-        <p className="empty empty-lead">{failed}</p>
-        <button type="button" className="btn btn-primary" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{W.mac.retry}</button>
-      </div>
+      <EmptyAction role="alert" data-testid="lists-failed">
+        <EmptyState lead>{failed}</EmptyState>
+        <Button variant="primary" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{PHONE_WORDS.buttons.tryAgain}</Button>
+      </EmptyAction>
     );
   }
   return (
-    <div className="skeleton" role="status" aria-label={label} data-testid="skeleton">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={i === 0 ? 'skeleton-row skeleton-card' : 'skeleton-row skeleton-line'}>
-          <i className={i === 0 ? 'sk-ask' : 'sk-title'} />
-          <i className="sk-sub" />
-        </div>
-      ))}
-    </div>
+    <SkeletonRows rows={rows} label={label} />
   );
 }
 
@@ -72,10 +67,10 @@ function SearchResults({ query, now }: { query: string; now: number }) {
   }, [query, projects, sessions, attention, now]);
   if (hit.chats.length === 0 && hit.projects.length === 0) {
     return (
-      <div className="empty-block">
-        <p className="empty" data-testid="search-none">{W.search.none}</p>
-        <button type="button" className="btn btn-primary" data-testid="search-new" onClick={() => { stageDraft(query); window.location.hash = '#/new-chat'; }}>{W.newChat}</button>
-      </div>
+      <EmptyBlock>
+        <EmptyState data-testid="search-none">{W.search.none}</EmptyState>
+        <Button variant="primary" data-testid="search-new" onClick={() => { stageDraft(query); window.location.hash = '#/new-chat'; }}>{W.newChat}</Button>
+      </EmptyBlock>
     );
   }
   return (
@@ -84,10 +79,10 @@ function SearchResults({ query, now }: { query: string; now: number }) {
         <Section title={W.search.chats(hit.chats.length)}>
           <ul className="list" data-testid="search-chats">
             {hit.chats.slice(0, 50).map((c) => (
-              <li key={c.id}><a className="row row-two" href={hrefOf({ name: 'chat', id: c.id })}>
-                <span className="row-main"><span dir="auto" className="row-title">{c.title || GLOSSARY.newChat}</span>
-                  <span className="row-meta"><CliMark session={c} />{shortModel(c.model) ? <span>{shortModel(c.model)}</span> : null}<span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></span></span>
-                <Icon name="chevron" className="chev" /></a></li>
+              <li key={c.id}><RowLink size="lg" href={hrefOf({ name: 'chat', id: c.id })}>
+                <RowMain><RowTitle dir="auto">{c.title || GLOSSARY.newChat}</RowTitle>
+                  <RowMeta><CliMark session={c} />{shortModel(c.model) ? <span>{shortModel(c.model)}</span> : null}<span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></RowMeta></RowMain>
+                <Icon name="chevron" className="chev" /></RowLink></li>
             ))}
           </ul>
         </Section>
@@ -96,9 +91,9 @@ function SearchResults({ query, now }: { query: string; now: number }) {
         <Section title={W.search.projects(hit.projects.length)}>
           <ul className="list">
             {hit.projects.map((r) => (
-              <li key={r.project.id}><a className="row" href={hrefOf({ name: 'project', id: r.project.id })}>
-                <span className="row-main"><span dir="auto" className="row-title">{r.project.name}</span><span className="row-sub">{W.projectFacts.chats(r.chats)}</span></span>
-                <Icon name="chevron" className="chev" /></a></li>
+              <li key={r.project.id}><RowLink href={hrefOf({ name: 'project', id: r.project.id })}>
+                <RowMain><RowTitle dir="auto">{r.project.name}</RowTitle><RowSub>{W.projectFacts.chats(r.chats)}</RowSub></RowMain>
+                <Icon name="chevron" className="chev" /></RowLink></li>
             ))}
           </ul>
         </Section>
@@ -110,12 +105,12 @@ function SearchResults({ query, now }: { query: string; now: number }) {
 /** IDX-1166: a Done row's pull request, in the chip's words ("#894 ✕ Checks failing"), only when the Mac has already said there is one. Plain text: the row itself is the link. */
 function PrWord({ id }: { id: string }) {
   const { pr, checks } = usePr(null, id, false);
-  return pr ? <span className="row-pr"><PrChip ship={phoneShip(pr, checks)} plain /></span> : null;
+  return pr ? <RowPr><PrChip ship={phoneShip(pr, checks)} plain /></RowPr> : null;
 }
 
 /** The one-line summary of a finished answer: its own first sentence, else Finished / Stopped with an error. */
 function doneLine(session: Session, r: ChatResult | undefined, failed: boolean): string {
-  if (failed) return r?.outcome === 'failed' || !r ? W.failed : r.spokenSummary ?? W.failed;
+  if (failed) return r?.outcome === 'failed' || !r ? PHONE_WORDS.state.failed : r.spokenSummary ?? PHONE_WORDS.state.failed;
   return r?.spokenSummary ?? A.noSummary;
 }
 
@@ -179,79 +174,75 @@ export function Home() {
       </header>
       {state === 'online' ? null : <MacCard />}
       {nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
-        <div className="search" role="search">
-          <Icon name="search" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
-          {query ? <button type="button" className="search-clear" data-testid="search-clear" aria-label={W.search.clear} onClick={() => setQuery('')}>{W.search.clear}</button> : null}
-        </div>
+        <SearchField icon={<Icon name="search" />} value={query} onChange={setQuery} clearLabel={W.search.clear} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
       )}
-      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
+      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <EmptyState variant="page" data-testid="lists-unknown">{W.mac.unknown}</EmptyState>) : (
         <>
           {inbox.needsYou.length > 0 ? (
             needs.length === 1 ? (
-              <div className="cards cards-solo" data-testid="needs-you" aria-label={A.needsYou}>{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
+              <div className="cards cards-solo" data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
             ) : (
-            <Section title={A.needsYou} count={needs.length} tone="needs">
+            <Section title={PHONE_WORDS.groups.needs} count={needs.length} tone="needs">
               <div className="cards" data-testid="needs-you">{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
             </Section>
             )
           ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
-            <div className="quiet-cta">
-              <p className="empty empty-lead" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
-              {known && v2On ? <a className="btn btn-primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="empty-new-chat">{W.newChat}</a> : null}
-            </div>
+            <EmptyAction>
+              <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</EmptyState>
+              {known && v2On ? <ButtonLink variant="primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="empty-new-chat">{W.newChat}</ButtonLink> : null}
+            </EmptyAction>
           ) : null}
 
           {inbox.running.length > 0 ? (
             inbox.running.length === 1 ? (
-            <ul className="list list-solo" data-testid="running" aria-label={PHONE_V2.copy.running}>
+            <ul className="list list-solo" data-testid="running" aria-label={PHONE_WORDS.groups.working}>
               {running.map(({ session, project }, i) => (
                 <li key={session.id}>
-                  <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
-                    <span className="row-lead" aria-hidden><Loader /></span>
-                    <span className="row-main">
-                      <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
-                      {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
-                      <span className="row-meta">
+                  <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
+                    <RowLead aria-hidden><Loader /></RowLead>
+                    <RowMain>
+                      <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
+                      {session.preview ? <RowSummaryText dir="auto">{session.preview}</RowSummaryText> : null}
+                      <RowMeta>
                         <CliMark session={session} />
                         {shortModel(session.model) ? <span>{shortModel(session.model)}</span> : null}
                         {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                         <span>{when(session.lastEventAt, now)}</span>
-                      </span>
-                    </span>
+                      </RowMeta>
+                    </RowMain>
                     <Icon name="chevron" className="chev" />
-                  </a>
+                  </RowLink>
                 </li>
               ))}
             </ul>
             ) : (
-            <Section title={PHONE_V2.copy.running} count={inbox.running.length} tone="quiet">
+            <Section title={PHONE_WORDS.groups.working} count={inbox.running.length} tone="quiet">
               <ul className="list" data-testid="running">
                 {running.map(({ session, project }, i) => (
                   <li key={session.id}>
-                    <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
-                      <span className="row-lead" aria-hidden><Loader /></span>
-                      <span className="row-main">
-                        <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
-                        {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
-                        <span className="row-meta">
+                    <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
+                      <RowLead aria-hidden><Loader /></RowLead>
+                      <RowMain>
+                        <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
+                        {session.preview ? <RowSummaryText dir="auto">{session.preview}</RowSummaryText> : null}
+                        <RowMeta>
                           <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                           <span>{when(session.lastEventAt, now)}</span>
-                        </span>
-                      </span>
+                        </RowMeta>
+                      </RowMain>
                       <Icon name="chevron" className="chev" />
-                    </a>
+                    </RowLink>
                   </li>
                 ))}
               </ul>
-              {inbox.running.length > running.length ? <button type="button" className="btn btn-quiet btn-wide" onClick={() => setAllRunning(true)}>{W.seeAll(inbox.running.length)}</button> : null}
+              {inbox.running.length > running.length ? <Button variant="quiet" wide onClick={() => setAllRunning(true)}>{W.seeAll(inbox.running.length)}</Button> : null}
             </Section>
             )
           ) : null}
 
           {inbox.done.length > 0 || inbox.putAway.length > 0 ? (
-            <Section title={W.doneToday} tone="quiet">
+            <Section title={PHONE_WORDS.groups.doneToday} tone="quiet">
               {inbox.done.length === 0 ? null : (
                 <ul className="list" data-testid="done">
                   {inbox.done.map(({ session, project, unread, failed }) => {
@@ -259,27 +250,27 @@ export function Home() {
                     const files = r ? filesLine(r) : null;
                     return (
                       <li key={session.id}>
-                        <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
-                          <span className="row-main">
-                            <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
-                            <span dir="auto" className={`row-summary${failed ? ' word-danger' : ''}`}>{doneLine(session, r, failed)}</span>
+                        <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
+                          <RowMain>
+                            <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
+                            <RowSummaryText dir="auto" danger={failed}>{doneLine(session, r, failed)}</RowSummaryText>
                             <PrWord id={session.id} />
-                            <span className="row-meta row-meta-wrap">
-                              {unread ? <span className="word word-new" data-testid="chat-unread">{W.newReply}</span> : null}
+                            <RowMeta wrap>
+                              {unread ? <span className="word word-new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</span> : null}
                               {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                               {files ? <span>{files}</span> : null}
                               <span>{when(session.lastEventAt, now)}</span>
-                            </span>
-                          </span>
-                          {failed || unread ? <span className={`row-flag ${failed ? 'flag-danger' : 'flag-unread'}`} aria-hidden /> : null}
+                            </RowMeta>
+                          </RowMain>
+                          {failed || unread ? <RowFlag kind={failed ? 'danger' : 'unread'} /> : null}
                           <Icon name="chevron" className="chev" />
-                        </a>
+                        </RowLink>
                       </li>
                     );
                   })}
                 </ul>
               )}
-              {inbox.doneMore > 0 ? <a className="btn btn-quiet btn-wide" href={hrefOf({ name: 'projects' })}>{W.seeAll(inbox.done.length + inbox.doneMore)}</a> : null}
+              {inbox.doneMore > 0 ? <ButtonLink variant="quiet" wide href={hrefOf({ name: 'projects' })}>{W.seeAll(inbox.done.length + inbox.doneMore)}</ButtonLink> : null}
               <SnoozedList items={inbox.putAway.map((x) => ({ chat: x.session, snooze: x.snooze }))} hrefOf={(cid) => hrefOf({ name: 'chat', id: cid })} />
             </Section>
           ) : null}
@@ -345,7 +336,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
           ) : need ? (
             <div className="desk-decide">
               <div className="actions actions-row">
-                <button type="button" className="btn btn-primary" data-testid="open" onClick={() => go({ name: 'chat', id: need.session.id })}>{PHONE_WEB.copy.needs.open}</button>
+                <Button variant="primary" data-testid="open" onClick={() => go({ name: 'chat', id: need.session.id })}>{PHONE_WEB.copy.needs.open}</Button>
               </div>
             </div>
           ) : null}
@@ -380,8 +371,8 @@ function DeskReply({ id }: { id: string }) {
     }}>
       {failed ? <p className="error-text" role="alert">{failed}</p> : null}
       <div className="composer-row">
-        <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="desk-composer" onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-        {text.trim() || busy ? <button type="submit" className="round-btn round-primary" data-testid="desk-send" aria-label={W.composer.send} disabled={busy}><Icon name="up" /></button> : null}
+        <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="desk-composer" onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+        {text.trim() || busy ? <IconButton type="submit" round="primary" data-testid="desk-send" aria-label={PHONE_WORDS.buttons.send} disabled={busy}><Icon name="up" /></IconButton> : null}
       </div>
     </form>
   );

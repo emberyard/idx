@@ -2,6 +2,7 @@ import { Component, type ReactNode } from 'react';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { hrefOf } from '../app';
 import { Icon } from './icons';
+import { Button, ButtonLink } from '../kit';
 
 const E = PHONE_WEB.copy.screenError;
 
@@ -24,8 +25,8 @@ export class ScreenBoundary extends Component<{ children: ReactNode }, { failed:
         <h1 className="center-title">{E.title}</h1>
         <p className="muted">{E.body}</p>
         <div className="center-actions">
-          <button type="button" className="btn btn-primary" data-testid="screen-retry" onClick={() => this.setState((s) => ({ failed: false, attempt: s.attempt + 1 }))}>{E.retry}</button>
-          <a className="btn" href={hrefOf({ name: 'home' })}>{E.home}</a>
+          <Button variant="primary" data-testid="screen-retry" onClick={() => this.setState((s) => ({ failed: false, attempt: s.attempt + 1 }))}>{E.retry}</Button>
+          <ButtonLink href={hrefOf({ name: 'home' })}>{E.home}</ButtonLink>
         </div>
       </main>
     );
